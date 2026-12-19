@@ -30,10 +30,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { isNode } from "/runtime/lib/shadow-tree.js";
-import {
-  createPresentationCoordinator,
-  createDocumentPass,
-} from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
@@ -438,34 +434,6 @@ test("a draw started before the last one committed carries its promise on to the
     [...box.querySelectorAll("button")].map((node) => node.textContent),
     ["a", "final"],
   );
-});
-
-// A region whose paint draws a view of the chrome commits with that draw: the draw's
-// flush is queued in the paint, before `committed` can settle, so what waits on the
-// region reads the view as the paint drew it (readings/effect-root.js, `afterDraw`).
-test("a region's commit follows the chrome draws its paint started", async (t) => {
-  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
-  const publication = coordinator.begin();
-  const pipeline = createDocumentPass({ stages: ["margin"] });
-  const box = document.createElement("div");
-  const props = createStateAtom({ count: 0 });
-  const view = mountChrome(Count, box, props.atom);
-  t.after(() => {
-    view.close();
-    props.dispose();
-  });
-  const margin = pipeline.stage({
-    stage: "margin",
-    attach: () => coordinator.attach("margin"),
-    paint: (count) => void props.set({ count }),
-  });
-  void margin.claim(1);
-  const waited = margin.committed().then(() => box.textContent);
-  coordinator.seal(publication);
-  assert.equal(await waited, "1");
-  void margin.claim(2);
-  await Promise.resolve();
-  assert.equal(await margin.committed().then(() => box.textContent), "2");
 });
 
 test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {

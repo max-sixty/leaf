@@ -2313,3 +2313,84 @@ def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, 
           !node.dataset.lfEvent.startsWith('pending:')""",
         attempt,
     )
+
+
+# A new thread's parts grow the reader above the workspace's conversation box, which
+# moves the box with no input of the user's, on main as well; this case watches only
+# when the page counts as presented.
+@pytest.mark.shifts_unsurveyed
+def test_a_package_readers_new_parts_draw_before_the_page_counts_as_presented(
+    browser, serve
+):
+    """A package's reader draws its parts in roots of its own after the document's root
+    has drawn the reading that brings them, and the page counts as presented only once
+    those parts, and the widgets in them, have drawn: no pass presents the page while the
+    reading holds a thread the reader's parts don't show yet."""
+    page = open_page(browser, package_workspace(serve))
+    workspace = page.locator("#workspace")
+    workspace.get_by_role("button", name="Feed", exact=True).click()
+    rendered(page)
+    render_application_boundary.watch_presented_parts(
+        workspace.locator(".reader"), "fresh-question", "fresh-options"
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "id": "fresh-question",
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Which size?\n\n"
+            + '<lf-options id="fresh-options"><lf-option id="fresh-small">Small</lf-option>'
+            + '<lf-option id="fresh-large">Large</lf-option></lf-options>',
+        },
+    )
+    told(page)
+    expect(
+        workspace.locator('[data-lf-event="fresh-question"] #fresh-options')
+    ).to_have_attribute("data-lf-rendered", "")
+    rendered(page)
+    assert render_application_boundary.presented_before_parts(page) == []
+
+
+def test_a_package_readers_part_growing_above_the_reply_the_user_sent_from_keeps_it_still(
+    browser, serve
+):
+    """While the user's reply in a package reader's thread is on its way, news in that
+    thread draws at once, as in a chat, and a message part above the reply part growing
+    with it leaves the reply's box where the user sent from: the reader holds the user's
+    place across its paint, which draws in roots outside the document root's hold."""
+    page = open_page(browser, package_workspace(serve))
+    workspace = page.locator("#workspace")
+    workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
+    workspace.get_by_role("button", name="Feed", exact=True).click()
+    editor = text_field(workspace, name="Reply", exact=True)
+    editor.click()
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
+    write(editor, "Thanks, that reads well.")
+    editor.press("Control+Enter")
+    holding(page, held, 1, "the reply's admission")
+    expect(
+        workspace.locator(".lf-msg", has_text="Thanks, that reads well.")
+    ).to_have_count(1)
+    rendered(page)
+    before = editor.bounding_box()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "message": "answer",
+            "text": "A much longer edited answer. " * 25,
+        },
+    )
+    told(page)
+    expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_contain_text(
+        "A much longer edited answer."
+    )
+    rendered(page)
+    after = editor.bounding_box()
+    assert abs(after["y"] - before["y"]) <= 1, (before, after)
+    held[0].continue_()
+    page.unroute("**/api/event")

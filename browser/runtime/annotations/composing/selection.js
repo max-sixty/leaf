@@ -66,7 +66,6 @@ import { currentLocationIn } from "../../dom/focus.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
-import { bindQueuedWork } from "../../lib/queued-work.js";
 
 import { Notifications } from "../../transport/notifications.js";
 import { sentDrawing } from "./drawing-record.js";
@@ -167,7 +166,6 @@ import {
 
 
 
-
 /** A box as it stands (anchored-comment-box.js, `StandBox`): its element, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 
@@ -208,7 +206,6 @@ export function createAnchoredCommentBox({
   letGoOfBox,
   takeDownBox,
   createComment,
-  refreshThread,
   drawingEdits,
 }                           ) {
   const closeReactions = () => setReact(false);
@@ -809,14 +806,6 @@ export function createAnchoredCommentBox({
     // write to the live region and would otherwise be all a listener heard. What
     // being held means is the widget's to say, as it labelled the press.
     if (holds) getService(Notifications).notice("Held until resolved");
-    const revealSent = bindQueuedWork((options                                      ) =>
-      openPageThread(sent.id, options),
-    );
-    // The semantic publication is synchronous, while the retained thread list
-    // commits its keyed DOM asynchronously. Wait for that presentation before
-    // choosing the destination: otherwise an already-open panel can be asked to
-    // focus a pending thread before the thread exists.
-    await refreshThread();
     // A later draft or selection keeps its focus. The accepted comment still belongs
     // in an open panel, including when revealing it must widen the panel's filter.
     const revealAvailable = () =>
@@ -828,7 +817,7 @@ export function createAnchoredCommentBox({
     // gesture may already have moved the user elsewhere while presentation was
     // settling.
     if (shouldReveal) {
-      const destination = await revealSent({
+      const destination = await openPageThread(sent.id, {
         part: "thread",
         focus: true,
         travel: false,

@@ -585,7 +585,7 @@ const hearRefusals = () => {
   const refused = new Map();
   hearTheWalk(
     createDataProjection({
-      invalidateDom: () => {},
+      placeAgain: () => {},
       refuse: (widget, reason) => refused.set(widget, reason),
     }),
   );
@@ -686,7 +686,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   let presented = 0;
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented += 1;
       },
       refuse: () => {},
@@ -769,7 +769,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
   let presented = 0;
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented += 1;
       },
       refuse: () => {},
@@ -876,7 +876,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   let finishPresenting = () => {};
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented.push(presented.length);
         return new Promise((resolve) => (finishPresenting = resolve));
       },

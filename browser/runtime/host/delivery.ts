@@ -89,7 +89,6 @@ export type DeliveryOptions = Readonly<{
     state: State | undefined,
     cover: (attempt: string) => void,
   ) => Promise<ReturnType<Ledger["refuse"]>>;
-  settlementChanged: (entry: Entry, accepted: Event | null) => void;
 }>;
 
 export type DeliveryService = Readonly<{
@@ -105,7 +104,6 @@ function createDelivery({
   ledger,
   applyAcceptedState,
   settleRejected,
-  settlementChanged,
   serverClient,
   errors,
   runDrain,
@@ -218,29 +216,19 @@ function createDelivery({
     state: State | undefined,
     cover: (attempt: string) => void,
   ): Effect.Effect<ReturnType<Ledger["refuse"]>> =>
-    Effect.suspend(() => {
-      let dependents: ReturnType<Ledger["refuse"]> = [];
-      return Effect.gen(function* () {
-        if (!accepted) {
-          dependents = yield* Effect.tryPromise({
-            try: () => settleRejected(entry, state, cover),
-            catch: (error) => error,
-          });
-        }
-        yield* Effect.try({
-          try: () => settlementChanged(entry, accepted),
+    accepted
+      ? Effect.succeed([])
+      : Effect.tryPromise({
+          try: () => settleRejected(entry, state, cover),
           catch: (error) => error,
-        });
-        return dependents;
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            serverClient.reportCarried(error, "event settlement");
-            return dependents;
-          }),
-        ),
-      );
-    });
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              serverClient.reportCarried(error, "event settlement");
+              return [];
+            }),
+          ),
+        );
 
   const drainEffect: Effect.Effect<void> = Effect.gen(function* () {
     for (;;) {

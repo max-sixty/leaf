@@ -112,9 +112,10 @@ header lists what it credits.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
   keeps it, so a render keeps the nodes it doesn't change, and Leaf turns anchoring off
   only while its own motion moves a box. One hold, acting once, keeps what anchoring
-  can't. A reading from outside the tab takes that hold where the reading is applied
-  (`host/state-application.js`), a surface that changes with no reading behind it takes
-  it around that change, and a gesture's handler places its own result. Owner:
+  can't. A reading from outside the tab takes that hold around what draws it (the
+  document root's flushes, and a package's reader's paint), a surface that changes
+  with no reading behind it takes it around that change, and a gesture's handler
+  places its own result. Owner:
   `readings/user-place.js`, whose header says what the hold keeps and records the costs
   the user accepted. Checks:
   `test_an_edit_above_the_paragraph_read_holds_it_with_the_reply_box_scrolled_away`,

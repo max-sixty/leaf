@@ -85,7 +85,6 @@ class NewsLookError extends Schema.TaggedError
 
 
 
-
 // The answer, decoded, with nothing applied yet: `{state, fault}`, with `state` null
 // where nothing answered, and `fault` the live server's words where it answered with
 // an error of its own.
@@ -326,7 +325,7 @@ export class StateFeed extends Context.Service                             ()(
         const stateInHand =
           options.stateInHand ?? (() => stateApplication.stateInHand());
         const receiveState = options.receiveState ?? stateApplication.receiveState;
-        const { invalidateDom, prepareActivation } = options;
+        const { prepareActivation } = options;
 
         const cleanups                    = [];
         let disposed = false;
@@ -397,7 +396,6 @@ export class StateFeed extends Context.Service                             ()(
             applicationState.setReach({
               reach: runtime.keyRefused ? "refused" : "unreachable",
             });
-          await invalidateDom();
           await tick();
         }
 
@@ -512,8 +510,8 @@ export class StateFeed extends Context.Service                             ()(
                       .then(
                         async () => {
                           readAnswered = true;
-                          // receiveState waits for document proof and any invalidation
-                          // queued behind it. present alone only stamps first startup.
+                          // receiveState has applied the reading; present alone only
+                          // stamps first startup.
                           await present();
                           // An overtaken candidate may fulfill before the newer candidate
                           // finishes preparing or painting. Only the last applying read
@@ -634,7 +632,6 @@ export class StateFeed extends Context.Service                             ()(
               if (needsReturnPresentation) {
                 // There is no newer state to ask for. Still present what this tab
                 // held before the absence, then protect its new baseline again.
-                yield* Effect.tryPromise(() => invalidateDom());
                 yield* Effect.tryPromise(() => Promise.resolve(present()));
                 yield* Effect.try(() => {
                   if (feedQuiet()) completeReadingReturn(returned);
@@ -686,8 +683,7 @@ export class StateFeed extends Context.Service                             ()(
             // Revealing cached news needs no network round trip. A live page keeps
             // continuity interrupted until its freshness/state answer is presented;
             // offline pages already have their complete reading.
-            void invalidateDom()
-              .then(present)
+            void Promise.resolve(present())
               .then(() => {
                 if (config.offlineInteractive || !serverClient.sessionIsActive())
                   completeReadingReturn(returned);

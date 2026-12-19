@@ -200,12 +200,7 @@ type Placement = ReturnType<typeof createFloatingResponsePlacement>;
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
 type ResponseOptions = Pick<
   AnchoredCommentBoxOptions,
-  | "setReact"
-  | "designModeActive"
-  | "openPageThread"
-  | "createComment"
-  | "refreshThread"
-  | "drawingEdits"
+  "setReact" | "designModeActive" | "openPageThread" | "createComment" | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
   threadHere: ThreadDestinations["threadHere"];
@@ -248,7 +243,6 @@ export function createResponseSurface({
   openPageThread,
   drawModeActive,
   captureActive,
-  refreshThread,
   dismissThreadView,
   pageComment,
   revealResponseHome = null,
@@ -1146,7 +1140,6 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-    refreshThread,
     drawingEdits,
   });
 

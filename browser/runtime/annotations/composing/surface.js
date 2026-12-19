@@ -227,11 +227,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
-
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -248,7 +243,6 @@ export function createResponseSurface({
   openPageThread,
   drawModeActive,
   captureActive,
-  refreshThread,
   dismissThreadView,
   pageComment,
   revealResponseHome = null,
@@ -1146,7 +1140,6 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-    refreshThread,
     drawingEdits,
   });
 

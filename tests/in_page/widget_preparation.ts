@@ -116,11 +116,3 @@ export function prepareOnMount(id: string, name: string): void {
   work.set(id, underWay(name));
   Object.assign(globalThis, { __heldLocalPresentations: work });
 }
-
-/** Whether the page has yet to present its region `region` and a drawing of each
- *  widget `ids` names. */
-export function waitsOn(region: string, ids: string[]): boolean {
-  return (
-    presentationPending().includes(region) && ids.every((id) => drawingsPending(id) > 0)
-  );
-}

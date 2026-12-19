@@ -1,26 +1,16 @@
 /* What tests/browser/test_render_words_watch.py runs inside the page: rendering work
    scheduled by each of the runtime's schedulers (lib/frame-pass.ts, `nextRender`;
-   base/rendering.ts, `afterScript`; and a presenter's stage of the document's pass,
-   base/presentation.ts), as a press or nothing at all asks for it. */
-import { afterScript, createDocumentPass } from "/runtime/check-api.js";
+   base/rendering.ts, `afterScript`), as a press or nothing at all asks for it. */
+import { afterScript } from "/runtime/check-api.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { bindQueuedWork } from "/runtime/lib/queued-work.js";
 
-type Scheduler = "nextRender" | "afterScript" | "presenter";
-type Pass = ReturnType<typeof createDocumentPass>;
-type Handle = ReturnType<Parameters<Pass["stage"]>[0]["attach"]>;
+type Scheduler = "nextRender" | "afterScript";
 
 // A schedule of `scheduler`'s, which runs the job it is given as that scheduler runs
 // rendering work.
 function scheduling(scheduler: Scheduler): (job: () => unknown) => void {
   if (scheduler === "nextRender") return (job) => void nextRender(() => job());
-  if (scheduler === "afterScript") return (job) => afterScript(job);
-  const presentations = createDocumentPass({ bindJob: bindQueuedWork });
-  // This test observes scheduling, so a ticket that accepts the paint is enough: a
-  // partial `Handle`, of which a stage's claim calls only `present`.
-  const attach = () =>
-    ({ present: () => ({ resolve: () => {}, ready: Promise.resolve() }) }) as Handle;
-  return (job) => void presentations.stage({ attach, paint: () => job() }).claim(null);
+  return (job) => afterScript(job);
 }
 
 // The input watch's own capture of passive work (tests/input_work_watch.js), which

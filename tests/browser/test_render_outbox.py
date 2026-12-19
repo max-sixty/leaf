@@ -89,8 +89,9 @@ from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
+from leaf.records import page_data as page_data_model
 from leaf.source.registry.contract import RANK
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -122,7 +123,9 @@ def fail_reading_commit(page, reading, fault):
 def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     serve, held_events
 ):
-    """The rejection publication owes new chrome, even without any widget renderer."""
+    """The rejection publication owes new chrome, even without any widget renderer: from
+    the first task after it, a page that reads as presented no longer draws the refused
+    thread, since the document's root draws the refusal before any task runs."""
     browser, held = held_events
     page = open_page(browser, serve(INLINE_PAGE))
     field = page_comment(page)
@@ -132,17 +135,16 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     expect(page.locator(PANEL_THREAD)).to_contain_text(
         "A message the server will refuse"
     )
-    # Observe the instant after the immutable rejection publishes and seals, before
-    # its queued imperative application. A later settled read cannot see an overclaim.
-    render_outbox.watch_rejection(page)
+    # Observe the first task after the immutable rejection publishes and seals, as a
+    # reader outside the page first can.
+    render_outbox.watch_rejection(page, PANEL_THREAD)
     held.pop().fulfill(
         status=200, json={"ok": False, "final": True, "error": "refused"}
     )
     round_trip(page)
     reading = render_outbox.rejection_presentation.wait(page).json_value()
     assert reading["sealed"] is True, reading
-    assert reading["presented"] is False, reading
-    assert "thread" in reading["pending"], reading
+    assert not (reading["presented"] and reading["shown"]), reading
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
 
@@ -2965,22 +2967,111 @@ export default defineWidget('lf-preparation', Preparation);
     )
 
 
+# A feed bound to page data whose view stands busy over each value it hasn't drawn
+# until `/feed-hold` answers, so the data's delivery, and with it the application of
+# the reading that brings the value, waits on it (effect-widget.js, `Busy`).
+HOLDING_FEED_MODULE = """
+import { Html, Mount, Schema, UiSchema, Effect } from '/vendor/effect-ui.js';
+import { Busy, defineWidget, drawRoot, widgetProps } from '/runtime/effect-widget.js';
+
+const Fetch = Mount.make('test/HoldFeed', { args: { value: Schema.String } }, () =>
+  Effect.promise(() => fetch('/feed-hold')));
+const FeedMessage = UiSchema.TaggedEnum({ Drew: { value: Schema.String } });
+const Feed = Html.component({
+  name: 'HoldingFeed',
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+  model: Schema.Struct({ drawn: Schema.String }),
+  message: FeedMessage,
+}).make({
+  init: ($) => ({ drawn: JSON.stringify($.props.value ?? null) }),
+  update: { Drew: ($, { value }) => $.evolve({ drawn: () => value }) },
+  view: (h, model) => {
+    const value = JSON.stringify(h.props.value ?? null);
+    const waiting = value !== model.drawn;
+    return drawRoot(h, (root) => root.children(
+      h.output.children(model.drawn),
+      waiting
+        ? h.span.key(value).onMount(
+            Fetch({ value }).pipe(Mount.map(() => FeedMessage.Drew({ value }))),
+          )
+        : null,
+      waiting ? Busy(h, { key: value }) : null,
+    ));
+  },
+});
+
+export default defineWidget('lf-feed', Feed);
+"""
+
+
+def _serve_holding_data(serve):
+    """SUGGESTION_PAGE with a feed of the page's `deployments` data that holds each new
+    value's drawing (`HOLDING_FEED_MODULE`)."""
+    feed = {
+        "description": "A project-supplied feed that draws each value once it may.",
+        "attributes": {
+            "properties": {"source": {"type": "string"}},
+            "required": ["id", "source"],
+        },
+        "content": "empty",
+        "inputs": {
+            "rows": {
+                "contract": "deployment-rows",
+                "source": "source",
+                "property": "value",
+            }
+        },
+        "example": '<lf-feed id="feed-example" source="deployments"></lf-feed>',
+    }
+    contract = {
+        "description": "Current deployment status rows.",
+        "schema": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string", "minLength": 1},
+                    "value": {"type": "string"},
+                },
+                "required": ["key", "value"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    url = serve(
+        SUGGESTION_PAGE.replace(
+            '<h1 id="h">Feeder notes</h1>',
+            '<h1 id="h">Feeder notes</h1>'
+            '<lf-feed id="feed" source="deployments"></lf-feed>',
+        ),
+        layer_registry={
+            "lf-feed": feed,
+            "$data": {"contracts": {"deployment-rows": contract}},
+        },
+        layer_widgets={"lf-feed.js": HOLDING_FEED_MODULE},
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Ready"}]
+    )
+    return url
+
+
 def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     browser, serve
 ):
-    """Undo waits during application, then reads accepted truth after a paint fault."""
-    url = _serve_preparing_thread(serve)
+    """Undo waits while a reading is applied, its data still being delivered to the
+    widgets that draw it, then reads accepted truth after a fault in its readiness
+    stamp."""
+    url = _serve_holding_data(serve)
     page = open_page(browser, url)
+    expect(page.locator("#feed output")).to_contain_text("Ready")
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    long_thread(serve.page_dir, "question", "Please add the supporting detail.")
-    told(page)
-    open_panel_thread(page, "question")
     before = page.locator("body").get_attribute("data-lf-reading")
     held_states = []
     page.route("**/api/state*", lambda route: held_states.append(route))
-    preparations = []
-    page.route("**/preparation-content", lambda route: preparations.append(route))
+    drawings = []
+    page.route("**/feed-hold", lambda route: drawings.append(route))
     posts = []
 
     def record_post(route):
@@ -2988,6 +3079,78 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
         route.continue_()
 
     page.route("**/api/event", record_post)
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Draining"}]
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "sug-thistle",
+            "verb": "decide",
+            "detail": {"outcome": "accept"},
+            "answered": True,
+        },
+    )
+    holding(page, held_states, 1, "candidate read")
+    _, candidate = fetch_whole_state(held_states[0])
+    head = candidate["browser"]["views"]["1"]["undo"][0]
+    assert head["event"]["widget"] == "sug-thistle"
+    with page.expect_request("**/feed-hold"):
+        held_states.pop(0).fulfill(json=candidate)
+    holding(page, drawings, 1, "the feed's drawing of the new data")
+    focus.release_focus(page)
+    page.keyboard.press("ControlOrMeta+z")
+    page.title()
+    assert not [event for event in posts if event.get("kind") == "undo"]
+
+    # Fail the candidate's readiness stamp once. This is a required DOM write after
+    # the data's delivery, so accepted truth is already published even though the
+    # application cannot finish.
+    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
+    with page.expect_console_message(
+        lambda message: "injected candidate commit fault" in message.text
+    ):
+        drawings[0].fulfill(status=204)
+    expect(page.locator("body")).to_have_attribute("data-lf-reading", before)
+    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
+    assert not [event for event in posts if event.get("kind") == "undo"]
+
+    undo(page)
+    expect(page.locator("#sug-thistle")).not_to_have_attribute(
+        "data-lf-state", "accept"
+    )
+    undo_posts = [event for event in posts if event.get("kind") == "undo"]
+    assert [event["undoes"] for event in undo_posts] == [head["event"]["id"]]
+    page.unroute("**/api/state*")
+    for route in held_states:
+        route.continue_()
+    reported_browser_errors(
+        page,
+        "leaf: State presentation failed: injected candidate commit fault",
+    )
+
+
+def test_undo_takes_back_the_applied_head_while_a_thread_widget_still_prepares(
+    browser, serve
+):
+    """A reading counts as applied once its state and data stand, whatever its views
+    have still to draw (host/state-application.js), so ⌘Z pressed while a widget in a
+    thread's new message still prepares takes back the head that reading made, at once,
+    with no wait."""
+    url = _serve_preparing_thread(serve)
+    page = open_page(browser, url)
+    suggestion_control(page, "sug-refill", "accept").click()
+    round_trip(page)
+    long_thread(serve.page_dir, "question", "Please add the supporting detail.")
+    told(page)
+    open_panel_thread(page, "question")
+    held_states = []
+    page.route("**/api/state*", lambda route: held_states.append(route))
+    preparations = []
+    page.route("**/preparation-content", lambda route: preparations.append(route))
     append_carried_log_record(
         serve.page_dir,
         {
@@ -3017,41 +3180,24 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, preparations, 1, "thread preparation")
+    # The page has applied the candidate's reading, or one the server took later, as the
+    # answer to one of the page's own gestures can carry (render_probes.py,
+    # `wait_until_ready`).
+    wait_until_ready(page, candidate, through="state")
     focus.release_focus(page)
-    page.keyboard.press("ControlOrMeta+z")
-    page.title()
-    assert not [event for event in posts if event.get("kind") == "undo"]
-
-    # Fail the completed candidate's readiness stamp once. This is a required DOM
-    # write after the preparation await, so accepted truth is already published even
-    # though the presentation proof cannot advance.
-    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
-    with page.expect_console_message(
-        lambda message: "injected candidate commit fault" in message.text
-    ):
-        preparations[0].fulfill(status=204)
-    expect(page.locator("body")).to_have_attribute("data-lf-reading", before)
-    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
-    assert not [event for event in posts if event.get("kind") == "undo"]
-
-    # With the thread put away, one press takes the decision back.
-    page.keyboard.press("Escape")
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
     undo(page)
     expect(page.locator("#sug-thistle")).not_to_have_attribute(
         "data-lf-state", "accept"
     )
-    undo_posts = [event for event in posts if event.get("kind") == "undo"]
-    assert [event["undoes"] for event in undo_posts] == [
-        candidate["browser"]["views"]["1"]["undo"][0]["event"]["id"]
-    ]
+    assert [
+        event["undoes"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "undo"
+    ] == [head["event"]["id"]]
+    preparations[0].fulfill(status=204)
     page.unroute("**/api/state*")
     for route in held_states:
         route.continue_()
-    reported_browser_errors(
-        page,
-        "leaf: State presentation failed: injected candidate commit fault",
-    )
 
 
 def test_an_optimistic_presentation_fault_does_not_change_delivery_result(

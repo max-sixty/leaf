@@ -1391,7 +1391,6 @@ def test_words_a_slow_send_retains_its_input(browser):
     [
         ("nextRender", "passive-first"),
         ("afterScript", "input-first"),
-        ("presenter", "passive-first"),
     ],
 )
 def test_coalesced_rendering_jobs_keep_their_own_input_source(
@@ -1420,8 +1419,7 @@ def test_coalesced_rendering_jobs_keep_their_own_input_source(
     )
 
 
-@pytest.mark.parametrize("scheduler", ["nextRender", "presenter"])
-def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, scheduler):
+def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve):
     """A rendering callback's synchronous turn ends before its uncaptured native await."""
     page = open_page(
         browser,
@@ -1432,7 +1430,7 @@ def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, sche
             )
         ),
     )
-    render_words_watch.tail_on_send(page.locator("#send"), scheduler)
+    render_words_watch.tail_on_send(page.locator("#send"), "nextRender")
     page.locator("#field").fill("This awaited work has no input owner")
     page.locator("#send").click()
     render_words_watch.tail_waits.wait(page)

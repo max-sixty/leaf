@@ -14,10 +14,9 @@ export {
   watchSemantic,
   applicationPresented,
   readApplicationPresentation,
-  presentDocument,
   whenApplicationPresented,
   whenApplicationRegionsPresented,
-  whenDocumentPresented,
+  watchPresentation,
   widgetRegion,
   attachApplicationPresentation,
 } from "./state/semantic-state.js";
@@ -186,6 +185,8 @@ export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
 // conversations about a place.
 export { conversationsAbout, partOver } from "./records/thread/placement.js";
+// Every anchor placed again as the page stands, as a draw that can move one asks.
+export { placeAgain } from "./records/thread/anchor-placement.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export {
@@ -213,7 +214,6 @@ export {
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { createDocumentPass } from "./base/presentation.js";
 export { releaseReachStop } from "./dom/focus.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";

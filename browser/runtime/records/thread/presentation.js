@@ -1,28 +1,24 @@
-/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* Thread presentation across widget outlets, the primary reader and the margin.
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of threads, a package's or the floating panel's, and what a
+   package's reader paints from.
 
    This owner receives records and narrow view capabilities. It never reads delivery,
-   assembles protocol events, or imports state application. It is an epoch presenter of
-   the primary reader: the publication claims its region, and the pass paints the reader
-   once Effect UI has drawn the reading, then has placement place every anchor again,
-   since what the reader drew can hold an element an anchor names, and a claim of the
-   pass may come from a draw no reading carries, as a widget's draw of its data
-   (anchor-placement.js, `placeAgain`). Placement follows what it places itself. Its
-   presentation ticket stands until the widgets of the messages that reader drew are
-   presented, which no surface's drawing waits for. Which outlet draws each thread is
-   state (outlets.js), and each outlet draws the threads placement seats in it
-   (inline.js). The region's reading holds everything of Leaf's the paint draws from
-   (`readRegion`), so a change to any of it claims the region, and the paint, before and
-   after it waits for preparation, draws from that reading alone. When each message was
-   said its drawing follows itself (transcript.js, `SaidTime`). A caller that must wait
-   for a paint before it places a thread claims it through `present`.
-   The pass paints no other owner's region: what placement decides about a thread
-   reaches the margin as readings the margin's paint follows (anchor-placement.js
-   `placedAt`, outlets.js `seatedThreadsAtom`), and the page's geometry hears each move
-   (anchor-placement.js, `placed`).
-   A user in a thread the pass moves, and the reply they write there, go on where it
-   stands, as the reading of where threads are drawn moves them, not this pass
+   assembles protocol events, or imports state application. One reader is the page's
+   primary at a time (records/thread/destination.js), and a route asks it to open a
+   thread (`reveal`). A package's reader paints its parts of threads in the Mount that
+   draws its outlets (threads.js, `PrimaryReader`), from the reading below
+   (`readerReading`), through its registration's `paint`: the reader draws its parts,
+   then has placement place every anchor again, since what it drew can hold an element
+   an anchor names (anchor-placement.js, `placeAgain`), and its paint ends once the
+   widgets of the messages it drew have presented, which no surface's drawing waits
+   for. A paint that fails cancels the reader, which says so (`onFailure`), and the
+   failure goes to the Mount that asked for it. The floating panel's reader draws no
+   parts: its view draws its card of the thread as the document's root draws every
+   other surface, so nothing paints it. Which outlet draws each thread is state
+   (outlets.js), and each outlet draws the threads placement seats in it (inline.js).
+   When each message was said its drawing follows itself (transcript.js, `SaidTime`).
+   A user in a thread a move takes elsewhere, and the reply they write there, go on
+   where it stands, as the reading of where threads are drawn moves them
    (records/thread/destination.js, `carry`). */
-import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { threadCollectionAtom } from "./state.js";
 import {
@@ -33,11 +29,8 @@ import {
 import { declareOutletSide } from "./surfaces.js";
 
 import { surfaceContext } from "./inline.js";
-import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
+import { whenWidgetsPresented } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { authoredScope, pageDocument } from "../../readings/passages.js";
-import { inChrome } from "../../base/ui-marks.js";
-import { LAYOUT } from "../../lib/widget-events.js";
 import { placeAgain } from "./anchor-placement.js";
 
 
@@ -45,14 +38,39 @@ import { placeAgain } from "./anchor-placement.js";
 
 
 
-const NO_PARTS                       = Object.freeze([]);
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
  *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
- *  (`PrimaryParts`), how it opens a thread (`reveal`), and which threads it takes by its
- *  own choice, read through `get` (`takes`), where it declines some, as the floating
- *  panel declines a thread about a passage under the cards choice
- *  (records/thread/destination.js). */
+ *  (`PrimaryParts`), how it opens a thread (`reveal`), which threads it takes by its own
+ *  choice, read through `get` (`takes`), where it declines some, as the floating panel
+ *  declines a thread about a passage under the cards choice
+ *  (records/thread/destination.js), and how its reader asks to paint again (`paint`),
+ *  which the Mount that paints it answers, as a part's news or words change. */
+
+
+
+
+
+
+
+
+
+
+/** What a package's reader paints from, read through `get` with `parts`, the outlets
+ *  its view draws: each field one value its paint draws from, so a reading that leaves
+ *  every one as it was asks for no paint. The threads and the page's phase, which the
+ *  collection carries; the outlets; what the reader's places hold of each thread
+ *  (primary-reader.ts, `readerHoldsAtom`); the document shown, whose descriptors say
+ *  which widgets a message draws; and the surface context (inline.js,
+ *  `surfaceContext`). Before the page has read the log, an epoch with no thread draws
+ *  the same line about waiting, and such epochs leave the collection as it was. */
+const readerReading = (get          , parts                      ) => ({
+  collection: get(threadCollectionAtom),
+  parts,
+  held: get(readerHoldsAtom),
+  document: get(runtimeAtoms.document),
+  ...surfaceContext(get),
+});
 
 
 
@@ -79,120 +97,55 @@ const NO_PARTS                       = Object.freeze([]);
 
 
 
+
+
+
+
+
+// Paints `reader` from `reading`: prepares it, draws its parts, has placement place
+// every anchor again and says the parts have drawn (`drawn`), then waits for the widgets
+// of the messages it drew. A newer paint supersedes it, and a failed one cancels the
+// reader, which leaves its seats as they stood.
+async function paintReader(
+  reader               ,
+  reading               ,
+  drawn            ,
+) {
+  if (!reader.owner.isConnected) return;
+  const { collection, agent, ready, gestured } = reading;
+  let candidate                                       = null;
+  let widgets                   ;
+  try {
+    candidate = reader.prepare(
+      { agent, ready, gestured },
+      collection,
+      reading.document,
+      reading.parts,
+    );
+    if (!candidate?.current()) return;
+    widgets = await candidate.paint();
+  } catch (error) {
+    if (!candidate || candidate.current()) reader.cancel();
+    throw error;
+  }
+  if (!candidate.current()) return;
+  placeAgain();
+  drawn();
+  await whenWidgetsPresented(widgets);
+}
 
 export function createThreadPresentation({
   surfaceView,
-  pageGeometry,
   onPrimaryChange,
 }
 
 
 
 
-
  ) {
-  let primary                                                                      =
-    null;
+  let primary                             = null;
 
-  // The stage's reading, each field one value the paint draws from, so a reading that
-  // leaves every one as it was claims nothing (`documentStage`). A publication claims
-  // the region as it moves the threads and the page's phase, which the collection
-  // carries, the document shown, whose descriptors say which widgets a message draws,
-  // or a part of the surface context (inline.js, `surfaceContext`). Before the page has
-  // read the log, an epoch with no thread draws the same line about waiting, and
-  // repainting the reader to say it again is work done ahead of the first paint the user
-  // is waiting on; such epochs leave the collection as it was, so they claim nothing. A
-  // thread the user starts in that window is drawn, and so is its removal, the refusal
-  // of the last send included. A caller that asks for the reading directly, through
-  // `present`, gets it: every phase owes a reading when asked.
-  const readRegion = (get          ) => ({
-    collection: get(threadCollectionAtom),
-    // The outlets the primary reader's view draws, which it draws parts of threads in,
-    // and what its place holds of each thread (primary-reader.ts, `readerHoldsAtom`).
-    parts: primary?.parts(get) ?? NO_PARTS,
-    held: get(readerHoldsAtom),
-    document: get(runtimeAtoms.document),
-    ...surfaceContext(get),
-  });
-
-  const presenter = documentStage({
-    region: "thread",
-    reading: readRegion,
-    paint: (reading, current) => renderReading(reading, current),
-  });
-
-  const present = () => presenter.present();
   declareOutletSide(surfaceView.composition);
-  // Authored content that says its layout changed (`lf-layout`) asks for a pass: its
-  // parts can move or be replaced without a publication, so a primary reader finds the
-  // outlets it draws in again, and placement then places what a box opened or closed
-  // shows or hides. That is the page, and a message's markup, whose authored document is
-  // its body (`authoredScope`) though it stands in the runtime's chrome. The chrome's own
-  // scaffolding holds no outlet, so a Threads card opening or closing asks for none.
-  const asksForPass = (event       ) => {
-    const target = event.target;
-    if (!(target instanceof Node)) return;
-    if (inChrome(target) && authoredScope(target) === pageDocument()) return;
-    void present();
-  };
-  const layer = Layer.effectDiscard(
-    Effect.acquireRelease(
-      Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
-      () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
-    ),
-  );
-
-  // Interruption from a superseding claim or disconnect aborts preparation and cancels
-  // surface callbacks without touching the primary reader's live DOM; an actual failure
-  // cleans up and retains prior seats.
-  function renderReading(
-    reading         ,
-    current               ,
-  )                               {
-    const abort = new AbortController();
-    const { collection, agent, ready, gestured } = reading;
-    const context = { agent, ready, gestured };
-
-    return Effect.gen(function* () {
-      const primaryCandidate = primary?.owner.isConnected
-        ? primary.reader.prepare(
-            context,
-            collection,
-            reading.document,
-            abort.signal,
-            reading.parts,
-          )
-        : null;
-
-      if (!current()) return;
-
-      // The primary reader draws its words before the seats draw theirs; the widgets of
-      // the messages it drew are presented after both (primary-reader.js, `paint`), so a
-      // seat showing what the user asked for waits on no widget the reader holds.
-      const readerWidgets = primaryCandidate?.current()
-        ? yield* Effect.tryPromise({
-            try: () => primaryCandidate.paint(),
-            catch: (error) => error,
-          })
-        : [];
-
-      if (!current()) return;
-      // What the reader drew can hold an element an anchor names, and the page may have
-      // moved without a publication, as a widget drawing its data does.
-      placeAgain();
-      pageGeometry.pageShifted();
-      yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
-    }).pipe(
-      Effect.onError((cause) =>
-        Effect.sync(() => {
-          abort.abort();
-          if (Cause.hasInterruptsOnly(cause)) return;
-          if (!current()) return;
-          primary?.reader.cancel();
-        }),
-      ),
-    );
-  }
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
   // chrome registers one that yields (`registerChromeThreadPresentation`, which the
@@ -201,24 +154,23 @@ export function createThreadPresentation({
   // defaults, and the chrome's returns when it leaves. `primary` says which holds it. The
   // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
   // taking its place the conversation it shows, which runs once the package holds its
-  // registration, as that reader may ask it to present.
+  // registration, as that reader may ask it to open a thread.
   const attachPresentation = (
     owner         ,
-    { parts, held, reveal, takes }                  ,
+    { held, laidOut, reveal, takes, paint }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(
       owner,
-      { ...(held && { held }) },
+      { ...(held && { held }), ...(laidOut && { laidOut }) },
       surfaceView,
-      () => present(),
+      () => paint?.() ?? Promise.resolve(),
       { ...(onFailure ? { onFailure } : {}) },
     );
-    const registration = { owner, open: reveal, reader, parts, takes };
+    const registration = { owner, open: reveal, reader, takes };
     primary = registration;
     onPrimaryChange?.();
-    void present();
     return {
       reader,
       detach() {
@@ -226,7 +178,6 @@ export function createThreadPresentation({
         primary = null;
         onPrimaryChange?.();
         reader.unregister();
-        void present();
       },
     };
   };
@@ -259,13 +210,12 @@ export function createThreadPresentation({
         if (authored === entry) handOff();
       });
   };
-  // A package's reader whose pass failed holds nothing: its threads, and the asks in
+  // A package's reader whose paint failed holds nothing: its threads, and the asks in
   // them, would stand in no surface the user can reach, and opening one would ask the
   // failed reader again. So it gives the place back to the chrome's, whose floating
   // panel draws them, until the package asks to draw again (`update`), when it takes
   // the place, and the thread open in the panel, back. It gives way on the next frame,
-  // once the failed pass has rejected the `update` that asked for it, unless a later
-  // pass of its own has painted by then.
+  // unless a later paint of its own has drawn by then.
   const fallBack = (entry                   ) => {
     if (authored !== entry || !entry.attached?.reader.failed) return;
     entry.attached.detach();
@@ -284,11 +234,15 @@ export function createThreadPresentation({
       get primary() {
         return Boolean(entry.attached);
       },
+      read: (get          ) => readerReading(get, spec.parts(get)),
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
         if (release) entry.attached?.reader.release();
-        return present();
       },
+      paint: (reading               , drawn = () => {}) =>
+        active && entry.attached
+          ? paintReader(entry.attached.reader, reading, drawn)
+          : Promise.resolve(),
       unregister() {
         if (!active) return;
         active = false;
@@ -311,8 +265,6 @@ export function createThreadPresentation({
   };
 
   return {
-    layer,
-    present,
     primaryPresentation: () => primary,
     registerThreadPresentation: (owner         , spec                  ) =>
       presentThreads(owner, spec, takePlace),

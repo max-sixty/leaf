@@ -76,6 +76,7 @@ import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
@@ -92,7 +93,6 @@ import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
   attachApplicationPresentation,
-  presentDocument,
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
@@ -686,7 +686,6 @@ export function comparisonChanges(
 export function createVersionController({
   initialDocument,
   openThread,
-  refreshThread,
   midComposition,
   hasPending,
   readAndApply,
@@ -697,7 +696,6 @@ export function createVersionController({
   // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
   versionsShown,
 }
-
 
 
 
@@ -722,7 +720,6 @@ export function createVersionController({
 
   const continuity = createVersionContinuity({
     openThread,
-    refreshThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -852,7 +849,7 @@ export function createVersionController({
           await afterDraw(() => {});
           ticket.resolve(undefined);
           await ticket.ready;
-          void presentDocument();
+          placeAgain();
         } finally {
           region.disconnect();
         }

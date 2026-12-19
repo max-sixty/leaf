@@ -168,7 +168,6 @@ test("a return stays interrupted until its refreshed reading is actually present
         t,
         {
           stateInHand: () => runtime.state,
-          invalidateDom: async () => {},
           receiveState,
           prepareActivation: async () => null,
         },
@@ -260,7 +259,6 @@ test("the page asks for no reading it already has in hand", async (t) => {
     t,
     {
       stateInHand: () => inHand ?? runtime.state,
-      invalidateDom: async () => {},
       receiveState,
       prepareActivation: async () => null,
     },
@@ -391,7 +389,6 @@ test("a read waits while the news answers and ends when a look does not", async 
     t,
     {
       stateInHand: () => runtime.state,
-      invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
@@ -462,7 +459,6 @@ test("another page's change reads the list of pages only while subscribed, never
     t,
     {
       stateInHand: () => runtime.state,
-      invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
@@ -597,7 +593,6 @@ test("a read of the list still out ends when the news names another or hears not
     t,
     {
       stateInHand: () => runtime.state,
-      invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
@@ -919,7 +914,6 @@ test("stalled state and news response bodies abort on cancellation and free the 
     t,
     {
       stateInHand: () => runtime.state,
-      invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
@@ -1024,7 +1018,6 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     t,
     {
       stateInHand: () => runtime.state,
-      invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },

@@ -91,21 +91,6 @@ function boundary(app, event, thread, dispatch, actionForWidget, post) {
 }
 void boundary;
 
-/** @param {typeof import("../runtime/state/semantic-state.js").documentStage} stage
- * @param {boolean} enabled */
-function presenterBoundary(stage, enabled) {
-  stage({
-    region: "typed-reading",
-    reading: () => (enabled ? { count: 1 } : null),
-    paint(value, current) {
-      // @ts-expect-error The paint receives the reading's value, never any.
-      void value.missing;
-      return current() ? value.count : 0;
-    },
-  });
-}
-void presenterBoundary;
-
 /** @param {typeof import("../runtime/state/activity-words.js").pageStatus} pageStatus
  * @param {typeof import("../runtime/state/activity-words.js").statusModel} statusModel
  * @param {import("../runtime/base/state-atom.js").AtomRead} get

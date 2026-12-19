@@ -27,6 +27,7 @@ test("Thread destinations without a page preview retain canonical targets and sh
   shadow.append(thread);
   document.body.append(owner);
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: (_get, id) => (id === thread.dataset.lfThread ? { place: owner } : null),
   });
@@ -465,14 +466,14 @@ test("superseding a blocked primary destination completes its prior navigation",
       let calls = 0;
       let primary = {
         owner: workspace,
-        open: () => {},
+        open: () =>
+          ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
         reader: {
-          update: () =>
-            ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
           destination: () => null,
         },
       };
       const router = createThreadDestinations({
+        placeFirst: () => {},
         placedAt: () => null,
         primaryPresentation: () => primary,
       });
@@ -498,7 +499,7 @@ const drawnPassage = () =>
 // with no `takes` (null), as a package's reader does, as the floating panel takes a
 // thread about a passage under the panel choice, and otherwise only as Leaf's placement:
 // its view shown once `opening` resolves, or at once where there is none, and drawn once
-// `updating` resolves; it throws as it is asked while `throwing()` says so. The margin's
+// `updating` resolves after it; it throws as it is asked while `throwing()` says so. The margin's
 // card stands for a thread while `stands` says so, and opens for it once asked (`opened`,
 // the reader each open recorded, and `cardOpens`, which resolves at the next). The
 // returned `requests` are the threads the primary was asked to open. The destinations'
@@ -527,15 +528,15 @@ async function placingRouter({
     open: (key) => {
       requests.push(key);
       if (throwing()) throw new Error("the reader failed");
-      return opening ?? undefined;
+      return (opening ?? Promise.resolve()).then(() => updating);
     },
     reader: {
-      update: () => updating,
       destination: () => view,
       ownsDestination: (node) => node === view,
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
     primaryPresentation: () => primary,
@@ -793,6 +794,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
   };
   const opened = [];
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
     primaryPresentation: () => primary,
@@ -832,7 +834,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
   }
 });
 
-test("a primary reader returning a thenable waits for layout before update and destination", async () => {
+test("a primary reader returning a thenable is drawn in before its destination is read", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
@@ -852,15 +854,15 @@ test("a primary reader returning a thenable waits for layout before update and d
       };
     },
     reader: {
-      update: () => {
-        events.push("update");
-        return Promise.resolve();
+      destination: () => {
+        events.push("destination");
+        return view;
       },
-      destination: () => view,
       ownsDestination: (node) => node === view,
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
@@ -871,7 +873,7 @@ test("a primary reader returning a thenable waits for layout before update and d
   assert.deepEqual(events, ["reveal"]);
   layoutReady.resolve();
   assert.equal(await opening, view);
-  assert.deepEqual(events, ["reveal", "update"]);
+  assert.equal(events[1], "destination");
   workspace.remove();
 });
 
@@ -891,14 +893,15 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
       request.signal.addEventListener("abort", () => {
         aborted = true;
       });
+      return blocked.promise;
     },
     reader: {
-      update: () => blocked.promise,
       destination: () => view,
       ownsDestination: (node) => node === view,
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
@@ -1538,21 +1541,19 @@ test("a message part draws the pass that paints, and a preparation superseded or
     reader.unregister();
     owner.remove();
   });
-  const never = new AbortController().signal;
   // What the reader draws by: a page that has read the log, with no gesture in flight.
   const CONTEXT = { agent: "the agent", ready: true, gestured: [] };
-  const prepare = (reading, signal = never) =>
-    reader.prepare(CONTEXT, reading, NO_DOCUMENT, signal, parts(reading));
+  const prepare = (reading) =>
+    reader.prepare(CONTEXT, reading, NO_DOCUMENT, parts(reading));
   await prepare(collection("First answer")).paint();
   await afterTask();
   assert.match(outlet.textContent, /First answer/);
 
   for (const abandoned of ["superseded", "cancelled"]) {
-    const cancellation = new AbortController();
-    const pending = prepare(collection("Never drawn"), cancellation.signal);
+    const pending = prepare(collection("Never drawn"));
     let accepted;
     if (abandoned === "superseded") accepted = prepare(collection("Drawn answer"));
-    else cancellation.abort();
+    else reader.cancel();
     assert.equal(pending.current(), false, "a preparation abandoned paints nothing");
     await afterTask();
     assert.doesNotMatch(outlet.textContent, /Never drawn/);

@@ -385,8 +385,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
 
 // A reading of where a thread stands, as the margin's reading of each thread is, hears
 // the thread placed and placed again though it was made before placement read the
-// thread, since the document pass reads the margin's reading before the thread pass
-// places.
+// thread, since the margin may read before placement places.
 test("a reading of a thread's placement hears a thread placement read after it", async () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
@@ -911,7 +910,7 @@ test("a change places again only the threads under the quote it moved, and reads
 // copy's words of its own, still moves it (readings/quote-search.js, `told`): words put
 // between a quote's words, words put into the context that tells two copies apart, a
 // block emptied between a quote's halves, and words that make a second copy. Each is
-// heard as the walk tells it, with no thread pass after it.
+// heard as the walk tells it, with no placement asked for after it.
 for (const [what, markup, anchoring, change] of [
   [
     "words put between a quote's words",

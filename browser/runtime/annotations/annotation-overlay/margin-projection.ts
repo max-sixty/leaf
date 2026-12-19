@@ -108,7 +108,7 @@ import {
   standsWithheld,
   unregisterMarginRow,
 } from "./margin-layout.js";
-import { standHome, type CutHome, type LaneHome } from "./margin-carriers.js";
+import type { CutHome, LaneHome } from "./margin-carriers.js";
 import { foldedRowsAtom } from "./pin-seating.js";
 
 import {
@@ -1904,7 +1904,6 @@ export function createMarginProjection({
     row: rowReading,
     homes: railHomes,
     homesDrawn,
-    standHome,
     landing: landingFor,
     asked: askedOnRail,
     // The margin puts the user on a contributed control by revealing the pin a hidden

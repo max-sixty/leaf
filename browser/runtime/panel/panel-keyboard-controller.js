@@ -91,8 +91,7 @@ export function isLatestVersionOffered(reading                 )          {
 
 
 export function createPanelKeyboardController({
-  host,
-  opened,
+  box,
   focusLeaf,
   inPanel,
   underPanel,
@@ -133,6 +132,8 @@ export function createPanelKeyboardController({
   // back onto the page. Each step is a command of its own, so a press names the step it
   // was read for.
   const closes = (get          ) => {
+    const host = box()?.host;
+    if (!host) return null;
     const trail = getTrail(get);
     // Whether the user is in the panel, whom closing what they are in hands back.
     const inside = inPanel(get);
@@ -206,35 +207,36 @@ export function createPanelKeyboardController({
     };
   };
   // The step stands open from anywhere on the page, and is the panel's own from inside it.
-  declareKeys(
-    Atom.make((get)                      => {
-      const step = closes(get);
-      return step
-        ? [
-            {
-              scope: "panel",
-              title: null,
-              stands: "open",
-              rows: [
-                {
-                  command: step.id,
-                  title: step.title,
-                  keys: ["Escape"],
-                  does: "runs",
-                },
-              ],
-            },
-          ]
-        : [];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    // The step the press was read for, while the panel still offers it.
-    (row, _scope, binding) => {
-      const step = closes(readAtom);
-      if (step?.id !== row.command) return;
-      step.out();
-      sayRan(row, binding);
-    },
-  );
+  const escapeStep = () =>
+    declareKeys(
+      Atom.make((get)                      => {
+        const step = closes(get);
+        return step
+          ? [
+              {
+                scope: "panel",
+                title: null,
+                stands: "open",
+                rows: [
+                  {
+                    command: step.id,
+                    title: step.title,
+                    keys: ["Escape"],
+                    does: "runs",
+                  },
+                ],
+              },
+            ]
+          : [];
+      }).pipe(Atom.withEquality(Equal.equals)),
+      // The step the press was read for, while the panel still offers it.
+      (row, _scope, binding) => {
+        const step = closes(readAtom);
+        if (step?.id !== row.command) return;
+        step.out();
+        sayRan(row, binding);
+      },
+    );
 
   const isRestFolded = (get          ) =>
     isAnchored(get) ? isFolded(get) : get(restAtom) === "mark";
@@ -335,59 +337,60 @@ export function createPanelKeyboardController({
   // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
   // On view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g M` and `g A`
   // open each list by name.
-  declareKeys(
-    Atom.make((get)                      => {
-      const folded = isRestFolded(get);
-      const anchored = isAnchored(get);
-      const closesLeaf = leafCloses(get);
-      return [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: [
-            ...DOORS.map((door) => doorRow(get, door)),
-            ...get(versionRows),
-            {
-              command: LEAF,
-              title: closesLeaf ? "close" : LEAF_PRESSES[leafOpensNow(get)],
-              description:
-                "Press the Leaf icon: the list its marks point at, or the menu",
-              keys: ["o"],
-              does: "runs",
-            },
-            {
-              command: FOLD,
-              title: folded ? "unfold" : "fold",
-              keys: ["."],
-              does: folded || !anchored || canCloseRow(get) ? "runs" : "unavailable",
-              ...(anchored
-                ? {}
-                : {
-                    touch: {
-                      words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
-                      group: "page",
-                    },
-                  }),
-            },
-          ],
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    // A press runs what the row's control does: the Leaf icon's press, the corner mark's fold,
-    // or the door the Leaf icon opens. Versions' keys are listed here for their keys alone, and
-    // run in Versions.
-    (row, _scope, binding) => {
-      if (row.listed === "keys") return;
-      sayRan(row, binding);
-      if (row.command === FOLD) foldPanel();
-      else if (row.command === LEAF) pressLeaf();
-      else {
-        const door = DOORS.find(({ command }) => command === row.command);
-        if (door) openDoor(door.opens);
-      }
-    },
-  );
+  const pageRows = () =>
+    declareKeys(
+      Atom.make((get)                      => {
+        const folded = isRestFolded(get);
+        const anchored = isAnchored(get);
+        const closesLeaf = leafCloses(get);
+        return [
+          {
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              ...DOORS.map((door) => doorRow(get, door)),
+              ...get(versionRows),
+              {
+                command: LEAF,
+                title: closesLeaf ? "close" : LEAF_PRESSES[leafOpensNow(get)],
+                description:
+                  "Press the Leaf icon: the list its marks point at, or the menu",
+                keys: ["o"],
+                does: "runs",
+              },
+              {
+                command: FOLD,
+                title: folded ? "unfold" : "fold",
+                keys: ["."],
+                does: folded || !anchored || canCloseRow(get) ? "runs" : "unavailable",
+                ...(anchored
+                  ? {}
+                  : {
+                      touch: {
+                        words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
+                        group: "page",
+                      },
+                    }),
+              },
+            ],
+          },
+        ];
+      }).pipe(Atom.withEquality(Equal.equals)),
+      // A press runs what the row's control does: the Leaf icon's press, the corner mark's fold,
+      // or the door the Leaf icon opens. Versions' keys are listed here for their keys alone, and
+      // run in Versions.
+      (row, _scope, binding) => {
+        if (row.listed === "keys") return;
+        sayRan(row, binding);
+        if (row.command === FOLD) foldPanel();
+        else if (row.command === LEAF) pressLeaf();
+        else {
+          const door = DOORS.find(({ command }) => command === row.command);
+          if (door) openDoor(door.opens);
+        }
+      },
+    );
   const doors = {
     user: { shows: onMeShown },
     versions: { shows: versionsShown },
@@ -412,12 +415,14 @@ export function createPanelKeyboardController({
   // passage of the thread the view shows leaves the view standing (`ownPassage`).
   const standsOver = (where                 , landed                ) => {
     const holder = placeHolder(where);
-    const box = landed ?? placeBox(where);
+    const landing = landed ?? placeBox(where);
+    const opened = box()?.opened;
     return Boolean(
       getTrail(readAtom).length &&
+      opened &&
       holder &&
-      covered(box, holder) &&
-      overlaps(box, opened.getBoundingClientRect()),
+      covered(landing, holder) &&
+      overlaps(landing, opened.getBoundingClientRect()),
     );
   };
   // Whether `where` stands in the place of the thread the view shows.
@@ -466,15 +471,26 @@ export function createPanelKeyboardController({
     setRest("mark");
     getService(Notifications).announce("Folded to the Leaf icon");
   }
-  onCurrentLocation((node, cause) => {
-    if (!node || cause === "drop" || underPanel(node)) return;
-    if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
-    else if (cause === "step" && standsOver(node, landedBox(node))) close();
-    giveWay(node);
-  });
+  const giveWayAt = () =>
+    onCurrentLocation((node, cause) => {
+      if (!node || cause === "drop" || underPanel(node)) return;
+      if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
+      else if (cause === "step" && standsOver(node, landedBox(node))) close();
+      giveWay(node);
+    });
+
+  // The panel's keys and its giving way, while its box stands (floating-panel.js,
+  // `bind`), which go with the box.
+  function bind() {
+    const stops = [escapeStep(), pageRows(), giveWayAt()];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }
 
   return {
     clearFor,
     doors,
+    bind,
   };
 }

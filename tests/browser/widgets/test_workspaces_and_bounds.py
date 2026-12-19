@@ -404,6 +404,14 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
         ),
     )
     resized(page, 390, 844)
+    # The body starts at the header's foot, so the queue's bar starts where it sticks,
+    # short only of its frame's 1px border: a scroll moves the item under the bar rather
+    # than first sliding the bar up a margin.
+    bar = page.locator("#queue > .lf-tabbar")
+    at_rest = bar.bounding_box()["y"]
+    page.evaluate("() => scrollTo(0, 40)")
+    assert abs(bar.bounding_box()["y"] - at_rest) < 2, (bar.bounding_box(), at_rest)
+    page.evaluate("() => scrollTo(0, 0)")
     button = page.locator("#left").get_by_role("button", name="Next On Me")
     before = button.bounding_box()
     button.click()

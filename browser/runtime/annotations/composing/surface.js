@@ -1823,11 +1823,10 @@ export function createResponseSurface({
  *  (dom/geometry.js, `whenChanges`), so a scroll, a resize or a change of the page's
  *  layout that takes it out of the user's sight or brings it back publishes again.
  *
- *  The surface is made with the chrome, after the document's root has built this Layer
- *  (application.js, `mountChrome`), so the Layer reaches it through `surface` and reads
- *  nothing of it until it has mounted (`anchoredCommentBoxStands`). That is a bridge:
- *  once the chrome's controllers join the root's Layer, the surface is a service this
- *  Layer requires (notes/effect-ui-transition.md, 2a step 3, C1). */
+ *  The Layer reaches the surface the application makes through `surface`, and reads
+ *  nothing of it until the surface has mounted its listeners
+ *  (`anchoredCommentBoxStands`). That is a bridge: the surface becomes a service this
+ *  Layer requires (notes/effect-ui-transition.md, 2a step 3, C1b). */
 export const showWhereCommentGoes = (
   surface                                                                     ,
 ) =>

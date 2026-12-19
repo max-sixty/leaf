@@ -58,7 +58,6 @@ import {
   Html,
   HtmlCommand,
   Layer,
-  Option,
   Schema,
   Stream,
   Subscription,
@@ -372,12 +371,10 @@ const measured = Subscription.make("CaptureArea.window", null, () =>
 // Each event of the press the pointer claim holds for the capture.
 const pointed = Subscription.make("CaptureArea.pointer", null, () =>
   Stream.unwrap(
-    Effect.map(Effect.serviceOption(PointerClaim), (claim) =>
-      Option.match(claim, {
-        onNone: () => Stream.empty,
-        onSome: ({ area }) => Stream.map(area, (event) => AreaMessage.Pointed(event)),
-      }),
-    ),
+    Effect.gen(function* () {
+      const { area } = yield* PointerClaim;
+      return Stream.map(area, (event) => AreaMessage.Pointed(event));
+    }),
   ),
 );
 // The user choosing a native editor elsewhere starts a new task, which ends the capture

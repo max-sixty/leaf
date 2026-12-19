@@ -8,6 +8,34 @@
    host/app-services.js's, and the page's thread acts (records/thread/actions.js,
    `ThreadActions`).
 
+   It makes every owner before the document's root draws, the chrome's controllers
+   among them; work an owner does on what a view draws binds where the view mounts, as
+   the floating panel binds to its box (panel/panel-host.js, `PanelHost`). Owners that
+   act through one another are made in one order and reach those made after them
+   through closures. Each such cycle stands for a fact the two share, which a redesign
+   would make state both read:
+   - the floating panel and the comment surface (`commentOnTarget`; `pageComment`,
+     `revealResponse`): where the comment box stands, and the page field's opening;
+   - the floating panel and select mode (`searchPageText`, `pageSearchOpen`;
+     `searchPanel`): the page search's opening and words (state/page-search.js);
+   - the comment surface and the reactions (`setReact`, `isReactArmed`; `response`):
+     whether reactions stand armed on the box's target;
+   - the comment surface and drawing (`drawingEdits`; `draftDrawing`,
+     `openAnchoredDrawing`): the draft's drawing;
+   - the aim with select mode, drawing and Design mode, and page geometry with Design
+     mode (`refreshAim`, `pageShifted`; `selectMode`, `drawModeActive`,
+     `designMode`): the page mode standing (dom/page-modes.js);
+   - anchor travel, the thread destinations and the thread presentation
+     (`threadFocusTarget`; `scrollToThread`, `revealThread`, `arrive`;
+     `primaryPresentation`, `primaryChanged`): a thread's opening and where it is drawn
+     (records/thread/destination.js), with travel's landing issued as a Command;
+   - anchor travel and the floating panel, through Resume writing and the On Me walk
+     (`clearFor`; `arriveEditor`, `arrive`): where travel lands, which the panel gives
+     way to;
+   - the margin's overlay and the floating panel (`openInPanel`; the panel's Show on
+     page through the destinations): the choice of threads in the panel
+     (records/thread/threads-in-panel.js) and the thread's opening.
+
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
@@ -108,6 +136,7 @@ import { createDesignMode } from "./annotations/design.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
+import { panelControllerLayer } from "./panel/panel-host.js";
 import {
   openPageMap,
   pageMapDialogContains,
@@ -245,8 +274,7 @@ function createApplication({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: (under) => overlay?.marginThread(under) ?? null,
-    // A click before the chrome mounts, as a script's during startup, means nothing.
-    pageClick: (event) => responseSurface?.pageClick(event) ?? false,
+    pageClick: (event) => responseSurface.pageClick(event),
   });
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
@@ -496,7 +524,8 @@ function createApplication({
       advance: (from, to) => threadDestinations.advance(from, to),
       release: (key) => threadDestinations.release(key),
     },
-    // The reactions are made with the chrome, after the margin they stand in.
+    // The reactions are made with the chrome's controllers, after the margin they
+    // stand in.
     yieldReactions: () => reactions.putAway(false),
   });
   threadDestinations = createThreadDestinations({
@@ -703,128 +732,113 @@ function createApplication({
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
 
-  let goToSequence: ReturnType<typeof createGoToSequence>;
+  // The chrome's controllers, made before the document's root draws. Each acts on what
+  // its view draws once the view stands: the floating panel binds to its box as the box
+  // mounts (panel/panel-host.js, `PanelHost`).
+  items = createQuestionView({
+    focusForNavigation,
+    arrive: anchorTravel.arrive,
+    openPageThread,
+    // The controls that act for a widget where a surface shows them now: each action
+    // its contributions offer, as the margin's Accept and Reject for a suggestion.
+    sourceControls: (source) =>
+      [...contributionEntries()].flatMap((offered) =>
+        offered.source() === source
+          ? offered.reading.entries.flatMap((entry) =>
+              entry.behavior === "status"
+                ? []
+                : (offered.registration.control(entry.key, null, true) ?? []),
+            )
+          : [],
+      ),
+  });
+  onListWalk = createOnListWalk({
+    arriveAtRecord: items.arriveAtRecord,
+    arriveAtThread: navigation.arriveAtThread,
+    arrive: anchorTravel.arrive,
+  });
+  createChangeWalk();
 
-  // Defer the chrome's controllers until `mountDocument` has published the document's
-  // complete service context once and its root has drawn the chrome, the floating
-  // panel among it, which the panel's controller binds to (panel/panel-host.js).
-  function mountChrome() {
-    items = createQuestionView({
-      focusForNavigation,
-      arrive: anchorTravel.arrive,
-      openPageThread,
-      // The controls that act for a widget where a surface shows them now: each action
-      // its contributions offer, as the margin's Accept and Reject for a suggestion.
-      sourceControls: (source) =>
-        [...contributionEntries()].flatMap((offered) =>
-          offered.source() === source
-            ? offered.reading.entries.flatMap((entry) =>
-                entry.behavior === "status"
-                  ? []
-                  : (offered.registration.control(entry.key, null, true) ?? []),
-              )
-            : [],
-        ),
-    });
-    onListWalk = createOnListWalk({
-      arriveAtRecord: items.arriveAtRecord,
-      arriveAtThread: navigation.arriveAtThread,
-      arrive: anchorTravel.arrive,
-    });
-    createChangeWalk();
+  floatingPanel = createFloatingPanel({
+    pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
+    searchPageText: (value) => targets.search(value),
+    read,
+    threadActions,
+    registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
+    onListActions,
+    onMe: onListWalk.onMe,
+    withdraw: undo.withdraw,
+    openThreadSubject: (id, options) =>
+      threadDestinations.openThreadSubject(id, options),
+    showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
+    threadOpening: threadDestinations,
+    // Resume writing is built once the thread destinations it reveals in stand.
+    resumeDraft: (context) => writingResume.resumeDraft(context),
+    messageCommands: inlineView,
+    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
+  });
+  // The box that writes a page comment is the floating panel's field.
+  const pageCommentBox = floatingPanel.pageComment;
+  const passageSelection = createPassageSelection({
+    restore: anchorTravel.restoreSelection,
+  });
+  responseSurface = createResponseSurface({
+    rememberSelection: passageSelection.remember,
+    createPlacement: annotationRenderer?.createFloatingResponsePlacement,
+    threadHere: (get) => threadDestinations.threadHere(get),
+    threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
+    threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
+    visualActionAnchor,
+    designModeActive: designMode.active,
+    designTarget: designMode.target,
+    openOnDesign: designMode.open,
+    isReactArmed: () => reactions.isReactArmed(),
+    reactionContextContains: (...args) =>
+      Boolean(reactions.reactionContextContains(...args)),
+    setReact: (...args) => reactions.setReact(...args),
+    openPageThread,
+    drawModeActive: () => drawing.drawModeActive(),
+    captureActive: () => captureStands(),
+    dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
+    pageComment: pageCommentBox,
+    revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
+    createComment: (command) => threadActions.create(command)?.delivery ?? null,
+    drawingEdits,
+  });
+  reactions = createReactionController({
+    marginEntryChoices: overlay?.marginEntryChoices,
+    marginEntryContextContains: overlay?.marginEntryContextContains,
+    closeCard: overlay?.closeCard,
+    reactionsShown: overlay?.reactionsShown,
+    returnToCovered: overlay?.returnToCovered,
+    designModeActive: designMode.active,
+    response: responseSurface,
+  });
+  targets = createSelectMode({
+    commentOnTarget: responseSurface.commentOnTarget,
+    updateBox: responseSurface.updateBox,
+    readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
+    armChanged: () => aim.refreshAim(),
+    searchPanel: floatingPanel.searchPanel,
+  });
+  drawing = createDrawingController({
+    refreshAim: aim.refreshAim,
+    visibleTargets: targets.visibleTargets,
+    anchoredDrawing: responseSurface.draftDrawing,
+    openAnchoredDrawing: (anchor, drawn) =>
+      responseSurface.openAnchoredCommentBox(anchor, "", { drawing: drawn }),
+    replaceDrawing,
+  });
 
-    floatingPanel = createFloatingPanel({
-      pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
-      searchPageText: (value) => targets.search(value),
-      read,
-      threadActions,
-      registerChromeThreadPresentation:
-        threadPresenter.registerChromeThreadPresentation,
-      onListActions,
-      onMe: onListWalk.onMe,
-      withdraw: undo.withdraw,
-      openThreadSubject: (id, options) =>
-        threadDestinations.openThreadSubject(id, options),
-      showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
-      threadOpening: threadDestinations,
-      // Resume writing is built once the thread destinations it reveals in stand.
-      resumeDraft: (context) => writingResume.resumeDraft(context),
-      messageCommands: inlineView,
-      commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    });
-    // The box that writes a page comment is the floating panel's field.
-    const pageCommentBox = floatingPanel.pageComment;
-    const passageSelection = createPassageSelection({
-      restore: anchorTravel.restoreSelection,
-    });
-    responseSurface = createResponseSurface({
-      rememberSelection: passageSelection.remember,
-      createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-      threadHere: (get) => threadDestinations.threadHere(get),
-      threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
-      threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
-      visualActionAnchor,
-      designModeActive: designMode.active,
-      designTarget: designMode.target,
-      openOnDesign: designMode.open,
-      isReactArmed: () => reactions.isReactArmed(),
-      reactionContextContains: (...args) =>
-        Boolean(reactions.reactionContextContains(...args)),
-      setReact: (...args) => reactions.setReact(...args),
-      openPageThread,
-      drawModeActive: () => drawing.drawModeActive(),
-      captureActive: () => captureStands(),
-      dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
-      pageComment: pageCommentBox,
-      revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
-      createComment: (command) => threadActions.create(command)?.delivery ?? null,
-      drawingEdits,
-    });
-    reactions = createReactionController({
-      marginEntryChoices: overlay?.marginEntryChoices,
-      marginEntryContextContains: overlay?.marginEntryContextContains,
-      closeCard: overlay?.closeCard,
-      reactionsShown: overlay?.reactionsShown,
-      returnToCovered: overlay?.returnToCovered,
-      designModeActive: designMode.active,
-      response: responseSurface,
-    });
-    targets = createSelectMode({
-      commentOnTarget: responseSurface.commentOnTarget,
-      updateBox: responseSurface.updateBox,
-      readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
-      armChanged: () => aim.refreshAim(),
-      searchPanel: floatingPanel.searchPanel,
-    });
-    drawing = createDrawingController({
-      refreshAim: aim.refreshAim,
-      visibleTargets: targets.visibleTargets,
-      anchoredDrawing: responseSurface.draftDrawing,
-      openAnchoredDrawing: (anchor, drawn) =>
-        responseSurface.openAnchoredCommentBox(anchor, "", { drawing: drawn }),
-      replaceDrawing,
-    });
-
-    writingResume = createWritingResume({
-      arriveEditor: anchorTravel.arriveEditor,
-    });
-    goToSequence = createGoToSequence({
-      heldByMode: floatingPanel.heldByMode,
-      openPageMap,
-      marginEntries: overlay ?? null,
-      commentBox: (get) => responseSurface.commentBadge(get).box,
-    });
-
-    return {
-      floatingPanel,
-      responseSurface,
-      reactions,
-      targets,
-      items,
-      writingResume,
-      goToSequence,
-    };
-  }
+  writingResume = createWritingResume({
+    arriveEditor: anchorTravel.arriveEditor,
+  });
+  const goToSequence = createGoToSequence({
+    heldByMode: floatingPanel.heldByMode,
+    openPageMap,
+    marginEntries: overlay ?? null,
+    commentBox: (get) => responseSurface.commentBadge(get).box,
+  });
 
   const threadActionsLayer = Layer.succeed(ThreadActions, {
     readThreads: readThreadsWithComposing,
@@ -845,8 +859,8 @@ function createApplication({
           touchControlsLayer,
           stampQuestionHere,
           walkPublication,
-          // What shows where `c` goes, once the chrome has made the surface it reads.
-          showWhereCommentGoes(() => responseSurface?.shows),
+          // What shows where `c` goes.
+          showWhereCommentGoes(() => responseSurface.shows),
         ]),
     commentMarks.pipe(
       Layer.provide(threadActionsLayer),
@@ -860,6 +874,7 @@ function createApplication({
       ),
     ),
     threadDestinations.layer,
+    panelControllerLayer(floatingPanel.drawing),
     endGoneReplies,
     stateFeedLayer,
     deliveryLayer,
@@ -889,29 +904,27 @@ function createApplication({
     pickerLayer(() => targets),
     searchLayer(() => targets),
     // Where `c` goes and the control the user sees for a key's route, which the key
-    // chips measure (readings/key-badges/command-hints.js), once the chrome has made them.
+    // chips measure (readings/key-badges/command-hints.js).
     Layer.succeed(CommandHintsHost, {
-      commentBadge: (get) =>
-        responseSurface?.commentBadge(get) ?? { box: null, seat: null },
+      commentBadge: (get) => responseSurface.commentBadge(get),
       presentedControl: (control) => overlay?.presentedControl(control) ?? control,
     }),
     // The surfaces that give way to page modes, each by its own close
-    // (dom/page-modes.js), once the chrome has made them.
+    // (dom/page-modes.js).
     Layer.succeed(PageModeSurfaces, {
       putViewsAway: () => {
-        floatingPanel?.yieldToMode();
+        floatingPanel.yieldToMode();
         if (overlay?.inlineThreadView.showing()) overlay.inlineThreadView.dismiss();
       },
-      standDownCommentBoxes: () => responseSurface?.standDown(),
+      standDownCommentBoxes: () => responseSurface.standDown(),
     }),
     // The page's pointer while Draw mode or Capture area stands, and what a capture reads
-    // of the page and lands in, once the chrome has made them.
+    // of the page and lands in.
     pointerClaimLayer({
-      stroke: (event) => drawing?.pointer(event),
+      stroke: (event) => drawing.pointer(event),
       crosshair: () => aim.refreshCrosshair(),
     }),
-    // The reactions standing in the margin and what their view asks of them, once the
-    // chrome has made them.
+    // The reactions standing in the margin and what their view asks of them.
     marginReactionsLayer({
       react: (emoji, anchor) => reactions.reactInMargin(emoji, anchor),
       putAway: (back) => reactions.putAway(back),
@@ -949,6 +962,12 @@ function createApplication({
     pageGeometry,
     designMode,
     anchorTravel,
-    mountChrome,
+    floatingPanel,
+    responseSurface,
+    reactions,
+    targets,
+    items,
+    writingResume,
+    goToSequence,
   };
 }

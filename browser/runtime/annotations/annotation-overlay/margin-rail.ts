@@ -90,7 +90,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE, type LaneHome } from "./margin-carriers.js";
+import { ROOT_LANE, StandHome, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -172,8 +172,6 @@ export type RailHost<Registered = unknown> = {
   readonly homes: Atom.Atom<readonly LaneHome<string>[]>;
   // The rail has drawn the homes it read.
   readonly homesDrawn: () => void;
-  // A frame or carrier box the rail draws for `key`, until the release it returns.
-  readonly standHome: (key: string, box: HTMLElement) => () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
@@ -933,20 +931,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .children(direct, marker, cluster.folded ? [options, more] : [more, options]);
     },
   });
-
-  // A frame or carrier the rail draws, standing as its key's box for the layout, which
-  // writes where it stands (margin-carriers.js, `standHome`).
-  const StandHome = Mount.make(
-    "MarginRail.home",
-    { args: { key: Schema.String }, beforeCommit: true },
-    (box: HTMLElement, { key }) => {
-      const release = host.standHome(key, box);
-      return Effect.never.pipe(
-        Effect.ensuring(Effect.sync(release)),
-        Effect.as(Component.noop),
-      );
-    },
-  );
 
   // The rail has drawn the homes the layout last published, which ends the layout's pass.
   const Placed = Command.make("MarginRail.placed", { args: {} }, () =>

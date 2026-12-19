@@ -250,15 +250,31 @@ async function boot() {
     const margin = (
       app.overlay ? app.overlay.chrome.pipe(Layer.provide(withSeats)) : noMarginChrome
     )                                                    ;
-    // An export has no panel for Leaf's icon to open, so it draws the icon hidden.
+    // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
+    // the icon draws the panel's props and tells the panel's controller of its press,
+    // which the app provides.
     const icon = (
-      offlineInteractive ? hiddenLeafIconLayer : leafIconLayer
+      offlineInteractive
+        ? hiddenLeafIconLayer
+        : leafIconLayer.pipe(Layer.provide(app.layer))
     )                                                       ;
     const rootLayer = Layer.mergeAll(withSeats, margin, AgeElement, icon).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
-    const { version, aim, pageGeometry, designMode, anchorTravel } = app;
-    let chrome                                     ;
+    const {
+      version,
+      aim,
+      pageGeometry,
+      designMode,
+      anchorTravel,
+      floatingPanel,
+      responseSurface,
+      reactions,
+      targets,
+      items,
+      writingResume,
+      goToSequence,
+    } = app;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
     // on screen: the owner stands by now and nothing has landed yet.
@@ -281,10 +297,8 @@ async function boot() {
         return afterPresentation(async () => {
           if (!intent()) return false;
           if (surface === "panel") {
-            let shown                                                               =
-              null;
-            const show = () =>
-              (shown = chrome.floatingPanel.showForSample({ thread: id }));
+            let shown                                                        = null;
+            const show = () => (shown = floatingPanel.showForSample({ thread: id }));
             if (!intent.handoff(show)) return false;
             return Boolean(await shown) && intent.available();
           }
@@ -325,11 +339,7 @@ async function boot() {
       defineLeafIcon();
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
-      chrome = app.mountChrome();
-      const { floatingPanel, responseSurface, reactions, targets, goToSequence } =
-        chrome;
       version.mount();
-      floatingPanel.mount();
       responseSurface.mount();
       targets.mount();
       aim.mount();
@@ -347,9 +357,7 @@ async function boot() {
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
       await mountDocument(rootLayer, start, entryScope, memoMap);
-      chrome = app.mountChrome();
     }
-    const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
     mountCapturedKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on

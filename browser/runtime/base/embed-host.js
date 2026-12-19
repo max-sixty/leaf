@@ -3,7 +3,15 @@
 
    Silent until the immediate parent opts in with `{ type: "leaf-embed", kind: "hello" }`
    from an origin matching `location.ancestorOrigins[0]` whose hostname matches this
-   page's or shares loopback (`localhost`, `127.0.0.1`, `[::1]`). Never sends with `"*"`. */
+   page's or shares loopback (`localhost`, `127.0.0.1`, `[::1]`). Never sends with `"*"`.
+
+   The bridge carries only what can't reach the host another way. The browser sends keys
+   to the focused frame alone, and a host on another origin can't read into this page,
+   so Escape pressed while nothing here holds focus hands the reader back to the host
+   as `return`. A fact the server already serves the host, such as this page's counts,
+   stays off the bridge, so it keeps one source. A live sample hands Escape back over
+   its own port instead; one channel could carry both once something else needs to
+   cross. */
 import { createStateAtom,               } from "./state-atom.js";
 import { inSample } from "./sample-port.js";
 

@@ -30,7 +30,9 @@ const MarkSettled = Mount.make("MarkSettled", {}, (node             ) =>
       attributes: true,
       attributeFilter: ["data-lf-presented"],
     });
-    return yield* Effect.never.pipe(Effect.ensuring(Effect.sync(() => observer.disconnect())));
+    return yield* Effect.never.pipe(
+      Effect.ensuring(Effect.sync(() => observer.disconnect())),
+    );
   }),
 );
 

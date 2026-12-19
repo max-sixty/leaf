@@ -1,10 +1,10 @@
 /* Compiled from threads-controller.ts by build/typescript.mjs; edit that file. */ /* Threads and Drafts list controller for the floating panel (`floating-panel.js`):
    builds declarative props for `threads-list.ts` and `panel-view.ts` (`joinedNoticeProps`),
-   tracks standing rows so arriving news holds still behind the notice, and handles
-   emitted thread/draft/fold events. */
+   tracks standing rows so arriving news holds still behind the notice until a press
+   releases them (`settle`), and handles emitted thread/draft/fold events. */
 import { Atom, Option } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {                readAtom } from "../base/state-atom.js";
-import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -56,22 +56,12 @@ import {
 
 
 
-
-
-
-
-
-
-
 export function createThreadsController({
   stateAtom,
   toggleFoldGroup,
-  settleThreads,
   resumeDraft,
-  refit,
   openRow,
   putAwayThen,
-  inList,
 }                          ) {
   const getState = (get           = readAtom) => get(stateAtom);
   const showingThreads = (get           = readAtom) =>
@@ -79,7 +69,7 @@ export function createThreadsController({
   const settleKeyAtom = Atom.make((get) => {
     const state = get(stateAtom);
     return state.trail.at(-1)?.view === "threads"
-      ? `${state.openingId}\0${state.searching}\0${state.query}\0${state.unfolded.has("resolved")}\0${state.threadsSettle.gen}`
+      ? `${state.openingId}\0${state.searching}\0${state.query}\0${state.unfolded.has("resolved")}`
       : null;
   });
   const threads = (get           = readAtom) => get(threadStateAtom).collection.threads;
@@ -117,7 +107,8 @@ export function createThreadsController({
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a thread's held
   // news uses (records/thread/held-news.js, `NewsNotice`) until the user presses it,
-  // which lets the list settle and lands on the first row it names. The notice stands
+  // which lets the list settle and lands on the first row it names (panel-view.ts,
+  // `PressedJoined`). The notice stands
   // over the list, in the view's head, which grows the panel upward by its line so no
   // row moves, as a feed says "2 new posts" over its top. The user chose that over the
   // notice in the controls after the tabs, which fill the start where a thread's held
@@ -126,7 +117,7 @@ export function createThreadsController({
   // ahead of the server: a held row draws the thread as the server now reads it, in its
   // old place. A row the user's own gesture moves, as their reply, their resolve or its
   // Undo, moves at once (`threadStateAtom`'s `gestured`), and a press that changes what the list shows, a
-  // tab, a search, a fold, or the next opening, draws it whole (`syncBaseline`, `SettleThreads`). A row
+  // tab, a search, a fold, or the next opening, draws it whole (`baselineAtom`, `settle`). A row
   // news moves up within its section stays where it stood until then, and the notice
   // doesn't count it: no row joined or left a section. Rejected: holding only rows that
   // would land among the rows in sight, by their geometry, which a list whose rows
@@ -234,50 +225,64 @@ export function createThreadsController({
     };
   }
 
-  // Baseline snapshot of rows and drafts captured when Threads opens or settles
-  // (opening, inventory ready, search, Resolved fold, or "N new" / Threads tab),
-  // updated in place when the user's own gesture moves a thread (`gestured`) or a draft
-  // leaves, and otherwise held by reference so server news waits behind the notice.
-  const baselineAtom = Atom.make((get)                         => {
-    const key = get(settleKeyAtom);
-    if (key === null) return null;
-    const { collection, gestured } = get(threadStateAtom);
-    const saved = get(draftsAtom);
-    if (collection.phase !== "ready") return null;
-    const prev = Option.getOrUndefined(get.self                        ());
-    const readOnce           = (atom) => get.once(atom);
-    const searched = Boolean(get.once(stateAtom).query.trim());
-    if (!prev || prev.key !== key) {
-      return {
-        key,
-        rows: new Map(
-          shownThreads(readOnce).map((thread) => [
-            thread.key,
-            { section: threadSection(thread, searched), at: lastChange(thread) },
-          ]),
-        ),
-        drafts: new Set(listedDrafts(readOnce).map(({ key: draftKey }) => draftKey)),
-      };
-    }
-    let nextRows                                                      = null;
-    if (gestured.length) {
-      for (const thread of shownThreads(readOnce)) {
-        if (!gestured.includes(thread.id)) continue;
-        const entry = {
-          section: threadSection(thread, searched),
-          at: lastChange(thread),
-        };
-        const held = prev.rows.get(thread.key);
-        if (held?.section !== entry.section || held?.at !== entry.at)
-          (nextRows ??= new Map(prev.rows)).set(thread.key, entry);
+  // The rows and drafts the list draws as they stand when the list is drawn whole.
+  const captured = (key        , read          )                  => {
+    const searched = Boolean(read(stateAtom).query.trim());
+    return {
+      key,
+      rows: new Map(
+        shownThreads(read).map((thread) => [
+          thread.key,
+          { section: threadSection(thread, searched), at: lastChange(thread) },
+        ]),
+      ),
+      drafts: new Set(listedDrafts(read).map(({ key: draftKey }) => draftKey)),
+    };
+  };
+  // Baseline snapshot of rows and drafts captured when Threads opens or its view changes
+  // (opening, inventory ready, search, Resolved fold), or captured again as a press
+  // releases what it holds (`settle`); updated in place when the user's own gesture
+  // moves a thread (`gestured`) or a draft leaves, and otherwise held by reference so
+  // server news waits behind the notice.
+  const baselineAtom                                              = Atom.writable(
+    (get)                         => {
+      const key = get(settleKeyAtom);
+      if (key === null) return null;
+      const { collection, gestured } = get(threadStateAtom);
+      const saved = get(draftsAtom);
+      if (collection.phase !== "ready") return null;
+      const prev = Option.getOrUndefined(get.self                        ());
+      const readOnce           = (atom) => get.once(atom);
+      if (!prev || prev.key !== key) return captured(key, readOnce);
+      const searched = Boolean(readOnce(stateAtom).query.trim());
+      let nextRows                                                      = null;
+      if (gestured.length) {
+        for (const thread of shownThreads(readOnce)) {
+          if (!gestured.includes(thread.id)) continue;
+          const entry = {
+            section: threadSection(thread, searched),
+            at: lastChange(thread),
+          };
+          const held = prev.rows.get(thread.key);
+          if (held?.section !== entry.section || held?.at !== entry.at)
+            (nextRows ??= new Map(prev.rows)).set(thread.key, entry);
+        }
       }
-    }
-    const live = new Set(saved.map((draft) => `draft:${draft.context}`));
-    const kept = new Set([...prev.drafts].filter((draftKey) => live.has(draftKey)));
-    const nextDrafts = kept.size < prev.drafts.size ? kept : null;
-    if (!nextRows && !nextDrafts) return prev;
-    return { key, rows: nextRows ?? prev.rows, drafts: nextDrafts ?? prev.drafts };
-  });
+      const live = new Set(saved.map((draft) => `draft:${draft.context}`));
+      const kept = new Set([...prev.drafts].filter((draftKey) => live.has(draftKey)));
+      const nextDrafts = kept.size < prev.drafts.size ? kept : null;
+      if (!nextRows && !nextDrafts) return prev;
+      return { key, rows: nextRows ?? prev.rows, drafts: nextDrafts ?? prev.drafts };
+    },
+    (ctx) => {
+      const key = ctx.get(settleKeyAtom);
+      ctx.setSelf(
+        key !== null && ctx.get(threadStateAtom).collection.phase === "ready"
+          ? captured(key, (atom) => ctx.get(atom))
+          : null,
+      );
+    },
+  );
 
   // What the notice says, a fact for each way a row joined.
   function joinedFacts(joined                                             ) {
@@ -295,42 +300,40 @@ export function createThreadsController({
     ].filter((said) => said !== null);
   }
 
-  // The notice's press: the list settles, and the first row it named, in the list's
-  // order, comes into sight with the walk standing on it, and focus too where the
-  // notice, the view or a row of its list held it, since the arrows walk from focus
-  // there (`inList`). A press from elsewhere, such as a pointer's while the caret is
-  // in the field, leaves focus where it is.
-  const showJoined = () => {
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined;
-    const keys = new Set([
-      ...drafts.map(({ key }) => key),
-      ...joined.map(({ thread }) => thread.key),
-    ]);
-    const carried = Boolean(focused(readAtom)?.closest(".lf-fp-joined")) || inList();
-    // Where only resolved threads joined, the row it lands on stands under Resolved,
-    // which unfolds to show it (`settledHeading`).
-    const unfoldResolved =
-      !drafts.length &&
-      joined.every(({ now }) => now === "resolved") &&
-      !getState().unfolded.has("resolved");
-    if (unfoldResolved) refit();
-    // The view brings the first row it named into sight, and lands the user carried
-    // there (panel-view.js, `Joined`).
-    settleThreads([...keys], unfoldResolved, carried);
+  // The list drawn whole, the rows it held released, as the notice's press and a tab
+  // press ask (panel-view.ts, `SettleThreads`). Where every row the notice held joined
+  // Resolved (`inResolved`) while Resolved stands folded, Resolved unfolds to show them,
+  // which draws the list whole as every fold does. A press settles only the list Threads
+  // shows. A list that opens later captures its own baseline as it opens, and a baseline
+  // written while nothing reads it would keep the written rows and stop following the
+  // threads.
+  const settle = (inResolved         ) => {
+    if (!showingThreads()) return;
+    if (inResolved && !getState().unfolded.has("resolved")) toggleFoldGroup("resolved");
+    else documentRuntime.registry.set(baselineAtom, undefined);
   };
 
-  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
+  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts):
+  // what it says, the rows it holds (`keys`), and whether every one of them joined
+  // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
   function joinedNoticeProps(get           = readAtom)                           {
     if (!showingThreads(get)) return null;
     const { joined } = threadsListing(get);
-    const drafts = draftsListing(get).joined.length;
+    const drafts = draftsListing(get).joined;
     const facts = [
-      ...(drafts ? [counted(drafts, "new draft")] : []),
+      ...(drafts.length ? [counted(drafts.length, "new draft")] : []),
       ...joinedFacts(joined),
     ];
     if (!facts.length) return null;
-    return { text: newsCount(joined.length + drafts), label: facts.join(" · ") };
+    return {
+      text: newsCount(joined.length + drafts.length),
+      label: facts.join(" · "),
+      keys: [
+        ...drafts.map(({ key }) => key),
+        ...joined.map(({ thread }) => thread.key),
+      ],
+      inResolved: !drafts.length && joined.every(({ now }) => now === "resolved"),
+    };
   }
 
   function threadsProps(get           = readAtom)                   {
@@ -398,7 +401,7 @@ export function createThreadsController({
 
   return {
     joinedNoticeProps,
-    showJoined,
+    settle,
     threadsProps,
     heardThreads,
   };

@@ -3903,8 +3903,9 @@ def deck_card_by_keyboard(page: Page) -> None:
 def fleet_row_marks(page: Page) -> None:
     """Fleet's rail listing three other live pages with unread threads, whose rows end
     in each mark of what waits on the user: a question in the terminal, an On Me count,
-    and nothing. The pages are a fixture listing, which the page reads once its news
-    names a listing (state-feed.js, `hearPages`), each framed as a blank document."""
+    and nothing. The pages are a fixture listing, which answers the page's first
+    request for the list and holds each later one, as the server holds a request until
+    the list changes (host/live-pages.js), each framed as a blank document."""
     origin = page.evaluate("location.origin")
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
 
@@ -3950,12 +3951,15 @@ def fleet_row_marks(page: Page) -> None:
         listed("survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
     ]
 
-    def news_names_listing(route):
-        response = route.fetch()
-        route.fulfill(response=response, json=response.json() | {"pages": "fixture"})
+    held = []
 
-    page.route("**/api/news*", news_names_listing)
-    page.route("**/api/pages*", lambda route: route.fulfill(json=pages))
+    def listing(route):
+        if "after=fixture" in route.request.url:
+            held.append(route)
+        else:
+            route.fulfill(json={"reading": "fixture", "pages": pages})
+
+    page.route("**/api/pages*", listing)
     page.route(
         "**/fleet-row-marks/**",
         lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),

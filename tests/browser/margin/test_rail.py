@@ -508,7 +508,8 @@ def test_tab_enters_the_rail_at_the_row_the_window_shows(request, serve, engine)
     # and Tab moves on from it rather than from what the reader sees
     # (panel/page-keys/controller.js).
     body = (
-        f'<h1>Rail way in</h1>{near}{gap}<p id="far">The far finding.</p>{gap}'
+        f"<h1>Rail way in</h1>{near}{gap}"
+        f'<p id="far" style="position: sticky; top: 0">The far finding.</p>{gap}'
         '<button id="last" style="position: fixed; top: 1rem; left: 1rem">Last</button>'
     )
     page = open_page(
@@ -623,6 +624,12 @@ def test_tab_enters_the_rail_at_the_row_the_window_shows(request, serve, engine)
     assert far - last_near > 3 * window, "the gap no longer outruns the window"
     scroll_to(far - window - 200)
     assert tab_in() == "far"
+    # The sticky paragraph's marker rides in a fixed box anchored to it. Tab can
+    # focus the marker without bringing it into view.
+    scroll_settled(page)
+    rendered(page)
+    box = page.locator('[data-lf-margin-for="far"] .lf-margin-marker').bounding_box()
+    assert box and 0 <= box["y"] <= window - box["height"], box
     scroll_to(last_near + 200)
     assert tab_in() == "row-11"
 

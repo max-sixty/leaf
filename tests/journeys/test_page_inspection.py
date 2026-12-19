@@ -40,8 +40,10 @@ def test_diagnostics_arrival_inside_sample_stays_in_child_document(browser, serv
 
 
 def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
-    browser, serve
+    chromium_browser, serve
 ):
+    """Chromium's clipboard permissions policy denies the write in the sample.
+    Firefox lets the sample write, so this route never opens there (#10165)."""
     source = leaf_page(
         "Copy host",
         "<h1>Parent</h1>"
@@ -49,7 +51,7 @@ def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
         "<h1>Child</h1><p>Clipboard access is restricted here.</p>"
         f"{MENU_ROOM}</template></lf-sample>",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     allow_clipboard(page.context)
     sample = page.locator("#practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")

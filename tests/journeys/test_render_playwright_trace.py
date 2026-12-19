@@ -19,7 +19,7 @@ from browser.test_render_playwright_trace import (
     trace_id,
 )
 from browser.threads import open_panel_thread
-from in_page import landing
+from in_page import commands_ran, landing
 from playwright.sync_api import expect
 from render_harness import (
     held_frames,
@@ -937,11 +937,13 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
         viewport={"width": 390, "height": 720}, has_touch=True
     )
     phone = open_page(browser, url, context=context)
+    commands_ran.record(phone)
     phone.locator(".lf-trace-bookmarks").get_by_role(
         "button", name="API reviewed"
     ).tap()
     api_elapsed = (stop_time(record, actions[-1]["phases"]["after"]) - origin) / 1000
     expect_after_checkpoint(phone, api_elapsed)
+    assert commands_ran.said(phone) == [["trace.moment-2", None]]
     assert_stage_visible(phone.locator("lf-trace"))
     assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
     phone.set_viewport_size({"width": 480, "height": 520})
@@ -2329,7 +2331,9 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
     sent = pointer["phases"]["action"]["timestamp"]
     widget.get_by_role("button", name="Zoom in", exact=True).click()
     widget.get_by_role("button", name="Zoom in", exact=True).click()
-    bar = widget.locator(f'.lf-trace-input-bar[data-lf-id="{following["id"]}"]')
+    # Both presses fall on the first call or just past it. Scrolling to the next
+    # call can put the first press behind the column of lane names.
+    bar = widget.locator(f'.lf-trace-input-bar[data-lf-id="{pointer["id"]}"]')
     bar.scroll_into_view_if_needed()
     rendered(user)
     first, last = (

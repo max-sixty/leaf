@@ -31,7 +31,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
 import { hearHandedKeys } from "../../base/field-keys.js";
-import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
+import { KeyLocationShare, scopesAround } from "./key-location.js";
 import {
   KeyAddress,
   KeyInput,
@@ -351,25 +351,26 @@ const CloseRequests = Html.component({
 
 /* A click on a control that names a command its own scope offers (`data-lf-command`, which
    `ScopeKeys`' `control` part marks) runs that command there, as a key in that scope would,
-   so it says it ran as a press does (`sayRan`), with the row as the scope reported it
-   before the click acted: its words, and whether it takes the user somewhere. A control
-   that only asks for a command by its address, as a menu row or a tab does, stands in no
-   scope offering it, and its press says it ran where it reaches the owner. */
+   so it says it ran as a press does (`sayRan`), with the command's words and whether
+   it takes the user somewhere. A control that only asks for a command by its address,
+   as a menu row or a tab does, stands in no scope offering it, and its press says it
+   ran where it reaches the owner. */
 const KEY_COMMAND = "data-lf-command";
 const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistry> =
   Subscription.make("clicked-commands", [], () =>
     Effect.scoped(
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        let pending: { event: Event; row: KeyScope["rows"][number] } | null = null;
+        let pending: { event: Event; ran: () => void } | null = null;
         const heard = (event: MouseEvent) => {
           pending = null;
           if (event.defaultPrevented || event.button !== 0) return;
-          const path = event.composedPath();
-          const control = path.find(
-            (node): node is Element =>
-              node instanceof Element && node.hasAttribute(KEY_COMMAND),
-          );
+          const control = event
+            .composedPath()
+            .find(
+              (node): node is Element =>
+                node instanceof Element && node.hasAttribute(KEY_COMMAND),
+            );
           if (
             !control ||
             (control as HTMLButtonElement).disabled ||
@@ -377,25 +378,30 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
           )
             return;
           const command = control.getAttribute(KEY_COMMAND);
-          const names = new Set(
-            path.flatMap((node) =>
-              node instanceof Element
-                ? (node.getAttribute(KEY_SCOPE)?.split(" ") ?? [])
-                : [],
-            ),
-          );
-          const scopes = keyReading((atom) => registry.get(atom))?.input.scopes ?? [];
-          const row = scopes
-            .filter(({ stands, scope }) => stands === "around" && names.has(scope))
-            .flatMap(({ rows }) => rows)
-            .find((one) => one.command === command && one.does === "runs");
-          if (row) pending = { event, row };
+          const names = scopesAround(control);
+          const offered = () =>
+            keyReading((atom) => registry.get(atom))
+              ?.input.scopes.filter(
+                ({ stands, scope }) => stands === "around" && names.has(scope),
+              )
+              .flatMap(({ rows }) => rows)
+              .find((one) => one.command === command && one.does === "runs");
+          // Capture the row before the click can change it (Resolve to Reopen).
+          // Firefox can deliver focus and click together on a tap. A scope just
+          // entered reports its rows in the flush that focus queued.
+          const before = offered();
+          pending = {
+            event,
+            ran: () => {
+              const row = before ?? offered();
+              if (row) sayRan(row, null);
+            },
+          };
         };
         const ran = (event: MouseEvent) => {
           if (pending?.event !== event) return;
-          const { row } = pending;
+          queueMicrotask(pending.ran);
           pending = null;
-          sayRan(row, null);
         };
         yield* Effect.acquireRelease(
           Effect.sync(() => {

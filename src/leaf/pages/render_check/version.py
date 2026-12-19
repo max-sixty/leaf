@@ -140,7 +140,7 @@ def _render_page(
 
     def explained(code, **values):
         # The named wait says what never arrived; the console diagnostics collected
-        # above explain why, including when the document itself was refused.
+        # above explain why.
         console = [problem.json(text=False) for problem in [*errors, *resize_notices]]
         return ended([Finding(code, values={**values, "console": console})])
 
@@ -169,7 +169,20 @@ def _render_page(
     install_window_errors(page, window_error)
     try:
         observe_output_documents(page)
-        page.goto(asked_again(url))
+        response = page.goto(asked_again(url))
+        # A refused document has no probe to run. Only some browsers also report
+        # the status on the console, and page code can print the same words.
+        if response is not None and response.status >= 400:
+            return ended(
+                [
+                    Finding(
+                        "browser-error",
+                        values={
+                            "error": f"the document request returned HTTP {response.status}"
+                        },
+                    )
+                ]
+            )
         wait_for_probe(page, "runtimeStarted", fixed_server=True)
     except PageNotReady as error:
         return never_ready(error, "no-runtime")

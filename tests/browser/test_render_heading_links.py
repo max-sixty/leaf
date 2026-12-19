@@ -5,7 +5,9 @@ import re
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    CHROME_ROOT,
     allow_clipboard,
+    copied_text,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -29,16 +31,6 @@ def shown(page):
     )
 
 
-def copied(page):
-    return page.evaluate("navigator.clipboard.readText()")
-
-
-def until_copied(page, link):
-    page.wait_for_function(
-        "link => navigator.clipboard.readText().then(text => text === link)", arg=link
-    )
-
-
 def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     url = live_url(serve(SOURCE))
     context = allow_clipboard(browser.new_context())
@@ -49,11 +41,10 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     expect(page.locator(LINK)).to_have_count(1)
     assert shown(page) == 1
     expect(page.locator(LINK)).to_have_accessible_name("Copy link to section")
-    page.locator(LINK).click()
     link = page.url.split("#")[0] + "#rates%252Flimits"
     # The page's own address, which carries no access key (bootstrap.js), and a
     # fragment that names the section.
-    until_copied(page, link)
+    assert copied_text(page.locator(LINK)) == link
     page.evaluate("link => { location.href = link }", link)
     expect(page.locator("section[id]")).to_be_focused()
 
@@ -67,15 +58,16 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     page.evaluate("navigator.clipboard.writeText('')")
     page.locator("section[id]").focus()
     assert shown(page) == 0
-    page.keyboard.press("Enter")
-    until_copied(page, link)
+    # The command can draw a fresh button, so hear its copy on the chrome.
+    chrome = page.locator(CHROME_ROOT)
+    assert copied_text(chrome, lambda: page.keyboard.press("Enter")) == link
     assert shown(page) == 1
     page.evaluate("navigator.clipboard.writeText('')")
     page.keyboard.press("?")
-    page.locator(".lf-command-reference").get_by_role(
+    command = page.locator(".lf-command-reference").get_by_role(
         "option", name=re.compile(r"^Copy link to section\b")
-    ).click()
-    until_copied(page, link)
+    )
+    assert copied_text(chrome, command.click) == link
 
     # On the words inside the section, and on a link in its heading, Enter is theirs.
     page.keyboard.press("Escape")
@@ -87,7 +79,7 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     page.locator("#plans").focus()
     page.keyboard.press("Enter")
     expect(page).to_have_url(re.compile(r"#words$"))
-    assert copied(page) == ""
+    assert page.evaluate("navigator.clipboard.readText()") == ""
 
     # A revision that takes the section's address away takes its link with it.
     (serve.page_dir / "index.html").write_text(
@@ -123,10 +115,11 @@ def test_a_tap_shows_a_headings_link_and_a_second_tap_copies_it(browser, serve):
     page.touchscreen.tap(link["x"] + link["width"] / 2, link["y"] + link["height"] / 2)
     expect(page.locator(LINK)).to_have_count(1)
     assert shown(page) == 1
-    assert copied(page) == ""
+    assert page.evaluate("navigator.clipboard.readText()") == ""
     expect(page.locator(LINK)).to_have_accessible_name("Copy link to section")
-    page.locator(LINK).tap()
-    until_copied(page, page.url.split("#")[0] + "#rates%252Flimits")
+    control = page.locator(LINK)
+    expected = page.url.split("#")[0] + "#rates%252Flimits"
+    assert copied_text(control, control.tap) == expected
 
 
 def test_each_shown_link_stands_by_its_heading(browser, serve):
@@ -239,8 +232,9 @@ def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
     page = open_page(browser, url, context=context)
     page.keyboard.press("m")
     expect(page.locator("#q")).to_be_focused()
-    page.keyboard.press("Enter")
-    until_copied(page, page.url.split("#")[0] + "#q")
+    expected = page.url.split("#")[0] + "#q"
+    chrome = page.locator(CHROME_ROOT)
+    assert copied_text(chrome, lambda: page.keyboard.press("Enter")) == expected
 
 
 def test_a_headings_link_takes_its_headings_scheme_from_its_first_showing(

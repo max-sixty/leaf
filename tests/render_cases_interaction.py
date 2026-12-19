@@ -1074,6 +1074,7 @@ ACTIONS_IN_FORCE = [
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
+    ("ab-fleet", "launch", {"prompt": "Fit the baffles", "repo": "~/aviary"}, {}),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",
@@ -1303,9 +1304,7 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
 # reason the browser door matters as much as the POST one: with the wrong list read here
 # the answer is already on the page, so a refusal is not a refusal the user can see —
 # the control flips, nothing is logged, and the next poll puts it back saying nothing.
-SEATED_QUESTION_MODULE = (
-    WIDGET_FIXTURES / "seated-ask.js"
-).read_text() + "\nexport default defineSeatedQuestion();\n"
+SEATED_QUESTION_MODULE = (WIDGET_FIXTURES / "seated-ask.js").read_text()
 SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of

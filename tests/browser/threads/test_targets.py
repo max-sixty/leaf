@@ -6,7 +6,7 @@ import re
 import pytest
 from click.testing import CliRunner
 from in_page import focus, threads_targets
-from interact_support import response_reference
+from interact_support import WIDGET_FIXTURES, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
@@ -813,63 +813,7 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
 ):
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Message = UiSchema.TaggedEnum({
-  Show: { label: Schema.String, words: Schema.String },
-});
-
-// `show(label, words)` on the element draws the subject anew under the same identity.
-const AttachShow = Mount.makeStream('test/QuoteSubjectShow', {}, (node) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const host = node.closest('lf-quote-subject');
-        if (host) {
-          host.show = (label, words) =>
-            Queue.offerUnsafe(queue, Message.Show({ label, words }));
-          window.quoteSubject = host;
-        }
-        return host;
-      }),
-      (host) =>
-        Effect.sync(() => {
-          if (host) delete host.show;
-        }),
-    ),
-  ),
-);
-
-const QuoteSubject = Html.component({
-  name: 'QuoteSubject',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ label: Schema.String, words: Schema.String }),
-  message: Message,
-}).make({
-  init: ($) => ({ label: 'Old plan', words: $.props.attrs?.['data-words'] ?? '' }),
-  update: {
-    Show: ($, { label, words }) => $.evolve({ label, words }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachShow())
-      .children(
-        h.p
-          .attrs(
-            datumMarks('plan', null, {
-              identity: 'plan',
-              label: model.label,
-            }),
-          )
-          .children(model.words),
-      ))),
-});
-
-export default defineWidget('lf-quote-subject', QuoteSubject);
-"""
+    module = (WIDGET_FIXTURES / "quote-subject.js").read_text()
     url = serve(
         leaf_page(
             "Retained subject words",

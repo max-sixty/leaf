@@ -115,8 +115,10 @@ its tests or what the gates run.
 Put a new test in the module whose docstring names the behavior it protects, starting
 one where none does. File-side fixtures live in `interact_support.py`, browser fixtures
 in `render_harness.py`, reusable browser cases in `render_cases_*.py`, full-page
-regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages in
-`fixtures/plain/`.
+regressions in `fixtures/pages/` (`examples/AGENTS.md`), ordinary web pages in
+`fixtures/plain/`, and the widgets a test serves in `fixtures/widgets/` (a fixture
+package's in its own `widgets/`), written in TypeScript so the type check holds them to
+the widget API.
 
 - One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement

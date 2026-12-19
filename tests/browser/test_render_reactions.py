@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import focus, render_reactions, walk_words
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -1953,41 +1953,7 @@ def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, se
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/ReactionStaged',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-staged');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'ReactionStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(Stage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "inner-shadow-staged.js").read_text()
             },
         ),
     )

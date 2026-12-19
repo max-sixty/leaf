@@ -6,7 +6,6 @@ import re
 import pytest
 from browser.test_render_application_boundary import (
     PAGE_MODULE,
-    THREAD_READER,
     THREAD_READER_DECLARATION,
     activation_page,
     arrived,
@@ -14,7 +13,11 @@ from browser.test_render_application_boundary import (
 )
 from browser.threads import open_panel_thread
 from in_page import render_application_boundary, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_V1,
@@ -406,7 +409,11 @@ def test_packages_and_panel_share_threads_through_gestures_and_authored_content(
             '<h1>Shared Threads</h1><lf-thread-reader id="reader"></lf-thread-reader>',
         ),
         layer_registry={"lf-thread-reader": THREAD_READER_DECLARATION},
-        layer_widgets={"lf-thread-reader.js": THREAD_READER},
+        layer_widgets={
+            "lf-thread-reader.js": (
+                WIDGET_FIXTURES / "package-thread-reader.js"
+            ).read_text()
+        },
     )
     for event in [
         {

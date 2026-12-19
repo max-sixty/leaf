@@ -7,6 +7,7 @@ import re
 
 import pytest
 from in_page import anchors, diff_holds, widget_trips
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
@@ -1189,33 +1190,7 @@ def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_
             }
         },
         layer_widgets={
-            "lf-note-source.js": """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
-const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
-const NoteSource = Html.component({
-  name: 'NoteSource',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ text: Schema.Unknown }),
-  message: Msg,
-  reads: {
-    output: { provider: WidgetOutput, optional: true, report: (m) => ({ text: m.text }) },
-  },
-}).make({
-  init: () => ({ text: text('one\\ntwo\\n') }),
-  update: {
-    Broke: () => ({ text: text('one\\n', { unreadable: () => {} }) }),
-    Mended: () => ({ text: text('one\\ntwo\\n') }),
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.button.class('break').on('click', Msg.Broke()).children('Break'),
-      h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
-    ))),
-});
-export default defineWidget('lf-note-source', NoteSource);
-"""
+            "lf-note-source.js": (WIDGET_FIXTURES / "breakable-note.js").read_text()
         },
     )
     page_data_model.cmd_data_set(

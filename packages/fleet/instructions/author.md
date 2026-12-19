@@ -6,13 +6,31 @@ Start or reuse a persistent Fleet page on any machine with Leaf installed:
 leaf package run fleet start.py
 ```
 
-Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The script writes a minimal page under `${XDG_STATE_HOME:-~/.local/state}/leaf/pages/fleet` when none exists and starts it with `leaf server start --lifetime persistent`. It refuses to overwrite an existing `index.html` that does not contain `<lf-fleet>`, and re-running on an initialized Fleet page preserves any extra packages you added.
+Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The script writes a minimal page under `${XDG_STATE_HOME:-~/.local/state}/leaf/pages/fleet` when none exists and starts it with `leaf server start --lifetime persistent`. It refuses to overwrite an existing `index.html` that does not contain `<lf-fleet>`, and re-running on an initialized Fleet page preserves any extra packages you added. Fleet always has an agent behind it: where no live session holds the page, the script starts one in the current directory that claims it (Claude Code, or `--harness codex` or `--harness antigravity`), and prints it as `agent`.
+
+## Launch requests
+
+Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
+
+1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask in a thread on the widget rather than launching.
+2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON:
+
+   ```bash
+   leaf page events <page> \
+     | jq -c --arg id <action id> --arg repo <repository> --arg harness <harness> \
+       'select(.id == $id) | {repo: $repo, harness: $harness} + .detail' \
+     | leaf package run fleet launch.py
+   ```
+
+3. Open a thread on the widget with the result: `leaf thread create <page> --element <widget id> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.
+
+A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`claude agents`, or the Codex or Antigravity app).
 
 ## Ordering the sidebar
 
-The session holding a Fleet page keeps its sidebar in order, most worth the user's attention first. Fleet itself moves a row between groups the moment its listing says so: out of Needs attention once nothing waits on the user, and above the working sessions while its session sits idle until they answer. You rank the rows within each group by what answering each is worth, with a few words on why, which a row in Needs attention shows as its second line until what waits on the user there changes. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
+As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. Fleet itself moves a row between groups the moment its listing says so: out of Needs attention once nothing waits on the user, and above the working sessions while its session sits idle until they answer. You rank the rows within each group by what answering each is worth, with a few words on why, which a row in Needs attention shows as its second line until what waits on the user there changes. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
 
-Start the watcher in the background, with the page's directory:
+Once the page is yours, and before you end your turn, start the watcher with the page's directory as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 
 ```bash
 leaf package run fleet order.py watch <page>

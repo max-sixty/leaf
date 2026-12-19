@@ -1,4 +1,4 @@
-// A list the user reorders, which is its own position container: a pointer drag or
+/* Compiled from lf-test-list.ts by build/typescript.mjs; edit that file. */ // A list the user reorders, which is its own position container: a pointer drag or
 // Alt+ArrowUp/Down on the focused entry records `move` with the list's own id as the
 // destination, and `props.state` places the entries in the recorded order.
 import {
@@ -19,6 +19,8 @@ import {
   drawRoot,
   drawSource,
   RecordAction,
+
+
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -27,7 +29,7 @@ import { rankAt } from "/runtime/lib/rank.js";
 
 const ENTRY = "lf-test-entry";
 
-const ListRoot = Renderer.ref("TestList.root");
+const ListRoot = Renderer.ref             ("TestList.root");
 
 const DragState = Schema.Struct({
   unit: Schema.String,
@@ -41,16 +43,28 @@ const Message = UiSchema.TaggedEnum({
   Dropped: { unit: Schema.String, index: Schema.Number, changed: Schema.Boolean },
 });
 
-const authoredEntriesOf = (children) =>
-  (children ?? []).filter((node) => typeof node !== "string" && node.tag === ENTRY);
 
-function orderedEntries(props, dragging) {
+const TestListProps = Schema.Struct({ ...widgetProps });
+
+
+const authoredEntriesOf = (children                                   ) =>
+  (children ?? []).filter(
+    (node)                        => typeof node !== "string" && node.tag === ENTRY,
+  );
+
+// The list's own move state, which orders its entries, where it holds one.
+const position = (props               ) => {
+  const move = props.state?.move;
+  return move && "ranks" in move ? move : null;
+};
+
+function orderedEntries(props               , dragging                              ) {
   const entries = authoredEntriesOf(props.children);
   const id = props.id ?? "";
-  const recorded = props.state?.move?.value?.[id] ?? [];
+  const recorded = position(props)?.value[id] ?? [];
   const byId = new Map(entries.map((entry) => [entry.attrs.id ?? "", entry]));
-  const ordered = [];
-  const seen = new Set();
+  const ordered                  = [];
+  const seen = new Set        ();
   for (const entryId of recorded) {
     const entry = byId.get(entryId);
     if (entry && !seen.has(entryId)) {
@@ -68,9 +82,9 @@ function orderedEntries(props, dragging) {
   if (dragging) {
     const from = ordered.findIndex((entry) => (entry.attrs.id ?? "") === dragging.unit);
     if (from >= 0) {
-      const [moved] = ordered.splice(from, 1);
+      const moved = ordered.splice(from, 1);
       const target = Math.max(0, Math.min(ordered.length, dragging.index));
-      ordered.splice(target, 0, moved);
+      ordered.splice(target, 0, ...moved);
     }
   }
   return ordered;
@@ -103,8 +117,8 @@ const FocusEntry = Command.make(
     }),
 );
 
-const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host) =>
-  Stream.callback((queue) =>
+const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host             ) =>
+  Stream.callback     ((queue) =>
     Effect.gen(function* () {
       const controller = new AbortController();
       yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
@@ -117,7 +131,12 @@ const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host) =>
         (event) => {
           if (event.button !== 0 || !(event.target instanceof Element)) return;
           const entry = event.target.closest(ENTRY);
-          if (!entry || entry.closest("lf-test-list") !== host || !entry.id) return;
+          if (
+            !(entry instanceof HTMLElement) ||
+            entry.closest("lf-test-list") !== host ||
+            !entry.id
+          )
+            return;
           const initial = entriesIn();
           const start = initial.indexOf(entry);
           if (start < 0) return;
@@ -129,7 +148,7 @@ const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host) =>
           }
           const gesture = new AbortController();
           const { signal } = gesture;
-          const follow = (moved) => {
+          const follow = (moved              ) => {
             const others = entriesIn().filter((el) => el !== entry);
             const at = others.findIndex((el) => {
               const rect = el.getBoundingClientRect();
@@ -165,22 +184,23 @@ const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host) =>
   ),
 );
 
-const commitMove = (props, unit, index) => {
+const commitMove = (props               , unit        , index        ) => {
   const id = props.id ?? "";
-  if (!id || !props.state?.move) return null;
+  const move = position(props);
+  if (!id || !move) return null;
   return RecordAction.make({
     verb: "move",
     detail: {
       unit,
       value: id,
-      rank: rankAt(props.state.move, id, index, unit),
+      rank: rankAt(move, id, index, unit),
     },
   }).pipe(Command.asNoop);
 };
 
 const TestList = Html.component({
   name: "TestList",
-  props: Schema.Struct({ ...widgetProps }),
+  props: TestListProps,
   model: Schema.Struct({ dragging: Schema.NullOr(DragState) }),
   message: Message,
 }).make({
@@ -207,7 +227,7 @@ const TestList = Html.component({
     const ordered = orderedEntries(h.props, model.dragging);
     const keys = {
       title: "In a list",
-      at: "host",
+      at: "host"         ,
       rows: [
         {
           id: "list.up",

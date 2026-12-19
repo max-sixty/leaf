@@ -1,0 +1,549 @@
+"""The Fleet package's scripts: `start.py` initializes and serves a persistent Fleet page
+with an agent session holding it, and `launch.py` starts an agent session for a launch
+request, JSON in and JSON out, each harness started where it keeps sessions, in the
+branch's own worktree, with none of the caller session's identity."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import ClassVar
+
+from interact_support import running_http_server
+
+from leaf.base import harness as harness_model
+from leaf.base.state import PLUGIN_ROOT
+
+SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
+SCRIPT = SCRIPTS / "launch.py"
+START = SCRIPTS / "start.py"
+PROMPT = "--fix the flaky bench test; don't `rm -rf` anything"
+
+
+def fake(bin_dir: Path, name: str, body: str) -> Path:
+    """A program on the test's PATH that records each run as a JSON line in
+    `<name>.jsonl` beside it, then runs `body`."""
+    path = bin_dir / name
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        f"with open({str(bin_dir / f'{name}.jsonl')!r}, 'a') as log:\n"
+        "    log.write(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd(),"
+        " 'env': dict(os.environ)}) + '\\n')\n" + body,
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+    return path
+
+
+def runs(bin_dir: Path, name: str) -> list[dict]:
+    log = bin_dir / f"{name}.jsonl"
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+def fakes(tmp_path: Path) -> Path:
+    """A PATH holding git and a fake `claude` alone, so the developer's own `wt` or
+    `claude` never runs."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "git").symlink_to(shutil.which("git") or "/usr/bin/git")
+    fake(
+        bin_dir,
+        "claude",
+        "print('backgrounded · 1a2b3c4d')\n"
+        "print('  claude attach 1a2b3c4d    open in this terminal')\n",
+    )
+    return bin_dir
+
+
+def repository(tmp_path: Path) -> Path:
+    """A git repository with one commit."""
+    repo = tmp_path / "work" / "repo"
+    repo.mkdir(parents=True)
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.test"]
+    subprocess.run([*git, "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        [*git, "-C", str(repo), "-c", "commit.gpgsign=false", "commit", "-q"]
+        + ["--allow-empty", "-m", "start"],
+        check=True,
+    )
+    return repo
+
+
+def launch(bin_dir: Path, request: object, **env: str) -> tuple[int, dict]:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=request if isinstance(request, str) else json.dumps(request),
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.stderr == "", result.stderr
+    return result.returncode, json.loads(result.stdout)
+
+
+def test_claude_code_starts_in_a_new_branch_worktree_as_a_session_of_its_own(
+    tmp_path: Path,
+) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    # Named by a directory inside it, the repository still gets its worktree beside
+    # the checkout, not inside it.
+    inside = repo / "src"
+    inside.mkdir()
+    plugin_bin = tmp_path / ".claude/plugins/cache/market/leaf/1.0/bin"
+    identity = {name: "caller" for name in harness_model.IDENTITY_VARIABLES}
+    code, result = launch(
+        bin_dir,
+        {
+            "prompt": PROMPT,
+            "repo": str(inside),
+            "harness": "claude-code",
+            "branch": "fix/flake",
+            "model": "haiku",
+        },
+        **identity,
+        PATH=f"{bin_dir}{os.pathsep}{plugin_bin}{os.pathsep}/usr/bin:/bin",
+        ANTHROPIC_BASE_URL="https://proxy.example.test",
+    )
+
+    worktree = repo.parent / "repo.fix-flake"
+    assert (code, result) == (
+        0,
+        {
+            "ok": True,
+            "harness": "claude-code",
+            "session_id": "1a2b3c4d",
+            "cwd": str(worktree.resolve()),
+        },
+    )
+    branch = subprocess.run(
+        ["git", "-C", str(worktree), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert branch.stdout.strip() == "fix/flake"
+    [run] = runs(bin_dir, "claude")
+    assert run["argv"] == ["--bg", "--model", "haiku", "--", PROMPT]
+    assert Path(run["cwd"]).resolve() == worktree.resolve()
+    # It starts where the request says, so Claude Code makes no worktree of its own.
+    assert run["env"]["CLAUDE_BG_ISOLATION"] == "none"
+    assert set(harness_model.IDENTITY_VARIABLES).isdisjoint(run["env"])
+    assert str(plugin_bin) not in run["env"]["PATH"].split(os.pathsep)
+    assert run["env"]["ANTHROPIC_BASE_URL"] == "https://proxy.example.test"
+
+
+def test_without_a_branch_the_session_starts_in_the_directory_named(
+    tmp_path: Path,
+) -> None:
+    bin_dir = fakes(tmp_path)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    code, result = launch(
+        bin_dir, {"prompt": PROMPT, "repo": str(plain), "harness": "claude-code"}
+    )
+    assert code == 0 and result["cwd"] == str(plain.resolve())
+    [run] = runs(bin_dir, "claude")
+    assert run["argv"] == ["--bg", "--", PROMPT]
+    assert Path(run["cwd"]).resolve() == plain.resolve()
+    assert run["env"]["CLAUDE_BG_ISOLATION"] == "none"
+
+
+def test_worktrunk_makes_the_worktree_where_it_is_installed(tmp_path: Path) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    made = tmp_path / "made-by-wt"
+    fake(
+        bin_dir,
+        "wt",
+        f"os.makedirs({str(made)!r}, exist_ok=True)\n"
+        f"print(json.dumps({{'path': {str(made)!r}}}))\n",
+    )
+    subprocess.run(["git", "-C", str(repo), "branch", "existing"], check=True)
+
+    for branch in ("new-work", "existing"):
+        code, result = launch(
+            bin_dir,
+            {
+                "prompt": PROMPT,
+                "repo": str(repo),
+                "harness": "claude-code",
+                "branch": branch,
+            },
+        )
+        assert (code, result["cwd"]) == (0, str(made))
+
+    # Worktrunk creates a branch only where none exists.
+    assert [run["argv"] for run in runs(bin_dir, "wt")] == [
+        [
+            "-C",
+            str(repo.resolve()),
+            "switch",
+            "--create",
+            "new-work",
+            "--no-cd",
+            "--format=json",
+        ],
+        ["-C", str(repo.resolve()), "switch", "existing", "--no-cd", "--format=json"],
+    ]
+    assert all(
+        set(harness_model.IDENTITY_VARIABLES).isdisjoint(run["env"])
+        for run in runs(bin_dir, "wt")
+    )
+
+
+def test_a_refused_request_says_why_and_starts_nothing(tmp_path: Path) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    cases = [
+        ("{", "the request is not JSON"),
+        ({"prompt": " ", "repo": str(repo), "harness": "claude-code"}, "are required"),
+        ({"prompt": PROMPT, "repo": str(repo), "harness": "cursor"}, "must be one of"),
+        (
+            {"prompt": PROMPT, "repo": str(tmp_path / "gone"), "harness": "codex"},
+            "is not a directory",
+        ),
+        (
+            {"prompt": PROMPT, "repo": "~no-such-user/repo", "harness": "codex"},
+            "is not a path",
+        ),
+        (
+            {"prompt": PROMPT, "repo": str(plain), "harness": "codex", "branch": "b"},
+            "is not a git repository",
+        ),
+        (
+            {
+                "prompt": PROMPT,
+                "repo": str(repo),
+                "harness": "claude-code",
+                "branch": "-x",
+            },
+            "not a valid branch name",
+        ),
+    ]
+    for request, error in cases:
+        code, result = launch(bin_dir, request)
+        assert code == 1 and result["ok"] is False and error in result["error"]
+    assert runs(bin_dir, "claude") == []
+
+
+def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    fake(bin_dir, "open", "")
+    app = tmp_path / "ChatGPT.app"
+    codex = fake(
+        bin_dir,
+        "codex",
+        """if sys.argv[1] == "app-server":
+    for line in sys.stdin:
+        message = json.loads(line)
+        with open(sys.argv[0] + ".rpc", "a") as rpc:
+            rpc.write(line)
+        if "id" not in message:
+            continue
+        result = {"thread": {"id": "thread-1"}} if message["method"] == "thread/start" else {}
+        print(json.dumps({"id": message["id"], "result": result}), flush=True)
+""",
+    )
+    spec = importlib.util.spec_from_file_location("fleet_launch", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "CODEX_APP", app)
+    monkeypatch.setattr(module, "CODEX_BINARY", codex)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
+
+    result = module.launch_session(
+        {"prompt": PROMPT, "repo": str(repo), "harness": "codex", "model": "gpt-5"}
+    )
+
+    assert result == {
+        "ok": True,
+        "harness": "codex",
+        "session_id": "thread-1",
+        "cwd": str(repo.resolve()),
+    }
+    rpc = [
+        json.loads(line)
+        for line in Path(f"{codex}.rpc").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [message["method"] for message in rpc] == [
+        "initialize",
+        "initialized",
+        "thread/start",
+        "thread/inject_items",
+    ]
+    assert rpc[2]["params"] == {
+        "cwd": str(repo.resolve()),
+        "ephemeral": False,
+        "model": "gpt-5",
+    }
+    assert [run["argv"] for run in runs(bin_dir, "open")] == [
+        ["-g", "-a", str(app), "codex://threads/thread-1"]
+    ]
+    assert [run["argv"] for run in runs(bin_dir, "codex")][1:] == [
+        ["queue", "--thread", "thread-1", f"--message={PROMPT}"]
+    ]
+    assert all(
+        "CLAUDE_CODE_SESSION_ID" not in run["env"]
+        for name in ("codex", "open")
+        for run in runs(bin_dir, name)
+    )
+
+
+class Antigravity(BaseHTTPRequestHandler):
+    """The Antigravity app's language server, answering the two calls a launch makes."""
+
+    calls: ClassVar[list[dict]] = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.calls.append(
+            {
+                "method": self.path.rsplit("/", 1)[1],
+                "body": body,
+                "token": self.headers["x-antigravity-csrf-token"],
+            }
+        )
+        answer = json.dumps({"conversation": {"id": "conversation-1"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def log_message(self, format, *args):
+        pass
+
+
+def test_antigravity_creates_a_conversation_told_its_worktree(tmp_path: Path) -> None:
+    bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    home = tmp_path / "home"
+    daemon = home / ".gemini/antigravity/daemon"
+    daemon.mkdir(parents=True)
+    projects = home / ".gemini/config/projects"
+    projects.mkdir(parents=True)
+    (projects / "repo.json").write_text(
+        json.dumps(
+            {
+                "id": "project-1",
+                "projectResources": {
+                    "resources": [{"gitFolder": {"folderUri": repo.resolve().as_uri()}}]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    Antigravity.calls = []
+    with running_http_server(
+        ThreadingHTTPServer(("127.0.0.1", 0), Antigravity)
+    ) as server:
+        (daemon / "hub_1.json").write_text(
+            json.dumps({"httpPort": server.server_address[1], "csrfToken": "token"}),
+            encoding="utf-8",
+        )
+        code, result = launch(
+            bin_dir,
+            {
+                "prompt": PROMPT,
+                "repo": str(repo),
+                "harness": "antigravity",
+                "branch": "fix-flake",
+            },
+            HOME=str(home),
+        )
+
+    worktree = (repo.parent / "repo.fix-flake").resolve()
+    assert (code, result) == (
+        0,
+        {
+            "ok": True,
+            "harness": "antigravity",
+            "session_id": "conversation-1",
+            "cwd": str(worktree),
+        },
+    )
+    listed, created = Antigravity.calls
+    assert (listed["method"], created["method"]) == (
+        "ListConversations",
+        "CreateConversation",
+    )
+    assert {listed["token"], created["token"]} == {"token"}
+    assert created["body"]["projectId"] == "project-1"
+    # The conversation opens in the repository's project, so its prompt names the
+    # worktree it works in.
+    [prompt] = created["body"]["prompt"]
+    assert str(worktree) in prompt["text"] and prompt["text"].endswith(PROMPT)
+
+
+LIVE_HOLDER = {"claim_session": "fleet-agent", "session_alive": True}
+
+
+def _fake_leaf(tmp_path: Path, held: dict | None = LIVE_HOLDER) -> tuple[Path, Path]:
+    """A `leaf` that records its calls, and lists `held` as the session holding every
+    page it serves, or fails to list pages where `held` is None."""
+    log = tmp_path / "calls.jsonl"
+    bin_path = tmp_path / "fake-leaf"
+    bin_path.write_text(
+        f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+Path({str(log)!r}).open("a").write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1:3] == ["page", "init"]:
+    Path(sys.argv[-1]).mkdir(parents=True, exist_ok=True)
+    print(json.dumps({{"packages": ["ui", "fleet"]}}))
+elif sys.argv[1:3] == ["server", "start"]:
+    print(json.dumps({{"url": "http://127.0.0.1:7777/?t=abc"}}))
+elif sys.argv[1:3] == ["page", "list"] and {held!r} is None:
+    sys.exit("no state home")
+elif sys.argv[1:3] == ["page", "list"]:
+    pages = [json.loads(line)[2] for line in Path({str(log)!r}).open() if json.loads(line)[:2] == ["server", "start"]]
+    print(json.dumps({{"pages": [{{"page": page, **{held!r}}} for page in pages]}}))
+""",
+        encoding="utf-8",
+    )
+    bin_path.chmod(bin_path.stat().st_mode | stat.S_IEXEC)
+    return bin_path, log
+
+
+def start(bin_dir: Path, fake_leaf: Path, *args: str, cwd: Path | None = None):
+    return subprocess.run(
+        [sys.executable, str(START), *args],
+        cwd=cwd,
+        env={
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
+            "LEAF_BIN": str(fake_leaf),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_start_initializes_stub_and_forwards_port_and_host(tmp_path: Path) -> None:
+    bin_dir = fakes(tmp_path)
+    fake_leaf, log = _fake_leaf(tmp_path)
+    page_dir = tmp_path / "fleet"
+    result = start(
+        bin_dir,
+        fake_leaf,
+        "--page",
+        str(page_dir),
+        "--port",
+        "7777",
+        "--host",
+        "leaf.example.test",
+    )
+    assert result.returncode == 0, result.stderr
+    # A live session already holds the page, so no agent starts.
+    assert json.loads(result.stdout) == {
+        "url": "http://127.0.0.1:7777/?t=abc",
+        "agent": {"held_by": "fleet-agent"},
+    }
+    assert runs(bin_dir, "claude") == []
+    stub_html = (page_dir / "index.html").read_text(encoding="utf-8")
+    assert "<lf-fleet" in stub_html
+    assert "<lf-leaf-icon" in stub_html
+
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert calls == [
+        ["page", "init", "--package", "ui", "--package", "fleet", str(page_dir)],
+        [
+            "server",
+            "start",
+            str(page_dir),
+            "--lifetime",
+            "persistent",
+            "--port",
+            "7777",
+            "--host",
+            "leaf.example.test",
+        ],
+        ["page", "list"],
+    ]
+
+
+def test_start_preserves_existing_fleet_index_and_refuses_foreign_page(
+    tmp_path: Path,
+) -> None:
+    bin_dir = fakes(tmp_path)
+    fake_leaf, log = _fake_leaf(tmp_path)
+
+    custom_dir = tmp_path / "custom"
+    custom_dir.mkdir()
+    custom_html = "<main><lf-fleet id='fleet'></lf-fleet></main>\n"
+    (custom_dir / "index.html").write_text(custom_html, encoding="utf-8")
+    (custom_dir / "layer.json").write_text(
+        '{"packages":["ui","fleet","diff"]}', encoding="utf-8"
+    )
+    ok = start(bin_dir, fake_leaf, "--page", str(custom_dir))
+    assert ok.returncode == 0, ok.stderr
+    assert (custom_dir / "index.html").read_text(encoding="utf-8") == custom_html
+    reuse_calls = [
+        json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()
+    ]
+    assert reuse_calls[0] == ["page", "init", str(custom_dir)]
+
+    foreign_dir = tmp_path / "foreign"
+    foreign_dir.mkdir()
+    (foreign_dir / "index.html").write_text("<h1>Other page</h1>", encoding="utf-8")
+    before = log.read_text(encoding="utf-8")
+    refused = start(bin_dir, fake_leaf, "--page", str(foreign_dir))
+    assert refused.returncode == 1
+    assert "does not contain `<lf-fleet>`" in refused.stderr
+    assert log.read_text(encoding="utf-8") == before
+
+
+def test_start_starts_an_agent_to_hold_a_page_no_live_session_holds(
+    tmp_path: Path,
+) -> None:
+    bin_dir = fakes(tmp_path)
+    fake_leaf, _ = _fake_leaf(
+        tmp_path, {"claim_session": "ended", "session_alive": False}
+    )
+    page_dir = tmp_path / "fleet"
+    here = tmp_path / "here"
+    here.mkdir()
+
+    result = start(bin_dir, fake_leaf, "--page", str(page_dir), cwd=here)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["agent"] == {
+        "ok": True,
+        "harness": "claude-code",
+        "session_id": "1a2b3c4d",
+        "cwd": str(here),
+    }
+    [run] = runs(bin_dir, "claude")
+    assert run["argv"][:2] == ["--bg", "--"]
+    # It is told the page it holds and where Fleet's instructions are.
+    prompt = run["argv"][2]
+    assert str(page_dir.resolve()) in prompt
+    assert str(SCRIPTS.parent / "instructions" / "author.md") in prompt
+    assert Path(run["cwd"]) == here
+    # It edits no files, so it takes no worktree, and it runs as a session of its own.
+    assert run["env"]["CLAUDE_BG_ISOLATION"] == "none"
+    assert set(harness_model.IDENTITY_VARIABLES).isdisjoint(run["env"])
+
+
+def test_start_starts_no_agent_where_it_cant_tell_who_holds_the_page(
+    tmp_path: Path,
+) -> None:
+    bin_dir = fakes(tmp_path)
+    fake_leaf, _ = _fake_leaf(tmp_path, None)
+
+    result = start(bin_dir, fake_leaf, "--page", str(tmp_path / "fleet"))
+
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["agent"]["ok"] is False
+    assert runs(bin_dir, "claude") == []

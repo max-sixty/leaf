@@ -1328,6 +1328,8 @@ export default [
       "browser/**/*.ts",
       "packages/*/**/*.ts",
       "tests/in_page/*.ts",
+      "tests/fixtures/widgets/*.ts",
+      "tests/fixtures/packages/*/widgets/*.ts",
       "dev/leaf_dev/in_page/*.ts",
     ],
     languageOptions: {
@@ -1515,7 +1517,12 @@ export default [
     },
   },
   {
-    files: ["tests/in_page/*.ts", "dev/leaf_dev/in_page/*.ts"],
+    files: [
+      "tests/in_page/*.ts",
+      "dev/leaf_dev/in_page/*.ts",
+      "tests/fixtures/widgets/*.ts",
+      "tests/fixtures/packages/*/widgets/*.ts",
+    ],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,

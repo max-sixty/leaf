@@ -1146,7 +1146,8 @@ def head_held(page, press):
     carried = [
         frame
         for frame in frames
-        if frame["seats"] != stood["seats"] or frame["press"] not in (None, stood["press"])
+        if frame["seats"] != stood["seats"]
+        or frame["press"] not in (None, stood["press"])
     ]
     assert not carried, (stood, carried[:3])
 

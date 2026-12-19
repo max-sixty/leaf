@@ -5104,7 +5104,9 @@ test("the render check's replay waits for a widget that holds the page a flush a
   const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
   // Its update answers a new copy with a Command, whose answer places the `Busy` in the
   // next flush.
-  const Start = Command.make("test/StartCopy", {}, () => Effect.succeed(Copy.Started()));
+  const Start = Command.make("test/StartCopy", {}, () =>
+    Effect.succeed(Copy.Started()),
+  );
   const Finish = Command.make("test/FinishCopy", {}, () =>
     Effect.promise(async () => {
       const drawing = Promise.withResolvers();

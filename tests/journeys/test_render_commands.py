@@ -59,6 +59,8 @@ from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
+# A page's own `lf-film`, which paints with the `film.js` each test writes into the page.
+FILM_WIDGET = (WIDGET_FIXTURES / "painted-film.js").read_text()
 # A page's own `lf-loader` whose load succeeds, the page code a check passes, and one
 # whose load rejects, which a check names by the line that threw.
 CLEAN_LOADER = (WIDGET_FIXTURES / "clean-loader.js").read_text()
@@ -551,12 +553,7 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
             "registry.json": json.dumps(FILM_DECLARATION),
             "film.js": "export const paint = (el, step) =>\n"
             "  (el.textContent = (step.cmp ?? []).map(String).join());\n",
-            "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node, { cmp: 3 }); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
-            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-film.js": FILM_WIDGET,
             "widgets/lf-loader.js": REJECTING_LOADER,
         },
     )
@@ -1141,12 +1138,7 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
             "film.js": 'import { label } from "./helper.js";\n'
             "export const paint = el => (el.textContent = label);\n",
             "helper.js": 'export const label = "loaded";\n',
-            "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
-            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-film.js": FILM_WIDGET,
             "widgets/lf-loader.js": CLEAN_LOADER,
         },
         media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},

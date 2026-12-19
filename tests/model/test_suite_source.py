@@ -417,6 +417,8 @@ _PAGE_CALLS = {
     "wait_for_function",
     "add_init_script",
 }
+# `serve`'s arguments that map a file's name to the text it writes for the page.
+_SERVED_FILES = {"layer_widgets", "page_files"}
 
 
 @pytest.mark.parametrize(
@@ -424,21 +426,23 @@ _PAGE_CALLS = {
     SOURCES + sorted((ROOT / "dev").rglob("*.py")),
     ids=lambda path: path.relative_to(ROOT).as_posix(),
 )
-def test_a_page_script_reaches_the_runtime_through_an_in_page_module(path):
-    """A script a Python string hands the page names nothing of the runtime's, since
-    nothing checks a name there: a rename passes every check, and the test then hangs
-    or passes vacuously. Code that reaches the runtime goes in an in-page module, which
-    the type check holds to what it reads (dev/leaf_dev/in_page/__init__.py).
+def test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module(path):
+    """Code a Python string hands the page names nothing of the runtime's, since
+    nothing checks a name there: a rename passes every check, and the test then fails,
+    hangs or passes vacuously once it runs. Code that reaches the runtime goes where
+    the type check holds it to what it reads: a script in an in-page module
+    (dev/leaf_dev/in_page/__init__.py), and a widget in a file under
+    `tests/fixtures/widgets/`.
 
     Read are the scripts given to Playwright's evaluate calls, its waits on a function
-    and its init scripts, and to a helper's `init_script`, as literals, f-strings, sums
-    and the names a module binds them to, for an import of a runtime module or a render
-    probe by its served path and for a name `browser/types/runtime-globals.d.ts`
-    declares: a property Leaf hangs on a page's globals or elements, in its `lf`
-    namespace, or an event it says. A page's own markup, a widget's source and a
-    stand-in page that plays the runtime's part are authored content the page runs as a
-    page would, which this leaves alone; a test of what an import path resolves to hands
-    the path in as data."""
+    and its init scripts, and to a helper's `init_script`, and the modules given to
+    `serve` as `layer_widgets` or `page_files`, as literals, f-strings, sums and the
+    names a module binds them to, for an import of a runtime module or a render probe
+    by its served path and for a name `browser/types/runtime-globals.d.ts` declares: a
+    property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
+    event it says. A page's own markup and a stand-in page that plays the runtime's
+    part are authored content the page runs as a page would, which this leaves alone;
+    a test of what an import path resolves to hands the path in as data."""
     assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     bound: dict[str, list[ast.expr]] = {}
@@ -480,6 +484,30 @@ def test_a_page_script_reaches_the_runtime_through_an_in_page_module(path):
             for text in texts(script, bound)
             for found in _RUNTIME_REACH.finditer(text)
         ]
+    # The files `serve` writes for the page, by keyword or in a dict of its keywords
+    # that a test spreads into the call.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg in _SERVED_FILES:
+            given = [node.value]
+        elif isinstance(node, ast.Dict):
+            given = [
+                value
+                for key, value in zip(node.keys, node.values, strict=True)
+                if isinstance(key, ast.Constant) and key.value in _SERVED_FILES
+            ]
+        else:
+            continue
+        reached += [
+            f"{path.relative_to(ROOT)}:{module.lineno} names {found.group(0)!r}"
+            for value in given
+            for files in (
+                bound.get(value.id, ()) if isinstance(value, ast.Name) else [value]
+            )
+            if isinstance(files, ast.Dict)
+            for module in files.values
+            for text in texts(module, bound)
+            for found in _RUNTIME_REACH.finditer(text)
+        ]
     assert not reached, "\n".join(reached)
 
 
@@ -495,7 +523,7 @@ def test_a_hand_written_page_script_reaches_the_runtime_through_a_typed_one(path
     `tests/in_page/watch_runtime.ts`, and a `leaf-dev` script by being one
     (dev/leaf_dev/in_page/__init__.py). Its code outside comments is read for the
     runtime imports and declared names a Python page script may not hold either
-    (`test_a_page_script_reaches_the_runtime_through_an_in_page_module`)."""
+    (`test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module`)."""
     # A block comment gives way to its newlines, so a finding names its line.
     code = re.sub(
         r"/\*.*?\*/",

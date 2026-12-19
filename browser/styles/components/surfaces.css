@@ -1135,7 +1135,7 @@ summary {
   min-height: max(var(--lf-msg-head-height), var(--lf-aim-floor));
   font: var(--lf-font-small);
 }
-/* A thread's jumps to the start and end of its messages (thread-card.js, `#jumps`)
+/* A thread's jumps to the start and end of its messages (thread-view.js, `jump`)
    stand over them in the column of the thread's symbol presses, as Close's. They stick
    in the box scrolling the thread, a gap inside its edges, and take no room of their
    own. Each fades in where its container's rules show it, while messages stand past

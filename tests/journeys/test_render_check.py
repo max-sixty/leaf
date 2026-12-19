@@ -1383,12 +1383,17 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     framed, _ = live_page("framed", "Framed")
     named, _ = live_page("named", "Named", host="tail.example")
     named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
-    other = urlsplit(
-        serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
+    # Firefox doesn't log a refused document. Give the unrelated frame an
+    # explicit error so the gate has a diagnostic to collect in either engine.
+    other = serve(
+        leaf_page(
+            "Other",
+            '<h1>Other</h1><script type="module">console.error("Framed fault")</script>',
+        ),
+        packages=(),
     )
-    other = f"{other.scheme}://{other.netloc}"
     frames = "".join(
-        f'<iframe src="{src}/" title="{title}" '
+        f'<iframe src="{src}" title="{title}" '
         'style="display:block;width:100%;height:200px;border:0"></iframe>'
         for src, title in (
             (framed, "Another Leaf page"),
@@ -1401,8 +1406,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
         serve(leaf_page("Framing", f"<h1>Framing</h1>{frames}"), packages=()),
     ).failures
     assert failures and all(
-        failure.code == "console-error"
-        and other in failure.values["text"] + failure.values["url"]
+        failure.code == "console-error" and failure.values["text"] == "Framed fault"
         for failure in failures
     ), failures
 

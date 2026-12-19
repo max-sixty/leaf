@@ -35,9 +35,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
-    """Undo, Draw mode, Design mode and search have no key under a finger, so the leaf's
+    """Undo, Draw mode, Design mode and search have no key under a finger, so the Leaf
     menu holds each, read off the command's own row. Inside a mode, the panel's row is
-    the mode's: its way out is the ✕ before the leaf, with
+    the mode's: its way out is the ✕ before the Leaf icon, with
     the mode's name beside it, while the field quotes words a finger selects, in a mode
     too; a tap on those comments on them. Search owns the field, so its way out is that
     ✕ too. Design mode leaves Leaf's own chrome working, its way out included."""
@@ -64,12 +64,13 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
     # The undo reopens the question, since the markup's pick answers nothing, and the
-    # leaf opens On Me while it waits. Answering it again leaves the leaf its menu.
+    # Leaf icon opens On Me while it waits. Answering it again leaves the Leaf icon its
+    # menu.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 
     # A mode offers no step of its own: a stroke's undo is on its drawing's anchored comment box, so
-    # each mode's way out is the ✕ before the leaf, its name beside it.
+    # each mode's way out is the ✕ before the Leaf icon, its name beside it.
     for entry, stands, name in (
         ("command:draw.mode.enter", "html[data-lf-draw-mode]", "Draw"),
         ("command:design.mode.enter", DESIGN_LEGEND, "Design"),
@@ -94,7 +95,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     exit_design = leave("Exit Design mode")
 
     # The mode is about what the agent made, so Leaf's own chrome stays a finger's: the
-    # leaf's menu opens to a tap, and the thread a design comment's send opens in the
+    # Leaf menu opens to a tap, and the thread a design comment's send opens in the
     # panel closes to one.
     leaf = page.locator(".lf-fp-leaf")
     leaf.tap()

@@ -32,7 +32,7 @@
    field, still, while the user steps and while notices pass, and leave it to the status
    once the user leaves the walk. They lead only a field at rest: a field the user writes in says where the
    words go, and the pips leave it meanwhile (records/comment-field.js), though the
-   walk goes on standing at the stop the user came to the panel from. The folded leaf's
+   walk goes on standing at the stop the user came to the panel from. The folded Leaf icon's
    peek still says the position for its step's moment. The user chose this for the
    thread walk, in a playground of where the pips stand, how long, and whether `t`
    enters a mode, over pips after the list's name, which move with the words before
@@ -377,7 +377,7 @@ function endWalk(walk         ) {
 }
 
 // A step's walk takes the panel's seat for a notice's moment (transport/notifications.js,
-// `answerStep`), and the panel's leaf answers the step, one landing where the last did
+// `answerStep`), and the Leaf icon answers the step, one landing where the last did
 // included. Reading the same walk on an ordinary repaint does neither again. A step
 // within a list standing whole in view (`ends`, its first and last stops) is declined:
 // the ring shows its place among stops the user sees, so the seat would only repeat it,

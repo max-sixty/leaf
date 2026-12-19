@@ -1248,7 +1248,7 @@ def nudge(page_dir):
 #
 # So the press waits on the fact the page states rather than on the gesture before it
 # having painted: the keyboard's reading of what ⌘Z runs where the user is
-# (`undo_offered`), which the leaf's menu greys its Undo row by too. Then the trip: the
+# (`undo_offered`), which the Leaf menu greys its Undo row by too. Then the trip: the
 # press's own send is not counted at the moment it is made, and a `round_trip` that reads
 # the counters before the browser has reported the request is a wait on a page that has
 # not started moving.
@@ -2228,8 +2228,8 @@ def field_press(page):
 
 
 def mode_exit(page):
-    """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
-    Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
+    """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
+    as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
@@ -2375,7 +2375,7 @@ def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
     (`thread_reading.open_thread_count`).
 
-    The count stands on the Threads tab, behind a press on the leaf, so this
+    The count stands on the Threads tab, behind a press on the Leaf icon, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
     try:
@@ -2388,28 +2388,28 @@ def expect_open_threads(page, count):
 
 
 def expect_on_me(page, count):
-    """Wait until the panel counts `count` items waiting on the user. The leaf's badge
-    carries the count its row's count does, whatever view stands open and whatever news
-    its name goes on to say."""
+    """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
+    badge carries the count its row's count does, whatever view stands open and whatever
+    news its name goes on to say."""
     expect(page.locator(".lf-fp-badge")).to_have_text(str(count) if count else "")
 
 
 def panel_menu(page, at=None, *, touch=False):
-    """Open the leaf's menu and return its view, or the view of the list `at` names
+    """Open the Leaf menu and return its view, or the view of the list `at` names
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
     The menu is the On view's first tab (panel/floating-panel.js, `VIEWS.menu`), which
-    `leaf_dev.browser.open_menu` reaches by the leaf and the Menu tab; a list the menu
-    leads to opens as a view over it, whose way back returns to the menu. A row's
+    `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
+    menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on a leaf
-    that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened. A mouse's press on
+    the Leaf icon that opens the menu leaves the user in the menu's search."""
 
     def press(control):
-        # A view the leaf opened stands still before its tab is aimed at.
+        # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
         press_visible(page, control, touch=touch)
@@ -2427,19 +2427,19 @@ def panel_menu(page, at=None, *, touch=False):
 
 
 def close_panel_menu(page):
-    """Put the leaf's menu away, and any list standing over it, by pressing the leaf
+    """Put the Leaf menu away, and any list standing over it, by pressing the Leaf icon
     again, as a user does, and wait until no view stands."""
     press_visible(page, page.locator(".lf-fp-leaf"))
     panel_settled(page, open=False)
 
 
 def panel_control(page, key, at=None):
-    """Return the panel's control for the page's control row `key`, opening the leaf's
-    menu, and the list `at` names (`panel_menu`), where the row stands there.
+    """Return the panel's control for the page's control row `key`, opening the Leaf
+    menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the leaf where the leaf opens it, and otherwise, as Threads
-    (`threads`) always is, a tab at the foot of the On view the leaf opens
-    (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
+    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
+    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
+    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
     `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
@@ -2458,7 +2458,7 @@ def panel_control(page, key, at=None):
 
 
 def expect_panel_offers(page, key, *, offered=True, at=None):
-    """Wait until the leaf's menu offers the row `key`, enabled, in the list `at` names,
+    """Wait until the Leaf menu offers the row `key`, enabled, in the list `at` names,
     or, with `offered` false, until it doesn't, then put the menu away."""
     row = panel_menu(page, at).locator(
         f'.lf-fp-item[data-lf-row="{key}"]:not(:disabled)'
@@ -2483,7 +2483,7 @@ def page_comment(page):
     The field writes a page comment while no view stands open over it
     (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
-    folded to the leaf."""
+    folded to the Leaf icon."""
     unfold_row(page)
     panel_settled(page, open=False)
     box = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -2512,9 +2512,10 @@ def expect_panel_says(page, words, *, says=True):
 
 
 def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the leaf's menu, under
-    Errors, with the leaf's dot marking it unseen, and to offer the press named `press`
-    there, or none; the menu is put away again, by that press where `run` is set.
+    """Expect the newest error to say exactly `message` from the Leaf menu, under
+    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
+    `press` there, or none; the menu is put away again, by that press where `run` is
+    set.
 
     That is where an error waits that the panel's field cannot say (transport/errors.js): one
     about a box outside the panel, such as a passage's anchored comment box, or about nothing while
@@ -3944,7 +3945,7 @@ def write(box, text):
 def compare_with(page, version=None):
     """Mark what changed since a version, the way the page offers it.
 
-    Versions, a list the leaf's menu leads to, lists each version with its Compare
+    Versions, a list the Leaf menu leads to, lists each version with its Compare
     beside the note that says in words what it changed. With no version named it is
     the one before the version being read — the first Compare in the list, a row
     offering one only where it is older than this."""
@@ -4122,9 +4123,9 @@ def left_alone(page):
     released and the pointer off its controls, and arrival notices retired. Advance its
     controlled timer clock through every due callback while Date.now stays fixed.
 
-    The leaf's peek also shows while the pointer rests on the leaf or the panel's
-    field, or the focus on the leaf, as after a press on the panel, so both leave
-    before the notices are waited out.
+    The Leaf icon's peek also shows while the pointer rests on the Leaf icon or the
+    panel's field, or the focus on the Leaf icon, as after a press on the panel, so
+    both leave before the notices are waited out.
     """
 
     def prepare_children(parent):
@@ -4143,7 +4144,7 @@ def left_alone(page):
     focus.release_focus(page)
     page.mouse.move(2, 300)
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the leaf's peek
+    # A passing notice stands in the panel's empty field or in the Leaf icon's peek
     # (transport/notifications.js).
     notice = (
         ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"

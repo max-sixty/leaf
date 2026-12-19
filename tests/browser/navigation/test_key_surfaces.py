@@ -258,8 +258,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     )
 
     # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
-    # shift while keeping the clickable Next On Me button visible, and dims the resting
-    # floating panel's leaf (full again when open).
+    # shift while keeping the clickable Next On Me button visible, and dims the floating
+    # panel's Leaf icon at rest (full again when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     panel = frame.locator(".lf-floating-panel")
@@ -380,7 +380,7 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
 
 
 def test_the_menu_shows_a_key_only_where_it_runs(browser, serve):
-    """A row of the leaf's menu shows a key only where pressing it would run the row,
+    """A row of the Leaf menu shows a key only where pressing it would run the row,
     as the field's end does. The menu's search keeps every letter for its words, and ⌘Z
     for them too, so while focus stands in it no row shows a key; stepping out of the
     search shows each row's key again, and pressing one runs its row."""

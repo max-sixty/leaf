@@ -240,7 +240,7 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
   // An open thread's reply box, while the thread stands open, says whose turn it is and
-  // a walk's position beside the leaf (field-controller.ts, `replyTurn`), since the field
+  // a walk's position beside the Leaf icon (field-controller.ts, `replyTurn`), since the field
   // there says no status they would hide, and its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
@@ -274,7 +274,7 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
 ]);
 
 /** What passes in the panel's one seat for words that pass, which the field says
- * (`notice`) and the folded leaf's peek, where no field shows (field-controller.js,
+ * (`notice`) and the folded Leaf icon's peek, where no field shows (field-controller.js,
  * `passing`): a notice for its moment, and past it until the user's next input
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each

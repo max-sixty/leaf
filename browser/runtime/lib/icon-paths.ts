@@ -161,7 +161,7 @@ const iconShapes = (icon: string): readonly SvgShape[] => {
   const shapes = ICONS[icon];
   if (!shapes)
     throw new TypeError(
-      `Unknown Leaf icon: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
+      `Unknown icon name: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
     );
   return shapes;
 };
@@ -252,7 +252,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The leaf: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },

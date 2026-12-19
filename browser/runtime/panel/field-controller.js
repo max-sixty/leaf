@@ -164,10 +164,10 @@ const endShown = (end                          )                            =>
       };
 
 const NO_STANDING                      = new Set();
-// The facts the user watches happen on the page beside the folded leaf, which its peek
+// The facts the user watches happen on the page beside the folded Leaf icon, which its peek
 // would cover the page to repeat (transport/notifications.js, `about`): a thread closes
 // or opens again where they pressed it, and an edit goes, or stays marked on its
-// message. A page update flashes the blocks it changed while the leaf sways. Where those
+// message. A page update flashes the blocks it changed while the Leaf icon sways. Where those
 // blocks are out of view the sway is the only sign, and "Updated to v4" would add
 // neither where the change is nor anything to press.
 const SHOWN_FOLDED                      = new Set(["resolution", "edit", "update"]);
@@ -187,9 +187,9 @@ function activeWalk(get          ) {
 // `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`).
 // `says` holds the facts the surface already shows, so a notice about one of them is left
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
-// the folded leaf shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
+// the folded Leaf icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The leaf's peek draws no press (`pressless`),
+// as on desktop, so the notice then shows. The Leaf icon's peek draws no press (`pressless`),
 // so nothing there keeps a notice past its time (`held`). A walk over its list says its
 // place alone.
 function passingFacts(
@@ -210,7 +210,7 @@ function passingFacts(
   };
 }
 
-// What the folded leaf's peek says, over the page, or null: what passes in the panel's
+// What the folded Leaf icon's peek says, over the page, or null: what passes in the panel's
 // one seat (`passingFacts`), as field-readings.js orders it (`passingWords`). The user
 // asked that whatever is not anchored to the page stand at the panel rather than against
 // the window.
@@ -306,7 +306,7 @@ export function createFieldController({
   // field, can say none. The editor is the one this paint stands in the field, whether
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
-  // that paint, and the leaf's dot would be set and cleared in one task.
+  // that paint, and the Leaf icon's dot would be set and cleared in one task.
   function sayable(get           = readAtom) {
     if (isFolded(get)) return [];
     if (hasFieldDraft(get) || hasActiveSearch(get) || standingDraft(get) === null)
@@ -340,8 +340,8 @@ export function createFieldController({
 
   // Whether an error waits unseen in the menu's Errors list: one the user hasn't opened
   // the list on, which neither the field says now (`reading`) nor stands at its own
-  // box. The leaf and the Errors row wear the same dot for it, so the row a press on
-  // the dotted leaf opens to is the one dotted there.
+  // box. The Leaf icon and the Errors row wear the same dot for it, so the row a press on
+  // the dotted Leaf icon opens to is the one dotted there.
   function errorsWaiting(
     reading                                        ,
     get           = readAtom,
@@ -583,7 +583,7 @@ export function createFieldController({
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
-  // leaf (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
+  // Leaf icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
   // Walk pips stand in `slot="start"` via `fieldReading`'s `pips`, including while a
   // notice or error passes. The agent's own line, a promise's title or a start's, stays in
   // the thread, where the working message says it. A notice or the Go-to word, which pass

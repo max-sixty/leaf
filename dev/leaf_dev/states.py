@@ -486,15 +486,15 @@ def page_about(page: Page) -> None:
 
 
 def panel_leaf(page: Page) -> None:
-    """The floating panel's leaf, which opens the On view, with its keyboard focus
+    """The floating panel's Leaf icon, which opens the On view, with its keyboard focus
     paint."""
     keyboard_modality(page)
     page.locator(".lf-fp-leaf").focus()
 
 
 def panel_status_hover(page: Page) -> None:
-    """The expanded panel while the pointer rests over its leaf, whose preview says
-    what waits on the user."""
+    """The expanded panel while the pointer rests over the Leaf icon, whose preview
+    says what waits on the user."""
     page.locator(".lf-fp-leaf").hover()
     rest_past_dwell(page)
 
@@ -543,7 +543,7 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """The leaf's menu opened by its error dot, over an error the user edited past in
+    """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "That writing place is unavailable")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
@@ -1764,8 +1764,8 @@ def walked_to_draft(page: Page) -> None:
 
 
 def leaf_draft_kept(page: Page) -> None:
-    """The panel folded to its leaf while a comment the user put away waits unsent and
-    no thread has news, so the leaf wears the dot for a kept draft."""
+    """The panel folded to the Leaf icon while a comment the user put away waits unsent
+    and no thread has news, so the Leaf icon wears the dot for a kept draft."""
     panel_draft_kept(page)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -1777,8 +1777,8 @@ def leaf_draft_kept(page: Page) -> None:
 
 
 def leaf_folded(page: Page) -> None:
-    """The panel folded to its leaf while something waits on the user and a thread has
-    news, so the leaf's tile wears its count and its news dot."""
+    """The panel folded to the Leaf icon while something waits on the user and a thread
+    has news, so the Leaf icon wears its count and its news dot."""
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
@@ -3411,21 +3411,21 @@ def option_thread_open(page: Page) -> None:
 
 
 def more_menu(page: Page) -> None:
-    """The leaf's menu, the On view's first tab, opened: the agent's state at its head
+    """The Leaf menu, the On view's first tab, opened: the agent's state at its head
     over the page's controls, the field its search and the tabs at its foot."""
     open_menu(page)
     page.locator(".lf-fp-menu").wait_for()
 
 
 def menu_search(page: Page) -> None:
-    """The leaf's menu with the caret in its search, as the leaf opens it: the search
+    """The Leaf menu with the caret in its search, as the Leaf icon opens it: the search
     keeps every letter for its words, so no row shows a key."""
     more_menu(page)
     page.locator(".lf-fp-search").click()
 
 
 def capture_menu(page: Page) -> None:
-    """Capture area, chosen from the leaf menu's Annotations, standing over the dimmed
+    """Capture area, chosen from the Leaf menu's Annotations, standing over the dimmed
     page with no area drawn until a drag draws one."""
     more_menu(page)
     page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click()
@@ -3456,7 +3456,7 @@ def capture_small_drag(page: Page) -> None:
 
 
 def versions_menu(page: Page) -> None:
-    """Versions, opened from the leaf's menu: a row for each version, with its note,
+    """Versions, opened from the Leaf menu: a row for each version, with its note,
     the agent's latest as long as a stamp's note runs on real pages (about 90
     characters), where the fixture's own say only Earlier draft."""
     source = served_page.get().directory / "index.html"
@@ -3575,7 +3575,7 @@ def panel_go_to(page: Page) -> None:
 
 
 def menu_go_to(page: Page) -> None:
-    """The Go-to sequence armed over the leaf's menu, whose tabs and rows that a Go-to
+    """The Go-to sequence armed over the Leaf menu, whose tabs and rows that a Go-to
     key opens wear that key, as Versions wears V and On Me M."""
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="Menu").click()

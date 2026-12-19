@@ -1779,7 +1779,7 @@ def test_align_current_item_uses_bounded_reading_region_and_preserves_horizontal
     _expect_aligned(page, "#nested-reading", "#inspection")
 
 
-# The leaf's menu lists Align under Navigate where no keyboard reaches its keys.
+# The Leaf menu lists Align under Navigate where no keyboard reaches its keys.
 ALIGN_ROW = "command:reading.align.top"
 
 
@@ -1828,7 +1828,7 @@ def test_align_current_item_from_the_menu_on_touch_reserves_z(browser, serve):
 def test_the_menu_keeps_its_place_when_a_revision_shortens_the_words_it_held(
     browser, serve
 ):
-    """The leaf's menu holds the reader's caret while it is open, and a live revision can
+    """The Leaf menu holds the reader's caret while it is open, and a live revision can
     shorten the very text node that caret stands in meanwhile. A place-keeping command
     then hands back what is left of that place and acts, rather than throwing on an
     offset past the node's new length. The menu lists Align under Navigate where no
@@ -2363,7 +2363,8 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()
-    # Nothing is on the user, so the leaf opens Threads, where the put-away draft waits.
+    # Nothing is on the user, so the Leaf icon opens Threads, where the put-away draft
+    # waits.
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page, view="threads")
     page.keyboard.press("g")

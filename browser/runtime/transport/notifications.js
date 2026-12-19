@@ -30,13 +30,13 @@
    for the rest of its moment what the screen beside it contradicts.
 
    What already shows a piece of news decides which surfaces say it in words:
-   - News the leaf goes on showing is no notice: an agent's message is the leaf's dot,
+   - News the Leaf icon goes on showing is no notice: an agent's message is the Leaf icon's dot,
      and something new on On Me, a failed answer included, is its count
      (host/semantic-news.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field-controller.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
-     the notice offers a press, which those words don't. The folded leaf's peek covers
+     the notice offers a press, which those words don't. The folded Leaf icon's peek covers
      part of the page and offers no press, so it leaves out what the user watched
      happen, as a thread closes where they resolved it.
    - Anything else is a notice on every surface: why a press did nothing ("No open
@@ -44,7 +44,7 @@
      gesture ⌘Z took back, and what changed while the user was away ("3 changes since
      v2").
    The live region hears all three. The user asked for this, so that the peek says
-   nothing they can already tell from the leaf. Only the panel knows which surface draws
+   nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
    waiting behind it.
 
@@ -55,8 +55,8 @@
    is no news: it goes through errors.js, which keeps it until the user has dealt with
    it.
 
-   The moments the panel's leaf answers with a gesture (`Moment`) pass through here too
-   (`gesture`), each with its ordinal, so the leaf plays once for each, a repeat
+   The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
+   (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
    included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
@@ -168,7 +168,7 @@ export const answeringStepAtom                     = Atom.make((get) =>
 export const noticeReadingAtom                           = Atom.make((get) =>
   get(noticeState),
 );
-// The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
+// The latest moment the Leaf icon answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
 export const gestureAtom                         = Atom.make((get) =>
   get(gestureState),
@@ -200,7 +200,7 @@ function premisesHold(
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The folded leaf's peek draws no press, so it drops
+// from under a hand on its way there. The folded Leaf icon's peek draws no press, so it drops
 // the notice on its time (`held`; panel/field-controller.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending

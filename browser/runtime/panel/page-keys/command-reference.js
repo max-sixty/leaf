@@ -55,7 +55,7 @@
    `?` opens it from anywhere a key reaches, and the page's controls carry the same
    door as their Keyboard shortcuts row (base/page-controls.js), for a pointer. That row
    and the menu's search for a command open it from where the user was before stepping
-   into the panel (`openCommandReference`), and Escape returns to the panel's leaf. */
+   into the panel (`openCommandReference`), and Escape returns to the Leaf icon. */
 import {
   Atom,
   AtomRegistry,
@@ -448,7 +448,7 @@ const opening =
 /** Open the reference: from the place the user held before stepping into the panel
  *  (`held`), where one is given, else from where they stand, with dismissal handing them
  *  back to `returnTo`, else to where they stood, and the search starting on `query`, as
- *  the leaf's menu passes on the words its own search holds, else on the words an
+ *  the Leaf menu passes on the words its own search holds, else on the words an
  *  opening a navigation ended held. */
 export function openCommandReference({
   held = null,
@@ -1261,7 +1261,7 @@ export function declareCommandReference({
       openCommandReference();
     },
   );
-  // The row's press stands where the user pressed it, such as the floating panel's leaf,
+  // The row's press stands where the user pressed it, such as the Leaf icon,
   // and is handed the location they had before stepping in. The reference opens from
   // that place, so its commands act there, as `?` pressed there would; closing it unrun
   // returns to the control that opened it.

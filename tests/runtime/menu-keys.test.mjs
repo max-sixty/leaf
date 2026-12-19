@@ -1,4 +1,4 @@
-/* The leaf's menu shows beside a row the keys that run its command from where focus
+/* The Leaf menu shows beside a row the keys that run its command from where focus
    stands now, read as a field's end reads them (panel/menu-controller.ts,
    `menuControlRow`), so a row shows no key a press there wouldn't run, as none while a
    text box keeps the row's letter for its typing. */

@@ -8,7 +8,7 @@
  * that band immediately; demotions stay pinned in their current band until the reader
  * moves to another page or re-clicks Attention (`settleRailDemotions`).
  *
- * A row ends in the same marks as the page's own leaf button (maintainer choice): a
+ * A row ends in the same marks as the page's own Leaf icon (maintainer choice): a
  * number that counts only what waits on the user (`priorityCounter`), and a blue dot
  * before it for unread threads (`lf-fleet.ts`). Either can show without the other. A
  * number that counted unread threads whenever nothing waited on the user would keep its

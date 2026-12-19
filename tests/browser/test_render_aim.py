@@ -3008,7 +3008,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
-    at the panel's row's end. The leaf menu opens over Design mode without leaving it,
+    at the panel's row's end. The Leaf menu opens over Design mode without leaving it,
     while jumping to Threads via `g T` exits Design mode cleanly."""
     page = open_page(browser, serve(LONG_PAGE, comments=1))
     resized(page, 1280, 800)
@@ -3076,7 +3076,7 @@ TALL_FIGURE_PAGE = leaf_page(
 
 
 def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, serve):
-    """Turned on from the leaf's menu under full motion, Design mode names what the
+    """Turned on from the Leaf menu under full motion, Design mode names what the
     pointer stands over once the menu has gone, with the pointer left where its row was.
     The legend reads the aim as it mounts, while the panel's card closing over the point
     is still drawn there, and again as the panel's cover stops moving

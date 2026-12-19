@@ -185,7 +185,7 @@ def comment_on_passage(
             each.tap() if window.touch else each.click()
 
         load(view, url)
-        # Unfold before `reveal` so pressing the leaf does not dismiss a
+        # Unfold before `reveal` so pressing the Leaf icon does not dismiss a
         # light-dismiss popover `reveal` opens; re-check after `reveal` in case
         # `giveWay` re-folded the panel while clicking a control near the foot.
         unfold_row(view, press)

@@ -368,7 +368,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     )
     expect(mark.locator(".lf-fp-news-dot")).to_be_visible()
     thread_control_width = mark.bounding_box()["width"]
-    # With news waiting and nothing on the user, the leaf opens Threads, where the
+    # With news waiting and nothing on the user, the Leaf icon opens Threads, where the
     # thread holding it says so.
     mark.click()
     panel_settled(page, view="threads")

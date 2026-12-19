@@ -101,7 +101,7 @@ def test_tab_from_the_pages_last_control_reaches_the_panel_s_row(
     """The chrome's foreground is an empty box holding the panel and the overlays, so a
     Tab never stops on it: Tabs from the page's last control walk the panel's row as
     it stands, the field, the control in its corner (Dictate where the browser can
-    dictate, else Send), then the leaf at the row's end. Firefox can give the open
+    dictate, else Send), then the Leaf icon at the row's end. Firefox can give the open
     dialog a Tab stop of its own, which draws nothing between the page's last control
     and the panel."""
     page = open_page(
@@ -364,15 +364,15 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     """Putting On Me away hands the user back the page, however they opened it.
 
     Opened with the pointer, the view takes focus; opened from the keyboard, its first
-    row does. Either way Escape lands on the page rather than on the leaf that opened
-    it: a focused button there would own the user's next Space, so the view they had
-    just dismissed would come back and nothing would say why.
+    row does. Either way Escape lands on the page rather than on the Leaf icon that
+    opened it: a focused button there would own the user's next Space, so the view they
+    had just dismissed would come back and nothing would say why.
 
     The scroll is what the landing has to hand back. Root scrolling is native, but a
     focused button still owns Space; focus therefore returns to the page rather than
     merely blurring to nowhere."""
     url = serve(LONG_PAGE, comments=1)
-    # Something waits on the user, so the leaf opens On Me.
+    # Something waits on the user, so the Leaf icon opens On Me.
     panel_comment(serve.page_dir, "Ship it today?", author="agent", question=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
@@ -413,7 +413,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
 
     # Opened from the keyboard, and left the same way one opened by pointer is: the
     # view's parent is the document, so Escape lands the user there rather than on
-    # the leaf that reopens it.
+    # the Leaf icon that reopens it.
     tab_onto(toggle)
     assert page.evaluate(ringed), "the control the user is located on says nothing"
     page.keyboard.press("Enter")

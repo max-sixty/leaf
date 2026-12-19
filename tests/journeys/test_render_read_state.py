@@ -45,8 +45,8 @@ def _leaf(page):
     return page.locator(".lf-fp-leaf")
 
 
-# The page's one standing sign of unread messages: a dot on the leaf, whose name counts
-# the threads holding news, whatever view is open or however the panel stands.
+# The page's one standing sign of unread messages: a dot on the Leaf icon, whose name
+# counts the threads holding news, whatever view is open or however the panel stands.
 def _expect_news(page, news=True):
     dot = page.locator(".lf-fp-news-dot")
     if news:
@@ -65,7 +65,7 @@ def _first_unread(page):
     page.keyboard.press("u")
 
 
-# What the panel's chrome says now: the leaf's peek.
+# What the panel's chrome says now: the Leaf icon's peek.
 def _said(page):
     return " ".join(page.locator(".lf-fp-peek").all_text_contents())
 
@@ -246,7 +246,8 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
-    # Firefox scrolls the box to the focused leaf, so the box is put back at its top.
+    # Firefox scrolls the box to the focused Leaf icon, so the box is put back at its
+    # top.
     _leaf(child).focus()
     page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
     _open_first_unread(page, child)
@@ -270,7 +271,7 @@ def test_offscreen_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-gap"></div>{sample}',
         "#read-gap { height: 2000px; }",
     )
-    # Below the first screen it shows nothing: the user focuses its leaf and
+    # Below the first screen it shows nothing: the user focuses its Leaf icon and
     # scrolls the containing page back to the top first.
     _leaf(child).focus()
     page.evaluate("scrollTo(0, 0)")

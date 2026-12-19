@@ -43,7 +43,7 @@ type Status = {
   addsParts?: Said[];
 };
 
-// The leaf's tone for where the agent's side stands (`activity.py`): at work (including
+// The Leaf icon's tone for where the agent's side stands (`activity.py`): at work (including
 // while held by a dialog in its own window); there with nothing stalled; stalled,
 // between turns, or unheld with an update unanswered; and no tone where no session
 // holds the page otherwise.
@@ -298,7 +298,7 @@ export function pageStatus(
   // local page (`presence: "gone"` and no `publication`, as after a session-lifetime
   // server's `ORPHAN_GRACE_SECS` or when an unheld persistent server stops), report a
   // calm closure instead of an alarmed reconnect loop; hosted copies (`publication`) stay
-  // on call while idle and still report a lost connection. Otherwise the leaf turns red
+  // on call while idle and still report a lost connection. Otherwise the Leaf icon turns red
   // and the words stay a report (floating-panel.css).
   if (reach !== "reached") {
     if (state && !state.publication && state.activity.presence === "gone")
@@ -478,7 +478,7 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the leaf's
+// beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the Leaf icon's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
 // explanation names each open promise, so it is joined only when a seat reads it: most

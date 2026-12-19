@@ -274,7 +274,7 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
 
 def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve):
     """A page opened weeks after the user's last gesture still says what ⌘Z would
-    take back, read from the log rather than from the tab that made it: the leaf's
+    take back, read from the log rather than from the tab that made it: the Leaf
     menu names the thread they resolved and how long ago, and so does the undo's
     notice. An action is named in its own document's words, under the name the page
     gives its widget. However long the words, the row stands on one line beside its
@@ -399,8 +399,8 @@ def test_undo_takes_an_old_resolve_out_of_view_then_opens_its_thread(
     browser, serve, route
 ):
     """A thread resolved weeks ago below the fold is reopened by one press of ⌘Z or of
-    the leaf's menu row, which then opens the thread, so the user sees what the press
-    took back, and the notice says what it was and how old."""
+    its row in the Leaf menu, which then opens the thread, so the user sees what the
+    press took back, and the notice says what it was and how old."""
     url, thread, resolve = _old_resolve_below_the_fold(serve)
     page = open_page(browser, url)
     if route == "key":
@@ -3266,7 +3266,7 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
-    # draft is mid-composition — and offers the new version in the leaf's menu, which
+    # draft is mid-composition — and offers the new version in the Leaf menu, which
     # the user takes.
     d = serve.page_dir
     rewritten = INLINE_PAGE.replace(

@@ -1935,7 +1935,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     expect(draft_control(page, "cancel", "first-draft")).to_be_visible()
     assert page.locator("#following").bounding_box() == before
     # The refusal is about the editor the words came back to, which no panel field
-    # stands for, so its reason waits in the leaf's menu.
+    # stands for, so its reason waits in the Leaf menu.
     expect_error_waits_in_menu(page, "Update not saved — refused first edit")
     consume_browser_errors(page, http_error_console(400))
 

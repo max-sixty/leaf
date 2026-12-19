@@ -1370,7 +1370,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert page.locator('#quoted-settled .lf-pick[role="img"]').count() == 1
 
     # So a quoted suggestion stands as the page wrote it, the old words and the proposed
-    # ones both, with nothing to settle it with. It is not the leaf's menu's to count
+    # ones both, with nothing to settle it with. It is not the Leaf menu's to count
     # or Accept all's to decide either.
     expect(page.locator("#quoted-suggestion")).not_to_have_attribute(
         "data-lf-state", re.compile(".")

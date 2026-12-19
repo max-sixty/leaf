@@ -230,6 +230,7 @@ lf-fleet {
   }
 
   .lf-fleet-row-main {
+    --lf-fleet-count-size: 1.125rem;
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
@@ -292,12 +293,30 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  /* The page's unread threads, marked as its own leaf button marks them: a dot in the
+   * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
+   * waits on the user so the two don't read as one mark. Where no count shows, the dot
+   * keeps the place it has beside a one-digit count, so the rail's dots stand in one
+   * column and a dot stays put as a count comes and goes. */
+  .lf-fleet-unread {
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-inline-end: var(--lf-sp-1);
+    border-radius: 50%;
+    background: var(--lf-accent);
+  }
+
+  .lf-fleet-unread:last-child {
+    margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
+  }
+
   .lf-fleet-count {
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-inline-size: 1.125rem;
+    min-inline-size: var(--lf-fleet-count-size);
     padding: 2px var(--lf-sp-1);
     border-radius: 999px;
     font: var(--lf-font-fine);
@@ -314,11 +333,6 @@ lf-fleet {
   .lf-fleet-count[data-lf-count-kind="stranded"] {
     background: var(--lf-chip);
     color: var(--lf-muted);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="unread"] {
-    background: var(--lf-accent-tint);
-    color: var(--lf-accent);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {

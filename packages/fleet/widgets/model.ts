@@ -6,7 +6,14 @@
  * Asymmetric FIFO ordering (maintainer choice from Fleet Hub): in Attention grouping,
  * newly seen pages and pages promoted to a higher-priority band append to the end of
  * that band immediately; demotions stay pinned in their current band until the reader
- * moves to another page or re-clicks Attention (`settleRailDemotions`). */
+ * moves to another page or re-clicks Attention (`settleRailDemotions`).
+ *
+ * A row ends in the same marks as the page's own leaf button (maintainer choice): a
+ * number that counts only what waits on the user (`priorityCounter`), and a blue dot
+ * before it for unread threads (`lf-fleet.ts`). Either can show without the other. A
+ * number that counted unread threads whenever nothing waited on the user would keep its
+ * figure, with a new meaning, after the user answered the page's last question. Unread
+ * threads also put a row in the Needs attention band (`urgencyRank`). */
 import type { ServedLivePage } from "../../../browser/types/contract.js";
 
 export type HostBase = Readonly<{
@@ -63,7 +70,7 @@ export type RailSection = Readonly<{
 }>;
 
 export type PriorityCounter = Readonly<{
-  kind: "terminal" | "onme" | "stranded" | "unread";
+  kind: "terminal" | "onme" | "stranded";
   text: string;
   title: string;
 }>;
@@ -503,6 +510,8 @@ export function dedupedUnreadThreads(
   return page.unread_threads.filter((thread) => !onMeThreads.has(thread.id));
 }
 
+/** What waits on the user from a row: `>_` for a question in the agent's terminal, else
+ *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */
 export function priorityCounter(page: FleetPage): PriorityCounter | null {
   if (isTerminalBlocked(page)) {
     return {
@@ -518,13 +527,6 @@ export function priorityCounter(page: FleetPage): PriorityCounter | null {
       kind: stranded ? "stranded" : "onme",
       text: String(onUser),
       title: stranded ? `${onUser} On Me (not on this page)` : `${onUser} On Me`,
-    };
-  }
-  if (page.threads.unread > 0) {
-    return {
-      kind: "unread",
-      text: String(page.threads.unread),
-      title: `${page.threads.unread} unread`,
     };
   }
   return null;

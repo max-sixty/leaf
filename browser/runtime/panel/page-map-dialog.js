@@ -76,7 +76,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { drawInline } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -633,34 +633,34 @@ const KeepPlace = keepPlace("PageMap.place", mapOpening, {
 
 // Each step of the walk lands on the row it names, and the panel says where the user
 // stands among the rows the search shows for as long as the walk stands, as entries
-// arrive or the words in the search change (records/walk-position.js, `landOn`). The
-// position reads those rows from the sheet under the words the search field holds.
+// arrive (records/walk-position.js, `landOn`). The position reads those rows from the
+// sheet under the words the search field holds.
 const LandOnRow = UiCommand.make(
   "PageMap.walk",
   { args: { key: Schema.String } },
   ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const { registry } = documentRuntime;
       const row = (at                    ) =>
         at === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(at)), Option.getOrNull);
       const search = Option.getOrNull(yield* refs.lookup(SearchRef));
-      const stops = () =>
-        stopKeys(registry.get(sheetAtom).groups, needle(search?.value ?? ""));
+      const stops = (get          ) =>
+        stopKeys(get(sheetAtom).groups, needle(search?.value ?? ""));
       const to = yield* row(key);
       if (!to) return Component.noop;
-      const shown = stops();
+      const shown = stops(readAtom);
       const ends = [yield* row(shown[0]), yield* row(shown.at(-1))];
       landOn(to, {
         id: "map",
         noun: "Entry",
         // The sheet is read only while the user is on a row, and so while the map
-        // stands to draw it.
-        position: () => {
-          const at = registry.get(focusedRowAtom);
-          return at === null ? null : listWalkPosition(stops(), at);
+        // stands to draw it; the search's words change only while the user is in the
+        // search, off every row.
+        position: (get) => {
+          const at = get(focusedRowAtom);
+          return at === null ? null : listWalkPosition(stops(get), at);
         },
         list: () => ends,
       });

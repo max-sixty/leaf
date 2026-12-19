@@ -1,8 +1,7 @@
-/* Compiled from repaint.ts by build/typescript.mjs; edit that file. */ /* One frame for repainting the walk's position in the status, contextual entry hints and
-   the resting comment box. Boot supplies the ordered painters once every module has
-   evaluated; callers only invalidate the frame via `repaint()`. A document supplies the
-   painters it has: a live page paints all three; an interactive export paints only its
-   widgets' entry hints. No painter imports a feature's commands or schedules the full
+/* Compiled from repaint.ts by build/typescript.mjs; edit that file. */ /* One frame for repainting contextual entry hints and the resting comment box. Boot
+   supplies the ordered painters once every module has evaluated; callers only invalidate
+   the frame via `repaint()`. A document supplies the painters it has: a live page paints
+   both; an interactive export paints only its widgets' entry hints. No painter imports a feature's commands or schedules the full
    presenter while drawing its own geometry.
 
    Pending work is cleared before the painters run. An invalidation raised by a painter
@@ -12,7 +11,7 @@
    A focus move is the one change in where the user is that no state writer sees, so this
    owner asks for the frame itself, in every document that mounts it, on every change
    where they are publishes (focus.js, `onCurrentLocation`), a move inside a widget's
-   shadow tree included: the walk's position and a box's focus hint answer it. A
+   shadow tree included: a box's focus hint and the resting box answer it. A
    chrome placement that puts the user back where they were publishes nothing: the margin
    moves a row between lanes when its target's scroller changes, and answering that as a
    move would paint the fixed chrome, whose layout pass asks for the next placement.

@@ -291,18 +291,24 @@ have landed. "Completed items" below lists the PRs.
          `paintSearchMatches`, the Go-to and mode words of `paintStatusContext` and its
          store, `setNoticeContext`, the hint session's repaints for the Go-to words and
          its `offered`, and the field's `modeStands`.
-         - Left, as D3's second PR, before D4: the walk's position
-           (`records/walk-position.ts`, `walkPosition`), which `paintStatusContext`
-           paints in the repaint frame, with the walks' repaints. Its readers read where
-           the user is, which one gesture can move in several steps, as a resolve's
-           state and then the landing its draw issues, or a widget's walk stop let go
-           before the next one stands, so a reading through `get` meets each step. Its
-           own owner publishes it once per frame: a host Layer that follows the live
-           reading and publishes its latest value through `nextRender`, as D1's
-           measurement and D2's `stampQuestionHere` do. The panel's pips and the walk's
-           retirement both read that publication, so a walk the user left stays
-           retired. Commands keep reading the walk live, and `WalkStop`'s lifecycle and
-           the landing form stay as they are.
+         - **Its second PR, the walk's position: done (#PR).** Every walk's reader
+           reads what it counts through `get`, so where the walk stands is a reading
+           (`records/walk-position.ts`, `walkPosition`), which commands read as it
+           stands. One host Layer publishes it for the panel once per frame
+           (`walkPublication`, `shownWalk`): it follows the reading, reads it afresh in
+           the frame's pass and publishes it there, so a gesture that moves where the
+           user is in several steps, as a resolve's state and then the landing its draw
+           issues, or a widget's walk stop let go before the next one stands, shows its
+           end. The same owner retires a walk whose reading is null as it publishes, so a
+           walk the user left stays retired and a null within a gesture retires nothing.
+           The walk's cursor (`records/current-target.ts`, `walkCursorHolds`) and a
+           widget's walk-stop place (`WalkStop`) are state the readings follow, and the
+           command reference's pips follow its search as it narrows. It deleted
+           `paintStatusContext` with `statusContextAtom` and `status-context.ts`
+           (`modeSays` reads the keyboard's reading in `dom/keyboard/shown-keys.ts`),
+           its slot in `liveRepaintPainters`, `walkPosition`'s retirement on reading,
+           and the walks' repaints: `retireWalk`'s, `stepTo`'s, `WalkStop`'s, the parked
+           cursor's, the command reference's two and the page search's five.
        - **D4. The comment key's hint and the resting box as readings.** The box `c`
          enters is a reading of `commentDestination(get)`, and a host service follows
          the resting target and places the floating box. Deletes the remaining

@@ -41,7 +41,7 @@ import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
-import { keyReading } from "../dom/keyboard/shown-keys.js";
+import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
 import { versionPicker, versionsAtom } from "../features/version-picker.js";
 import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
 import type { createThreadActions } from "../records/thread/actions.js";
@@ -68,7 +68,12 @@ import { parkPageDraft, type createWritingResume } from "../records/draft-resume
 import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
+import {
+  shownWalk,
+  walkStops,
+  walkWords,
+  type WalkStops,
+} from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
@@ -81,7 +86,6 @@ import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
-import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
@@ -173,10 +177,11 @@ const NO_STANDING: ReadonlySet<string> = new Set();
 // neither where the change is nor anything to press.
 const SHOWN_FOLDED: ReadonlySet<string> = new Set(["resolution", "edit", "update"]);
 
-// The live walk that applies in the current mode, or null where a mode other than
-// the one the walk began in holds the page.
+// The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
+// the current mode, or null where a mode other than the one the walk began in holds the
+// page.
 function activeWalk(get: AtomRead) {
-  const { walk } = get(statusContextAtom);
+  const walk = shownWalk(get);
   if (!walk) return null;
   const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
   return !mode || walk.mode === mode ? walk : null;

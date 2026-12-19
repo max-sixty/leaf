@@ -275,11 +275,11 @@ function stepThread(
   const target = targetIndex !== undefined ? keys[targetIndex] : undefined;
   if (targetIndex !== undefined && target === undefined) return;
   const { noun, qualifier } = listNames(stops);
-  const position = (): WalkPosition | null => {
-    const now = walkStops();
+  const position = (get: AtomRead): WalkPosition | null => {
+    const now = walkStops(get);
     if (!now.keys.length) return null;
-    const current = currentStop(now, currentLocationOrigin());
-    if (!current && !walkCursorHolds("thread")) return null;
+    const current = currentStop(now, currentLocationOrigin(get), get);
+    if (!current && !walkCursorHolds("thread", get)) return null;
     const names = listNames(now);
     const index = current ? now.keys.indexOf(current) : -1;
     return {

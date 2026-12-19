@@ -3,7 +3,8 @@
  * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
  * menu it names, and stands in the floating panel's menu. The innermost mode the
  * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
- * Close's ✕, and the panel names it beside the ✕ by its words (status-context.ts).
+ * Close's ✕, and the panel names it beside the ✕ by its words
+ * (dom/keyboard/shown-keys.ts, `modeSays`).
  * Words, availability and the press all come from the same reports as the keys, and a
  * press asks for the command by its address, as its key does.
  *

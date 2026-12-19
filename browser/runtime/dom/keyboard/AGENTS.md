@@ -8,8 +8,8 @@ the ones listed before it:
 - `readings/key-badges/`: the hint codes and key chips painted over the page, and where
   they stand.
 - `panel/page-keys/`: the keys the page itself answers, such as a link's or a
-  disclosure's, and the features built on the reading: Go-to, the command reference, the
-  status context and the touch rows.
+  disclosure's, and the features built on the reading: Go-to, the command reference and
+  the touch rows.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,

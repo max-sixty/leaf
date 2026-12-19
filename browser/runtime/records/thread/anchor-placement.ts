@@ -19,7 +19,9 @@
    Placement is the one record of where each passage stands, a service of the document
    (`AnchorPlacement`) built over the page's walk (readings/passages.js, `PageWalk`). It
    follows the application's state it places (`followed`): the threads, the anchor the
-   comment box is open on and the saved comment drafts. Each resolves against the page as it
+   comment box is open on and the saved comment drafts, and whether anchoring has opened
+   (readings/anchor-resolution.js, `anchoringIsReady`), so it first places as the page's
+   scripts have run. Each resolves against the page as it
    stands, so placement places every anchor (`read`) as one of them moves, in the task
    that moved it, and needs no draw first: a draft saved in another tab is placed before
    anything on this page draws it. What does need a draw first reaches placement from
@@ -208,10 +210,12 @@ const DRAFT = "\u0000draft";
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
 // What placement follows (the header), each part one value while it stands as it was, so
-// a reading that moves none of them places nothing: the threads; the anchor the comment
-// box is open on (`pending`); and the saved comment drafts, each by its context and the
-// words it is about, for a reply's or a rewrite's draft is about no place on the page, so
-// one starting or ending, as a reply's first words do, moves nothing here.
+// a reading that moves none of them places nothing: whether anchoring has opened
+// (readings/anchor-resolution.js, `anchoringIsReady`), before which `read` places
+// nothing, so placement places as it opens; the threads; the anchor the comment box is
+// open on (`pending`); and the saved comment drafts, each by its context and the words
+// it is about, for a reply's or a rewrite's draft is about no place on the page, so one
+// starting or ending, as a reply's first words do, moves nothing here.
 function followed(pending: (get: AtomRead) => Anchor | null) {
   const saved = Atom.make((get) =>
     get(draftsAtom).flatMap((each) => {
@@ -220,6 +224,7 @@ function followed(pending: (get: AtomRead) => Anchor | null) {
     }),
   ).pipe(Atom.withEquality(alike));
   return Atom.make((get) => ({
+    open: anchoringIsReady(get),
     threads: threadList(get),
     pending: pending(get),
     saved: get(saved),

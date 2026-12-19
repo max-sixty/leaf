@@ -1641,6 +1641,84 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
     assert "replayProjection" in text, text
 
 
+# A widget with a recorded value that takes 2 s to draw each state object it is handed,
+# holding a `Busy` meanwhile, and names the copy it last drew on its element.
+REPLAY_COPIES = {
+    "lf-replay-copies": {
+        **REPLAY_THROWS["lf-replay-throws"],
+        "description": "A widget that takes time to draw each copy of its state.",
+    }
+}
+REPLAY_COPIES_MODULE = """import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Busy, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
+
+let next = 0;
+const copies = new WeakMap();
+const copyOf = (state) => {
+  let n = copies.get(state);
+  if (n === undefined) copies.set(state, (n = ++next));
+  return n;
+};
+const Message = UiSchema.TaggedEnum({
+  Copied: { copy: Schema.Number },
+  Drew: { copy: Schema.Number },
+});
+const Draw = Command.make("ReplayCopies.draw", { args: { copy: Schema.Number } }, ({ copy }) =>
+  Effect.sleep("2 seconds").pipe(Effect.as(Message.Drew({ copy }))),
+);
+const ReplayCopies = Html.component({
+  name: "ReplayCopies",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ shown: Schema.Number, drawing: Schema.NullOr(Schema.Number) }),
+  message: Message,
+}).make({
+  init: ($) => ({ shown: copyOf($.props.state), drawing: null }),
+  onPropsChange: (props, previous) =>
+    copyOf(props.state) === copyOf(previous.state)
+      ? undefined
+      : Message.Copied({ copy: copyOf(props.state) }),
+  update: {
+    Copied: ($, { copy }) => $.evolve({ drawing: copy }).run(Draw.make({ copy })),
+    Drew: ($, { copy }) =>
+      $.model.drawing === copy ? $.evolve({ shown: copy, drawing: null }) : $.model,
+  },
+  view: (h, model) =>
+    drawRoot(h, (root) =>
+      root
+        .attr("data-copy", String(model.shown))
+        .children(model.drawing === null ? null : Busy(h, { key: String(model.drawing) })),
+    ),
+});
+
+export default defineWidget("lf-replay-copies", ReplayCopies);"""
+
+
+def test_the_replay_reads_a_widget_once_it_has_drawn_its_copy(browser, serve):
+    """The gate's replay waits for the drawing each widget's copy of its state starts,
+    so a widget that takes time to draw one, and draws it differently from the last, is
+    read once it has (host/widget-seat.js, `replayWidgets`)."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Replay copies",
+                '<lf-replay-copies id="w" state="idle"></lf-replay-copies>',
+            ),
+            layer_registry=REPLAY_COPIES,
+            layer_widgets={"lf-replay-copies.js": REPLAY_COPIES_MODULE},
+        ),
+    )
+    expect(page.locator("#w")).to_have_attribute("data-copy", "1")
+    render_probes_model.evaluate_probe(page, "replayStates")
+    render_probes_model.wait_for_probe(page, "replayDrawn")
+    assert page.locator("#w").evaluate(
+        "w => [w.getAttribute('data-copy'), w.getAttribute('aria-busy')]"
+    ) == ["2", None]
+    assert render_probes_model.evaluate_probe(page, "relativeReplays") == [
+        {"code": "relative-render", "at": "<lf-replay-copies id=w>", "changed": ["w"]}
+    ]
+
+
 def test_diagrams_preserve_late_state_labels_and_sequence_titles(browser, serve):
     """Both sources keep their words, where a draw can succeed while silently dropping
     them."""

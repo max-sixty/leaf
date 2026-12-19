@@ -1,23 +1,25 @@
 /* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
    document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
    incoming `Source` revisions directly by key and reference equality, and running
-   authored scripts into `<head>` after first commit.
+   authored scripts into `<head>` once the page it drew stands.
 
    Walks `<template id="lf-source">.content` or detached revision HTML into immutable
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
-   `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
-   `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
+   `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
+   before them and the one fact that they have run its own (`runHeadScripts`). Compare
+   and `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
 import { walkSource, type ExtractedScript } from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
-import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
+  pageScriptsRan,
   sealed,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
 import { declarationFor } from "../state/registry.js";
+import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
@@ -151,21 +153,27 @@ export function planRevision(
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
 /** Run extracted authored scripts in document order inside `<head>` with `async = false`
- *  after the initial tree commits, holding `pageReadiness` until each script has started
- *  and completed its synchronous prefix, without deadlocking on a module's top-level
- *  `await` for a later script. A script hears no `DOMContentLoaded` or `load` the
- *  document said before it ran, so it checks `document.readyState`, as a script a page
- *  adds late does anywhere. */
+ *  once the page Leaf drew stands presented, every widget drawn or failed
+ *  (state/semantic-state.js, `whenApplicationPresented`), holding `pageReadiness` until
+ *  each script has started and completed its synchronous prefix, without deadlocking on
+ *  a module's top-level `await` for a later script; then say the page's scripts have run
+ *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
+ *  that shows its widget has committed (host/presentation-claims.js), and a script runs
+ *  in a task after the one that adds it, so the first script reads the page as that
+ *  draw left it. A script hears no `DOMContentLoaded` or `load` the document said
+ *  before it ran, so it checks `document.readyState`, as a script a page adds late does
+ *  anywhere. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
-  if (!scripts.length) return;
-  const releaseHold = holdRendering();
-  try {
-    // Allow microtasks from initial tree commit to settle first.
-    await afterDraw(() => {});
-    for (const spec of scripts) await runOneScript(spec);
-  } finally {
-    releaseHold("settle");
+  await whenApplicationPresented();
+  if (scripts.length) {
+    const releaseHold = holdRendering();
+    try {
+      for (const spec of scripts) await runOneScript(spec);
+    } finally {
+      releaseHold("settle");
+    }
   }
+  pageScriptsRan.set(true);
 }
 
 let inlineScriptSeq = 0;

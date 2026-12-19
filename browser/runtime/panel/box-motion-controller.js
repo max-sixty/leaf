@@ -12,8 +12,12 @@
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
-     heights while news arrives. */
-import { afterScript, afterSettling } from "../base/rendering.js";
+     heights while news arrives. Each hold of a thread's view takes the height the
+     view stood at before the change it guards, and `holdThread` writes it at once,
+     before any frame shows that change; a press on the head line holds before the
+     draw it causes, so a landing after that draw scrolls the view at the height it
+     holds. `syncRoom` is the one writer of a view's height. */
+import { afterSettling } from "../base/rendering.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
@@ -585,11 +589,11 @@ export function createBoxMotionController({
     if (view.style.height !== next) view.style.height = next;
   }
 
-  const holdThread = (height               , { immediate = false } = {})          => {
+  const holdThread = (height               )          => {
     const opening = getOpening();
     if (!getTop()?.thread || opening.room !== null || height === null) return false;
     opening.room = height;
-    if (immediate) syncRoom(openView());
+    syncRoom(openView());
     return true;
   };
 
@@ -598,7 +602,7 @@ export function createBoxMotionController({
   // reply as the view opens.
   const holdWriting = () => {
     if (getOpening().writing && !pendingHeight && !heightMotion.active())
-      holdThread(heightOf(openView()), { immediate: true });
+      holdThread(heightOf(openView()));
   };
 
   // The view's head line stands on the edge its growth carries, so a press on any of
@@ -608,7 +612,9 @@ export function createBoxMotionController({
   // showed (`landing`); news that changed messages in place shows in place. The
   // presses beside it stay under the pointer.
   // A press on the name holds nothing, as words in the view don't, and Expand lets the
-  // view refit its height at the new width, moving the panel as the header says.
+  // view refit its height at the new width, moving the panel as the header says. A
+  // press that leaves the thread, as Back does, holds the view it leaves, which goes
+  // before any frame shows it.
   // Rejected: the news growing the view, which carried Resolve and Close up from beside
   // the notice.
   function headPress(target                    ) {
@@ -616,12 +622,7 @@ export function createBoxMotionController({
     const route = getTop();
     if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
       return;
-    const view = openView();
-    // Written once the script that made the press ends, still before the frame: a
-    // press that leaves the thread, as Back does, takes the hold with the view, so
-    // the hold never writes a height the view going away would lose in the same
-    // script.
-    if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
+    holdThread(heightOf(openView()));
   }
 
   // The press being judged: the control pressed, where it stood in the view's content,
@@ -658,7 +659,7 @@ export function createBoxMotionController({
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
-      holdThread(press.height, { immediate: true });
+      holdThread(press.height);
       return;
     }
     press.keep();
@@ -705,7 +706,7 @@ export function createBoxMotionController({
     const opening = getOpening();
     if (writing === opening.writing) return;
     if (rewriting) {
-      opening.writing = holdThread(stood, { immediate: true });
+      opening.writing = holdThread(stood);
     } else if (writing) {
       opening.writing = opening.room === null;
       holdWriting();

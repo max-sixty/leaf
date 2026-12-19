@@ -87,11 +87,11 @@
  * script makes keep their browser behavior; Leaf's own placements are skipped unless
  * the child holds focus (dom/focus-targets.js, `canPlaceFocus`), and its reveals stay within its
  * document. Child-capability responses carry `Referrer-Policy: no-referrer`
- * (`http_security.sample_cors_headers`). The frame delegates no permission policy, so the browser refuses
- * the child's clipboard writes and its copy controls fall back as on any page whose
- * clipboard refuses. The user chose this over delegating
- * `clipboard-write`, which would let any script an author puts in a sample write the
- * user's clipboard on a press. A failed allocation or admission retires the
+ * (`http_security.sample_cors_headers`). The host does not delegate `clipboard-write`,
+ * so Chromium denies the child's Clipboard API writes. Firefox does not implement
+ * that policy. Samples keep their scripts and widgets there even though a script
+ * can overwrite the clipboard on any click inside the sample.
+ * A failed allocation or admission retires the
  * allocation before `ready` rejects. */
 import {
   AtomRegistry,

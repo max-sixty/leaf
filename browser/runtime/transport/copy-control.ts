@@ -28,8 +28,8 @@ export const COPY_FAILED = "lf-copy-error" satisfies keyof DocumentEventMap;
 const FEEDBACK_MS = 1000;
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
-// browser's selection command there. Embedded samples deliberately cannot write the
-// clipboard, so a frame never bypasses its own permission path.
+// browser's selection command there. Only the top page uses that fallback so a
+// frame never bypasses its browser's clipboard policy (host/sample.ts).
 const copiesThroughSelection = () =>
   !navigator.clipboard?.writeText && window === window.top;
 /** Whether a copy control can copy here, through the Clipboard API or the selection

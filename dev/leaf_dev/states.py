@@ -3402,6 +3402,13 @@ def more_menu(page: Page) -> None:
     page.locator(".lf-fp-menu").wait_for()
 
 
+def menu_search(page: Page) -> None:
+    """The leaf's menu with the caret in its search, as the leaf opens it: the search
+    keeps every letter for its words, so no row shows a key."""
+    more_menu(page)
+    page.locator(".lf-fp-search").click()
+
+
 def capture_menu(page: Page) -> None:
     """Capture area, chosen from the leaf menu's Annotations, standing over the dimmed
     page with no area drawn until a drag draws one."""
@@ -4659,6 +4666,7 @@ STATES = (
         window=WINDOWS["phone"],
     ),
     State("plan-more", "review-a-plan", more_menu),
+    State("plan-menu-search", "review-a-plan", menu_search),
     State("plan-capture", "review-a-plan", capture_area),
     State(
         "plan-capture-drag",

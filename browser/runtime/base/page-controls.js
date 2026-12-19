@@ -4,10 +4,10 @@
  * A module registers each control it offers once, as one row: its `label` (for a row
  * that copies, the text it copies named as it reads mid-sentence, such as "link", which a
  * presentation puts after "Copy" and capitalizes to head a line), a terse `value` such as
- * a count, the `command` its press runs, whose Go-to key the row wears
- * (panel/page-keys/go-to-sequence.js, `data-lf-command`), the `shortcut` that reaches it
- * from the keyboard as its steps, each spelled as a key chip spells it, where it isn't
- * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
+ * a count, the `command` its press runs, whose keys the row shows and whose Go-to key it
+ * wears (panel/page-keys/go-to-sequence.js, `data-lf-command`), another command whose
+ * keys the row shows instead where those keys run (`keysOf`), as Comment on the page
+ * shows `c`, which comments on the page when nothing nearer takes it, the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), the label/value pairs it copies instead where
@@ -33,8 +33,6 @@ import {                invalidate, invalidation, readAtom } from "./state-atom.
 import { capitalized } from "../lib/words.js";
 import { afterScript } from "./rendering.js";
 
-
-const EMPTY                    = Object.freeze([]);
 
 // Where each contributor's rows stand, among the others'.
 export const PAGE_CONTROL_RANK = Object.freeze({
@@ -92,7 +90,7 @@ export const PageControlFactKind = Schema.Literals([
 
 
 
-const read =                                                                    (
+const read =                                                (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
@@ -153,7 +151,7 @@ export function readPageControls(
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,
-        shortcut: read(row.shortcut, get) ?? EMPTY,
+        keysOf: row.keysOf ?? null,
         group: includeGroup ? read(row.group, get) : null,
         copies: facts ? copiedFacts(label, facts) : (read(row.copies, get) ?? ""),
         facts,

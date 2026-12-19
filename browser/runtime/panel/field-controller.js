@@ -82,7 +82,7 @@ import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
-import { addressOf, pressesOf, shortcutOf } from "./page-keys/touch-controls.js";
+import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
 
   statusNodes,
@@ -126,14 +126,14 @@ const pressCommand = (id        , binding                = null) => {
   if (at) askKey(at, binding);
 };
 
-// Borrows `comment.create`'s `c` badge while `c` runs on the page, falling back in
-// `menu-controller.ts` to `comment.page`'s `g C` while a mode locks the field.
+// Shows `comment.create`'s `c` where `c` runs, and `comment.page`'s own `g C` where only
+// that does, as while a mode locks the field (menu-controller.ts, `menuControlRow`).
 registerPageControl({
   key: "command:comment.page",
   rank: PAGE_CONTROL_RANK.comment,
   command: "comment.page",
   label: PAGE_FIELD_NAME,
-  shortcut: (get) => shortcutOf(get, "comment.create"),
+  keysOf: "comment.create",
   group: "page",
   offered: (get) => addressOf(get, "comment.page") !== null,
   press: (_held, binding = null) => pressCommand("comment.page", binding),

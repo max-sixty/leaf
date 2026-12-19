@@ -1740,6 +1740,8 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     down inside another one included: each started child starts its own."""
     content = SAMPLE_FAULT
     if nested:
+        # The outer sample needs its own window. A block grows to fit its body,
+        # so the 400vh spacer would quadruple the frame's height on every resize.
         content = (
             '<p id="outer-words">Outer.</p><div style="height: 400vh"></div>'
             '<lf-sample id="inner"><template id="inner-source" data-sample>'
@@ -1748,7 +1750,8 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     source = leaf_page(
         "Far fault",
         '<p id="words">Words.</p><div style="height: 400vh"></div>'
-        '<lf-sample id="far"><template id="far-source" data-sample>'
+        f'<lf-sample id="far"{" window" if nested else ""}>'
+        '<template id="far-source" data-sample>'
         f"{content}</template></lf-sample>",
     )
     failures = render_check_model.render_revision(

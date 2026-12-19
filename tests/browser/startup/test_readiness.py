@@ -86,7 +86,7 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the leaf.
+    panel folds to the Leaf icon.
     """
     page = open_page(
         browser,
@@ -296,7 +296,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     """Chrome may not publish stale questions before the log has answered.
 
     The log has accepted the page's one suggestion. Holding the first replay makes the
-    dangerous interval deterministic: discussion stays available, but the leaf
+    dangerous interval deterministic: discussion stays available, but the Leaf icon
     claims no count, and the stale bulk action stays withheld. Replay then paints the
     accepted state, counts nothing on the user and offers no Accept all."""
     url = serve(SHORT_SUGGESTION)
@@ -319,8 +319,8 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     page.goto(url, wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     assert held, "the positive control did not hold the first state response"
-    # The leaf stands on every page, and claims no count before the log has answered:
-    # not the authored suggestion's 1, which the log has already decided.
+    # The Leaf icon stands on every page, and claims no count before the log has
+    # answered: not the authored suggestion's 1, which the log has already decided.
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
     # The blanket answer claims no action before the first state answer.
     expect_panel_offers(page, "blanket:accept", offered=False)
@@ -339,7 +339,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     held.pop(0).continue_()
     wait_until_ready(page)
     expect(page.locator("#sug")).to_have_attribute("data-lf-state", "accept")
-    # Nothing waits on the user, which the leaf says by counting nothing.
+    # Nothing waits on the user, which the Leaf icon says by counting nothing.
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
     expect_questions_answered(page, "1/1")
     expect_panel_offers(page, "blanket:accept", offered=False)

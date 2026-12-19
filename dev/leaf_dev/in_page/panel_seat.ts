@@ -2,10 +2,10 @@
    position (panel/field-controller.ts, `passing`), which the suite and `leaf-dev words`
    read. */
 
-/** The words in the seat: the leaf's peek while it shows one over an open view, else an
- *  error standing over the field's words (records/comment-field.js), else the empty
- *  field's placeholder, after the name of a walk's pips, which stand in for the walk's
- *  position in words (records/walk-position.js, `walkStops`). */
+/** The words in the seat: the Leaf icon's peek while it shows one over an open view,
+ *  else an error standing over the field's words (records/comment-field.js), else the
+ *  empty field's placeholder, after the name of a walk's pips, which stand in for the
+ *  walk's position in words (records/walk-position.js, `walkStops`). */
 export function panelSays(): string {
   const peek = document.querySelector(".lf-fp-peek");
   if (peek?.hasAttribute("data-lf-shown")) return peek.textContent.trim();

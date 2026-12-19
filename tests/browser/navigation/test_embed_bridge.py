@@ -212,7 +212,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
 def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     engine, request, serve
 ):
-    """`<lf-fleet>` shifts its focus surface and keeps `<lf-panel-trigger>` in sync
+    """`<lf-fleet>` shifts its focus surface and keeps `<lf-leaf-icon>` in sync
     when clicking into a cross-port framed page (from unfocused body or a hub control),
     clicking back to a non-focusable document area or hub control, pressing Enter into
     the frame, and pressing Escape to return."""
@@ -232,7 +232,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
         '<meta charset="utf-8"><title>Fleet Focus</title></head><body>'
         '<main class="layout-full">'
         '<p id="outside">Outside fleet copy</p>'
-        '<lf-fleet id="f"><lf-panel-trigger id="t"></lf-panel-trigger></lf-fleet>'
+        '<lf-fleet id="f"><lf-leaf-icon id="t"></lf-leaf-icon></lf-fleet>'
         "</main></body></html>"
     )
     fleet_url = serve(fleet_html, packages=["ui", "fleet"], reading=False)
@@ -269,7 +269,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     page.wait_for_function("() => document.activeElement === document.body")
 
     # Clicking a hub rail area focuses the hub shell; clicking into the framed page from
-    # a focused hub control shifts both the focus surface and `<lf-panel-trigger>`.
+    # a focused hub control shifts both the focus surface and `<lf-leaf-icon>`.
     page.mouse.click(head_box["x"] + 4, head_box["y"] + 4)
     expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
     expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")

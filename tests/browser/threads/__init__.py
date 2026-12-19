@@ -714,7 +714,7 @@ export default defineWidget('lf-capture-art', CaptureArt);
 
 
 def open_capture_area(page, *, touch=False):
-    """Enter the screenshot tool through its ordinary page-control route: the leaf's
+    """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
     the menu to its one row, which a press on the page would otherwise land on."""

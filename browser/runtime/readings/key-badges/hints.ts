@@ -5,7 +5,7 @@
    scene, gives each member an opaque prefix-free code, and paints a chip on it. Typed
    letters narrow the map, Tab walks it aloud, Enter takes the one just heard, and
    Escape gives a letter back. A letter that names nothing is spoken, shown as a
-   transient panel notice paired with the leaf's shake until the next valid step or
+   transient panel notice paired with the Leaf icon's shake until the next valid step or
    exit, and leaves the current map alone, because a mistyped route should not cost the
    user the letters they had right. A scroll holds the map as it stands, each chip
    riding with what it names, and the map is read and seated again once the scroll

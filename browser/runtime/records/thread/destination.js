@@ -397,7 +397,7 @@ export function createThreadDestinations({
     earlier               ,
   ) => (names(last, here) ? earlier : last);
   // Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
-  // through its passage or a row of Threads, so it has no touch row: opening the leaf's
+  // through its passage or a row of Threads, so it has no touch row: opening the Leaf icon's
   // menu takes the user out of the thread, so a menu row could only reopen it.
   declareKeys(
     Atom.make((get)                      => {

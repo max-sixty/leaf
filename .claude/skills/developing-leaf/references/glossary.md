@@ -53,7 +53,7 @@ implementation terms keep their exact spelling where the reader needs them.
 | **Delivered** | An update a harness has handed into the agent's turn (`waiting`, and a turn has taken it in: `taken_in`), in Leaf's italic voice. Delivered doesn't mean work has begun |
 | **Starting the agent** | On leaf.page, an update sent while the page's agent has no running container, until the server has it (a `local` send that is `launching`), in Leaf's italic voice. The agent's container starts for that update, which waits seconds; updates sent after it reach the running container |
 | **On it** | The agent has explicitly started this task, or a progress message of its own follows the update in its thread, such as one a line fork posts (state `running`); page activity alone doesn't mean it has |
-| **Threads** | The On view's tab in the floating panel, listing threads, with the user's drafts under **Drafts**. Once the user closes a draft's comment box, the margin shows a reply or edit draft as a grey dot on its thread's entry (marking a resolved thread's entry **Resolved · Draft**), a new comment's draft as an entry of its own, and the leaf a grey dot |
+| **Threads** | The On view's tab in the floating panel, listing threads, with the user's drafts under **Drafts**. Once the user closes a draft's comment box, the margin shows a reply or edit draft as a grey dot on its thread's entry (marking a resolved thread's entry **Resolved · Draft**), a new comment's draft as an entry of its own, and the Leaf icon a grey dot |
 
 The user is talking with the agent on the page, so every visible string about the work is
 said by the agent or by Leaf (`base/voice.js`); names and positions are said by no one

@@ -1,5 +1,5 @@
 /* Compiled from keyboard.ts by build/typescript.mjs; edit that file. */ /* What the keyboard offers where the user is: its reading (dom/keyboard/key-reading.ts,
-   `KeyReading`), which the listener, `?` and the leaf's menu all read. And the keys a
+   `KeyReading`), which the listener, `?` and the Leaf menu all read. And the keys a
    test gives an element of its own, as an owner outside Effect UI gives its own
    (dom/keyboard/outside-keys.ts). */
 import { Atom } from "/vendor/effect-ui.js";

@@ -1,17 +1,17 @@
-/* `lf-panel-trigger`: page-owned seat for Leaf's floating panel button, rendered inside
-   the single document Effect UI root (`panel/panel-host.ts`, `PanelTrigger`).
+/* `lf-leaf-icon`: the page-owned seat for the Leaf icon, the floating panel's button,
+   rendered inside the single document Effect UI root (`panel/panel-host.ts`, `LeafIcon`).
 
-   The page places `<lf-panel-trigger>` in document flow and styles its outer box. This
-   module tracks connected triggers via `whenChanges` (`drawn` and `shownRect`, excluding
+   The page places `<lf-leaf-icon>` in document flow and styles its outer box. This
+   module tracks connected seats via `whenChanges` (`drawn` and `shownRect`, excluding
    chrome covers so a panel never hides its own seat) and selects the first visible one
-   in rendered order as `PanelSeat`. That trigger alone renders the real `.lf-fp-leaf`
-   button inside itself, wears `data-lf-panel-seat` (claiming `--lf-panel-trigger`), and
+   in rendered order as `PanelSeat`. That seat alone renders the real `.lf-fp-leaf`
+   button inside itself, wears `data-lf-panel-seat` (claiming `--lf-leaf-icon`), and
    mirrors `:state(open)`. When none is visible, `PanelSeat` drops to `null` so the panel
    draws `.lf-fp-leaf` back inside its own row at its ordinary placement.
 
-   Triggers inside `.lf-chrome` or a rendered message body are hidden with `display: none`
+   Seats inside `.lf-chrome` or a rendered message body are hidden with `display: none`
    (`chrome.css`, `rendered.css`) and skipped on registration so they never claim a seat
-   or count toward `hasPanelTrigger()`. */
+   or count toward `hasAuthoredLeafIcon()`. */
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
@@ -19,10 +19,10 @@ import { drawn } from "../dom/focus-targets.js";
 import { shownRect, whenChanges } from "../dom/geometry.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 
-const TAG = "lf-panel-trigger";
+const TAG = "lf-leaf-icon";
 const shown = new Map<string, HTMLElement>();
 const activeSeat = createStateAtom<string | null>(null);
-let triggerCount = 0;
+let authoredCount = 0;
 let activeLeaf: HTMLElement | null = null;
 let leafHandlers: {
   onPointerDown: (event: PointerEvent) => void;
@@ -37,7 +37,7 @@ function syncSeat() {
   activeSeat.set(winner ? winner[0] : null);
 }
 
-class PanelTriggerElement extends HTMLElement {
+class LeafIconElement extends HTMLElement {
   readonly #states = this.attachInternals().states;
 
   setOpen(open: boolean) {
@@ -46,27 +46,27 @@ class PanelTriggerElement extends HTMLElement {
   }
 }
 
-/** Id of the single visible `<lf-panel-trigger>` currently hosting `.lf-fp-leaf`, or
+/** Id of the single visible `<lf-leaf-icon>` currently hosting `.lf-fp-leaf`, or
  *  `null` when the floating panel hosts `.lf-fp-leaf` in its own row. */
 export const PanelSeat = UiAtom.share(activeSeat.atom, {
   name: "PanelSeat",
   schema: Schema.NullOr(Schema.String),
 });
 
-/** Whether a visible `<lf-panel-trigger>` currently seats the panel's leaf button. */
+/** Whether a visible `<lf-leaf-icon>` currently seats the Leaf icon. */
 export const panelAnchoredAtom = Atom.make((get) => get(activeSeat.atom) !== null);
 
 /** Synchronous read of `panelAnchoredAtom` for imperative panel handlers. */
 export const isPanelAnchored = () => activeSeat.peek() !== null;
 
-/** Whether the page mounts at least one authored `<lf-panel-trigger>` outside chrome or
- *  message bodies (including triggers currently hidden or scrolled out of view). */
-export const hasPanelTrigger = () => triggerCount > 0;
+/** Whether the page mounts at least one authored `<lf-leaf-icon>` outside chrome or
+ *  message bodies (including seats currently hidden or scrolled out of view). */
+export const hasAuthoredLeafIcon = () => authoredCount > 0;
 
-/** Registers a mounted `<lf-panel-trigger>` as a candidate seat; returns its cleanup. */
-export function registerPanelTrigger(id: string, el: HTMLElement): () => void {
+/** Registers a mounted `<lf-leaf-icon>` as a candidate seat; returns its cleanup. */
+export function registerLeafIcon(id: string, el: HTMLElement): () => void {
   if (inChrome(el) || el.closest(MESSAGE_BODY)) return () => {};
-  triggerCount += 1;
+  authoredCount += 1;
   const update = (visible: boolean) => {
     if (visible) shown.set(id, el);
     else if (shown.get(id) === el) shown.delete(id);
@@ -79,35 +79,35 @@ export function registerPanelTrigger(id: string, el: HTMLElement): () => void {
     [el],
   );
   return () => {
-    triggerCount -= 1;
+    authoredCount -= 1;
     stop();
     update(false);
   };
 }
 
-/** Mirrors the open state onto one trigger element as `:state(open)`. */
-export function setTriggerOpen(el: Element, open: boolean) {
-  if (el instanceof PanelTriggerElement) el.setOpen(open);
+/** Mirrors the open state onto one `<lf-leaf-icon>` as `:state(open)`. */
+export function setLeafIconOpen(el: Element, open: boolean) {
+  if (el instanceof LeafIconElement) el.setOpen(open);
 }
 
-/** Registers `<lf-panel-trigger>` so authors can match `:state(open)`. */
-export function definePanelTrigger() {
-  if (!customElements.get(TAG)) customElements.define(TAG, PanelTriggerElement);
+/** Registers `<lf-leaf-icon>` so authors can match `:state(open)`. */
+export function defineLeafIcon() {
+  if (!customElements.get(TAG)) customElements.define(TAG, LeafIconElement);
 }
 
-/** The currently mounted `.lf-fp-leaf` button, whether inside `<lf-panel-trigger>` or
+/** The currently mounted `.lf-fp-leaf` button, whether inside `<lf-leaf-icon>` or
  *  inside `<leaf-floating-panel>`. */
 export const drawnPanelLeaf = () => activeLeaf;
 
 /** Registers callbacks for the active `.lf-fp-leaf`: capture-phase `pointerdown` (for
  *  page-place holding when seated outside the panel) and mount notification (for
- *  `standsFor` and focus continuity when the leaf moves between seats). */
+ *  `standsFor` and focus continuity when the Leaf icon moves between seats). */
 export const setLeafHandlers = (handlers: typeof leafHandlers) => {
   leafHandlers = handlers;
   if (activeLeaf && activeSeat.peek() !== null) handlers?.onAttached(activeLeaf, true);
 };
 
-/** Binds a mounted `.lf-fp-leaf` button as the active trigger, forwarding capture-phase
+/** Binds a mounted `.lf-fp-leaf` button as the active Leaf icon, forwarding capture-phase
  *  `pointerdown` for page-place holding when seated outside `<leaf-floating-panel>`. */
 export function attachPanelLeaf(button: HTMLElement, seated: boolean): () => void {
   activeLeaf = button;

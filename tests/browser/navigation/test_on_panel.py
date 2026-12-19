@@ -244,7 +244,7 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
     """`m` stops, in page order, at a thread whose question waits on the user as well
     as at an open question, and passes a thread waiting on the agent; `t` still walks both
-    threads. The panel's leaf counts what waits on the user. A reply the user
+    threads. The Leaf icon counts what waits on the user. A reply the user
     sends takes its thread off that count and out of the walk once the server has read
     the reply."""
     url = serve(QUEUE_PAGE)
@@ -594,8 +594,8 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):
-    """`o` presses the leaf, which names it, so with a question waiting it opens On Me
-    with the question's card under the user, and a second `o` puts the view away,
+    """`o` presses the Leaf icon, which names it, so with a question waiting it opens
+    On Me with the question's card under the user, and a second `o` puts the view away,
     leaving the user on the page rather than on nothing. ← and → turn the view's tabs
     round from either end, landing on each list as a key opening it lands, or, from the
     tab strip, on the tab, stepping from the tab focus stands on. A tab the view
@@ -1025,7 +1025,7 @@ def test_on_me_says_when_a_revision_removes_its_last_question(browser, serve):
     )
 
 
-# The motion the panel's leaf plays, named by the turn it reaches first
+# The motion the Leaf icon plays, named by the turn it reaches first
 # (panel/box-motion-controller.ts, `MOTIONS`).
 LEAF_MOTIONS = {
     "rotate(-12deg) scale(1.15)": "nod",
@@ -1038,7 +1038,7 @@ LEAF_MOTIONS = {
 
 
 def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
-    """The panel's leaf nods at each step of `m`, a second over the one item waiting
+    """The Leaf icon nods at each step of `m`, a second over the one item waiting
     included, though nothing else moves, twirls when the user's answer empties On Me,
     and nods at `m` over the empty list, once each, however often the field leaves a
     notice's words and comes back to them."""
@@ -1085,7 +1085,7 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
     for route in held:
         route.continue_()
     round_trip(page)
-    # Emptying On Me signals on the leaf button (green check-pulse + twirl)
+    # Emptying On Me signals on the Leaf icon (green check-pulse + twirl)
     # rather than floating a peek pill or queueing a passing notice in the row.
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
@@ -1121,12 +1121,13 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
 def test_emptying_on_me_pulses_seated_leaf_without_peek_and_clears_on_undo(
     browser, serve
 ):
-    """On a page with a seated `<lf-panel-trigger>`, answering the last waiting item
-    shows the brief green check-pulse on the leaf without opening `.lf-fp-peek`, and
-    undoing removes the cleared check immediately so it never sits beside the count."""
+    """On a page with a seated `<lf-leaf-icon>`, answering the last waiting item
+    shows the brief green check-pulse on the Leaf icon without opening `.lf-fp-peek`,
+    and undoing removes the cleared check immediately so it never sits beside the
+    count."""
     source = leaf_page(
-        "Seated leaf",
-        '<header><lf-panel-trigger id="seat"></lf-panel-trigger></header>'
+        "Seated Leaf icon",
+        '<header><lf-leaf-icon id="seat"></lf-leaf-icon></header>'
         '<lf-group id="only-decision" label="Pick one">'
         '<h2 id="only-decision-h">Pick one</h2>'
         '<lf-options id="only" closed>'

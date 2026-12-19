@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Panel trigger seat</title>
+    <title>Leaf icon seat</title>
     <meta
       name="description"
-      content="A page placing Leaf's floating panel trigger in a fixed rail footer."
+      content="A page placing the floating panel's Leaf icon in a fixed rail footer."
     />
     <style>
-      .pt-rail {
+      .icon-rail {
         position: fixed;
         inset-block: 0;
         inset-inline-start: 0;
@@ -18,35 +18,35 @@
         border-inline-end: 1px solid var(--lf-rule);
         background: var(--lf-paper);
       }
-      .pt-footer {
+      .icon-footer {
         display: flex;
         align-items: center;
         justify-content: flex-end;
         border-block-start: 1px solid var(--lf-rule);
       }
-      .pt-seat {
+      .icon-seat {
         border-inline-start: 1px solid var(--lf-rule);
       }
-      .pt-seat:state(open) {
+      .icon-seat:state(open) {
         background: var(--lf-accent-tint);
       }
-      .pt-body {
+      .icon-body {
         margin-inline-start: 16rem;
         padding-inline: 1.5rem;
       }
     </style>
   </head>
   <body>
-    <aside id="pt-rail" class="pt-rail" aria-label="Workspace rail">
-      <footer class="pt-footer">
-        <lf-panel-trigger id="pt-seat" class="pt-seat"></lf-panel-trigger>
+    <aside id="icon-rail" class="icon-rail" aria-label="Workspace rail">
+      <footer class="icon-footer">
+        <lf-leaf-icon id="icon-seat" class="icon-seat"></lf-leaf-icon>
       </footer>
     </aside>
-    <main class="pt-body">
-      <h1 id="pt-title">Panel trigger seat</h1>
-      <p id="pt-intro">
-        This page places Leaf's panel trigger inside the rail footer so the expanded
-        panel opens anchored beside it.
+    <main class="icon-body">
+      <h1 id="icon-title">Leaf icon seat</h1>
+      <p id="icon-intro">
+        This page places the Leaf icon inside the rail footer so the expanded panel
+        opens anchored beside it.
       </p>
     </main>
   </body>

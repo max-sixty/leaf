@@ -419,20 +419,20 @@
     }
   }
 
-  /* An author-placed seat for Leaf's floating panel button (`panel/panel-trigger.js`).
+  /* An author-placed seat for the Leaf icon (`panel/leaf-icon.js`).
    * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
-   * seat renders `.lf-fp-leaf` inside itself and claims `--lf-panel-trigger`. */
-  lf-panel-trigger {
+   * seat renders `.lf-fp-leaf` inside itself and claims `--lf-leaf-icon`. */
+  lf-leaf-icon {
     display: inline-flex;
     flex-shrink: 0;
     inline-size: var(--lf-floating-row);
     block-size: var(--lf-floating-row);
     box-sizing: border-box;
   }
-  lf-panel-trigger[hidden] {
+  lf-leaf-icon[hidden] {
     display: none;
   }
-  lf-panel-trigger[data-lf-panel-seat] {
-    anchor-name: --lf-panel-trigger;
+  lf-leaf-icon[data-lf-panel-seat] {
+    anchor-name: --lf-leaf-icon;
   }
 }

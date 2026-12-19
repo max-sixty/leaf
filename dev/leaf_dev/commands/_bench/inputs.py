@@ -121,8 +121,8 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The leaf, the menu's tab at the On view's foot, which the leaf may have opened on
-# another, its Annotations, and Capture area's row there.
+# The Leaf icon, the menu's tab at the On view's foot, which the Leaf icon may have
+# opened on another, its Annotations, and Capture area's row there.
 MENU_ROWS = (
     ".lf-fp-leaf",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
@@ -420,8 +420,8 @@ def aim_at_shot(tab: Tab) -> Goals:
 
 
 def enter_field(tab: Tab) -> Goals:
-    """Open the panel by its leaf, where the page hides it behind its trigger, and click
-    the field there."""
+    """Open the panel by the Leaf icon, where the page hides it behind its
+    `<lf-leaf-icon>` seat, and click the field there."""
     field = tab.page.locator(".lf-fp-field").first
     if not field.is_visible():
         tab.page.locator(".lf-fp-leaf").first.click()
@@ -730,10 +730,11 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 
 def open_annotations(tab: Tab) -> Goals:
-    """Rest the pointer halfway down the page (`halfway`), then open the leaf's menu at
+    """Rest the pointer halfway down the page (`halfway`), then open the Leaf menu at
     Annotations, so the next press chooses Capture area. Where the page hides the panel
-    behind its leaf, the first press only unfolds it, so the leaf is pressed twice. The
-    page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
+    behind the Leaf icon, the first press only unfolds it, so the Leaf icon is pressed
+    twice. The page finds each row (`CENTRE`), as it finds everything on
+    `side_documents`' pages."""
     halfway(tab)
     *doors, row = MENU_ROWS
     if not tab.page.locator(".lf-fp-field").first.is_visible():
@@ -1172,7 +1173,7 @@ def put_away_map(tab: Tab) -> None:
 
 
 def aim_at_about(tab: Tab) -> Goals:
-    """Put away the About this page an earlier sample opened, open the leaf's menu and
+    """Put away the About this page an earlier sample opened, open the Leaf menu and
     rest the pointer on its About row, so the reading times the press: what About
     reads of the tab, and the source the page's server reads, drawn."""
     put_away_about(tab)
@@ -1238,7 +1239,7 @@ def put_away_panel(tab: Tab) -> None:
 
 
 def aim_at_errors(tab: Tab) -> Goals:
-    """Raise three errors, which wait in the leaf's menu, open the menu afresh, since an
+    """Raise three errors, which wait in the Leaf menu, open the menu afresh, since an
     open one keeps the rows it opened with, and rest the pointer on its Errors row, so
     the reading times the press: the list drawn."""
     put_away_panel(tab)
@@ -1255,7 +1256,7 @@ def dismiss_errors(tab: Tab) -> None:
 
 
 def aim_at_versions(tab: Tab) -> Goals:
-    """Open the leaf's menu afresh and rest the pointer on its Versions row, so the
+    """Open the Leaf menu afresh and rest the pointer on its Versions row, so the
     reading times the press: the page's versions listed."""
     put_away_panel(tab)
     open_menu(tab.page)

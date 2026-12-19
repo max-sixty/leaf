@@ -27,7 +27,7 @@
    the best-effort interaction trace. Those diagnostics need neither focus, unread
    status nor complete exposure; they require a visible document and an actually
    painted text range. They never change semantic state or delay presentation. A
-   surface fading in, as the leaf's menu and a view arriving in the panel do, moves no
+   surface fading in, as the Leaf menu and a view arriving in the panel do, moves no
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 

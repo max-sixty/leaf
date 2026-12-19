@@ -533,8 +533,8 @@ def with_one_question(html):
 
 
 def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the leaf, or close it by its ✕, and wait for it
-    to stand or go."""
+    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
+    for it to stand or go."""
     if open:
         open_on_me(page)
     else:

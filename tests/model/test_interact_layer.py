@@ -1379,7 +1379,7 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     names `page check` refuses an author, so a page's CSS for its own names never
     reaches Leaf's elements (browser/AGENTS.md, "Leaf's elements wear only Leaf's
     names"). Unprefixed, a page rule for `.hi` would turn lf-code's highlighted line
-    blue, and one for `.away` the panel's away leaf red; a rule for `.choice` would
+    blue, and one for `.away` the away Leaf icon red; a rule for `.choice` would
     outline a playground's own choices the same way.
 
     The names Leaf writes without its prefix are a library's or standard's, on an element

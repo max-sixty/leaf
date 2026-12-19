@@ -98,7 +98,7 @@ macOS 26.5.1 crashed its renderer process (`SIGSEGV` at the main-thread stack gu
 whenever a single-line `<select>` mounted inside `.lf-chrome` in a webview tab opened
 from a web link, leaving a blank page. Any route to the On Me or On `<agent>` view
 crashed the tab, since both draw the arrangement chooser (`.lf-fp-chooser > select`),
-including clicking the leaf logo when an On Me item waited on the user. The same press
+including clicking the Leaf icon when an On Me item waited on the user. The same press
 in the sidecar aux pane (`sidecar://leaf/leaf/`) succeeded 6 of 6 times.
 
 Standalone Electron 44.9.1 (`Chrome 152.0.7977.167`) reproduced the crash with

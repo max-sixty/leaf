@@ -15,7 +15,7 @@
  *    standing, and floating comment boxes and their reaction strip give way to them,
  *    keeping drafts and ink, whether or not a mode stood.
  * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options, and
- *    the leaf's launcher menu) stack above whatever is open and restore it on Escape.
+ *    the Leaf menu) stack above whatever is open and restore it on Escape.
  *
  * Every transition is this module's: entering, nesting, replacing (`enterPageMode`),
  * a mode ending on its own (`leavePageMode`), and leaving for a reading or writing

@@ -1035,9 +1035,9 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
 
 
 def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, serve):
-    """The leaf's Navigate offers the whole map to a mouse, with its count and keys,
-    where a window too narrow for the margin's rail draws its markers as pins and where
-    the rail stands beside the page alike."""
+    """The Leaf menu's Navigate offers the whole map to a mouse, with its count and
+    keys, where a window too narrow for the margin's rail draws its markers as pins and
+    where the rail stands beside the page alike."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -1067,7 +1067,7 @@ def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, ser
 def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, opener):
     """Where the rail falls the markers are pins, small targets over the content, and
     the whole map opens as a touch-sized index beside them: by `g Shift+P`, or for a
-    finger, which has no keys, from the leaf's menu under Navigate, which runs the same
+    finger, which has no keys, from the Leaf menu under Navigate, which runs the same
     command and says so under no key."""
     context = (
         browser.new_context(
@@ -1088,8 +1088,8 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
-    # The finger's route opens the leaf's menu first; that press says it ran the
-    # leaf's own command, so the reading starts at the menu's row.
+    # The finger's route opens the Leaf menu first; that press says it ran the
+    # Leaf icon's own command, so the reading starts at the menu's row.
     row = panel_control(page, "map", at="navigate") if opener == "finger" else None
     commands_ran.record(page)
     if opener == "keyboard":
@@ -1135,7 +1135,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ] == []
 
     # Escape hands the user back where they opened the dialog: the page for `g
-    # Shift+P`, the leaf for its menu's row, which went with the menu. The menu the
+    # Shift+P`, the Leaf icon for its menu's row, which went with the menu. The menu the
     # finger went through folds with the dialog rather than standing open behind it,
     # promising a door the user has already been through.
     page.keyboard.press("Escape")

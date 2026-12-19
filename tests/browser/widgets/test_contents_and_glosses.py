@@ -1472,7 +1472,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     assert toc.evaluate(ROW_BOXES) == boxes, "a mark moved the map"
     verify = toc.locator("li", has_text="Verify")
     assert verify.evaluate(CHANGED)
-    # Versions hands focus to the panel's leaf as its Compare closes it; back on the
+    # Versions hands focus to the Leaf icon as its Compare closes it; back on the
     # map's row, the map stands open under the pointer again.
     toc.get_by_role("link", name="Ledger").focus()
     assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [

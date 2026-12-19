@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     allow_clipboard,
+    copied_text,
     leaf_page,
     open_page,
     scroll_settled,
@@ -85,7 +86,8 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     # What lf-code draws for Leaf's readers: a Copy control in its toolbar, the word
     # its highlighted line says to a listener (`quietWord`), and its `w` (`withKeys`),
     # which the command reference lists once the user is in the block.
-    expect(host.locator('.lf-code-bar > [aria-label="Copy code"]')).to_have_count(1)
+    copy = host.locator('.lf-code-bar > [aria-label="Copy code"]')
+    expect(copy).to_have_count(1)
     expect(host.locator(".lf-code-line[data-lf-hi] > .lf-quiet")).to_have_text(
         "highlighted"
     )
@@ -120,11 +122,11 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollLeft") >= horizontal
     open_keyboard_shortcuts(page)
-    page.locator(".lf-command-reference").get_by_role(
+    command = page.locator(".lf-command-reference").get_by_role(
         "option", name=re.compile(r"^Copy code\b")
-    ).tap()
+    )
+    assert copied_text(copy, command.tap) == code.rstrip("\n")
     expect(pre).to_be_focused()
-    assert page.evaluate("navigator.clipboard.readText()") == code.rstrip("\n")
     (serve.page_dir / "index.html").write_text(
         source.replace("Original review.", "Revised review.")
     )
@@ -145,8 +147,7 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     rendered(page)
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollWidth > e.clientWidth")
-    page.keyboard.press("Enter")
-    assert "max_attempts=3" in page.evaluate("navigator.clipboard.readText()")
+    assert "max_attempts=3" in copied_text(copy, lambda: page.keyboard.press("Enter"))
 
 
 def test_code_scroll_mode_pins_line_numbers_elisions_and_notes(browser, serve):

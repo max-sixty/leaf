@@ -15,7 +15,7 @@ from browser.test_render_anchors import (
 )
 from click.testing import CliRunner
 from in_page import focus, page_words, render_anchors
-from interact_support import append_carried_log_record, record_claim, wait_for
+from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -33,6 +33,7 @@ from render_harness import (
     command_reference_rows,
     compare_with,
     consume_browser_errors,
+    copied_text,
     expect_panel_offers,
     expect_panel_says,
     expect_preview_words,
@@ -383,17 +384,9 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # out of a press's way, until a tap stands the user on the block: the touch form of
     # hover.
     touch_control = touch.locator(".lf-chrome .lf-code-copy")
-    touch_button = touch_control
     rendered(touch)
     expect(touch_control).to_have_count(0)
     expect(touch.locator("#plain")).to_have_css("padding-top", "20px")
-
-    def copied(expected):
-        wait_for(
-            lambda: touch.evaluate("navigator.clipboard.readText()"),
-            lambda text: text == expected,
-            failure="the clipboard never held the copied text",
-        )
 
     touch_pre = touch.locator("#plain")
     frame = touch_pre.bounding_box()
@@ -410,7 +403,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     )
     expect(touch_control).to_have_css("opacity", "1")
     rendered(touch)
-    expect(touch_button).to_have_accessible_name("Copy code")
+    expect(touch_control).to_have_accessible_name("Copy code")
     assert touch.evaluate("navigator.clipboard.readText()") == "cleared"
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
@@ -421,16 +414,15 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(touch_control).to_have_css("opacity", "1")
     # The face follows the block's line, and its reach meets a finger's floor: a tap
     # inside that floor but beside the face still presses Copy.
-    face = touch_button.bounding_box()
+    face = touch_control.bounding_box()
     floor = touch.evaluate(
         "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-aim-floor'))"
     )
     assert face
-    touch.touchscreen.tap(
-        face["x"] + face["width"] / 2, face["y"] + face["height"] / 2 + floor / 2 - 2
-    )
+    x = face["x"] + face["width"] / 2
+    y = face["y"] + face["height"] / 2 + floor / 2 - 2
+    assert copied_text(touch_control, lambda: touch.touchscreen.tap(x, y)) == plain
     expect_panel_says(touch, "Code copied")
-    copied(plain)
     assert touch_pre.bounding_box() == frame
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
@@ -509,8 +501,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     suffix_uncovered()
     touch_pre.tap(position={"x": 20, "y": 20})
     expect(touch_pre).to_be_focused()
-    touch.keyboard.press("Enter")
-    copied(fitting)
+    assert copied_text(touch_control, lambda: touch.keyboard.press("Enter")) == fitting
     expect(touch_pre).to_be_focused()
     expect(touch_pre).to_have_attribute("tabindex", "0")
     assert touch_pre.bounding_box() == frame
@@ -526,8 +517,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(numbered_pre).to_be_focused()
     expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
-    numbered_control.tap()
-    copied(widget)
+    assert copied_text(numbered_control, numbered_control.tap) == widget
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")

@@ -27,6 +27,7 @@ from render_harness import (
     BOARD_PAGE,
     CutOff,
     allow_clipboard,
+    copied_text,
     held_frames,
     holding,
     leaf_page,
@@ -954,18 +955,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
 
     def measurements_match_readers():
         rendered(page)
-        readings = page.locator("#code-reader-comparison .code-candidate").evaluate_all("""candidates =>
-          candidates.map(candidate => {
-            const pre = candidate.querySelector('lf-code .lf-code-source');
-            return {
-              actual: candidate.querySelector('.code-measurement').textContent,
-              expected: `${Math.round(pre.getBoundingClientRect().height)}px tall · ${pre.scrollWidth}px source width`
-            };
-          })""")
-        assert len(readings) == 2, readings
-        assert all(reading["actual"] == reading["expected"] for reading in readings), (
-            readings
-        )
+        candidates = page.locator("#code-reader-comparison .code-candidate")
+        expected = candidates.evaluate_all("""candidates => candidates.map(candidate => {
+          const pre = candidate.querySelector("lf-code .lf-code-source");
+          const height = Math.round(pre.getBoundingClientRect().height);
+          return `${height}px tall · ${pre.scrollWidth}px source width`;
+        })""")
+        assert len(expected) == 2
+        expect(candidates.locator(".code-measurement")).to_have_text(expected)
 
     measurements_match_readers()
     initial_viewport = page.viewport_size
@@ -1034,8 +1031,8 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     expect(instruction).to_contain_text("comfortable reading density")
     expect(instruction).to_contain_text("wrap long lines")
     playground.get_by_role("button", name="Show instruction").click()
-    playground.get_by_role("button", name="Copy instruction").click()
-    assert page.evaluate("navigator.clipboard.readText()") == instruction.inner_text()
+    copy = playground.get_by_role("button", name="Copy instruction")
+    assert copied_text(copy) == instruction.inner_text()
     with sending(page, "the code reader treatment"):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
@@ -1290,8 +1287,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     pane.scroll_into_view_if_needed()
     pane.get_by_role("button", name="Show instruction").click()
     pane.hover()
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == (
+    assert copied_text(copy) == (
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
@@ -1302,8 +1298,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     pane.get_by_role("button", name="Show instruction").press("Enter")
     page.keyboard.press("Tab")
     expect(copy).to_be_focused()
-    copy.press("Enter")
-    assert "12px radius" in page.evaluate("navigator.clipboard.readText()")
+    assert "12px radius" in copied_text(copy, lambda: copy.press("Enter"))
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
     aside_box = playground.locator(".lf-playground-controls > aside").bounding_box()
@@ -1652,9 +1647,8 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     instruction = page.locator("#release-query-instruction")
     expect(instruction).to_contain_text("risk above 80 and region is europe")
     playground.get_by_role("button", name="Show instruction").click()
-    playground.get_by_role("button", name="Copy instruction").click()
-    copied = page.evaluate("navigator.clipboard.readText()")
-    assert copied == instruction.inner_text()
+    copy = playground.get_by_role("button", name="Copy instruction")
+    assert copied_text(copy) == instruction.inner_text()
 
     page.reload()
     wait_until_ready(page)

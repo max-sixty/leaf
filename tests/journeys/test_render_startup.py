@@ -26,6 +26,7 @@ from render_harness import (
     _traffic,
     allow_clipboard,
     consume_browser_errors,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -121,12 +122,11 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     )
 
     def copied(about, block):
-        about.get_by_role("button", name=f"Copy {block}", exact=True).click()
-        about.page.wait_for_function(
-            "block => navigator.clipboard.readText().then(text => text.startsWith(block))",
-            arg=f"{block}\n",
+        text = copied_text(
+            about.get_by_role("button", name=f"Copy {block}", exact=True)
         )
-        return about.page.evaluate("() => navigator.clipboard.readText()")
+        assert text.startswith(f"{block}\n")
+        return text
 
     shown = copied(about, "Preview")
     assert "example: triage-board" in shown

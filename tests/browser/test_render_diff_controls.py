@@ -246,7 +246,16 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
 
     # An explicit URL fragment for another file still overrides the tab's kept active
     # file on reload, opening a file that booted `hidden="until-found"`.
-    page.evaluate('() => history.replaceState(null, "", \'#patch:["app.py","file"]\')')
+    # Redirect the reload itself. replaceState starts a same-document trip to
+    # the other file, so the outgoing page can pick it before the reload.
+    document = page.url.split("#")[0]
+    page.route(
+        document,
+        lambda route: route.fulfill(
+            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
+        ),
+        times=1,
+    )
     page.reload()
     wait_until_ready(page)
     expect(first).to_be_visible()

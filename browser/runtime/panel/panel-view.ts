@@ -458,7 +458,7 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PageSent: { raw: Schema.String },
   PageKey: { command: Schema.String },
   PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
-  PressedWalkStop: { index: Schema.Number },
+  PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },
 });
@@ -770,8 +770,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                   emit(FloatingPanelEvents.PageKey({ command })),
                 PressedRest: () =>
                   emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
-                PressedStop: ({ index }) =>
-                  emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                PressedStop: ({ destination }) =>
+                  emit(FloatingPanelEvents.PressedWalkStop({ destination })),
                 RequestedUndoStroke: () => undefined,
                 RequestedRemoveDrawing: () => undefined,
               },
@@ -815,8 +815,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                               thread: reply.thread,
                             }),
                           ),
-                    PressedStop: ({ index }) =>
-                      emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                    PressedStop: ({ destination }) =>
+                      emit(FloatingPanelEvents.PressedWalkStop({ destination })),
                   },
                 })
               : null,

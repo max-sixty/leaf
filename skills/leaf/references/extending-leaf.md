@@ -374,9 +374,11 @@ parents via a bound child (`Component.childMany`). For explicit focus moves, use
 `"press"`), using `"step"` when keyboard stepping moves to the next tab or question. For
 a widget's own walk (such as stepping to the next diff hunk), attach
 `WalkStop({ noun, position, total, step, list })` to the current stop while the reader is
-on it, so Leaf's panel shows the position ("Hunk 2 of 5") on arrival: `step` counts steps so re-landing shows it
-again, and `list` holds the first and last stop ids (when both are visible, the panel
-skips the visible notice). Apply `WalkStop` via `onMount`, a headless component on an
+on it. The panel shows a read-only strip of pips for up to four seconds. Its
+accessible name gives the position in words ("Hunk 2 of 5"). Increment `step` on
+each landing, even on the same stop. Supply the first and last stop ids in `list`
+so Leaf can omit the strip when both are already visible.
+Apply `WalkStop` via `onMount`, a headless component on an
 already-mounted element, or `Mount.run` inside a `Mount` wrapping third-party DOM. Use
 native `<dialog>` or `[popover]` (`lf-popover`), returning focus via
 `focusDestination(opener, "return")` on scripted close.

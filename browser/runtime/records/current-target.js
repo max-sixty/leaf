@@ -51,14 +51,16 @@
    them there again. A general thread has no place on the page, so letting go of its view
    holds the thread until the user moves to another place or stop, clicks, wheels,
    touches or chooses a scroll (`scrollChoices`, dom/scrolling.js), ignoring layout
-   shifts. Neither is on a stop. Stepping into the panel's row, menu or lists keeps it,
+   shifts. A question in a thread can disappear with its view. Keep its id with
+   the thread, using the thread's place for visibility. Neither is on a stop.
+   Stepping into the panel's row, menu or lists keeps it,
    those holding no page place or stop, and pressing Escape out of those lists keeps it
    too. So a walk, Escape and the walk again returns to the stop the user left, and a
    second press goes on from it. Every page walk steps through `stepWalk`, backed by
    `records/walk-cursor.js`: while a walk's own arrival is still in flight, another
-   press of that walk steps from its in-flight target instead of stale DOM focus, and
-   any other user input retires the flight so the next press reads the user's settled
-   place afresh.
+   press of that walk steps from the pending target. Even when it goes to the same
+   stop, the new press owns the focus move. Unrelated input breaks the chain, so the
+   next press reads the user's settled place afresh.
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
@@ -288,6 +290,7 @@ const threadOf = (node                ) => drawnThreadId(closestAcross(node, THR
 
 
 
+
 // A current location at `node`, standing for `place`, in the thread drawn around it.
 export const locationAt = (
   node         ,
@@ -303,12 +306,6 @@ export const locationAt = (
 // Where the user stands among the walks (records/walk-cursor.js), which each walk's
 // reader follows through `get` (`walkCursorHolds`).
 const cursor = createStateAtom        (IDLE);
-let nextFlightToken = 0;
-let flightHandle
-
-
-
-         = null;
 
 // A current location origin can step off its current stop. An `at` origin arrives at
 // its place; a `view` origin, read from what the window shows, arrives at a stop the
@@ -375,28 +372,33 @@ function* locations(get          )
   };
 }
 
-// DOM adapter for the pure walk-cursor state machine (records/walk-cursor.js): translates
-// let-go, focus changes and user inputs into cursor transitions.
+// The view supplies the page anchor. A question drawn inside it supplies the
+// more precise return address even if closing the view removes the whole widget.
+function parkingPlace(
+  get          ,
+  node         ,
+)                                                 {
+  const view = closestAcross(node, THREAD);
+  const thread = drawnThreadId(view);
+  const asked = thread && questionIn(get, node);
+  const question = asked && asked.thread === thread ? asked.id : null;
+  const place = placeOf(get, question ? view : node);
+  if (place) {
+    if (!seenAhead(place)) return { kind: "clear" };
+    return {
+      kind: "placed",
+      node: new WeakRef(node),
+      place: new WeakRef(place),
+      thread,
+      question,
+    };
+  }
+  if (thread)
+    return { kind: "placeless", thread, question, scrollChoice: scrollChoices() };
+  return { kind: inChrome(node) ? "chrome" : "clear" };
+}
 onLetGo((node) => {
-  const place = placeOf(readAtom, node);
-  const thread = threadOf(node);
-  cursor.set(
-    onLetGoEvent(
-      cursor.peek(),
-      place
-        ? seenAhead(place)
-          ? {
-              kind: "placed",
-              node: new WeakRef(node),
-              place: new WeakRef(place),
-              thread,
-            }
-          : { kind: "clear" }
-        : thread
-          ? { kind: "placeless", thread, scrollChoice: scrollChoices() }
-          : { kind: inChrome(node) ? "chrome" : "clear" },
-    ),
-  );
+  cursor.set(onLetGoEvent(cursor.peek(), parkingPlace(readAtom, node)));
 });
 onCurrentLocation((node) => {
   const hasTarget = Boolean(
@@ -416,8 +418,7 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     isKeydown &&
     was.tag === "stepping" &&
     was.chaining &&
-    flightHandle?.token === was.token &&
-    flightHandle.keys.some((key) => answers(key, pressOf(event)))
+    was.keys.some((key) => answers(key, pressOf(event)))
       ? was.walk
       : null;
   const now = onInputEvent(was, {
@@ -427,7 +428,6 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     keepsWalk,
   });
   cursor.set(now);
-  if (now.tag !== "stepping" || !now.chaining) flightHandle = null;
 });
 
 const parkedTarget = (at        ) =>
@@ -479,7 +479,8 @@ export function walkOrigin()             {
           node: node?.isConnected ? node : place,
           place,
           kind: "at",
-          ...(parked.thread ? { thread: parked.thread } : {}),
+          thread: parked.thread,
+          question: parked.question,
         };
       }
     } else {
@@ -489,6 +490,7 @@ export function walkOrigin()             {
         place: block,
         kind: "at",
         thread: parked.thread,
+        question: parked.question,
       };
     }
   }
@@ -536,7 +538,6 @@ export function stepWalk                ({
 
 
 
-
  )                   {
   const byKey = new Map(stops.map((stop) => [identity(stop), stop]));
   const stopKeys = [...byKey.keys()];
@@ -552,7 +553,7 @@ export function stepWalk                ({
       dir,
       ...(target !== undefined ? { target: identity(target) } : {}),
       stops: stopKeys,
-      nextToken: () => ++nextFlightToken,
+      keys,
       ...(trackLeft ? { trackLeft } : {}),
       resolveSettled: () => {
         const settled = resolveSettled(origin ?? walkOrigin());
@@ -565,14 +566,10 @@ export function stepWalk                ({
     },
   );
   cursor.set(state);
-  if (outcome.kind === "empty") {
-    if (state.tag !== "stepping" || !state.chaining) flightHandle = null;
-    return Promise.resolve(false);
-  }
+  if (outcome.kind === "empty") return Promise.resolve(false);
   const report = (stop   ) => {
     getService(Notifications).announce(
       beginWalk(walk, position.read, {
-        about: position.about ?? null,
         press: position.press ?? null,
         jump: position.jump ?? null,
       }) ??
@@ -586,25 +583,12 @@ export function stepWalk                ({
   };
   const targetStop = byKey.get(outcome.target) ;
   if (outcome.kind === "stay") {
-    flightHandle = null;
     report(targetStop);
     return Promise.resolve(true);
   }
-  if (outcome.kind === "reuse") {
-    return flightHandle?.token === outcome.token && flightHandle.ready
-      ? flightHandle.ready
-      : Promise.resolve(true);
-  }
-  const handle = {
-    token: outcome.token,
-    keys,
-    ready: null                           ,
-  };
-  flightHandle = handle;
   const finish = (arrived         ) => {
-    const settled = settleStep(cursor.peek(), outcome.token, arrived);
+    const settled = settleStep(cursor.peek(), outcome, arrived);
     cursor.set(settled.state);
-    if (flightHandle === handle) flightHandle = null;
     if (!settled.active) return false;
     onLanded?.(settled.closeLeft                );
     report(targetStop);
@@ -612,12 +596,10 @@ export function stepWalk                ({
   };
   const arrival = arrive(targetStop);
   if (typeof arrival === "boolean") return Promise.resolve(finish(arrival));
-  const ready = arrival.then(
+  return arrival.then(
     (arrived) => finish(Boolean(arrived)),
     () => finish(false),
   );
-  handle.ready = ready;
-  return ready;
 }
 
 // The item a walk over `list` steps to in direction `dir` from `here`, a place on the

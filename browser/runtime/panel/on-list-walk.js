@@ -151,6 +151,7 @@ import {
 
 
 } from "../records/walk-position.js";
+import { objectIds } from "../base/ids.js";
 import { onListTitleWith } from "./on-list-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -182,6 +183,7 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 
 
+const regionId = objectIds();
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
 const ON_ME           = Object.freeze({ mark: "user", unread: false, working: false });
 const ON_ME_NEWS           = Object.freeze({ ...ON_ME, unread: true });
@@ -699,13 +701,13 @@ export function createOnListWalk({
       return { current: null, next: off(null) };
     const current = currentLocationStop(stops, origin);
     if (current) return { current, next: off(current) };
+    const question = origin.kind === "at" ? origin.question : null;
     const at =
-      origin.kind !== "enter" && origin.thread
-        ? (list.find(
-            (candidate) =>
-              candidate.kind === "thread" && candidate.id === origin.thread,
-          ) ?? null)
-        : null;
+      (question &&
+        list.find((stop) => stop.kind === "question" && stop.id === question)) ||
+      (origin.thread &&
+        list.find((stop) => stop.kind === "thread" && stop.id === origin.thread)) ||
+      null;
     return {
       current: null,
       next: stepFrom(list, origin, dir, (stop) => stop.place, at),
@@ -767,6 +769,7 @@ export function createOnListWalk({
       total: stops.list.length,
       qualifier: qualifier(region, stops.list, get),
       marks: stops.marks,
+      destination: (i) => `${region ? regionId(region) : 0}:${stops.list[i] .key}`,
     };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
@@ -817,9 +820,14 @@ export function createOnListWalk({
   }
 
   // An On Me row arrives where the walk would, whichever list its question is on.
-  const arriveAtItem = (item            ) => arriveAt(stopOf(item));
+  function arriveAtItem(item            ) {
+    const stop = stopOf(item);
+    return stop.kind === "question" && stop.question.next_actor === "user"
+      ? goToQuestion(stop.question)
+      : arriveAt(stop);
+  }
 
-  // A press naming one question outright, as a Page Map row or
+  // A press naming one question outright, as Show, a Page Map row or
   // `Navigate` does, arrives where the walk would and says where the
   // question stands in On Me as `m` landing there would, so every route counts the one
   // list. It says so only where the stop the user then stands on is the question's

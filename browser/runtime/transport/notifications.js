@@ -4,8 +4,8 @@
    focus or scroll the panel. `notice` is the one visible surface for a moment's news,
    such as an arrived revision or an undo, and it stands in one seat: the floating
    panel's seat for passing words, whose own words come back when the notice's time is
-   up (panel/field-readings.js). A walk's step holds the seat for the same moment,
-   said in the walk's live position rather than words given here (`answerStep`). A
+   up (panel/field-readings.js). A step's position appears in words for that
+   moment on the folded icon (`answerStep`). The open field shows pips. A
    notice is text, but for the one press it may carry (`press`): after the user's own
    gesture, the press that matters most next, such as the next open thread after a
    Resolve or the undo that takes a gesture back (records/thread/folding.js, `nextStep`; records/undo.js,

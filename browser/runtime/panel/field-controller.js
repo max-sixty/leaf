@@ -70,8 +70,9 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import {
   shownWalk,
+  walkPosition,
+
   walkStops,
-  walkWords,
 
 } from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
@@ -84,6 +85,7 @@ import {
 import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
+import { changeWalk } from "./change-walk.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
@@ -180,17 +182,19 @@ const SHOWN_FOLDED                      = new Set(["resolution", "edit", "update
 // The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
 // the current mode, or null where a mode other than the one the walk began in holds the
 // page.
-function activeWalk(get          ) {
-  const walk = shownWalk(get);
+function activeWalk(get          , read = shownWalk) {
+  const walk = read(get);
   if (!walk) return null;
   const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
   return !mode || walk.mode === mode ? walk : null;
 }
 
-// What may pass in the panel's one seat, as a surface hears it: a notice while one
-// shows, the Go-to filter's word while its sequence waits for a key, and a walk's
-// position for a notice's moment after each step (transport/notifications.js,
-// `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`).
+// Change pips and Next change belong to the open comparison even between walks.
+// Only a step can supply the folded icon's peek.
+const fieldWalk = (get          , read = shownWalk) =>
+  activeWalk(get, read) ?? walkPosition(get, changeWalk);
+
+// A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded Leaf icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
@@ -205,26 +209,21 @@ function passingFacts(
 ) {
   const notice = get(noticeReadingAtom);
   const goTo = goToWords(get);
-  const walk = activeWalk(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
   const over = pressless && notice.held;
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,
-    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
-// What the folded Leaf icon's peek says, over the page, or null: what passes in the panel's
-// one seat (`passingFacts`), as field-readings.js orders it (`passingWords`). The user
-// asked that whatever is not anchored to the page stand at the panel rather than against
-// the window.
+// Only the folded icon needs words for a walk. The open field has the strip.
 export function passing(get           = readAtom) {
-  return passingWords({
-    thread: false,
-    ...passingFacts(SHOWN_FOLDED, get, { pressless: true }),
-  });
+  return (
+    passingWords(passingFacts(SHOWN_FOLDED, get, { pressless: true })) ??
+    (get(answeringStepAtom) ? (activeWalk(get)?.text ?? null) : null)
+  );
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
@@ -446,10 +445,8 @@ export function createFieldController({
     run: () => versionPicker.latest(),
   };
 
-  // A live multi-stop page walk's forward press (records/walk-position.js, `beginWalk`).
-  // Inside a mode it stands only for a walk begun in that mode.
-  function walkPress(get          )                  {
-    const walk = activeWalk(get);
+  // The forward action for the same walk as the pips.
+  function walkPress(get          , walk             )                  {
     if (walk?.press && walk.total > 1 && pressKeys(walk.press, get).length > 0)
       return pressReading(walk.press, get);
     return null;
@@ -526,7 +523,7 @@ export function createFieldController({
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
-    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
+    const { notice, goTo } = passingFacts(page ? STANDING : NO_STANDING, get);
     // The walk's pips lead both fields (the page's and an open thread's reply) for as
     // long as a walk applies in the current mode (records/walk-position.js,
     // `walkStops`), before whatever the field says at rest, so they keep their place at
@@ -536,7 +533,7 @@ export function createFieldController({
     // that joins or leaves on its own slides the words after them a pip's width, which
     // the user chose over pips after the words, where they would jump at each step as the
     // words before them changed length (`BoxHint`, records/field-frame.js).
-    const walk = activeWalk(get);
+    const walk = fieldWalk(get);
     const pips = walk ? walkStops(walk) : null;
     const fault = fieldError(get);
     // An error about a draft the field says only while no box on screen holds the draft
@@ -568,13 +565,12 @@ export function createFieldController({
         news: notice.news,
       },
       goTo,
-      step: pips ? null : step,
       still: modeHolds(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () => getStatus(get).summaryParts,
       close: () => modeClose(get),
-      walkPress: () => walkPress(get),
+      walkPress: () => walkPress(get, walk),
       pagePress: () =>
         pageOffer && pressKeys(pageOffer, get).length > 0
           ? pressReading(pageOffer, get)
@@ -722,9 +718,11 @@ export function createFieldController({
     const { end } = fieldReading(key, drawn);
     if (end !== null && typeof end !== "string" && "run" in end) end.run();
   }
-  // Jump directly to a stop clicked in `slot="start"`'s interactive walk pips.
-  function jumpWalkStop(index        ) {
-    activeWalk(readAtom)?.jump?.(index);
+  // The list may have moved since the frame that drew this button.
+  function jumpWalkStop(destination        ) {
+    const walk = fieldWalk(readAtom, walkPosition);
+    const index = walk?.destinations?.indexOf(destination) ?? -1;
+    if (index >= 0) walk?.jump?.(index);
   }
 
   // The words the page's box holds go to the page's draft.

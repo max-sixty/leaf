@@ -1,80 +1,33 @@
-/* Where a keyboard walk stands, what Leaf's panel says of it, and the walk over a flat
-   list of focusable rows (`rowWalk`). Walk owners keep their list and motion. Native
-   focus traversal and gestures that rearrange state are not walks through a named list.
+/* A walk reports a position in an ordered list. The owner chooses the stops and
+   moves between them. Page walks wrap. Panel row arrows stop at the ends outside
+   search. Native focus traversal and gestures that reorder items aren't walks.
 
-   The owner says facts, and the panel decides what to show: what one stop is (`noun`),
-   where the walk stands, the stops that bound a list on screen (`list`), for a list of
-   Leaf's own the fact where the user stands whose list it walks (`about`), as a
-   comparison's changes are the comparison's, and, where its stops have a standing, as
-   the thread walk's threads and drafts and On Me's items do, each stop's mark (`marks`,
-   `StopMark`), which the panel draws as a pip per stop. Leaf's panel then says only
-   what the screen doesn't, each surface by the words it already shows (`walkWords`),
-   and a listener hears the whole position, which the owner announces, since a listener
-   sees no list. The user asked for this over each owner choosing what the panel shows,
-   which no owner could choose right where the panel's own words already named the list.
-   A position names its list wherever it says one, a list on screen's included, "Tab 2
-   of 14": the panel stands apart from the list, beside words of the page's own such as
-   "1 of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
+   Motion. For threads, On Me and changes, current-target.ts owns the origin.
+   Step off the current stop, return to one parked by Escape, or enter from the
+   viewport. A repeat steps from the pending destination. Only the latest arrival
+   can finish the step, even when both presses target the same stop. Visiting a
+   waiting widget question explicitly joins On Me. Focus alone starts no walk.
 
-   A walk of Leaf's own gives a reader of its live position (`beginWalk`), which stays
-   authoritative as its list changes and follows the user across stops of the same walk.
-   The reader reads what it counts through `get`, so where the walk stands is a reading
-   (`walkPosition`) that moves as the list, the user's place or the walk's own state
-   moves, and a command reads it as it stands now. So the walk stands where it landed
-   after its step's moment, as On Me's ring and the place before an open thread's Reply
-   show.
+   Lifetime. Commands use the live list. The panel publishes the latest reading
+   once per frame, so a momentary loss of focus within a move is harmless. Keep
+   the strip while parked, with no stop selected. A replacement, explicit close
+   or missing reading at publication ends that walk. An open comparison supplies
+   its changes whenever no other walk applies. The user chose to keep thread
+   pips between steps so the strip stays put, without a Threads mode that
+   would prevent writing in the field and end with each reply.
 
-   The panel shows the walk as of the frame (`shownWalk`), which one owner publishes
-   (`walkPublication`): it follows the live reading and publishes its latest value once
-   per frame. One gesture can move where the user is in several steps, as a resolve's
-   state moves and then the landing its draw issues, or as a widget's walk stop is let
-   go before the next one stands, and a reading through `get` meets each step; the panel
-   shows the answer the user sees. The same owner retires a walk whose reading is null
-   when it publishes (the user left the walk, or its list emptied), so a walk the user
-   left doesn't stand again when its reader would read a place once more: a press back
-   onto one of its stops shows no pips until the walk steps again. A reading that is
-   null for a moment within a gesture retires nothing.
+   A widget applies WalkStop to its landing and updates the position as its list
+   changes. Its strip lasts at most one step notice (four seconds). Another step,
+   dropping the part or leaving a stop that held focus ends it sooner. For a
+   pointer-driven chart where focus stays put, the widget withdraws the part.
+   Focus alone would leave the last point showing after the pointer moved away.
 
-   Every walk draws its stops as pips at the start of the panel's fields for as long as
-   it stands (`walkStops`; panel/field-controller.ts, `fieldReading`), in
-   place of its position's words, which name the pips for a listener: each stop marked
-   by its standing where the walk's stops have one, as the thread walk's and On Me's do,
-   and plain where they don't, as a comparison's changes, a search's matches and a
-   widget's stops are. The user asked that every walk show its place this one way.
-   After them the field says what it would without the walk, so the pips lead the
-   field, still, while the user steps and while notices pass, and leave it to the status
-   once the user leaves the walk. They lead only a field at rest: a field the user writes in says where the
-   words go, and the pips leave it meanwhile (records/comment-field.js), though the
-   walk goes on standing at the stop the user came to the panel from. The folded Leaf icon's
-   peek still says the position for its step's moment. The user chose this for the
-   thread walk, in a playground of where the pips stand, how long, and whether `t`
-   enters a mode, over pips after the list's name, which move with the words before
-   them; pips beside the walk's press, which keep the status in view; standing for the
-   step's moment, which swaps the pips for the status four seconds after each step; and
-   a Threads mode, which would stop writing in the field and end at each reply
-   (dom/page-modes.js).
-
-   A package widget's walk says each step's place by applying the walk-stop part
-   (`WalkStop`) to the stop the step landed on, with the place as its args, so a widget
-   calls nothing of Leaf's. The widget keeps the place current as its list changes,
-   but the place still stands for its step's moment alone (transport/notifications.js,
-   `answerStep`), which is as long as the page's field says any step. So a widget's
-   place before an open thread's Reply goes with the moment, where a walk of Leaf's own
-   stands. Within the moment, the place ends as soon as the user is no longer at it:
-
-   - when the user steps again;
-   - when its stop leaves the page, as when a redraw replaces it, which closes the
-     part's scope;
-   - when focus leaves the stop, once the stop or something inside it has held focus,
-     as a tab holds it, and a diff's hunk;
-   - when the widget says the user has left the stop without stepping, by no longer
-     applying the part. A chart's points take no focus, so only the chart knows that
-     its pointer has taken the reader to another point.
-
-   Each of these ends the place sooner, and none keeps it past the moment. Rejected:
-   the place standing while focus stays on the stop. A chart keeps focus while its
-   reading moves, so such a place could stand wrong for as long as the user stayed.
-   The moment bounds it. */
+   Display. Skip a step's strip if both supplied ends are already visible before
+   landing. Otherwise the strip leads the resting field and hides while writing.
+   Its accessible name and the folded icon's brief readout give the position in
+   words. StopPips chooses between individual pips and a read-only track with a
+   count. A press belongs to the displayed destination in that walk. Releasing
+   over a different stop or losing the destination cancels the jump. */
 import {
   Atom,
   AtomRegistry,
@@ -126,12 +79,12 @@ const StopMarkSchema = Schema.Struct({
 export type StopMark = typeof StopMarkSchema.Type;
 /** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
  *  from 0, or -1 when standing before stepping), the walk's words for a reader who can't
- *  see them (`label`), and whether clicking a pip jumps directly to its stop. */
+ *  see them (`label`), and each clickable pip's destination. */
 export const WalkStopsSchema = Schema.Struct({
   stops: Schema.Array(StopMarkSchema),
   at: Schema.Number,
   label: Schema.String,
-  interactive: Schema.optional(Schema.Boolean),
+  destinations: Schema.optional(Schema.Array(Schema.String)),
 });
 export type WalkStops = typeof WalkStopsSchema.Type;
 
@@ -144,11 +97,12 @@ export type WalkPosition = {
   noun?: string | null | undefined;
   /** each stop's mark, in the list's order, where its stops have a standing */
   marks?: readonly StopMark[] | undefined;
+  /** The stable identity of a stop within this walk, including its scope. */
+  destination?: (index: number) => string | number;
 };
 type WalkEnds = readonly (Element | null | undefined)[];
 type WalkFacts = {
   list?: (() => WalkEnds) | null;
-  about?: string | null;
   press?: FieldPress | null;
   jump?: ((index: number) => unknown) | null;
 };
@@ -157,7 +111,6 @@ export type WalkReader = (get: AtomRead) => WalkPosition | null;
 type Walking = {
   key: string;
   read: WalkReader;
-  about: string | null;
   press: FieldPress | null;
   jump: ((index: number) => unknown) | null;
   // The way out of the mode the walk began in, which names it.
@@ -248,7 +201,7 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
  *  placeholder words, each marked for the theme to colour (floating-panel.css), the one
  *  the user is at among them, with news's one dot on a stop holding unread news. The pips
  *  stand in for the walk's position in words, so a reader who can't see them hears those
- *  words as the strip's name. When `interactive` and `onPress` are supplied and the walk
+ *  words as the strip's name. When `destinations` and `onPress` are supplied and the walk
  *  has at most `CLICKABLE_PIPS_AT_MOST` stops, each pip sits inside a transparent button
  *  wrapper with Leaf's tooltip so clicking jumps straight to that stop without focusing
  *  the editor. A walk of more stops than the strip can draw a pip each for (`PIPS_AT_MOST`,
@@ -260,14 +213,11 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
  *  shows, where words past some count would show a walk two ways. */
 export const StopPips = <Msg>(
   h: Html.H<Msg>,
-  { stops, at, label, interactive }: WalkStops,
-  onPress?: (index: number) => Msg,
+  { stops, at, label, destinations }: WalkStops,
+  onPress: (destination: string) => Msg,
 ) => {
-  const clickable = Boolean(
-    interactive && onPress && stops.length <= CLICKABLE_PIPS_AT_MOST,
-  );
-  const limit = interactive ? CLICKABLE_PIPS_AT_MOST : PIPS_AT_MOST;
-  if (!clickable && stops.length > limit) {
+  const limit = destinations ? CLICKABLE_PIPS_AT_MOST : PIPS_AT_MOST;
+  if (stops.length > limit) {
     const here = at >= 0 ? stops[at] : null;
     return h.span
       .key("pips")
@@ -299,7 +249,7 @@ export const StopPips = <Msg>(
           ),
       ]);
   }
-  if (clickable && onPress) {
+  if (destinations) {
     return h.span
       .key("pips")
       .class("lf-stops")
@@ -309,7 +259,8 @@ export const StopPips = <Msg>(
       .attr("aria-label", label)
       .attr("style", `--lf-stops: ${stops.length}`)
       .children(
-        stops.map((stop, index) => {
+        destinations.map((destination, index) => {
+          const stop = stops[index]!;
           const prefix = `${index + 1} of ${stops.length}`;
           const title = stop.label ? joinInline([prefix, stop.label], " · ") : prefix;
           return tooltip(
@@ -322,9 +273,9 @@ export const StopPips = <Msg>(
               .attr("aria-label", inlineText(title))
               .attr("aria-current", index === at ? "true" : undefined)
               .on("mousedown", () => undefined, { preventDefault: "always" })
-              .on("click", onPress(index))
+              .on("click", onPress(destination))
               .children(stopBar(h, stop, index === at)),
-            { key: `pip:${index}`, name: drawInline(h, title) },
+            { key: destination, name: drawInline(h, title) },
           );
         }),
       );
@@ -346,23 +297,31 @@ export const walkStops = (walk: {
   readonly position: number;
   readonly total: number;
   readonly text: string;
-  readonly jump?: ((index: number) => unknown) | null;
+  readonly destinations?: readonly string[] | undefined;
 }): WalkStops =>
   Object.freeze({
     stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
     at: walk.position - 1,
     label: walk.text,
-    ...(walk.jump ? { interactive: true } : {}),
+    ...(walk.destinations && { destinations: walk.destinations }),
   });
 
-/** Where the walk standing is, as its reader reads it through `get`, or null where none
- *  stands or its reader finds no stop: live, for a command that acts on the walk now,
- *  with `readAtom`, and for the walk's publication (`walkPublication`). */
-export function walkPosition(get: AtomRead = readAtom) {
-  const walk = get(walking.atom);
+/** Read a walk live. Commands and publication read the walk started by a step.
+ *  A mode can supply its own walk for the field to read at rest. */
+export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom)) {
   if (!walk) return null;
   const position = walk.read(get);
   if (!position || position.total <= 0) return null;
+  // A press names what the user saw. The browser cancels a release on a
+  // different button. A click before the next draw resolves in the live list.
+  // Long walks draw a track, so they need no keys even for a large search.
+  const { destination, total } = position;
+  const destinations = destination
+    ? Array.from(
+        { length: total <= CLICKABLE_PIPS_AT_MOST ? total : 0 },
+        (_, index) => `${walk.key}:${destination(index)}`,
+      )
+    : undefined;
   return {
     kind: walk.key,
     target: position.target,
@@ -374,9 +333,8 @@ export function walkPosition(get: AtomRead = readAtom) {
       position.total,
       position.qualifier,
     ),
-    place: walkPositionLabel(null, position.position, position.total),
     marks: position.marks ?? null,
-    about: walk.about,
+    destinations,
     press: walk.press,
     jump: walk.jump,
     mode: walk.mode,
@@ -476,8 +434,7 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
 // within a list on screen, such as a list's rows, gives `list`, its first and last
 // stops, so a step within a list standing whole in view is declined (`stepTo`); a list
 // whose stops all stand in view whenever it can be walked, as Go-to's hints do,
-// declares no walk. `about` names the fact where the user stands whose list the walk
-// is over (panel/field-controller.ts, `standing`), as "comparison" does for its changes.
+// declares no walk.
 // `press` names the action and keyboard route that steps the walk forward, which the
 // floating panel's field offers at its end while the walk stays live over more than one
 // stop, recording the active mode so a walk begun before a mode yields to Close
@@ -485,7 +442,7 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
 export function beginWalk(
   key: string,
   read: WalkReader,
-  { list = null, about = null, press = null, jump = null }: WalkFacts = {},
+  { list = null, press = null, jump = null }: WalkFacts = {},
 ) {
   const position = read(readAtom);
   if (!position || position.total <= 0) {
@@ -496,7 +453,6 @@ export function beginWalk(
     {
       key,
       read,
-      about,
       press,
       jump,
       mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
@@ -587,7 +543,6 @@ export const WalkStop = Mount.make(
       const walk: Walking = {
         key: SAID,
         read: reading,
-        about: null,
         press: null,
         jump: null,
         mode: null,
@@ -629,14 +584,6 @@ export const WalkStop = Mount.make(
     ).pipe(Effect.as(Component.noop));
   },
 );
-
-// What a surface of the panel says of a walk's step, which the walk's owner declared
-// (`beginWalk`): its place alone where the surface's own words say the fact the list
-// is about (`says`), as the page field's "5 changes since v2 · 1 of 5" does, and else
-// the whole position, "Thread 2 of 5", "Tab 2 of 14", since the panel stands apart from
-// the list it counts.
-export const walkWords = (walk: Walk, says: ReadonlySet<string>) =>
-  walk.about !== null && says.has(walk.about) ? walk.place : walk.text;
 
 const STEPS = [
   ["ArrowUp", "previous"],

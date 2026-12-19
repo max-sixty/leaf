@@ -545,7 +545,7 @@ export function createFloatingPanel({
         );
         return;
       case "PressedWalkStop":
-        jumpWalkStop(event.index);
+        jumpWalkStop(event.destination);
         return;
       case "ReplySent":
         // The user's turn lets go of the height a press held (`pressAt`), before the

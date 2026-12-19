@@ -280,19 +280,12 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     exits Changes mode."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    append_command(
-        d,
-        {
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "Does Delta still hold?",
-        },
-    )
+    _comment_on(d, "c", "Gamma stays as it was.")
     page = open_page(browser, url)
-    revise(d, BETA)
-    revise(d, DELTA)
-    wait_for_revision(page, 3)
+    stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
+    stamp_page(d, revised(PAGE, BETA, DELTA), "rewrote Delta")
+    revise(d, ("<title>Since</title>", "<title>Plan</title>"))
+    wait_for_revision(page, 4)
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
@@ -308,8 +301,7 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     # Clicking the second pip jumps straight to Change 2 of 2 without focusing the editor.
     pips.locator(".lf-stop-press").nth(1).click()
     expect(pips).to_have_attribute("aria-label", "Change 2 of 2 since v1")
-    expect(panel_field(page)).not_to_be_focused()
-    page.locator("body").focus()
+    expect(page.locator("#d")).to_be_focused()
     page.keyboard.press("h")
     # The change's place is a pip per change, plain since a change has no standing,
     # before the words that name the comparison.
@@ -320,6 +312,27 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     )
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next change")
     expect(press.locator("kbd")).to_have_text("h")
+    # A margin thread keeps Changes open. Leaving the parked thread
+    # restores the open comparison, including its forward action.
+    page.keyboard.press("t")
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 1")
+    page.keyboard.press("Escape")
+    expect(pips).to_have_attribute("aria-label", "1 thread")
+    page.locator("#a").click()
+    expect(pips).to_have_attribute("aria-label", "2 changes since v1")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next change")
+    press.click()
+    expect(page.locator("#b")).to_be_focused()
+    expect(pips).to_have_attribute("aria-label", "Change 1 of 2 since v1")
+    # Each base supplies its own list. Only the title changed since v3.
+    compare_with(page, 3)
+    expect(panel_field(page)).to_have_attribute(
+        "placeholder", re.compile(r"^0 changes since v3")
+    )
+    rendered(page)
+    assert not pips.count()
+    compare_with(page, 2)
+    expect(pips).to_have_attribute("aria-label", "1 change since v2")
     # Switching to Draw mode exits Changes mode cleanly.
     page.keyboard.press("w")
     expect(page.locator(".lf-fp-mode")).to_have_text("Draw")

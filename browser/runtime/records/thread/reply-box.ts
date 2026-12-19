@@ -168,7 +168,7 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
   Sent: { foot: SendFootSchema },
   Pressed: { command: Schema.String },
   PressedRest: {},
-  PressedStop: { index: Schema.Number },
+  PressedStop: { destination: Schema.String },
   Drafted: {},
 });
 /** What the reply box tells the surface drawing it: its words changed, which moves a
@@ -180,7 +180,7 @@ const ReplyBoxEvents = UiSchema.TaggedEnum({
   EditLast: { id: Schema.String },
   Sent: { foot: SendFootSchema },
   PressedRest: {},
-  PressedStop: { index: Schema.Number },
+  PressedStop: { destination: Schema.String },
 });
 
 const ReplyBoxNoDeps = Html.component({
@@ -215,7 +215,8 @@ const ReplyBoxNoDeps = Html.component({
         : $;
     },
     PressedRest: ($) => $.emit(ReplyBoxEvents.PressedRest()),
-    PressedStop: ($, { index }) => $.emit(ReplyBoxEvents.PressedStop({ index })),
+    PressedStop: ($, { destination }) =>
+      $.emit(ReplyBoxEvents.PressedStop({ destination })),
     Drafted: ($) => $.emit(ReplyBoxEvents.Changed()),
   },
   view: (h) => {
@@ -266,7 +267,8 @@ const ReplyBoxNoDeps = Html.component({
             RequestedSend: ({ raw }) => ReplyBoxMessage.Sending({ raw }),
             PressedKey: ({ command }) => ReplyBoxMessage.Pressed({ command }),
             PressedRest: () => ReplyBoxMessage.PressedRest(),
-            PressedStop: ({ index }) => ReplyBoxMessage.PressedStop({ index }),
+            PressedStop: ({ destination }) =>
+              ReplyBoxMessage.PressedStop({ destination }),
             RequestedUndoStroke: () => undefined,
             RequestedRemoveDrawing: () => undefined,
           },

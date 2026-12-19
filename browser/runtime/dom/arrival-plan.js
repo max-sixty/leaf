@@ -20,37 +20,3 @@ export const partOwner = (target               ) =>
   isAddress(target) && target.place && target.place !== target.element
     ? target.element
     : null;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export {};

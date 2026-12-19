@@ -55,22 +55,7 @@ export const hearHandedKeys = (hear        , native         ) => {
  *  weighed the field the key was typed in (dom/keyboard/key-reading.js), so it reads as
  *  typed nowhere. */
 export function handKey(event               ) {
-  const press        = {
-    key: event.key,
-    code: event.code,
-    shift: event.shiftKey,
-    ctrl: event.ctrlKey,
-    alt: event.altKey,
-    meta: event.metaKey,
-    composing: event.isComposing,
-    repeat: event.repeat,
-    editable: false,
-    selectionStart: null,
-    selectionEnd: null,
-    defaultPrevented: false,
-    timeStamp: event.timeStamp,
-    modal: false,
-  };
+  const press = pressOf(event);
   for (const { hear, native } of hearers) {
     let heard = false;
     hear(press, () => (heard = true));
@@ -80,6 +65,25 @@ export function handKey(event               ) {
   }
   return false;
 }
+
+/** `event` as Effect UI reads a key on the document, typed nowhere and outside any
+ *  modal. */
+export const pressOf = (event               )        => ({
+  key: event.key,
+  code: event.code,
+  shift: event.shiftKey,
+  ctrl: event.ctrlKey,
+  alt: event.altKey,
+  meta: event.metaKey,
+  composing: event.isComposing,
+  repeat: event.repeat,
+  editable: false,
+  selectionStart: null,
+  selectionEnd: null,
+  defaultPrevented: false,
+  timeStamp: event.timeStamp,
+  modal: false,
+});
 
 /** On the chrome's root (document-root.js, `ChromeRoot`): a key pressed anywhere in Leaf's
  *  chrome is heard after the focused control and everything around it in the chrome have

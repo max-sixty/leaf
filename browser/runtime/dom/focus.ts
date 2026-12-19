@@ -394,6 +394,12 @@ export const focused = (get: AtomRead, tree: Node | null = null) => {
   return tree ? hostIn(at, tree) : at;
 };
 
+// Whether the user's focus is lost: on the body, or on a node no longer drawn.
+export const focusLost = (get: AtomRead) => {
+  const at = focused(get);
+  return !at || at === document.body || !drawn(at);
+};
+
 // Whether the user is in `scope`, across every shadow tree between them.
 export const currentLocationIn = (get: AtomRead, scope: Node | null) => {
   const at = focused(get);

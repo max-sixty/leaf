@@ -6,8 +6,7 @@
    reconciliation never meets it. */
 /* `.lf-chrome` scopes runtime surfaces: the floating panel, anchored comment box, floating comment
    control, live region, help, inspection paint, legend and Go-to hints. Its root stands
-   last in `body` and takes no room there (below); a modal opened from an authored
-   popover carries this scope with it (dom/layer-stack.js).
+   last in `body` and takes no room there (below).
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 

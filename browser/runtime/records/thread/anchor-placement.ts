@@ -543,3 +543,9 @@ export const savedDraftPlace = (get: AtomRead, context: string) =>
 export const pendingPlacement = (get: AtomRead) => placement().pendingAt(get);
 /** Whether the last placement placed the thread with this id or name. */
 export const placesThread = (id: string) => placement().tracks(id);
+/** Every anchor placed again where the last placement didn't place the thread with
+ *  this id or name, as a route to a thread started in its task asks
+ *  (records/thread/destination.js). */
+export const placeUnread = (id: string) => {
+  if (!placesThread(id)) placeAgain();
+};

@@ -126,6 +126,7 @@ test("the thread the user is at follows the seat drawn beside them after they la
   const spot = document.createElement("button");
   document.body.append(spot);
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: (_get, node) => (node === spot ? [thread?.id] : []),
   });
   let thread;

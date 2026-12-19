@@ -27,6 +27,7 @@ test("Thread destinations without a page preview retain canonical targets and sh
   shadow.append(thread);
   document.body.append(owner);
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: (_get, id) => (id === thread.dataset.lfThread ? { place: owner } : null),
   });
@@ -472,6 +473,7 @@ test("superseding a blocked primary destination completes its prior navigation",
         },
       };
       const router = createThreadDestinations({
+        placeFirst: () => {},
         placedAt: () => null,
         primaryPresentation: () => primary,
       });
@@ -534,6 +536,7 @@ async function placingRouter({
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
     primaryPresentation: () => primary,
@@ -791,6 +794,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
   };
   const opened = [];
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
     primaryPresentation: () => primary,
@@ -858,6 +862,7 @@ test("a primary reader returning a thenable is drawn in before its destination i
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
@@ -896,6 +901,7 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
     },
   };
   const router = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,

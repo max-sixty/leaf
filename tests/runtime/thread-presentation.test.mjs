@@ -154,6 +154,7 @@ test("a route to a held message lands once the seat draws it", async (t) => {
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     scrollToThread: async () => true,
@@ -182,6 +183,7 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   t.after(() => host.remove());
   const order = [];
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
     preview: {
@@ -252,6 +254,7 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   };
   let travelled = 0;
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
     primaryPresentation: () => primary,

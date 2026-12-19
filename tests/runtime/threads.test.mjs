@@ -352,6 +352,7 @@ test("PrimaryReader waits for the widget's commit, and its view's ThreadParts of
         return {
           primary: true,
           update: (opts) => void updates.push(opts ?? {}),
+          read: () => null,
           paint: () => Promise.resolve(),
           unregister: () => {},
         };
@@ -589,6 +590,7 @@ test("PrimaryReader waits for ready token and emits edited threads", async () =>
         registeredSpec = spec;
         return {
           update: () => {},
+          read: () => null,
           paint: () => Promise.resolve(),
           unregister: () => {},
         };

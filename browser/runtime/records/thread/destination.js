@@ -167,7 +167,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
-import { placeAgain, placesThread } from "./anchor-placement.js";
+import { placeUnread } from "./anchor-placement.js";
 import {
 
   createStateAtom,
@@ -286,6 +286,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 export function createThreadDestinations({
   placedAt = placedThread,
+  placeFirst = placeUnread,
   primaryPresentation = () => null,
   threadIdsAt,
   scrollToThread,
@@ -294,6 +295,7 @@ export function createThreadDestinations({
   travellingTo = () => false,
   preview = null,
 }
+
 
 
 
@@ -573,7 +575,7 @@ export function createThreadDestinations({
     if (!intent()) return null;
     // A route to a thread placement has yet to read, as one a send started in this
     // task, has it placed first, where the page stands (anchor-placement.js).
-    if (!placesThread(id)) placeAgain();
+    placeFirst(id);
     const asked = reader === "standing" ? standingReader(id) : reader;
     return route(id, { ...options, intent, reader: asked });
   }

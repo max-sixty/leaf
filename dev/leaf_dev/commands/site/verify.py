@@ -339,7 +339,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
             ),
             headers={
                 "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["generation"],
+                "Leaf-Layer": state["layer"]["identity"],
                 "Leaf-Release": worker.release,
             },
         ),

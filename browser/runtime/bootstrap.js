@@ -192,11 +192,11 @@
         // every other unstarted page waits at.
         if (response.status === 404 && release && !recovered) restart = ask;
         const current = response.headers.get("Leaf-Server");
-        const generation = response.headers.get("Leaf-Layer");
+        const identity = response.headers.get("Leaf-Layer");
         const currentRelease = response.headers.get("Leaf-Release");
         if (
           (current && current !== incarnation) ||
-          (generation && generation !== layer) ||
+          (identity && identity !== layer) ||
           (release && currentRelease && currentRelease !== release)
         ) {
           restart ??= () => location.reload();

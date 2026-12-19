@@ -434,13 +434,13 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
-    # The deliberately empty registry has no $layer, whose `generation` each engine's
+    # The deliberately empty registry has no $layer, whose `identity` each engine's
     # TypeError names in its own words; unrelated startup failures must still reach
     # the browser fixture.
     reported_browser_errors(
         page,
         lambda problem: re.search(
-            r"page failed to start: .*\bgeneration\b", said(problem) or ""
+            r"page failed to start: .*\bidentity\b", said(problem) or ""
         ),
     )
 
@@ -785,7 +785,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
     if by_leaf:
         response = route.fetch()
         registry = response.json()
-        registry["$layer"]["generation"] = "another"
+        registry["$layer"]["identity"] = "another"
         with page.expect_navigation(wait_until="commit"):
             route.fulfill(response=response, json=registry)
     else:

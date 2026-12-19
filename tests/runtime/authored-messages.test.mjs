@@ -19,7 +19,7 @@ import { messageHolding } from "/runtime/records/thread/selectors.js";
 
 test("overlapping message reads share parsed preparation and keep identity checks", () => {
   adoptRegistry({
-    $layer: { generation: "message-preparation" },
+    $layer: { identity: "message-preparation" },
     "lf-message-preparation": {},
   });
   const message = {
@@ -47,7 +47,7 @@ test("overlapping message reads share parsed preparation and keep identity check
 
 test("adopting an edit's wording retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", () => {
   adoptRegistry({
-    $layer: { generation: "edited-message" },
+    $layer: { identity: "edited-message" },
     "lf-options": {},
     "lf-option": {},
   });
@@ -118,7 +118,7 @@ test("adopting an edit's wording retires old widgets, keeps new index, and handl
 
 test("a message's words part its blocks, as the page reading does", () => {
   adoptRegistry({
-    $layer: { generation: "message-words" },
+    $layer: { identity: "message-words" },
     "lf-options": {},
     "lf-option": {},
   });

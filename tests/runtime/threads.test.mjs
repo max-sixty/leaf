@@ -42,7 +42,7 @@ const testModules = {};
 const mountWidget = (tag, id, Comp) => {
   testModules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
-    $layer: { generation: `threads-${tag}` },
+    $layer: { identity: `threads-${tag}` },
     $modules: { ...testModules },
     [tag]: {},
   });

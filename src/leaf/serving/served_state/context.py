@@ -27,7 +27,6 @@ from leaf.source.data import read_data
 from leaf.source.file_bindings import bound_files
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import RegistryError
-from leaf.source.registry.storage import layer_metadata
 from leaf.source.revision_artifact import RevisionReading, read_revision
 from leaf.source.vocabulary import page_vocabulary
 
@@ -39,7 +38,6 @@ class PageRead:
     revisions: frozenset[int]
     revision: Callable[[int], SourceReading]
     registry: dict | None
-    stored_layer: Callable[[], dict]
     stored_data: Callable[[], dict]
     # Each file binding's label (`file_bindings.bound_files`); a capture binds none.
     bound_files: Callable[[], dict[str, dict[str, str]]]
@@ -60,13 +58,6 @@ class PageRead:
             self.presence,
             self.now,
         )
-
-    @cached_property
-    def layer(self) -> dict:
-        """The layer identity the page is served under: its active revision's, or
-        the page's own before it has one. Read on first use, so a reader that never
-        serves the page does not need its layer to be readable."""
-        return self.stored_layer()
 
     @cached_property
     def data(self) -> dict:
@@ -134,7 +125,6 @@ def read_page(
     page_dir: Path,
     events: list[dict],
     *,
-    layer_identity: dict | None = None,
     now: str | None = None,
 ) -> PageRead:
     """Take live inputs without materializing the page's immutable history.
@@ -155,13 +145,6 @@ def read_page(
         revisions=revisions,
         revision=lambda revision: read_revision(page_dir, revision),
         registry=registry,
-        stored_layer=lambda: (
-            registry["$layer"]
-            if active is not None and registry is not None
-            else layer_metadata(page_dir)
-            if layer_identity is None
-            else layer_identity
-        ),
         stored_data=lambda: read_data(page_dir, registry),
         bound_files=lambda: bound_files(page_dir),
         versions=tuple(version_descriptors(events, revisions)),

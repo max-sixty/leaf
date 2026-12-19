@@ -290,7 +290,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
       },
     },
     $modules: { "lf-suggestion": "s.js" },
-    $layer: { generation: "names-follow-settlements" },
+    $layer: { identity: "names-follow-settlements" },
   });
   document.body.innerHTML =
     '<main><p id="p">Para <lf-suggestion id="s"><lf-old>A</lf-old>' +
@@ -352,7 +352,7 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
   declare({
     "lf-suggestion": { inline: true },
     $modules: { "lf-suggestion": "s.js" },
-    $layer: { generation: "names-follow-the-source" },
+    $layer: { identity: "names-follow-the-source" },
   });
   // The page's Source as a revision delivers it; the page draws nothing of it.
   const revise = (/** @type {string} */ proposed) => {

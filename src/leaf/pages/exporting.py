@@ -474,12 +474,12 @@ def export_document(
                     f"leaf:{path}": url for path, url in sorted(modules.items())
                 }
             },
-            # The generation the revision was captured at, which the runtime holds
-            # the embedded registry and reading to (`transport/server-client.js`), as it holds a
-            # served document's.
+            # The identity of the layer the revision runs under, which the runtime
+            # holds the embedded registry and reading to (`transport/server-client.js`),
+            # as it holds a served document's.
             runtime=runtime_settings(
                 payload,
-                layer=str(artifact.registry["$layer"]["generation"]),
+                layer=str(artifact.registry["$layer"]["identity"]),
                 page_root="",
                 entry="leaf:/leaf.js",
                 probe="",

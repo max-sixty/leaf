@@ -85,7 +85,7 @@ export function warmWidgetModules(scope       ) {
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source before mount.
- *  False where the registry names another layer generation, which ServerClient's
+ *  False where the registry names another layer identity, which ServerClient's
  *  source probe settles by reloading. */
 export const prepareDocument = (captured               ) =>
   Effect.gen(function* () {
@@ -95,7 +95,7 @@ export const prepareDocument = (captured               ) =>
         .get(registryUrl())
         .pipe(Effect.flatMap((response) => response.json)))                   ,
     );
-    if (!(yield* ServerClient).sameLayer(registry.$layer.generation)) return false;
+    if (!(yield* ServerClient).sameLayer(registry.$layer.identity)) return false;
     const scope = captured.source;
     if (!scope) throw new Error("The initial document has no authored root");
     const descriptors = stageWidgetDescriptors(scope);

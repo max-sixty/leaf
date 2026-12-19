@@ -32,8 +32,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   version never moves as later saves go live. A static-site build may write these
   responses out as disposable delivery output, never an authority.
 
-- `layer.json` — the packages the page selects and its generation, in a `format`
-  that names its page protocol (`registry.storage.LAYER`,
+- `layer.json` — the packages the page selects, in a `format` that names its page
+  protocol (`registry.storage.LAYER`,
   [layer-registry.md](layer-registry.md)).
   Every Leaf that reads the page composes its registry, theme, instructions, widgets
   and package modules from it; none of them is a file in the page.

@@ -3900,6 +3900,71 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
+def fleet_row_marks(page: Page) -> None:
+    """Fleet's rail listing three other live pages with unread threads, whose rows end
+    in each mark of what waits on the user: a question in the terminal, an On Me count,
+    and nothing. The pages are a fixture listing, which the page reads once its news
+    names a listing (state-feed.js, `hearPages`), each framed as a blank document."""
+    origin = page.evaluate("location.origin")
+    an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+
+    def listed(key, title, agent, on_user, unread, **activity):
+        return {
+            "page_key": key,
+            "url": f"{origin}/fleet-row-marks/{key}",
+            "title": title,
+            "session_cwd": f"/Users/max/workspace/aviary.{key}",
+            "agent": agent,
+            "activity": {
+                "presence": "here",
+                "state": "waiting",
+                "reason": None,
+                "next_actor": "user",
+                "detail": "",
+                "observed": "",
+                "observed_kind": None,
+                "counts": {"running": 0, "waiting": 0, "stalled": 0, "undelivered": 0},
+                "ts": an_hour_ago,
+                "next_transition_at": None,
+                **activity,
+            },
+            "on_user_items": [
+                {
+                    "id": f"w:{n}",
+                    "kind": "widget",
+                    "title": None,
+                    "target": None,
+                    "thread": None,
+                }
+                for n in range(on_user)
+            ],
+            "threads": {"open": unread, "unread": unread},
+            "unread_threads": [{"id": f"t{n}", "title": None} for n in range(unread)],
+        }
+
+    pages = [
+        listed(
+            "baffles", "Fit the squirrel baffles", "Claude", 0, 1, reason="terminal"
+        ),
+        listed("importer", "Cut the importer over", "Claude", 2, 1),
+        listed("survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
+    ]
+
+    def news_names_listing(route):
+        response = route.fetch()
+        route.fulfill(response=response, json=response.json() | {"pages": "fixture"})
+
+    page.route("**/api/news*", news_names_listing)
+    page.route("**/api/pages*", lambda route: route.fulfill(json=pages))
+    page.route(
+        "**/fleet-row-marks/**",
+        lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),
+    )
+    page.reload()
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    expect(page.locator(".lf-fleet-row")).to_have_count(len(pages))
+
+
 @dataclass(frozen=True)
 class State:
     """The page `source` names, brought to this state by `drive` once it has loaded,
@@ -3917,6 +3982,7 @@ class State:
 
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
+    State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
     State(
         "dynamic-request-preview",
         "dynamic-widgets",

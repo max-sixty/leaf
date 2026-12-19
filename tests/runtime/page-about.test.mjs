@@ -26,7 +26,7 @@ const held = {
   session_name: "Fix the build",
   session_cwd: "/Users/me/workspace/api",
   session_alive: true,
-  layer: { generation: "0" },
+  layer: { identity: "0" },
 };
 
 test("the agent session row names the session the page's comments reach", () => {
@@ -54,7 +54,7 @@ test("the page's version and Leaf's stand in a row each", () => {
   const { page, leaf } = copied({
     state: {
       ...held,
-      layer: { generation: "0", producer: { commit: "0c61940995a3" } },
+      layer: { identity: "0", producer: { commit: "0c61940995a3" } },
     },
     revision: 8,
     revisionLabels: { 8: "Draft after v3" },

@@ -11,7 +11,7 @@ import { reviseSource } from "/runtime/records/source-revision.js";
 // Page documents paint from the same table (declared-marks.test.mjs).
 test("a message's element in a reading role says its ARIA role and its label", async () => {
   adoptRegistry({
-    $layer: { generation: "reading-role-aria" },
+    $layer: { identity: "reading-role-aria" },
     "lf-zone": { "reading-role": "pane" },
     "lf-set": { "reading-role": "group" },
   });
@@ -51,7 +51,7 @@ test("a message's element in a reading role says its ARIA role and its label", a
 
 test("a pane's body is its reading region, and so is a body a revision brings in", async () => {
   adoptRegistry({
-    $layer: { generation: "pane-regions" },
+    $layer: { identity: "pane-regions" },
     "lf-zone": { "reading-role": "pane" },
   });
   const parse = (html) => {

@@ -48,7 +48,6 @@ from leaf.base.schema import (
 )
 from leaf.base.server import running_server
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
-from leaf.source.registry.storage import layer_metadata_of
 
 
 def named_package(name: str) -> Path | None:
@@ -699,8 +698,8 @@ def kernel_runtime_paths() -> set[str]:
 @dataclass(frozen=True, eq=False)
 class LayerVocabulary:
     """The part of a layer a reader of a page needs: the merged registry, the paths
-    of the files the layer's `widgets/` directory serves, and the packages'
-    instructions by audience and package (`composed_instructions`).
+    of the files the layer's `widgets/` directory serves, the packages' instructions
+    by audience and package (`composed_instructions`), and the layer's identity.
 
     Reading a page's documents, state or instructions needs only this
     (`vocabulary.page_vocabulary`, `vocabulary.cmd_reference`), so it is composed
@@ -711,6 +710,15 @@ class LayerVocabulary:
     registry: dict
     widgets: frozenset[str]
     instructions: dict[str, dict[str, str]]
+    # The inputs composed, in order.
+    roots: tuple[Path, ...]
+
+    @cached_property
+    def identity(self) -> str:
+        """The layer's identity (`layer_identity`), read on first use, since it reads
+        the files of the packages Leaf doesn't ship, which a reader of the page's
+        documents, such as a hook, doesn't."""
+        return layer_identity(list(self.roots))
 
 
 @dataclass(frozen=True, eq=False)
@@ -770,11 +778,24 @@ def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
 
+def layer_metadata(record: dict, vocabulary: LayerVocabulary) -> dict:
+    """What the layer `record` selects is to a document delivered in it, the
+    `$layer` of the registry it loads (`runtime_selection.executing`): the selection,
+    and the identity of the layer this Leaf composes from it, which the document
+    speaks to its server (`layer_identity`). `vocabulary` is the layer
+    `selected_vocabulary` composed for `record`."""
+    return {"packages": list(record["packages"]), "identity": vocabulary.identity}
+
+
 def layer_vocabulary(record: dict, vocabulary: LayerVocabulary) -> dict:
     """The registry of `vocabulary`, the layer `record` selects, with the selection
-    and the generation the browser speaks under `$layer`. Each call makes a new copy
-    of the layer's registry, sharing its entries."""
-    return {**vocabulary.registry, "$layer": layer_metadata_of(record)}
+    under `$layer`. A document's delivery adds the layer's identity there
+    (`layer_metadata`), which a reader of the page's documents doesn't need. Each
+    call makes a new copy of the layer's registry, sharing its entries."""
+    return {
+        **vocabulary.registry,
+        "$layer": {"packages": list(record["packages"])},
+    }
 
 
 def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
@@ -821,6 +842,34 @@ def forget_layers() -> None:
     global _shared
     _shared = _Layers()
     running_leaf.cache_clear()
+
+
+def layer_identity(roots: list[Path]) -> str:
+    """Identify what a layer composed from `roots` gives an open document to run, so
+    a tab whose layer this no longer names reloads (`layer-registry.md`, "Layer
+    identity"): each root's name, in order, and the files a browser receives of each
+    root Leaf doesn't ship (`package_files`, less the agent instructions), an
+    installed package's snapshot or a page's copy of a package, wherever either
+    stands. A root Leaf ships, the kernel's or a bundled package, adds its name
+    alone, since its bytes change only with Leaf itself, which a server names apart
+    (`runtime_selection.ServingRuntime.identity`). An installed package that takes a
+    bundled one's name is the user's, and adds its files."""
+    return files_identity(
+        {
+            f"{index}:{root.name}": (
+                b""
+                if root == ASSETS or root.parent == BUNDLED_PACKAGES
+                else files_identity(
+                    {
+                        path: data
+                        for path, data in package_files(root).items()
+                        if not path.startswith(f"{INSTRUCTIONS_DIR}/")
+                    }
+                ).encode()
+            )
+            for index, root in enumerate(roots)
+        }
+    ).removeprefix("sha256:")[:16]
 
 
 def files_identity(files: dict[str, bytes]) -> str:
@@ -1027,7 +1076,9 @@ def _vocabulary(roots: list[Path], incoming: dict) -> LayerVocabulary:
         for root in roots
         for path in _directory(root, "widgets")
     )
-    return LayerVocabulary(incoming, widgets, composed_instructions(roots))
+    return LayerVocabulary(
+        incoming, widgets, composed_instructions(roots), tuple(roots)
+    )
 
 
 def compose_layer(roots: list[Path]) -> LayerComposition:

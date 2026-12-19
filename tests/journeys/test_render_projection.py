@@ -75,7 +75,6 @@ from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry.storage import layer_record
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -1075,10 +1074,8 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        layer = layer_record(serve.page_dir)
-        assert layer is not None
-        generation = layer["generation"]
-        assert held[0].request.headers.get("leaf-layer") == generation
+        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
+        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")

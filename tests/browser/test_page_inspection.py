@@ -67,7 +67,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     assert report["current_view"]["observed_at"]
     identity = report["current_view"]["identity"]
     assert identity["delivery"]["runtime"]
-    assert identity["layer"]["generation"]
+    assert identity["layer"]["identity"]
     assert "t=" not in identity["url"]
     assert identity["browser"]["user_agent"] == page.evaluate("navigator.userAgent")
     assert report["current_view"]["checks"] is not None, report["current_view"].get(

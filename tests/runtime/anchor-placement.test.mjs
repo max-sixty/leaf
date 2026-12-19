@@ -115,7 +115,7 @@ test("placement stands where a fresh resolution does, after every change", async
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "placement-seeded" },
+    $layer: { identity: "placement-seeded" },
   });
   // Seven runs on the page, and four on the padded page.
   for (let run = 1; run <= 11; run++) {
@@ -536,7 +536,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
       },
     },
     $modules: { "lf-suggestion": "s.js" },
-    $layer: { generation: "placement-follows-settlements" },
+    $layer: { identity: "placement-follows-settlements" },
   });
   document.body.innerHTML =
     '<main><section id="part"><p id="said">Before <lf-suggestion id="s">' +
@@ -627,7 +627,7 @@ test("placing many threads on one widget reads its data and a datum's words once
   const { DATUM } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-one-widget" },
+    $layer: { identity: "placement-one-widget" },
   });
   const rows = 32;
   const datum = (key, inner) =>
@@ -723,7 +723,7 @@ test("placing many threads on one widget reads its data and a datum's words once
 test("a datum no thread quotes any longer is read by no later placement", () => {
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-forgets-a-datum" },
+    $layer: { identity: "placement-forgets-a-datum" },
   });
   document.body.innerHTML =
     '<main><p id="prose">Prose the other thread names.</p><lf-w id="w">' +
@@ -790,7 +790,7 @@ test("a change places again only the threads under the quote it moved, and reads
   const { drainReading } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-costs-its-change" },
+    $layer: { identity: "placement-costs-its-change" },
   });
   const sections = Array.from(
     { length: 12 },
@@ -963,7 +963,7 @@ for (const [what, markup, anchoring, change] of [
   test(`placement follows ${what}`, async () => {
     Object.assign(registry, {
       "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-      $layer: { generation: `placement-lands-${what}` },
+      $layer: { identity: `placement-lands-${what}` },
     });
     document.body.innerHTML = `<main>${markup}<p>Words after the rest.</p></main>`;
     setAnchoringReady(true);
@@ -1081,7 +1081,7 @@ for (const [what, change] of [
   test(`placement follows words a slot showed ${what}`, async () => {
     Object.assign(registry, {
       "lf-staged": { shadow: true },
-      $layer: { generation: `placement-slots-${what}` },
+      $layer: { identity: `placement-slots-${what}` },
     });
     document.body.innerHTML =
       '<main id="all"><p>Words before.</p><lf-staged></lf-staged></main>';

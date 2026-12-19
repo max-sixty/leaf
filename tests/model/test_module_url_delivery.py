@@ -314,7 +314,7 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
     document = SourceDocument(
         f'<html><head><script type="module" src="./page/{quote(name, safe="")}"></script></head><body><main><h1>Authored entry</h1></main></body></html>'
     )
-    vocabulary = {"$layer": {"generation": "exported"}}
+    vocabulary = {"$layer": {"packages": [], "identity": "exported"}}
     artifact = running(
         capture_artifact(tmp_path, document, vocabulary),
         {
@@ -495,7 +495,7 @@ def test_document_resource_collection_preserves_external_and_layer_resources(
     from leaf.source.runtime_selection import executing
     from leaf.source.structure import SourceDocument
 
-    vocabulary = {"$layer": {"generation": "g", "packages": []}}
+    vocabulary = {"$layer": {"packages": []}}
     artifact = capture_artifact(
         tmp_path, SourceDocument(f'<img src="{reference}">'), vocabulary
     )

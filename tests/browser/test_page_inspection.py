@@ -8,6 +8,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     allow_clipboard,
     consume_browser_errors,
+    copied_text,
     holding,
     http_error_console,
     open_page,
@@ -56,11 +57,8 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     ).to_be_focused()
     assert len([url for url in requests if "api/inspect" in url]) == 1
 
-    dialog.get_by_role("button", name="Copy diagnostics", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('{'))"
-    )
-    report = json.loads(page.evaluate("navigator.clipboard.readText()"))
+    diagnostics = dialog.get_by_role("button", name="Copy diagnostics", exact=True)
+    report = json.loads(copied_text(diagnostics))
     assert report["basis"]["revision"] == 1
     assert report["css"]["page"]["declarations"] == 1
     assert report["current_view"]["revision"] == 1
@@ -105,17 +103,13 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         )
         expect(served).to_have_text(identity["delivery"]["runtime"])
         served.hover()
-        version.get_by_role("button", name="Copy Runtime", exact=True).click()
-        page.wait_for_function(
-            "expected => navigator.clipboard.readText().then(text => text === expected)",
-            arg=identity["delivery"]["runtime"],
-        )
+        runtime = version.get_by_role("button", name="Copy Runtime", exact=True)
+        assert copied_text(runtime) == identity["delivery"]["runtime"]
     with subtests.test("page version"):
-        dialog.get_by_role("button", name="Copy Page version", exact=True).click()
-        page.wait_for_function(
-            "navigator.clipboard.readText().then(text => text.startsWith('Page version'))"
+        copied = copied_text(
+            dialog.get_by_role("button", name="Copy Page version", exact=True)
         )
-        copied = page.evaluate("navigator.clipboard.readText()")
+        assert copied.startswith("Page version")
         assert "revision: r1" in copied
     with subtests.test("rendering environment"):
         pre = dialog.locator('[aria-label="rendering environment"]')
@@ -135,11 +129,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         assert copy_box["x"] >= pre_box["x"]
         assert copy_box["y"] >= pre_box["y"]
         assert copy_box["x"] + copy_box["width"] <= pre_box["x"] + pre_box["width"]
-        copy_env.click()
-        page.wait_for_function(
-            "navigator.clipboard.readText().then(text => text.startsWith('{'))"
-        )
-        copied_env = json.loads(page.evaluate("navigator.clipboard.readText()"))
+        copied_env = json.loads(copied_text(copy_env))
         assert copied_env["delivery"]["runtime"]
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()

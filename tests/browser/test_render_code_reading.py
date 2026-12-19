@@ -6,6 +6,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     allow_clipboard,
     consume_browser_errors,
+    copied_text,
     leaf_page,
     open_page,
     over_plain_http,
@@ -121,20 +122,17 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
         "e => {const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"
     )
     expect(copy).to_have_accessible_name("Copy code")
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy) == "echo hello\n"
     expect(thread).to_be_visible()
     # Touch reveals the same control, then copies only this source.
     page.evaluate("navigator.clipboard.writeText('reset')")
     block.tap()
-    copy.tap()
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy, copy.tap) == "echo hello\n"
     # Tab reaches the source's stop; Enter keeps the thread open and copies it.
     block.click()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(block).to_be_focused()
     page.evaluate("navigator.clipboard.writeText('reset')")
-    page.keyboard.press("Enter")
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy, lambda: page.keyboard.press("Enter")) == "echo hello\n"
     expect(thread).to_be_visible()

@@ -5,7 +5,6 @@ import re
 
 import pytest
 from in_page import (
-    copy_outcomes,
     focus,
     navigation_go_to,
     notices,
@@ -31,6 +30,7 @@ from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
     allow_clipboard,
+    copied_text,
     held_frames,
     leaf_page,
     open_page,
@@ -1407,13 +1407,13 @@ def test_a_copy_control_s_code_copies(browser, serve):
     copy = next((code for route, code in routes.items() if "Copy" in route), None)
     assert copy, routes
     page.keyboard.press("Escape")
-    # Read the clipboard once the control says its copy settled: Firefox refuses a read
-    # still in flight when the copy writes.
-    copy_outcomes.hear(page.get_by_role("button", name="Copy code", exact=True))
-    page.keyboard.press("g")
-    page.keyboard.type(copy)
-    copy_outcomes.count.wait(page)
-    assert page.evaluate("navigator.clipboard.readText()").strip() == "echo hello"
+
+    def press():
+        page.keyboard.press("g")
+        page.keyboard.type(copy)
+
+    control = page.get_by_role("button", name="Copy code", exact=True)
+    assert copied_text(control, press).strip() == "echo hello"
 
 
 def heard_routes(page):

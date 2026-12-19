@@ -25,9 +25,11 @@ and writes this marker only after all dependent transitions are durable.
 consumers read the page.
 
 Every reader of a stored revision takes `read_revision`: one held reading per
-revision, owning its manifest, captured vocabulary, parsed document, and passage
-readings. The vocabulary is the declarations the revision captured over the layer its
-manifest selects, which the reading Leaf composes (`revision_vocabulary`).
+revision and layer, owning its manifest, captured vocabulary, parsed document, and
+passage readings. The vocabulary is the declarations the revision captured over the
+layer its manifest selects, which the reading Leaf composes (`revision_vocabulary`),
+so a package installed anew under a running server replaces the reading
+(`RevisionReading`).
 `read_artifact` holds immutable resource files without loading their bodies; delivery
 parses the document it rewrites for serving, which is other text. Each is kept in the
 memory of the page it was read from, for as long as the process keeps that page
@@ -75,7 +77,7 @@ from leaf.source.layer import (
 from leaf.source.page_inputs import page_stamps
 from leaf.source.passages import enclosing_ids
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import MODULES, is_element_name
+from leaf.source.registry.contract import MODULES, RegistryError, is_element_name
 from leaf.source.registry.page import PAGE_WIDGETS, compose_page_registry
 from leaf.source.resource_urls import (
     PUBLIC_MODULES,
@@ -805,11 +807,16 @@ class RevisionReading(SourceReading):
     A revision's files never change after its HTML marker appears (`write_artifact`),
     so everything read from it — the manifest, the captured vocabulary, the parsed
     document, and the passage readings `SourceReading` derives under that vocabulary
-    — is one fact per revision, held here and keyed by the marker's stamp. Each piece
-    is read on first use, so a caller asking one revision for its registry opens one
-    file, and a caller asking every revision in a long history for its document and
-    registry opens two apiece. The source bytes are not kept beside the parse: the
-    document holds its own (`SourceDocument.data`).
+    — is one fact per revision and layer, held here and keyed by the marker's stamp
+    and, once a reading needs the vocabulary, the layer vocabulary the revision's
+    selection resolved to (`layer`). A package the selection names installed anew,
+    or a copy `page init` replaced, resolves it to another vocabulary, and
+    `read_revision` then replaces the whole reading. Each piece is read on first
+    use, so a caller asking one revision for its registry opens one file, and a
+    caller asking every revision in a long history for its document and registry
+    opens two apiece, resolving no selection where it asks for neither. The source
+    bytes are not kept beside the parse: the document holds its own
+    (`SourceDocument.data`).
 
     Each artifact can retain the composition that executes it. Publishing a page
     to leaf.page reads every revision, so `read_artifact` holds artifacts under a
@@ -830,6 +837,32 @@ class RevisionReading(SourceReading):
             # So it takes the candidate's reading, with whatever words and passages
             # the check already read, rather than parsing and walking them again.
             vars(self).update(vars(adopted))
+            # Its vocabulary is the one the check composed, over the layer the
+            # selection resolves to as it activates.
+            vars(self)["layer"] = self._resolved()
+
+    @cached_property
+    def layer(self) -> LayerVocabulary | None:
+        """The layer vocabulary `registry` is composed over, resolved once a reading
+        needs it, or None where the selection no longer resolves, which leaves the
+        document readable and the registry refused as the selection is."""
+        return self._resolved()
+
+    def _resolved(self) -> LayerVocabulary | None:
+        """The vocabulary the revision's selection resolves to now
+        (`layer.selected_vocabulary`), or None where it no longer resolves."""
+        try:
+            return selected_vocabulary(self.manifest["layer"], self.page_dir)
+        except RegistryError:
+            return None
+
+    def outlived(self) -> bool:
+        """Whether a reading of the vocabulary was taken here (`layer`) and the
+        revision's selection now resolves to another."""
+        if "layer" not in vars(self):
+            return False
+        layer = self._resolved()
+        return layer is not None and layer is not self.layer
 
     @property
     def page_dir(self) -> Path:
@@ -856,24 +889,31 @@ class RevisionReading(SourceReading):
 
     @cached_property
     def registry(self) -> dict:
-        """The vocabulary this Leaf reads the revision in, shared read-only with
-        every revision of the page that selects the same layer and declares the same
-        (`revision_vocabulary`)."""
-        return _bundle_vocabulary(self.bundle)
+        """The vocabulary this Leaf reads the revision in, over `layer`, shared
+        read-only with every revision of the page that selects the same layer and
+        declares the same (`revision_vocabulary`)."""
+        return self._composition[0]
 
     @cached_property
     def inputs(self) -> tuple[dict, dict]:
-        """The layer vocabulary and page declarations `registry` composes
-        (`revision_inputs`)."""
-        return revision_inputs(
-            self.manifest, _bundle_declarations(self.bundle), self.bundle.parent.parent
+        """The layer vocabulary and page declarations `registry` composes, as
+        `page.compose_page_registry` takes a composition already validated. They are
+        the ones that composition read, so a package installed since pairs with
+        nothing it wasn't validated over."""
+        return self._composition[1]
+
+    @cached_property
+    def _composition(self) -> tuple[dict, tuple[dict, dict]]:
+        return _revision_composition(
+            self.manifest, _bundle_declarations(self.bundle), self.page_dir, self.layer
         )
 
     def kept[T](self, key, read: Callable[[], T]) -> T:
         """`SourceReading.kept`, kept in the page's memory beside the marker's stamp
-        (`_Facts`) rather than on this reading, so it outlives the eviction of the
-        parse it was read from."""
-        held = memo(self.page_dir, _Facts).of(self.marker, (self.stamp,))
+        and the reading's layer (`_Facts`) rather than on this reading, so it
+        outlives the eviction of the parse it was read from, and not the layer it
+        was read in."""
+        held = memo(self.page_dir, _Facts).of(self.marker, (self.stamp, self.layer))
         return once(held, key, read)
 
     def under(self, registry: dict) -> SourceReading:
@@ -907,11 +947,17 @@ class RevisionReading(SourceReading):
 
 
 def read_revision(page_dir: Path, revision: int) -> RevisionReading:
-    """The one held reading of an immutable revision."""
+    """The one held reading of an immutable revision, in the layer its selection
+    resolves to now: one held under another is replaced (`RevisionReading.layer`)."""
     marker = revision_path(page_dir, revision).absolute()
     stamp = file_stamp(marker)
     readings = memo(page_dir, _Readings)
-    reading = readings.get(marker, stamp) or RevisionReading(marker, stamp)
+    held = readings.get(marker, stamp)
+    reading = (
+        held
+        if held is not None and not held.outlived()
+        else RevisionReading(marker, stamp)
+    )
     return readings.hold(marker, stamp, reading)
 
 
@@ -1028,17 +1074,6 @@ def revision_vocabulary(
     composed with as `layer`, so both come from one installation
     (`layer.selected_vocabulary`); without it, the selection is resolved here."""
     return _revision_composition(manifest, declarations, page_dir, layer)[0]
-
-
-def revision_inputs(
-    manifest: dict, declarations: bytes | None, page_dir: Path
-) -> tuple[dict, dict]:
-    """The layer vocabulary and page declarations this Leaf composed and validated a
-    revision's vocabulary from (`revision_vocabulary`), as
-    `page.compose_page_registry` takes a composition already validated. The layer
-    is the one that composition read, so a package installed since pairs with
-    nothing it wasn't validated over."""
-    return _revision_composition(manifest, declarations, page_dir, None)[1]
 
 
 def _revision_composition(

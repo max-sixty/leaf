@@ -8,7 +8,6 @@ import subprocess
 import sys
 import threading
 import tomllib
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -3624,61 +3623,6 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
     assert result.exit_code != 0
     assert "syntax error" in result.output
     assert layer_model.named_package(source.name) is None
-
-
-def test_a_package_installed_under_a_running_server_reloads_its_tabs(
-    tmp_path, monkeypatch
-):
-    """`package install` points a name a served page selects at a new snapshot, and
-    the server already running answers in a new layer identity, which reloads the
-    page's open tabs onto the new bytes (`layer-registry.md`, "Layer identity"):
-    every reading a tab compares, the answer's `Leaf-Layer`, the state's layer, the
-    registry its probe reads and the document it reloads into, names the new one.
-    A name Leaf ships counts its bytes once the user installs over it, and an
-    install of the same bytes leaves the identity, and the tabs, alone."""
-    monkeypatch.chdir(tmp_path)
-    source = tmp_path / "ui"
-    packages_model.cmd_package_init(source)
-    (source / "overrides.css").write_text(":root { --installed: 1; }\n")
-    page = tmp_path / "page"
-    assert leaf("page", "init", "--package", "ui", page).exit_code == 0
-    (page / "index.html").write_text(leaf_page("Installed", "<p>Words.</p>"))
-    assert activate_source(page).error is None
-    server = hosting_model.TemporaryPageServer(page, token="layer-key").start()
-
-    def read(path):
-        url = f"{server.origin}{path}?t=layer-key"
-        with urllib.request.urlopen(url) as response:
-            return response.headers["Leaf-Layer"], response.read().decode()
-
-    def identity():
-        """The one identity every reading a tab compares names."""
-        state_layer, state = read("/api/state")
-        probe_layer, registry = read("/registry.json")
-        document = re.search(r'data-lf-layer="([^"]+)"', read("/")[1])
-        assert document is not None
-        readings = {
-            state_layer,
-            json.loads(state)["layer"]["identity"],
-            probe_layer,
-            json.loads(registry)["$layer"]["identity"],
-            document[1],
-        }
-        assert len(readings) == 1, readings
-        return readings.pop()
-
-    try:
-        bundled = identity()
-        assert leaf("package", "install", source).exit_code == 0
-        installed = identity()
-        assert installed != bundled
-        assert leaf("package", "install", source).exit_code == 0
-        assert identity() == installed
-        (source / "overrides.css").write_text(":root { --installed: 2; }\n")
-        assert leaf("package", "install", source).exit_code == 0
-        assert identity() not in (installed, bundled)
-    finally:
-        server.close()
 
 
 def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypatch):

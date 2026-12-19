@@ -120,13 +120,16 @@ def page_layer(page_dir: Path, revision: int | None) -> dict:
 
     The selection is resolved anew on each call, so its identity follows a package
     installed or a copy replaced since, as the registry a server delivers with a
-    document does (`runtime_selection.executing`)."""
-    record = (
-        require_layer(page_dir)
-        if revision is None
-        else read_revision(page_dir, revision).manifest["layer"]
-    )
-    return layer_metadata(record, selected_vocabulary(record, page_dir))
+    document does (`runtime_selection.executing`). A revision's is the layer its
+    held reading is read in (`revision_artifact.read_revision`)."""
+    if revision is None:
+        record = require_layer(page_dir)
+        return layer_metadata(record, selected_vocabulary(record, page_dir))
+    reading = read_revision(page_dir, revision)
+    record = reading.manifest["layer"]
+    # Resolved again only where it no longer resolves, to be refused as it is.
+    layer = reading.layer or selected_vocabulary(record, page_dir)
+    return layer_metadata(record, layer)
 
 
 def active_registry(page_dir: Path) -> dict | None:

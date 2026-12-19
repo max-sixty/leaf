@@ -191,7 +191,7 @@ test("Needs attention puts sessions idle until the user answers above working on
         page_key: "unread",
         title: "B",
         threads: { unread: 1 },
-        unread_threads: [{ id: "t1", title: "T", first_unread: "m1" }],
+        unread_threads: [{ id: "t1", title: "T", last_unread: "m1" }],
       }),
       livePage({
         page_key: "idle-asks",
@@ -308,7 +308,7 @@ test("a row shows the agent's reason until what waits on the user there changes"
     [
       livePage({
         on_user_items: [QUESTION],
-        unread_threads: [{ id: "t1", title: "T", first_unread: "m1" }],
+        unread_threads: [{ id: "t1", title: "T", last_unread: "m1" }],
         activity: { state: "running", detail: "running pytest", next_actor: "agent" },
       }),
     ],
@@ -402,8 +402,8 @@ test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () 
       { id: "m:1", kind: "message", title: "Reply", target: null, thread: "t1" },
     ],
     unread_threads: [
-      { id: "t1", title: "Reply", first_unread: "m1" },
-      { id: "t2", title: "FYI", first_unread: "m2" },
+      { id: "t1", title: "Reply", last_unread: "m1" },
+      { id: "t2", title: "FYI", last_unread: "m2" },
     ],
   });
   assert.deepEqual(
@@ -418,7 +418,7 @@ test("priorityCounter counts only what waits on the user, never unread threads",
   ];
   const unread = {
     threads: { unread: 1 },
-    unread_threads: [{ id: "t1", title: "FYI", first_unread: "m1" }],
+    unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
   const counter = (overrides) =>
     priorityCounter(normalizePages([livePage(overrides)], BASE)[0]);

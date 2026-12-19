@@ -70,11 +70,11 @@ MAX_LISTED = 4
 
 def waiting_on(row: dict) -> dict:
     """What waits on the user in a row, sorted: the ids of its On Me items, and of the
-    first unread message of each thread holding messages they haven't read
+    newest unread message of each thread holding messages they haven't read
     (`waitingOn` in `widgets/model.ts`)."""
     return {
         "on_user": sorted(item["id"] for item in row["on_user_items"]),
-        "unread": sorted(thread["first_unread"] for thread in row["unread_threads"]),
+        "unread": sorted(thread["last_unread"] for thread in row["unread_threads"]),
     }
 
 
@@ -83,7 +83,8 @@ NOTHING_WAITING = {"on_user": [], "unread": []}
 
 def waiting_changed(before: dict | None, after: dict | None) -> bool:
     """Whether what waits on the user in a row changed between two readings: a question
-    asked or answered, or a thread gaining messages they haven't read. Reading a thread
+    asked or answered, or a message the user hasn't read arriving in a thread, whether
+    they had read the thread or not. Reading, all of a thread or its earlier messages,
     is no change. A row missing from a reading has nothing waiting. `waitingChanged` in
     `widgets/model.ts` keeps the same rule, which hides a row's reason."""
     before = before or NOTHING_WAITING
@@ -324,7 +325,7 @@ def what_changed(before: dict | None, row: dict | None) -> str:
     changes += [
         f'new messages in "{clip(thread["title"] or "an untitled thread", 90)}"'
         for thread in row["unread_threads"]
-        if thread["first_unread"] not in before["unread"]
+        if thread["last_unread"] not in before["unread"]
     ]
     return "; ".join(changes)
 

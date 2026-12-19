@@ -1799,9 +1799,9 @@
             "properties": {
               "id": { "type": "string" },
               "title": { "type": ["string", "null"] },
-              "first_unread": { "type": "string" }
+              "last_unread": { "type": "string" }
             },
-            "required": ["id", "title", "first_unread"],
+            "required": ["id", "title", "last_unread"],
             "additionalProperties": false
           }
         }

@@ -18,8 +18,8 @@
  * A row in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
- * (`waitingChanged`, which reads a thread's first unread message, so a reply after the
- * user read the thread counts). Reading a thread is no change, since the order stands.
+ * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
+ * read thread or not). Reading a thread is no change, since the order stands.
  * `scripts/order.py` wakes the agent by the same rule. A question in the terminal or a
  * stall takes the second line over a reason (`rowSubtitle`), since it says what the
  * session needs now.
@@ -78,7 +78,7 @@
 
 
 /** What waits on the user in a row, sorted: the ids of its On Me items, and of the
- *  first unread message of each thread holding messages they haven't read. */
+ *  newest unread message of each thread holding messages they haven't read. */
 
 
 
@@ -200,15 +200,17 @@ export function isTerminalBlocked(page                                  )       
 function waitingOn(page                )          {
   return {
     on_user: page.on_user_items.map((item) => item.id).sort(),
-    unread: page.unread_threads.map((thread) => thread.first_unread).sort(),
+    unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
   };
 }
 
 const NOTHING_WAITING          = { on_user: [], unread: [] };
 
 /** Whether what waits on the user in a row changed between two readings: a question
- *  asked or answered, or a thread gaining messages they haven't read. A row missing
- *  from a reading has nothing waiting. `scripts/order.py` keeps the same rule. */
+ *  asked or answered, or a message the user hasn't read arriving in a thread, whether
+ *  they had read the thread or not. Reading, all of a thread or its earlier messages,
+ *  is no change. A row missing from a reading has nothing waiting. `scripts/order.py`
+ *  keeps the same rule. */
 export function waitingChanged(
   before          = NOTHING_WAITING,
   after          = NOTHING_WAITING,

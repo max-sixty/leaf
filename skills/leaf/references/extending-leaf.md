@@ -326,8 +326,8 @@ For other live pages on this machine, read `readLivePages(get)` from
 first answer, or when none are live. Each entry holds `page_key`, `title`, `url`,
 `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
 `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`, and
-`first_unread`, the id of its first message the user hasn't read, which a reply after
-they read the thread changes). Append `#<target>` or `?thread=<id>` to `url`.
+`last_unread`, the id of its newest message the user hasn't read, which a new message
+changes and reading earlier ones doesn't). Append `#<target>` or `?thread=<id>` to `url`.
 
 ## Keyboard commands, focus, and input
 

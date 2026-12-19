@@ -245,15 +245,14 @@ def _unread_threads(threads: list[dict]) -> list[dict]:
     """Open threads holding words the user hasn't read (`unread_open_threads`),
     each carrying its id and collapsed title when titled, so neighbors can
     deep-link into `?thread=<id>` without carrying message bodies, and the id of
-    its first message the user hasn't read (`first_unread`). That id stays while
-    later messages join the unread ones, and a message after the user reads the
-    thread brings a new one, so a neighbor can tell new words arriving from the
-    same words still unread."""
+    its newest message the user hasn't read (`last_unread`). A message arriving
+    brings a new one, and reading the thread's earlier messages first keeps it, so
+    a neighbor can tell new words from the user reading words already there."""
     return [
         {
             "id": thread["id"],
             "title": collapse(thread["title"]) if thread["title"] else None,
-            "first_unread": next(iter(thread["unread"])),
+            "last_unread": [*thread["unread"]][-1],
         }
         for thread in unread_open_threads(threads)
     ]

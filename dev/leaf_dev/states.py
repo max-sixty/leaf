@@ -3935,7 +3935,7 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
         ],
         "threads": {"open": unread, "unread": unread},
         "unread_threads": [
-            {"id": f"t{n}", "title": None, "first_unread": f"m{n}"}
+            {"id": f"t{n}", "title": None, "last_unread": f"m{n}"}
             for n in range(unread)
         ],
     }

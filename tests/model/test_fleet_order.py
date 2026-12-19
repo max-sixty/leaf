@@ -82,7 +82,8 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
 ):
     """The case an existing thread meets every day: the agent reports, the user reads
     it, and the agent replies in the same thread. The thread's id is unread, read, then
-    unread again, so only its first unread message tells the reply from the report."""
+    unread again, so only its newest unread message tells the reply from the report.
+    Reading the first of two unread messages first is no arrival, and wakes no one."""
     monkeypatch.chdir(tmp_path)
     fleet = tmp_path / "fleet"
     initialized = leaf("page", "init", "--package", "ui", "--package", "fleet", fleet)
@@ -113,8 +114,21 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
 
     agent = {"author": "agent", "agent": "Claude", "session": "s1"}
+
+    def reply(id, text):
+        say({"kind": "reply", "id": id, "parent": "t", "text": text, **agent})
+
+    def read(message):
+        reading = [{"message": message, "version": message}]
+        say({"kind": "read", "author": "user", "messages": reading})
+
+    def changed():
+        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
+        return order.changed_rows(order.read_state(fleet)["read"], rows, set())
+
     try:
         say({"kind": "comment", "id": "t", "text": "Green, nothing to do", **agent})
+        reply("r0", "The numbers are below")
         order.cmd_rows(fleet)
         capsys.readouterr()
         # The answer goes in on stdin; a repeated row and one past the listing drop out.
@@ -128,44 +142,22 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         assert "[1] Neighbor\n" in listing
         assert "    your last reason: FYI only" in listing
 
-        say(
-            {
-                "kind": "read",
-                "author": "user",
-                "messages": [{"message": "t", "version": "t"}],
-            }
-        )
-        say(
-            {
-                "kind": "reply",
-                "id": "r",
-                "parent": "t",
-                "text": "Blocked on you",
-                **agent,
-            }
-        )
-        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
-        read = order.read_state(fleet)["read"]
-        assert order.changed_rows(read, rows, set()) == [rows[0]["page_key"]]
+        read("t")
+        assert changed() == []
+        read("r0")
+        reply("r", "Blocked on you")
+        [key] = changed()
         order.cmd_watch(fleet)
         assert capsys.readouterr().out == (
             "What waits on the user changed since your last order:\n"
             '- Neighbor: new messages in "an untitled thread"\n'
         )
 
-        # Once kept, another reply while the thread stays unread wakes no one.
+        # Once kept, another reply while the thread is still unread counts too.
         order.cmd_keep(fleet)
-        say(
-            {
-                "kind": "reply",
-                "id": "r2",
-                "parent": "t",
-                "text": "Still blocked",
-                **agent,
-            }
-        )
-        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
-        assert order.changed_rows(order.read_state(fleet)["read"], rows, set()) == []
+        assert changed() == []
+        reply("r2", "Still blocked")
+        assert changed() == [key]
     finally:
         server.close()
 

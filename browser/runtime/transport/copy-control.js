@@ -28,8 +28,8 @@ export const COPY_FAILED = "lf-copy-error"                                 ;
 const FEEDBACK_MS = 1000;
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
-// browser's selection command there. Only the top page uses that fallback so a
-// frame never bypasses its browser's clipboard policy (host/sample.ts).
+// browser's selection command there. Limit this fallback to the top page so Leaf's
+// own controls respect the frame's Clipboard API policy (host/sample.ts).
 const copiesThroughSelection = () =>
   !navigator.clipboard?.writeText && window === window.top;
 /** Whether a copy control can copy here, through the Clipboard API or the selection

@@ -89,10 +89,9 @@
  * document. Child-capability responses carry `Referrer-Policy: no-referrer`
  * (`http_security.sample_cors_headers`). The host does not delegate `clipboard-write`,
  * so Chromium denies the child's Clipboard API writes. Firefox does not implement
- * that policy. Samples keep their scripts and widgets there even though a script
- * can overwrite the clipboard on any click inside the sample.
- * A failed allocation or admission retires the
- * allocation before `ready` rejects. */
+ * that policy. In either browser a script can copy selected text on a click with
+ * `document.execCommand("copy")`. The sandbox keeps scripts enabled for live widgets.
+ * A failed allocation or admission retires the allocation before `ready` rejects. */
 import {
   AtomRegistry,
   Cause,

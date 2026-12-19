@@ -51,9 +51,10 @@ parent, and Reset starts it fresh from the template. A sample's history is
 temporary, so use an ordinary Leaf page when the history must last. A page
 with a live sample can't be exported (`serving-pages.md`, "Exported files").
 
-In Firefox, any click inside an isolated sample can let a script in it overwrite
-the user's clipboard, even when the user clicks something unrelated to copying.
-Chromium blocks Clipboard API writes from the sample.
+In both Firefox and Chromium, any click inside an isolated sample can let a script
+in it overwrite the user's clipboard, even when the click has nothing to do with
+copying. Chromium blocks the sample's Clipboard API writes, but a script can
+still copy selected text with the browser's legacy copy command.
 
 To give the sample a page-wide setting such as `data-annotations="page"`, put it on the
 template.

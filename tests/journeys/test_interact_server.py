@@ -809,7 +809,8 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
 
     for directory in (pages / "live", scratch):
         publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
-    rows = {row["title"]: row for row in json.loads(fetch(f"{server}/api/pages")[1])}
+    listed = json.loads(fetch(f"{server}/api/pages")[1])["pages"]
+    rows = {row["title"]: row for row in listed}
     assert list(rows) == [
         "A corrupted page",
         "Nothing to link",

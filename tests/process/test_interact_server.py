@@ -94,6 +94,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import action_words as action_words_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
+from leaf.log import file_changes as file_changes_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
@@ -108,6 +109,7 @@ from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
+from leaf.serving import http_routes as http_routes_model
 from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
 from leaf.serving import page_listing_publisher as publisher_model
@@ -242,6 +244,67 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert ("GET", "/api/pages", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404
+
+
+def test_a_tab_waiting_on_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
+    """A request naming the reading of the list it holds is answered once another
+    page's listing is written, with the list as it stands once its wait runs out, and
+    at its next look once the server begins to stop, so a tab following the list
+    never holds a stop open."""
+    waiting = threading.Event()
+    wait = file_changes_model.FileChanges.wait
+
+    def waits(changes, generation, timeout):
+        if listings_model.PAGE_LISTINGS_DIR in {root.name for root in changes.roots}:
+            waiting.set()
+        return wait(changes, generation, timeout)
+
+    monkeypatch.setattr(file_changes_model.FileChanges, "wait", waits)
+    temporary = hosting_model.TemporaryPageServer(page_dir, token=TOKEN).start()
+    try:
+        alone = json.loads(fetch(f"{temporary.origin}/api/pages?after=")[1])
+        assert alone["pages"] == []
+
+        # Its looks and its bound both outlast the test's wait for the answer, so only
+        # the listing's write can bring it.
+        for bound in ("PAGES_HOLD_S", "PRESENCE_CACHE_S"):
+            monkeypatch.setattr(http_routes_model, bound, 2 * STATED_TIMEOUT)
+        with ThreadPoolExecutor(1) as pool:
+            answer = pool.submit(
+                fetch, f"{temporary.origin}/api/pages?after={alone['reading']}"
+            )
+            assert waiting.wait(STATED_TIMEOUT)
+            neighbour_page(cleanup_model.state_home() / "pages" / "arrived", "Arrived")
+            arrived = json.loads(answer.result(STATED_TIMEOUT)[1])
+        assert [row["title"] for row in arrived["pages"]] == ["Arrived"]
+        assert arrived["reading"] != alone["reading"]
+
+        monkeypatch.setattr(http_routes_model, "PAGES_HOLD_S", 0)
+        assert (
+            json.loads(
+                fetch(f"{temporary.origin}/api/pages?after={arrived['reading']}")[1]
+            )
+            == arrived
+        )
+
+        # Its bound outlasts the test's wait for the answer, so only the stop can
+        # bring it.
+        monkeypatch.setattr(http_routes_model, "PAGES_HOLD_S", 2 * STATED_TIMEOUT)
+        monkeypatch.setattr(
+            http_routes_model, "PRESENCE_CACHE_S", presence_model.PRESENCE_CACHE_S
+        )
+        with ThreadPoolExecutor(1) as pool:
+            waiting.clear()
+            answer = pool.submit(
+                fetch, f"{temporary.origin}/api/pages?after={arrived['reading']}"
+            )
+            assert waiting.wait(STATED_TIMEOUT)
+            temporary.close()
+            status, body = answer.result(STATED_TIMEOUT)
+        assert status == 200
+        assert json.loads(body) == arrived
+    finally:
+        temporary.close()
 
 
 def test_diagnostic_write_failure_does_not_change_the_http_answer(
@@ -1127,7 +1190,7 @@ def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     served = json.loads(raw)
     assert served["browser"]["views"]
     # The list of other pages is an answer of its own, held to its schema by `fetch`.
-    assert json.loads(fetch(f"{server}/api/pages")[1])
+    assert json.loads(fetch(f"{server}/api/pages")[1])["pages"]
     for state in (answered, served):
         assert served_state_error(state, "answer") is None, served_state_error(
             state, "answer"
@@ -2899,31 +2962,30 @@ def test_a_look_answers_while_the_page_s_transaction_is_held(server, page_dir):
 def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     """A page's reading is its own. Another page arriving, or its agent starting
     work, leaves this page's news reading and state as they were and moves only the
-    pages reading the news names beside it, so an open tab reads the list of pages
-    again (`/api/pages`) and never its own state. With no other page live, the news
-    names no list at all."""
+    reading `/api/pages` answers beside the list, so an open tab is answered the new
+    list and never reads its own state again."""
     stamp_version(page_dir)
-    alone = _news(server)
-    assert alone["pages"] is None
-    assert json.loads(fetch(f"{server}/api/pages")[1]) == []
+    reading = _news(server)["reading"]
+    alone = json.loads(fetch(f"{server}/api/pages")[1])
+    assert alone["pages"] == []
 
     neighbor = cleanup_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    arrived = _news(server)
-    assert arrived["reading"] == alone["reading"]
-    assert arrived["pages"] is not None
-    [row] = json.loads(fetch(f"{server}/api/pages")[1])
+    arrived = json.loads(fetch(f"{server}/api/pages")[1])
+    assert arrived["reading"] != alone["reading"]
+    [row] = arrived["pages"]
     assert row["title"] == "Neighbor"
+    assert _news(server)["reading"] == reading
 
     record_claim(neighbor)
     declare_work(neighbor, "measuring")
     publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
-    working = _news(server)
-    assert working["reading"] == alone["reading"]
-    assert working["pages"] not in (None, arrived["pages"])
-    [row] = json.loads(fetch(f"{server}/api/pages")[1])
+    working = json.loads(fetch(f"{server}/api/pages")[1])
+    assert working["reading"] not in (alone["reading"], arrived["reading"])
+    [row] = working["pages"]
     assert row["activity"]["detail"] == "measuring"
-    assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == alone["reading"]
+    assert _news(server)["reading"] == reading
+    assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == reading
 
 
 def test_sample_hides_other_live_pages(server, page_dir):
@@ -2938,8 +3000,7 @@ def test_sample_hides_other_live_pages(server, page_dir):
     stamp_version(page_dir)
     neighbor = cleanup_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    assert _news(server)["pages"] is not None
-    assert json.loads(fetch(f"{server}/api/pages")[1])
+    assert json.loads(fetch(f"{server}/api/pages")[1])["pages"]
 
     parent_layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     status, raw = fetch(
@@ -2950,8 +3011,7 @@ def test_sample_hides_other_live_pages(server, page_dir):
     )
     assert status == 200, raw
     child = server + json.loads(raw)["url"].rstrip("/")
-    assert json.loads(fetch(f"{child}/api/news", token=None)[1])["pages"] is None
-    assert json.loads(fetch(f"{child}/api/pages", token=None)[1]) == []
+    assert json.loads(fetch(f"{child}/api/pages", token=None)[1])["pages"] == []
 
 
 def test_admitted_event_nudges_page_listing_publisher_immediately(
@@ -4026,7 +4086,6 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
         # A capture is no reading of what the user is writing, so it holds no drafts.
         assert _news(server.origin) == {
             "reading": snapshot.reading,
-            "pages": None,
             "drafts": {"store": snapshot.drafts()["store"], "version": 0},
         }
 
@@ -5201,7 +5260,7 @@ def test_other_pages_ship_on_a_network_facing_bind_too(page_dir):
     )
     with running_http_server(httpd):
         port = httpd.server_address[1]
-        pages = json.loads(fetch(f"http://127.0.0.1:{port}/api/pages")[1])
+        pages = json.loads(fetch(f"http://127.0.0.1:{port}/api/pages")[1])["pages"]
     assert [entry["title"] for entry in pages] == ["The other page"]
 
 

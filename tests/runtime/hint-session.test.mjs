@@ -288,7 +288,7 @@ function hintMap(t, names) {
 // hides where it found no room, nor the chip, which the map hides where it doesn't
 // show, is hidden.
 const shows = (chip) =>
-  !chip.closest(".lf-chip-unplaced") &&
+  !chip.closest(".lf-paint-unplaced") &&
   chip.style.visibility !== "hidden" &&
   chip.closest(".lf-chip-seat").style.visibility !== "hidden";
 

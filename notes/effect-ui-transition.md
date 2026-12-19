@@ -605,7 +605,21 @@ Each document-pass stage goes in the PR that removes its last user.
       carry its opening's intent. The fix keeps the element and the intent in a host
       record of the opening, as a `Leaving` is kept, so the messages and the event name
       only the opening and `ShowOnPage` reads the record.
-  - Design mode's aim label (1d C).
+  - **Design mode's aim label (1d C): done (#PRNUM).** The name under the pointer is a
+    view's (`AimLabel`, `annotations/design.ts`; the comment over it is the contract),
+    drawn by the placement contract in a paint set of its own: the view binds the label
+    once and draws it in its home, or unseen at the window's corner until a placement
+    has measured it (`.lf-paint-unplaced`, where the key chips' seats wait too), and the
+    layer's one Mount places it from where the aim stands once the draw that shows it
+    has committed. The frames that cut it follow from what it stands over: the aimed box,
+    what the scroller whose edge cut the corner holds (`held`), or the window, where the
+    window's cut did (a stuck header, or a surface covering an item in the chrome).
+    `inspected` carries the aim's placement (`paintAim`,
+    `readings/target-paint.ts`), so a new placement under an unchanged name places the
+    label again. It deleted `LabelAim` with its hand-built stand, label and text and
+    class writes, `labelAim` with its moves and the aim's `aimed` record, the hand-built
+    stand itself (`paintStand`, `standIn`, `standAt`, `standBox`, `makeFrame`) and
+    `cutFrames`, and the count of the aim's placements (`placed`, `placements`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the

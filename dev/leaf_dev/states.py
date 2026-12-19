@@ -3198,6 +3198,24 @@ def aim_cut_by_pane(page: Page) -> None:
     )
 
 
+def design_label_cut_by_pane(page: Page) -> None:
+    """Design mode's name under the pointer, over a paragraph whose top a workspace pane
+    has scrolled out of view: the name stands inside the corner of what shows, and the
+    pane cuts it where it cuts the paragraph."""
+    page.locator("#sort-source").evaluate(
+        """source => {
+          const note = document.getElementById('sort-source-note');
+          source.scrollTop += note.getBoundingClientRect().top
+            - source.getBoundingClientRect().top + 24;
+        }"""
+    )
+    page.keyboard.press("l")
+    box = page.locator("#sort-source").bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + 120, box["y"] + 20)
+    expect(page.locator(".lf-inspect")).to_contain_text("sort-source-note")
+
+
 def agent_at_work(page: Page) -> None:
     """The agent at work on the user's comment on the plan's result, so the work's bar
     stands beside that paragraph and the comment's marks stand on its words."""
@@ -4960,6 +4978,7 @@ STATES = (
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),
     State("sort-aim-cut", "rust-sort", aim_cut_by_pane),
+    State("sort-design-label-cut", "rust-sort", design_label_cut_by_pane),
     # Each page the corpus composes, as it loads, named after its file.
     *(State(source.stem, source.stem) for source in corpus_sources()),
 )

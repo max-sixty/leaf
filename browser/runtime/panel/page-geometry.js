@@ -19,7 +19,7 @@
  *
  * `pageScrolled` runs on every scroll event, so each capability it calls writes only
  * what changed (lib/keeps.js). Target paint and the design legend stand in the planes of
- * what carries their targets (readings/target-paint-geometry.js, `paintStand`), where the browser
+ * what carries their targets (readings/target-paint-geometry.js, `paintHomes`), where the browser
  * moves them with every scroll, so a scroll finds nothing to write unless it changed
  * what the paint stands over. `pageShifted` answers layout, which moves the legend's
  * targets too.

@@ -48,11 +48,11 @@
    them; the rows they reach are the ones the search shows, read from the groups rather
    than from the list as drawn, so nothing but the search hides a row. A
    finger opens the map on its first row rather than in the search, since focusing the
-   search raises a soft keyboard over the list the finger came to tap. A focus a
-   contribution asks for an entry whose row the map stands, as a press opening a
-   disclosure asks for the first entry it relates to, lands once the draw that stands the
-   row has committed (`LandAsked`, features/contribution-controls.js), unless the user
-   has acted since. */
+   search raises a soft keyboard over the list the finger came to tap. A disclosure's
+   deferred child arrival yields to newer input while its revealed choices stay
+   available. A focus a contribution asks for an entry whose row the map stands lands
+   once the draw that stands the row has committed (`LandAsked`,
+   features/contribution-controls.js), unless the user has acted since. */
 
 import {
   Atom,
@@ -72,6 +72,7 @@ import {
 import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
+import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -105,6 +106,7 @@ import {
   searchFieldView,
 } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
   AskedControlFocus,
@@ -472,12 +474,8 @@ export const pressMapItemLayer = ({
 
 /** Press a contributed row. A disclosure that owns another contributed control unfolds
  *  within the map: the first press can then reveal the exact second action without
- *  closing the only surface where a spilled contribution is reachable. A press that
- *  opens it asks for the user on the first entry it relates to, which the map lands as
- *  the draw that shows that entry commits (`LandAsked`), however late its contributor
- *  publishes it, as a widget does on its next draw; a press that closes it leaves the
- *  user on it. Any other press runs the contribution as the map closes, handing the user
- *  back to `returnTo`. */
+ *  closing the only surface where a spilled contribution is reachable. Any other press
+ *  runs the contribution as the map closes, handing the user back to `returnTo`. */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
   { args: { action: ActionSchema, returnTo: Schema.NullOr(ElementRefSchema) } },
@@ -485,19 +483,27 @@ const PressMapControl = UiCommand.make(
     Effect.gen(function* () {
       if (action.kind !== "control") return Component.noop;
       const { offered, record } = action;
-      const { registration } = offered.source();
       const control = contributionControl(offered.source(), record.key, "map");
       if (!control) return Component.noop;
       const relation = record.relation;
       if (relation?.kind === "entries") {
-        registration.activate(record.key, { origin: control });
-        const [first] = relation.keys;
-        if (!relation.expanded && first !== undefined)
-          registration.focus(first, "move", "map");
+        const refs = yield* Renderer.Refs;
+        const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
+        const currentIntent = retainUserIntent({
+          available: () => Boolean(dialog?.open),
+        });
+        offered.source().registration.activate(record.key, { origin: control });
+        nextRender(() => {
+          if (!currentIntent()) return;
+          const revealed = relation.keys
+            .map((key) => offered.source().registration.control(key, "map", true))
+            .find((candidate) => candidate?.checkVisibility());
+          focusDestination(revealed ?? control, "move");
+        });
         return Component.noop;
       }
       yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
-      registration.activate(record.key, { origin: control });
+      offered.source().registration.activate(record.key, { origin: control });
       return Component.noop;
     }),
 );

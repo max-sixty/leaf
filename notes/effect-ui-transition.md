@@ -831,8 +831,8 @@ consumers left on `whenDocumentPresented`:
     `refreshThread` (`application.ts`). The floating panel's view asks for none itself; its
     registration as the primary reader and the routes into it ask as any reader's
     and route's do (`attachPresentation`, `taken`).
-  - _Contributed controls' hand-offs: done (#10267)._ A focus a contribution asks for an
-    entry's control is state, one for the page, so a later ask replaces an earlier
+  - _Contributed controls' hand-offs: done (#10267)._ A focus a contribution asks for
+    an entry's control is state, one for the page, so a later ask replaces an earlier
     one (`requestControlFocus`, `askedFocus`; `features/contribution-controls.ts`, the
     header is the contract), and a control that goes while the user stands on it,
     after its target moved, asks for its entry the same way. Each surface's view reads
@@ -840,12 +840,17 @@ consumers left on `whenDocumentPresented`:
     draw has committed, its own way (`landAsked`): the rail reads which row shows the
     asked control (`asked`), so an option a closed group hides takes the user once a
     draw opens the group, and the Page Map and an inline group read whether their draw
-    stands it. A press that opens the Page Map's disclosure asks for the first entry it relates to. It deleted
-    the four `afterScript` hand-offs (a requested focus, its retry as a surface stands
-    the control, and a following user's hand-offs from the control that goes and to the
-    one that comes), the request map and `handing`, the surfaces' placement registry
-    (`placeOnSurface`), `focus`'s re-reading of every contribution reader, and the Page
-    Map's frame-callback landing (`nextRender`).
+    stands it. It deleted the four `afterScript` hand-offs (a requested focus, its retry
+    as a surface stands the control, and a following user's hand-offs from the control
+    that goes and to the one that comes), the request map and `handing`, the surfaces'
+    placement registry (`placeOnSurface`) and `focus`'s re-reading of every
+    contribution reader.
+    - Left: the Page Map's disclosure press lands on the first related entry the map
+      shows a frame after the press, else on the disclosure (`PressMapControl`,
+      `nextRender`). Its contributor publishes what the press reveals or hides when it
+      next draws, after the press, so an ask made at the press lands on a related
+      entry a closing press is about to hide; the landing needs the map to read the
+      press's result first.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

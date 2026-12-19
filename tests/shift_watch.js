@@ -311,6 +311,8 @@ export function watchShifts({
 }) {
   const {
     listen,
+    onDocument,
+    whileShown,
     microtask: endOfTask,
     performance: nativePerformance,
     later: nativeTask,
@@ -1030,12 +1032,10 @@ export function watchShifts({
     for (const type of EVENTS)
       listen(tree, type, announce, { capture: true, passive: true });
   };
-  watchTree(document);
   for (const type of ["resize", "hashchange", "pageshow", "focus", "blur"])
     listen(window, type, announce, { capture: true, passive: true });
   for (const type of ["resize", "scroll"])
     window.visualViewport?.addEventListener(type, announce);
-  document.fonts?.addEventListener("loadingdone", announce);
   // Emulated media changes style with no event but its query's.
   const presentationMedia = [
     "print",
@@ -2392,7 +2392,6 @@ export function watchShifts({
     judge(waiting.splice(0));
     nativeFrame(tick);
   };
-  nativeFrame(tick);
   window.lfInputWork.subscribeEdits(({ node: field, event }) => {
     const holding = [];
     for (let at = field; at instanceof Element; at = up(at)) holding.push(at);
@@ -2458,11 +2457,11 @@ export function watchShifts({
   listen(window, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
-  new MutationObserver(() => {
+  const readings = new MutationObserver(() => {
     unwatch();
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
-  }).observe(document, { subtree: true, attributeFilter: ["data-lf-reading"] });
+  });
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's
@@ -2754,13 +2753,13 @@ export function watchShifts({
   // stops hearing it, so its renderings, which no frame of its own retires any more,
   // don't keep each later gesture's Event and the nodes it reached. A back-forward
   // cache return hears the ancestors again.
-  let ancestors = null;
   const hearAncestors = () => {
-    ancestors = new AbortController();
+    const ancestors = new AbortController();
     for (let view = window.parent; ; view = view.parent) {
       if (!hear(view, { capture: true, signal: ancestors.signal })) break;
       if (view === view.parent) break;
     }
+    return () => ancestors.abort();
   };
   const hear = (view, options) => {
     let held;
@@ -2783,14 +2782,7 @@ export function watchShifts({
     listen(held, "pointercancel", (event) => presses.delete(event.pointerId), options);
     return true;
   };
-  hear(window, true);
-  if (window.parent !== window) {
-    hearAncestors();
-    listen(window, "pagehide", () => ancestors.abort());
-    listen(window, "pageshow", (event) => {
-      if (event.persisted) hearAncestors();
-    });
-  }
+  if (window.parent !== window) whileShown(hearAncestors);
   // An embedding page this document cannot read, as an opaque sample's host is, sends
   // its input here only as work its port carries under that input's source, which
   // input_work_watch.js marks `carried`. The first such work opens the input's
@@ -2831,7 +2823,7 @@ export function watchShifts({
   // `data-lf-presented` on a page that has one (runtime/readings/presentation.js). Fixing the
   // defect deletes this.
   let presented = null;
-  new MutationObserver(() => {
+  const presentationStamp = new MutationObserver(() => {
     if (presented !== null || !document.body?.hasAttribute("data-lf-presented")) return;
     connectContinuity();
     presented = Infinity;
@@ -2840,7 +2832,7 @@ export function watchShifts({
         presented = at;
       }),
     );
-  }).observe(document, { subtree: true, attributeFilter: ["data-lf-presented"] });
+  });
   // A hidden-tab return deliberately replaces the layout the reader left. Its
   // first refreshed presentation belongs to that return, even when the network
   // answer arrives later. Consume the runtime's boundary, never a timed grace.
@@ -5177,7 +5169,20 @@ export function watchShifts({
       ),
     );
   };
-  checkpoint();
+  // A new document also has its own animation frame queue. The browser
+  // discarded the old document's scheduled readings along with its DOM.
+  onDocument((doc) => {
+    watchTree(doc);
+    doc.fonts?.addEventListener("loadingdone", announce);
+    hear(window, true);
+    readings.observe(doc, { subtree: true, attributeFilter: ["data-lf-reading"] });
+    presentationStamp.observe(doc, {
+      subtree: true,
+      attributeFilter: ["data-lf-presented"],
+    });
+    nativeFrame(tick);
+    checkpoint();
+  });
   // The fixture awaits actual paint and observer drainage. An outer hang watchdog
   // may fail this wait; no elapsed-time fallback can turn unfinished paint green.
   window.lfShiftsJudged = () => {

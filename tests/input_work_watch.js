@@ -9,10 +9,6 @@
 // focus a press or key dispatches as its native default belong to that gesture.
 // Native edit starts identify their field through DOM capture or EditContext's
 // attachment; a watch confirms the value that field's input commits.
-// Parent input bridges belong to the child document. Pagehide releases them before
-// its realm goes away, and the next pageshow reconnects them where the realm stays:
-// on a back-forward cache return, and in a Firefox frame, whose first document keeps
-// the window of the initial about:blank the watch installed in.
 // Explicitly enrolled document ports carry the exact scheduling source between
 // instrumented browser realms, including opaque frames. A private channel between
 // documents, such as a live sample's `MessagePort`, is enrolled where each end sets
@@ -34,24 +30,7 @@
   const inputOrder = () => clock.timeOrigin + clock.now();
   const then = Promise.prototype.then;
   const parents = [];
-  const parentConnections = [];
-  const stopParents = [];
-  const connectParent = (connect) => {
-    parentConnections.push(connect);
-    stopParents.push(connect());
-  };
-  // A document hidden in this window stops hearing its parents. One shown again in the
-  // same window hears them again: a document back from the back-forward cache, and
-  // the one Firefox shows in a frame's window in place of its initial about:blank,
-  // whose pagehide came first. A frame's removal shows nothing after its pagehide.
-  listen(window, "pagehide", () => {
-    for (const stop of stopParents) stop();
-    stopParents.length = 0;
-  });
-  listen(window, "pageshow", () => {
-    if (!stopParents.length)
-      for (const connect of parentConnections) stopParents.push(connect());
-  });
+  const { whileShown: connectParent } = window.lfWatchPlatform;
   let callbackSource = null;
   let callbackDepth = 0;
   const localSource = (source) => {

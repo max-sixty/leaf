@@ -3,6 +3,7 @@
 from urllib.parse import quote
 
 from render_harness import (
+    WATCH_PLATFORM_SOURCE,
     WRITE_WATCH_SOURCE,
     consume_browser_errors,
     take_browser_errors,
@@ -221,7 +222,9 @@ def test_child_list_restatements_are_judged_across_one_delivery(browser):
 
 def test_shadow_observation_does_not_retain_discarded_components(browser):
     page = browser.unwatched.new_page()
-    page.add_init_script(script=WRITE_WATCH_SOURCE.read_text())
+    page.add_init_script(
+        script=WATCH_PLATFORM_SOURCE.read_text() + "\n" + WRITE_WATCH_SOURCE.read_text()
+    )
     findings = []
     page.expose_binding(
         "__leafWatchFinding", lambda _source, found: findings.append(found)

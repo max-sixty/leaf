@@ -1877,8 +1877,8 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     audio file, as a press on a picture's original opens: no page script runs there
     to judge, and Firefox's viewer restates the title it writes."""
     sensors = [
-        WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
+        WRITE_WATCH_SOURCE.read_text(),
         *(["window.lfWatchPlatform.nativeFrames();"] if native_frames else []),
         INPUT_WORK_WATCH_SOURCE.read_text(),
         watches_source(shifts),

@@ -53,7 +53,7 @@ from render_cases_widgets import (
     SHADOW_VISUAL_LAYER,
     SHADOW_VISUAL_PAGE,
     SHADOW_VISUAL_WIDGETS,
-    STAGED_VISUAL_WIDGETS,
+    STAGED_VISUAL_PAGE,
 )
 from render_harness import (
     DESIGN_LEGEND,
@@ -3602,9 +3602,9 @@ def test_a_part_drawn_in_another_state_stands_on_its_visual_until_travel_reveals
     """A thread on a part the visual is not drawing now stays attached to the whole
     visual, and travelling to it asks the visual to draw the part and lands there."""
     url = serve(
-        GENERIC_VISUAL_PAGE,
+        STAGED_VISUAL_PAGE,
         layer_registry=GENERIC_VISUAL_LAYER,
-        layer_widgets=STAGED_VISUAL_WIDGETS,
+        layer_widgets=GENERIC_VISUAL_WIDGETS,
     )
     append_carried_log_record(
         serve.page_dir,

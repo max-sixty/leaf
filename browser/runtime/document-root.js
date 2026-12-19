@@ -751,7 +751,12 @@ const chromeCommands = Layer.mergeAll(
  *  window after the readers of the inputs, and a key one lets go of is counted, its
  *  caret read and its scroll aimed before it moves the user (dom/user-inputs.js). */
 const rootLayers = (port                         ) =>
-  Layer.mergeAll(chromeCommands, pageInputsLayer, capturedKeys, hostedSampleLayer(port));
+  Layer.mergeAll(
+    chromeCommands,
+    pageInputsLayer,
+    capturedKeys,
+    hostedSampleLayer(port),
+  );
 
 /** What the root's views and its own Layers ask of the page's application, beyond the
  *  document's registry: each requirement of every component the root draws, as its

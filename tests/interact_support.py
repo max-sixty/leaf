@@ -26,9 +26,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from functools import cache
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
@@ -413,6 +414,27 @@ def running_http_server(httpd):
         thread.join(timeout=STATED_TIMEOUT)
         assert not thread.is_alive(), "the fixture HTTP server did not stop"
         httpd.server_close()
+
+
+@pytest.fixture
+def static_site():
+    """Serve a directory as a plain static web server does."""
+    with ExitStack() as servers:
+
+        def go(directory: Path) -> str:
+            class Quiet(SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(directory), **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+            httpd = servers.enter_context(
+                running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Quiet))
+            )
+            return f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+        yield go
 
 
 def pytest_configure(config):

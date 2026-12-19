@@ -49,12 +49,10 @@ first, ready to file; when an obstacle lifts, its entries go.
 
 import hashlib
 import shutil
-from contextlib import ExitStack, contextmanager
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from interact_support import running_http_server
 from render_harness import ROOT
 
 from leaf.log.event_log import read_events
@@ -544,27 +542,6 @@ def _elements(keys: list[str]) -> str:
     more = f" and {len(keys) - 1} more" if len(keys) > 1 else ""
     digest = hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()[:8]
     return f"{keys[0]}{more} #{digest}"
-
-
-@pytest.fixture
-def static_site():
-    """Serve a directory as a plain static web server does."""
-    with ExitStack() as servers:
-
-        def go(directory: Path) -> str:
-            class Quiet(SimpleHTTPRequestHandler):
-                def __init__(self, *args, **kwargs):
-                    super().__init__(*args, directory=str(directory), **kwargs)
-
-                def log_message(self, format, *args):
-                    pass
-
-            httpd = servers.enter_context(
-                running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Quiet))
-            )
-            return f"http://127.0.0.1:{httpd.server_address[1]}/"
-
-        yield go
 
 
 def site_of(source: Path, into: Path) -> Path:

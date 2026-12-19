@@ -18,7 +18,7 @@ from leaf.log.projection import (
     retirement_holders,
     retirement_outcomes,
 )
-from leaf.pages.render_check.scheme import hold_presses, unready_finding
+from leaf.pages.render_check.scheme import holding_presses, unready_finding
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     element_declarations,
@@ -536,7 +536,7 @@ def preview_shift_advice(page, *, registry: dict | None = None) -> list[Finding]
     or stage blocks inside a tuning host when switched at the desktop viewport
     (`render-probes/preview-shift.js`).
 
-    Holds non-error widget event posts pending during the sweep (`scheme.hold_presses`)
+    Holds non-error widget event posts pending during the sweep (`scheme.holding_presses`)
     so widgets show optimistic state without relying on refusal retention, and runs last
     after all read-only readings because switching controls mutates page-local state."""
     tuning_tags = sorted(
@@ -549,17 +549,17 @@ def preview_shift_advice(page, *, registry: dict | None = None) -> list[Finding]
     )
     evaluate_probe(page, "previewShiftStart", tuning_tags)
     worst_by_bar: dict[str, dict] = {}
-    hold_presses(page)
-    while evaluate_probe(page, "previewShiftNext"):
-        rendered(page)
-        result = evaluate_probe(page, "previewShiftMeasure")
-        if not result:
-            continue
-        bar_at = result["at"]
-        shift = result["shift"]
-        prev = worst_by_bar.get(bar_at)
-        if prev is None or shift["px"] > prev["px"]:
-            worst_by_bar[bar_at] = shift
+    with holding_presses(page):
+        while evaluate_probe(page, "previewShiftNext"):
+            rendered(page)
+            result = evaluate_probe(page, "previewShiftMeasure")
+            if not result:
+                continue
+            bar_at = result["at"]
+            shift = result["shift"]
+            prev = worst_by_bar.get(bar_at)
+            if prev is None or shift["px"] > prev["px"]:
+                worst_by_bar[bar_at] = shift
     return [
         Finding("preview-shift", bar_at, shift)
         for bar_at, shift in worst_by_bar.items()

@@ -107,7 +107,8 @@ PAGE_LISTING = Record(
                             ),
                             "unread_threads": described(
                                 "Open threads holding words the user hasn't read, each "
-                                "named by its id and collapsed title when titled "
+                                "named by its id and collapsed title when titled, with "
+                                "the id of its newest message the user hasn't read "
                                 "(`service._unread_threads`).",
                                 {
                                     "type": "array",
@@ -115,6 +116,7 @@ PAGE_LISTING = Record(
                                         {
                                             "id": STRING,
                                             "title": {"type": ["string", "null"]},
+                                            "last_unread": STRING,
                                         }
                                     ),
                                 },
@@ -125,7 +127,7 @@ PAGE_LISTING = Record(
             }
         ),
     ),
-    since=2,
+    since=3,
 )
 
 

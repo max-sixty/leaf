@@ -14,7 +14,9 @@ from leaf.source.render_probes import (
     HANDOVER_DEADLINE_MS,
     RENDER_VIEWPORT,
     SERVED_TIMEOUT_MS,
+    close_render_page,
     observe_output_documents,
+    output_values,
     rendered,
     wait_until_ready,
 )
@@ -196,6 +198,39 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     )
     assert complete
     assert not [f for f in findings if f.severity == "error"]
+
+
+def test_output_capture_survives_navigation_during_the_entry_read(
+    browser, serve, monkeypatch, tmp_path
+):
+    package = tmp_path / "output-package"
+    output_package(package, {"count": 2})
+    url = serve(
+        leaf_page("Page output", output_proof({"count": 3})), packages=(package,)
+    )
+    replacement = url.partition("?")[0] + "?replacement"
+    page = browser.unwatched.new_page()
+    observe_output_documents(page)
+    frame = page.main_frame
+    evaluate = frame.evaluate
+
+    def replace_during_read(expression):
+        # Keep the first read pending until navigation destroys its context.
+        patch.undo()
+        return evaluate("url => new Promise(() => location.replace(url))", replacement)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(frame, "evaluate", replace_during_read)
+            page.goto(url, wait_until="commit")
+            page.wait_for_url(replacement)
+        wait_until_ready(page)
+        assert [report["value"] for report in output_values(page)] == [
+            {"count": 2},
+            {"count": 3},
+        ]
+    finally:
+        close_render_page(page)
 
 
 @pytest.mark.parametrize("reader", ["page", "widgets"])

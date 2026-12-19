@@ -414,6 +414,19 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
+  /* The agent's reason for a row's place wraps onto a second line rather than losing
+     its end, which is usually what answering unblocks. */
+  .lf-fleet-sub-text[data-lf-reason] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .lf-fleet-row-sub:has([data-lf-reason]) {
+    align-items: flex-start;
+  }
+
   .lf-fleet-sub-age {
     flex: none;
     font: var(--lf-font-fine);

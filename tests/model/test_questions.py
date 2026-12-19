@@ -840,7 +840,7 @@ def test_a_page_listing_names_the_rows_on_me_holds():
                 "thread": "t",
             },
         ],
-        [{"id": "t", "title": None}],
+        [{"id": "t", "title": None, "last_unread": "r1"}],
     )
     assert on_me(page(context="route"), [*asked, titled]) == (
         [
@@ -859,7 +859,7 @@ def test_a_page_listing_names_the_rows_on_me_holds():
                 "thread": "t",
             },
         ],
-        [{"id": "t", "title": "Poll interval"}],
+        [{"id": "t", "title": "Poll interval", "last_unread": "r1"}],
     )
     # Read and resolved threads stay out of unread_threads.
     assert (

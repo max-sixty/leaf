@@ -52,6 +52,10 @@ PROBE_SOURCES = {
     if source != DRIVER_SOURCE
 }
 
+_RUNTIME_ENTRY = """() => {
+  const entry = document.querySelector('script[data-lf-entry]')?.dataset.lfEntry;
+  return entry ? new URL(entry, location.href).href : null;
+}"""
 _DRIVER_PRESENT = "() => Boolean(globalThis.__leafRenderDriver)"
 # Null when this document has no driver yet: one opened before the driver was installed.
 _LOAD_PROBES = "route => globalThis.__leafRenderDriver?.load(route) ?? null"
@@ -138,11 +142,19 @@ def is_runtime_entry(request) -> bool:
     The delivery's bootstrap marker precedes loadable resources. Read it without
     waiting for the parser: a classic authored script can also be named leaf.js.
     """
-    entry = request.frame.evaluate("""() => {
-      const entry = document.querySelector('script[data-lf-entry]')?.dataset.lfEntry;
-      return entry ? new URL(entry, location.href).href : null;
-    }""")
-    return request.url == entry
+    from playwright.sync_api import Error as PlaywrightError
+
+    frame = request.frame
+    while True:
+        try:
+            return request.url == frame.evaluate(_RUNTIME_ENTRY)
+        except PlaywrightError as error:
+            # A request can arrive during navigation. Read the marker in the new
+            # document if the frame survived, just as we read readiness there.
+            if frame.is_detached():
+                return False
+            if _DOCUMENT_REPLACED not in str(error):
+                raise
 
 
 def observe_output_documents(page) -> None:

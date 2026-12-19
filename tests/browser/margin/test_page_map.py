@@ -46,6 +46,7 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    tab_onto,
     told,
 )
 
@@ -1208,7 +1209,9 @@ def test_an_open_small_screen_map_reconciles_arriving_meanings(browser, serve):
     assert dialog.locator(".lf-page-map-list").evaluate(
         "list => list.scrollHeight > list.clientHeight"
     ), "the short dialog must exercise focus through an overflowing list"
-    page.keyboard.press("Tab")
+    # By keyboard, wherever the engine stops on the way: Firefox makes the overflowing
+    # list a Tab stop of its own between the search field and its first row.
+    tab_onto(actions.first)
     expect(actions.first).to_be_focused()
 
     append_carried_log_record(
@@ -1452,7 +1455,7 @@ def test_words_a_move_takes_from_the_page_map_come_back_with_its_next_opening(
 
     page.evaluate(
         """() => {
-          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() });
+          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() ?? null });
           window.cancelled = 0;
           const cancel = (event) => {
             if (event.navigationType !== 'traverse' || !event.cancelable) return;

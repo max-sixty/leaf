@@ -1,6 +1,7 @@
 /* This module owns captured presses for modifier aim, Design mode, and the target
- * picker, together with their synchronous aim, crosshair, and Design inspect paint.
- * Each claims a complete press before authored controls can act on it. */
+ * picker, together with their synchronous aim and crosshair paint and what the Design
+ * label names (annotations/design.js, `inspected`). Each claims a complete press before
+ * authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
@@ -15,7 +16,7 @@ import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { inspected } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
-import { clearAim, paintAim } from "../../readings/target-paint.js";
+import { paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne } from "../../lib/keeps.js";
@@ -145,19 +146,10 @@ export function createAim({
         : null;
     paintCrosshair(under && !leafSurface(under) ? under : null);
   }
-  // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
-  // `labelAim`), and again at each placement of the aim.
-  let placements = 0;
-  function paintInspect(target: ReturnType<typeof aimTarget>) {
-    if (!target) {
-      inspected.set(null);
-      return;
-    }
-    const name = target.anchor.name
-      ? `${target.anchor.name} · ${designName(target.element)}`
-      : designName(target.element);
-    inspected.set({ name, placed: ++placements });
-  }
+  // The design name stands at the aim box's corner, from where the aim stands
+  // (annotations/design.js, `AimLabel`), so each placement of the aim places it again.
+  const nameOf = ({ anchor, element }: AimTarget) =>
+    anchor.name ? `${anchor.name} · ${designName(element)}` : designName(element);
   function refreshAim() {
     refreshCrosshair();
     const target = aimTarget();
@@ -165,13 +157,10 @@ export function createAim({
     const at = pointerAt();
     const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
     paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const shown = target && paintAim(target.element, target.surface);
-    if (!shown) {
-      clearAim();
-      paintInspect(null);
-      return;
-    }
-    paintInspect(designMode.active() ? target : null);
+    const placed = paintAim(aimed, target?.surface);
+    inspected.set(
+      target && placed && designMode.active() ? { name: nameOf(target), placed } : null,
+    );
   }
   // The target a press names, with the row inside it the press landed on: a comment on a
   // target taller than the window stands where the user pointed (readings/pointed-place.js).

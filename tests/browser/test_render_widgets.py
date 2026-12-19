@@ -113,7 +113,6 @@ def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve
     `error` event, naming the chart, since the user seeing the box is not the author
     seeing it."""
     said = {
-        "bad-syntax": "Unexpected token",
         "bad-label": "ariaLabel",
         "bad-mark": "Plot.barz is not a function",
         "bad-drawn": "rather than Plot.plot(...)",
@@ -131,6 +130,14 @@ def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve
         ),
     )
     page = open_page(browser, serve(source))
+    # The parser's own words, as this engine's parser says them.
+    said["bad-syntax"] = page.evaluate(
+        """source => {
+          try { new Function(`return (\n${source}\n);`); }
+          catch (error) { return error.message; }
+        }""",
+        BAD_CHARTS["bad-syntax"],
+    )
     reports = {chart_id: f'<lf-chart id="{chart_id}"> failed: ' for chart_id in said}
     for chart_id, words in said.items():
         expect(page.locator(f"#{chart_id} .lf-error")).to_contain_text(words)

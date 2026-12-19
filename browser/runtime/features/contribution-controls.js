@@ -2,13 +2,20 @@
    keeps the control each surface presents for each entry, so a producer updates one
    registration whichever surface shows it.
 
-   Each surface draws its own control for an entry as a view, faces included
-   (`entryFace`, `contributionHostTag`): the margin's rail, the Page Map and the seat
-   beside a widget in a thread message (features/inline-contributions.js). One Mount on
-   each control runs its life here (`standContributionControl`): the surface writes its
-   host attributes, and the control stands as that surface's control for its entry while
-   it is drawn. A lookup with no surface named takes the margin's, then the Page Map's,
-   then the inline seat's.
+   Each surface draws its own control for an entry as a view: the margin's rail, the
+   Page Map and the seat beside a widget in a thread message
+   (features/inline-contributions.js). The view draws the control's element
+   (`contributionHostTag`), its face (`entryFace`) and every attribute it wears: the
+   entry's identity, role, state and relations, and the receipt the surface shows on it
+   (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
+   asks among its key scopes. One Mount on each control keeps what a view can't draw:
+   the control stands as that surface's control for its entry while it is drawn
+   (`standContributionControl`), a margin or inline control answers presses and the
+   margin's focus with its entry (`recordEntry`), and its receipt's arrival plays in
+   step on every control carrying it (`syncAgentArrival`). The arrival's mark and delay,
+   which only a clock can set, are the one thing this module writes on a control. A
+   lookup with no surface named takes the margin's, then the Page Map's, then the inline
+   seat's.
 
    Where the user goes when a contribution's controls change is one decision
    (`owedPlace`), read as a control stops standing, as one comes to stand, and by a
@@ -23,15 +30,19 @@
      a user the other dropped, whichever draws first.
    - Else the surface puts a user its draw dropped back itself, as a margin row does.
    Each surface puts the user on its controls its own way (`placeOnSurface`), as the
-   margin reveals the pin a hidden annotation layer hides.
+   margin reveals the pin a hidden annotation layer hides. A requested focus, its retry
+   as a surface stands the control, and the hand-offs of a following user from the
+   control that goes and to the one that comes run at the end of the script that set
+   them off (`afterScript`). Each waits for the control that some surface stands for
+   the contribution once that script's draws have committed.
 
-   A control a widget that asks the user contributes stands for the widget's question, so
-   it carries the question's name among its key scopes (state/questions/source.ts,
-   `questionScope`), and the question's digits answer it there as on the widget. */
+   A control a widget that asks the user contributes stands for the widget's question:
+   the contribution's reading names the question (features/contributions.js,
+   `question`), each surface draws its name among the control's key scopes, and the
+   question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
@@ -41,13 +52,10 @@ import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { afterScript } from "../base/rendering.js";
 import { inChrome } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
-import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
-import { declarationFor } from "../state/registry.js";
-import { questionScope } from "../state/questions/source.js";
 import { wordsText } from "../base/voice.js";
 
 
@@ -72,24 +80,6 @@ import { actionClass } from "../lib/control-faces.js";
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-// The question a contribution's source asks, where it is a widget that declares it asks
-// (`awaits`): the scope of that widget's question, `widget:<id>`.
-const askedBy = (source                ) =>
-  source?.id && declarationFor(source)?.awaits
-    ? questionScope(`widget:${source.id}`)
-    : null;
-
 // The control each surface stands for each entry of each contribution, while it does.
 const presented
 
@@ -101,6 +91,12 @@ const records = new WeakMap                         ();
  *  other entry a button, whichever surface draws it. */
 export const contributionHostTag = (record                         ) =>
   record.behavior === "status" ? "span" : "button";
+
+/** Has `control`, which a view draws for `record`, answer for it to presses and the
+ *  margin's focus (`contributionEntryRecord`), from the Mount on it (header). */
+export const recordEntry = (control         , record                ) => {
+  records.set(control, record);
+};
 
 export function contributionEntryRecord(control         ) {
   const record = records.get(control);
@@ -118,7 +114,6 @@ export function contributionEntrySource(control         ) {
 // The window lasts while a published workflow holds the claim: the first paint after
 // the workflows change drops each claim none of them holds, so the page keeps arrivals
 // only for unsettled updates, and a claim that comes back arrives anew.
-const agentWorkflowDescriptions = new WeakMap                           ();
 const claimArrivals = new Map                ();
 const controlArrivals = new WeakMap                 ();
 
@@ -135,21 +130,15 @@ function dropSettledClaims() {
   for (const claim of claimArrivals.keys())
     if (!held.has(claim)) claimArrivals.delete(claim);
 }
-function agentWorkflowDescription(control         ) {
-  let reading = agentWorkflowDescriptions.get(control);
-  if (!reading) {
-    reading = {
-      description: control.getAttribute("aria-description"),
-      stage: null,
-      word: null,
-      detail: null,
-    };
-    agentWorkflowDescriptions.set(control, reading);
-  }
-  return reading;
-}
 
-function syncAgentArrival(control         , receipt                             ) {
+/** Plays the arrival of the work `receipt` stands for on `control`, from the Mount on
+ *  it, in step with every other control carrying the same claim (above): a control
+ *  drawn partway through the arrival takes it up from there, and one drawn after it
+ *  ends plays none. */
+export function syncAgentArrival(
+  control         ,
+  receipt                             ,
+) {
   dropSettledClaims();
   if (!receipt || progressFace(receipt) !== "working") {
     control.removeAttribute("data-lf-agent-arrival");
@@ -175,148 +164,133 @@ function syncAgentArrival(control         , receipt                             
   );
 }
 
-function paintAgentDescription(control         ) {
-  const reading = agentWorkflowDescriptions.get(control);
-  const work = reading?.stage ? [reading.word?.text, reading.detail] : [];
-  keeps(
-    control,
-    "aria-description",
-    [reading?.description, ...work].filter(Boolean).join(" · ") || null,
-  );
-  // A margin entry wears the browser's own tooltip, which says its label, unless its face
-  // is that, as a reaction's emoji is, then its context line and what its contributor and
-  // its receipt say beyond them.
-  const record = records.get(control);
-  if (!record || !control.matches(".lf-margin-entry")) return;
-  const label = record.glyph === record.label ? null : record.label;
-  const context = record.context ? wordsText(record.context) : null;
-  const parts = [...new Set([label, context, record.title, ...work])];
-  keeps(
-    control,
-    "title",
-    parts
-      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
-      .join(" · ") || null,
-  );
-}
+// What a receipt says on a control while the agent is at work on it or a turn has
+// taken it in (`progressFace`): its workflow's word and the line the agent last wrote
+// on it. It says nothing in any other standing, where the face paints none.
+const receiptWork = (receipt                             , agent        ) =>
+  receipt && progressFace(receipt)
+    ? [workflowWord(receipt, agent)?.text ?? null, receipt.detail]
+    : [];
 
-function syncAgentDescriptionBase(control         , description               ) {
-  Object.assign(agentWorkflowDescription(control), { description });
-  paintAgentDescription(control);
-}
-
-function syncContributionAgentWorkflow(
-  control         ,
-  receipt                             ,
-) {
-  const paintedStage = progressFace(receipt);
-  syncAgentArrival(control, receipt);
-  const reading = agentWorkflowDescription(control);
-  keeps(control, "data-lf-agent-workflow", paintedStage || null);
-  Object.assign(
-    reading,
-    receipt && paintedStage
-      ? {
-          stage: paintedStage,
-          word: workflowWord(receipt, readAtom(agentAtom)),
-          detail: receipt.detail,
-        }
-      : { stage: null, word: null, detail: null },
-  );
-  paintAgentDescription(control);
-}
-
-// Whose word a reading is waiting on. Projection state like agent workflow, and written
-// the same way: the projection decides it, both surfaces paint the same attribute, and a
-// carrier that stops waiting loses it rather than keeping a stale colour. Only the
-// user's turn is named, because that is the one a page has to point at; a thread with
-// the agent already says so through pickup and work.
-function syncContributionTurn(control         , awaitsUser         ) {
-  keeps(control, "data-lf-turn", awaitsUser ? "user" : null);
-}
-
-export function presentContributionHost(
-  control         ,
-  record                ,
-  {
-    accessibleLabel = null,
-    relatedControlIds = [],
-    writesRelation = true,
-    writesSeat = true,
-  }              = {},
-) {
-  if (control instanceof HTMLButtonElement && record.behavior === "status")
-    throw new TypeError("A status margin entry needs a stable span host");
-  records.set(control, record);
-  keeps(control, "data-lf-margin-entry-key", record.key);
-  keeps(control, "data-lf-margin-entry-owner", record.owner || null);
-  keeps(control, "data-lf-behavior", record.behavior);
-  keeps(control, "data-lf-tone", record.tone);
-  keeps(control, "data-lf-rank", record.rank);
-  keeps(control, "data-lf-state", record.state);
-  keeps(control, "data-lf-offer", record.behavior === "status" ? "" : "button");
-  keeps(control, "aria-pressed", record.pressed);
-  keeps(control, "aria-busy", record.state === "busy" ? "true" : null);
-  const relation = record.relation;
-  if (writesRelation) {
-    keeps(
-      control,
-      "aria-expanded",
-      record.behavior === "disclosure" ? (relation?.expanded ?? false) : null,
-    );
-    keeps(
-      control,
-      "aria-controls",
-      relation?.kind === "element"
-        ? relation.id
-        : relation?.kind === "entries" && relatedControlIds.length
-          ? relatedControlIds.join(" ")
-          : null,
-    );
-    keeps(control, "aria-haspopup", relation?.popup || null);
-  }
-  if (control instanceof HTMLButtonElement) {
-    const wasStatus = control.getAttribute("role") === "status";
-    control.removeAttribute("role");
-    if (writesSeat && wasStatus) control.removeAttribute("tabindex");
-    if (control.type !== "button") control.type = "button";
-    // A pending action can be the user's retained place even while it refuses a
-    // second activation. Native disabled buttons cannot hold that place; the immutable
-    // record and registration enforce refusal while aria exposes it to the user.
-    if (control.disabled) control.disabled = false;
-    keeps(control, "aria-disabled", record.disabled);
-  } else if (record.behavior === "status") {
-    keeps(control, "role", "status");
-    control.removeAttribute("aria-disabled");
-    if (writesSeat) keeps(control, "tabindex", -1);
-  } else {
-    keeps(control, "role", "button");
-    keeps(control, "aria-disabled", record.disabled);
-    if (writesSeat) {
-      const target = nativeFocusTarget(control);
-      if (target.tabIndex < 0) target.tabIndex = 0;
-    }
-  }
-  keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
-  // The keys that answer its question with it where the user is now, as its face wears
-  // the first (`entryFace`).
-  keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
-  syncAgentDescriptionBase(control, record.description || null);
-}
-
-// A control's receipts are seat state, not entry semantics: the seat that shows a
-// control paints what its projection chose, on every pass, so a control keeps no
-// receipt from the seat or the projection it last stood in. A control a view draws
-// takes the host's and the receipts' writers from the Mount on it, which also stands
-// it on its surface (`standContributionControl`).
-export function presentContributionReceipts(
-  control         ,
+// A receipt's marks on a control from its words (`receiptWork`), which its description
+// says after what the control's own entry says of itself (`description`).
+const receiptMarks = (
   receipt                             ,
   awaitsUser         ,
-) {
-  syncContributionAgentWorkflow(control, receipt);
-  syncContributionTurn(control, awaitsUser);
-}
+  description               ,
+  work                            ,
+) => ({
+  "data-lf-agent-workflow": progressFace(receipt) ?? undefined,
+  "data-lf-turn": awaitsUser ? "user" : undefined,
+  "aria-description": [description, ...work].filter(Boolean).join(" · ") || undefined,
+});
+
+/** What a control says of the receipt its surface shows on it, as a view draws it:
+ *  the face of the agent's progress on it (`data-lf-agent-workflow`), whose turn it is
+ *  where that is the user's (`data-lf-turn`), and the receipt's word and line as its
+ *  description. A receipt is the surface's to show, not the entry's, so a control keeps
+ *  none from a surface it stood on before. */
+export const receiptAttributes = (
+  receipt                             ,
+  { awaitsUser = false, agent = "" }                                           = {},
+) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
+
+// The browser's own tooltip on an entry's control (`entryAttributes`, `titled`).
+const entryTitle = (record                , work                            ) => {
+  const parts = [
+    ...new Set([
+      record.glyph === record.label ? null : record.label,
+      record.context ? wordsText(record.context) : null,
+      record.title,
+      ...work,
+    ]),
+  ];
+  return (
+    parts
+      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
+      .join(" · ") || undefined
+  );
+};
+
+/** What an entry's control says beyond its face, as the view that draws it puts it on
+ *  the control (`h.attrs`), on every surface (header):
+ *  - the entry it stands for and its role: its key and owner, behavior, tone, rank and
+ *    state, its offer, whether it is pressed or busy, and whether it presses at all.
+ *    A span (`element`) that presses takes the role of a button, and a status that of
+ *    a status, out of the Tab order where the surface seats it (`seat`); a surface that
+ *    seats its own stops, as the rail's roving does its markers, says `seat: false`;
+ *  - its accessible name (`label`, else the entry's) and the keys that answer its
+ *    question with it where the user is now (`aria-keyshortcuts`), as its face wears
+ *    the first;
+ *  - what it opens (`relation`): a disclosure says whether it stands open, and it names
+ *    the element it controls, or the controls of the entries it relates to that the
+ *    surface draws (`related`, their ids). A surface that says what its own controls
+ *    open says `relation: false`;
+ *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
+ *    the entry's own `description` first;
+ *  - the browser's own tooltip (`titled`), where no Leaf tooltip names it: its label,
+ *    unless its face is that, as a reaction's emoji is, then its context line and what
+ *    its contributor and its receipt say beyond them. */
+export const entryAttributes = (
+  record                ,
+  {
+    element = contributionHostTag(record),
+    label = null,
+    related = [],
+    relation = true,
+    seat = true,
+    titled = true,
+    receipt = null,
+    awaitsUser = false,
+    agent = "",
+  }
+
+
+
+
+
+
+
+
+
+    = {},
+)                                     => {
+  const status = record.behavior === "status";
+  const opens = record.relation;
+  const work = receiptWork(receipt, agent);
+  return {
+    "data-lf-margin-entry-key": record.key,
+    "data-lf-margin-entry-owner": record.owner || undefined,
+    "data-lf-behavior": record.behavior,
+    "data-lf-tone": record.tone,
+    "data-lf-rank": record.rank,
+    "data-lf-state": record.state,
+    "data-lf-offer": status ? "" : "button",
+    "aria-pressed": record.pressed === null ? undefined : String(record.pressed),
+    "aria-busy": record.state === "busy" ? "true" : undefined,
+    // A pending action can be the user's retained place even while it refuses a second
+    // activation. A native disabled button cannot hold that place, so the immutable
+    // record and registration refuse the press while aria says so to the user.
+    "aria-disabled": status ? undefined : String(record.disabled),
+    role: element === "button" ? undefined : status ? "status" : "button",
+    tabindex: element === "button" || !seat ? undefined : status ? "-1" : "0",
+    "aria-label": label ?? record.accessibleLabel,
+    "aria-keyshortcuts": ariaKeys(record.keys),
+    ...(relation && {
+      "aria-expanded":
+        record.behavior === "disclosure" ? String(opens?.expanded ?? false) : undefined,
+      "aria-controls":
+        opens?.kind === "element"
+          ? opens.id
+          : opens?.kind === "entries" && related.length
+            ? related.join(" ")
+            : undefined,
+      "aria-haspopup": opens?.popup || undefined,
+    }),
+    ...receiptMarks(receipt, awaitsUser, record.description, work),
+    title: titled ? entryTitle(record, work) : undefined,
+  };
+};
 
 /** An entry's face as a view draws it: its icon, or its glyph where it has none, then
  *  its badges in one row on its top edge where it has any (`.lf-badges`, controls.css):
@@ -326,7 +300,7 @@ export function presentContributionReceipts(
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
  *  for a draft the user put away when nothing is unread, as the leaf's does; and its
  *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
- *  (`presentContributionHost`) for a keyboard someone attaches. Every surface draws its
+ *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */
 export const entryFace =      (
   h             ,
@@ -480,7 +454,6 @@ function trackContributionControl(
   key        ,
   control         ,
 ) {
-  keeps(control, KEY_SCOPE, askedBy(offered.source()));
   stoodFor.set(control, { surface, offered, key, at: targetPlace(offered) });
   let surfaces = presented.get(offered);
   if (!surfaces) {
@@ -525,7 +498,6 @@ function untrackContributionControl(
   if (controls?.get(key) !== control) return;
   const stood = stoodFor.get(control);
   controls.delete(key);
-  keeps(control, KEY_SCOPE, null);
   if (!stood || owedPlace(stood) !== "follow") return;
   const restore = holdFocus(control);
   if (!restore) return;
@@ -543,10 +515,10 @@ export const ContributionValue = Schema.declare(
 );
 
 /** The life of a control a surface's view draws for an entry, run by the Mount on the
- *  control from its draws' args (`changes`): `present` writes what the surface writes on
- *  the control and names the entry it stands for, if any, and the control stands as the
- *  surface's control for that entry until a draw names another or the view stops
- *  drawing it. */
+ *  control from its draws' args (`changes`): `present` keeps what the Mount keeps for
+ *  the surface (header) and names the entry the control stands for, if any, and the
+ *  control stands as the surface's control for that entry until a draw names another
+ *  or the view stops drawing it. */
 export const standContributionControl =    (
   surface         ,
   control         ,
@@ -571,10 +543,10 @@ export const standContributionControl =    (
 };
 
 // The Mount on a contributed control a surface's view draws (`contributedControl`): the
-// contribution owner's host attributes and the receipt the surface shows on it, before
-// the draw commits so a landing in that draw finds them, and the control standing as
-// the surface's for its entry while it is drawn.
-const PresentControl = Mount.make(
+// entry the control answers for, the arrival of the receipt the surface shows on it,
+// and the control standing as the surface's for its entry while it is drawn, before the
+// draw commits so a landing in that draw finds it standing.
+const StandControl = Mount.make(
   "ContributedControl",
   {
     args: {
@@ -584,35 +556,28 @@ const PresentControl = Mount.make(
       offer: ContributionValue,
       record: ContributionValue,
       receipt: Schema.NullOr(ContributionValue),
-      related: Schema.Array(Schema.String),
     },
     beforeCommit: true,
   },
   (control             , first, changes) =>
     standContributionControl(first.surface, control, changes, (args) => {
       const record = args.record              ;
-      presentContributionHost(control, record, { relatedControlIds: args.related });
-      presentContributionReceipts(control, args.receipt                   , false);
+      recordEntry(control, record);
+      syncAgentArrival(control, args.receipt                   );
       return { offered: (args.offer                     ).source(), key: record.key };
     }),
 );
 
-/** A press's marks without its offer, which the contribution owner writes on an
- *  entry's control with the rest of its host attributes (`presentContributionHost`). */
-export const withoutOffer = ({
-  "data-lf-offer": _offer,
-  ...marks
-}                        ) => marks;
-
 /** A contributed control as a surface's view draws it, keyed by `id` among the
  *  surface's controls: a status, which nothing presses, a span, and any other entry a
  *  button the surface hears pressed (`pressed`) and finds by `ref`, each wearing the
- *  entry's role, its face (`entryFace`) and the receipt the surface shows for it, and
- *  standing as the surface's control for the entry while it is drawn. A disclosure among
- *  the contribution's entries names the elements of those it relates to that the
- *  surface draws (`related`, an entry's element id, or null where the surface doesn't
- *  draw it). The surface adds the rest of what it puts on the control (`attrs`, and a
- *  `focusin` it hears). */
+ *  entry's face (`entryFace`) and what it says of the entry and of the receipt the
+ *  surface shows for it (`entryAttributes`, in the words `agent` names the agent by),
+ *  with its contribution's question among its key scopes, and standing as the surface's
+ *  control for the entry while it is drawn. A disclosure among the contribution's
+ *  entries names the elements of those it relates to that the surface draws (`related`,
+ *  an entry's element id, or null where the surface doesn't draw it). The surface adds
+ *  the rest of what it puts on the control (`attrs`, and a `focusin` it hears). */
 export function contributedControl     (
   h             ,
   {
@@ -620,6 +585,7 @@ export function contributedControl     (
     offer,
     record,
     receipt,
+    agent,
     id,
     attrs,
     related,
@@ -637,40 +603,42 @@ export function contributedControl     (
 
 
 
+
    ,
 ) {
-  const present = PresentControl({
-    surface,
-    offer,
-    record,
-    receipt,
-    related:
-      record.relation?.kind === "entries"
-        ? record.relation.keys.flatMap(
-            (key) => related({ owner: record.owner, key }) ?? [],
-          )
-        : [],
-  });
+  const stand = StandControl({ surface, offer, record, receipt });
+  const marks = {
+    ...entryAttributes(record, {
+      related:
+        record.relation?.kind === "entries"
+          ? record.relation.keys.flatMap(
+              (key) => related({ owner: record.owner, key }) ?? [],
+            )
+          : [],
+      receipt,
+      agent,
+    }),
+    [KEY_SCOPE]: offer.question ?? undefined,
+    ...attrs,
+  };
   const face = entryFace(h, record);
   if (contributionHostTag(record) === "span") {
     const span = h.span
       .key(id)
-      .attrs(
-        withoutOffer(offerAttributes("span", actionClass("entry", "lf-margin-entry"))),
-      )
-      .attrs(attrs);
+      .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
+      .attrs(marks);
     return (focusin === undefined ? span : span.on("focusin", focusin))
-      .onMount(present)
+      .onMount(stand)
       .children(face);
   }
   const button = h.button
     .key(id)
     .ref(ref)
-    .attrs(withoutOffer(pressAttributes("entry", "lf-margin-entry")))
-    .attrs(attrs);
+    .attrs(pressAttributes("entry", "lf-margin-entry"))
+    .attrs(marks);
   return (focusin === undefined ? button : button.on("focusin", focusin))
     .on("click", pressed)
-    .onMount(present)
+    .onMount(stand)
     .children(face);
 }
 
@@ -721,7 +689,6 @@ export const contributionHasCurrentLocation = (offered                    ) =>
 
 /** Lets go of every control a contribution that leaves stood for. */
 export function forgetContributionControls(offered                    ) {
-  for (const control of presentedControls(offered)) keeps(control, KEY_SCOPE, null);
   presented.delete(offered);
 }
 

@@ -35,6 +35,7 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
+    allow_clipboard,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -67,7 +68,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import focus_rings, threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
@@ -638,7 +639,7 @@ def _tab_walk(page, stem):
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
     ".lf-fp-chooser > select",
-    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
+    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -686,7 +687,7 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, On Me's chooser, preview diagnostics in About, and Versions
+    # The leaf's menu, On Me's chooser, the preview's facts in About, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
@@ -696,7 +697,7 @@ def _each_aim_surface(page, page_dir):
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
     menu.locator('[data-lf-row="inspection"]').click()
-    preview = page.get_by_role("button", name="Copy Preview diagnostics", exact=True)
+    preview = page.get_by_role("button", name="Copy Preview", exact=True)
     expect(preview).to_be_visible()
     yield
     page.keyboard.press("Escape")
@@ -1028,7 +1029,7 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
     """The copied address opens the viewed version and passage in a fresh browser."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url + "&view=reading#p30")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     expect(page).not_to_have_url(re.compile(r"[?&]t="))
     page.reload()
     wait_until_ready(page)
@@ -1179,7 +1180,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     # The search names its results by element reference rather than an aria-controls
     # IDREF, so the relationship is read where assistive technology reads it, from
     # Chromium's accessibility tree.
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
     finally:

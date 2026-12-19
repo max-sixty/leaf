@@ -589,7 +589,8 @@ export const walkTarget = <T>(
 };
 
 // Put the user on `row`, a landing of the walk `id`, and say where it stands among the
-// rows `position` reads, as `rowWalk` describes.
+// rows `position` reads, as `rowWalk` describes. A landing whose `position` reads null,
+// as a list in the panel's own view does, gives no `list`, which only a position uses.
 export function landOn(
   row: HTMLElement,
   {
@@ -603,7 +604,7 @@ export function landOn(
     id: string;
     noun: string;
     position: () => ReturnType<typeof listWalkPosition>;
-    list: () => WalkEnds;
+    list?: (() => WalkEnds) | undefined;
     landed?: ((row: HTMLElement) => void) | undefined;
     scroll?: boolean;
   },
@@ -617,7 +618,7 @@ export function landOn(
       const at = position();
       return at ? { ...at, noun: at.noun ?? noun } : null;
     },
-    { list },
+    { list: list ?? null },
   );
   if (row !== was) landed?.(row);
 }

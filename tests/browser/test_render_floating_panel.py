@@ -39,8 +39,10 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
+    PASTE_PNG,
     PREVIEW,
     accessible_tree,
+    allow_clipboard,
     clocked,
     close_panel_menu,
     consume_browser_errors,
@@ -86,6 +88,7 @@ from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import (
+    devtools,
     open_on_me,
     panel_tab,
 )
@@ -119,7 +122,7 @@ def hold_page_motion(page):
     """Hold every animation on the page where it starts, so a test that seeks the
     panel's fold reads the motion at the progress it sets however slow the host is.
     Returns the CDP session, which must stay alive for the hold to last."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Animation.enable")
     session.send("Animation.setPlaybackRate", {"playbackRate": 0})
     return session
@@ -1238,7 +1241,8 @@ HELD_READING = """() => {
     const r = node.getBoundingClientRect();
     return [r.left, r.top, r.right, r.bottom];
   };
-  const title = document.querySelector('.lf-fp-head .lf-fp-title');
+  const title = document.createRange();
+  title.selectNodeContents(document.querySelector('.lf-fp-head .lf-fp-title'));
   return {
     message: [...view.querySelectorAll('.lf-msg-head > *, .lf-msg-body')].map(box),
     title: box(title),
@@ -1329,9 +1333,16 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
     settled(page)
     head = page.locator(".lf-fp-head")
-    assert head.evaluate("h => h.scrollWidth <= h.clientWidth"), head.evaluate(
-        "h => [h.scrollWidth, h.clientWidth]"
+    # Nothing in the head stands past its edge, read from the boxes: where a press
+    # reaches into the head's end padding, as Linux's wider system font makes the row at
+    # 260 px, Firefox's scroll width adds that padding after it and Chromium's stops at
+    # the padding's edge.
+    past = head.evaluate(
+        """h => [...h.querySelectorAll("*")]
+          .filter((n) => n.getBoundingClientRect().right > h.getBoundingClientRect().right)
+          .map((n) => n.getAttribute("class") ?? n.tagName)"""
     )
+    assert past == [], past
     card = page.locator(".lf-fp-card").bounding_box()
     selectors = (
         ".lf-fp-back",
@@ -1681,13 +1692,13 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     says what the link grants. The rows that copy which Leaf or session runs the page
     stand in About this page alone, so the menu stays short."""
     page = floating(browser, serve(LONG_PAGE))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
     assert preview_parts(row)[-1].startswith("Grants access")
     expect(menu.locator('.lf-fp-item[data-lf-row="inspection"]')).to_have_count(1)
-    expect(menu.locator('.lf-fp-item[data-lf-row="layer"]')).to_have_count(0)
+    expect(menu.locator('.lf-fp-item[data-lf-row="leaf"]')).to_have_count(0)
     row.click()
     panel_settled(page, open=False)
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Link copied"))
@@ -1918,10 +1929,13 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     expect(field(page)).to_have_js_property("value", draft)
     assert field(page).evaluate("(el, original) => el === original", editor)
     assert field(page).evaluate("el => el.selectionStart") == caret
+    # Back into the field by keyboard from wherever the close left focus, stepping back
+    # through the panel's row rather than out of the document and round, which Firefox
+    # re-enters past a first stop in a shadow tree.
     for _ in range(12):
         if field(page).evaluate("el => el.matches(':focus')"):
             break
-        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
     expect(field(page)).to_be_focused()
     page.keyboard.type("!")
     assert field(page).evaluate("el => el.value") == draft[:caret] + "!" + draft[caret:]
@@ -2216,7 +2230,7 @@ def threads_rows(page):
     return page.locator(f"{panel_view('threads')} .lf-fp-thread")
 
 
-HOVER_LIT = "() => [...(CSS.highlights.get('lf-mark-hover') ?? [])].map(String)"
+LIT = "() => [...(CSS.highlights.get('lf-mark-lit') ?? [])].map(String)"
 MARKED_ROW = re.compile(r"\blf-mark-hover\b")
 
 
@@ -2244,7 +2258,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     before = page.evaluate(boxes)
 
     kickoff.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
 
     words = page.evaluate(
@@ -2258,7 +2272,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(words["x"], words["y"])
     expect(lunch).to_have_class(MARKED_ROW)
     expect(kickoff).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     entry = page.evaluate(
         """() => {
@@ -2272,12 +2286,12 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
 
@@ -2285,24 +2299,24 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     # and its row in Threads.
     marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
     marker.focus()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
     rows.nth(1).focus()
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
     # resting on the margin entry gives way to the keys moving on through Threads.
     marker.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     page.keyboard.press("ArrowUp")
     expect(rows.nth(1)).to_be_focused()
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
@@ -3854,10 +3868,23 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     assert alpha < 0.7, f"the resting status reads at {alpha:.0%} of ink"
     page.emulate_media(reduced_motion="no-preference")
     sheen(True)
-    # Forced colours drop the mask but keep the animation, so the words stay whole.
+    # Forced colours drop the mask but keep the animation, so the words stay whole. The
+    # page opens under them, as a user's does: Firefox keeps a running animation's
+    # keyframes when a change of media changes which `@keyframes` apply, so a sheen
+    # already running takes the forced face only when it next starts.
     page.emulate_media(forced_colors="active")
-    sheen(False)
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        """() => document
+          .querySelector('.lf-fp-field .lf-compose-placeholder-words')
+          ?.getAnimations()
+          .some((a) => a.animationName === 'lf-sheen' && a.playState === 'running')"""
+    )
+    assert words.evaluate("node => getComputedStyle(node).maskImage") == "none"
     page.emulate_media(forced_colors="none")
+    page.reload()
+    wait_until_ready(page)
     sheen(True)
     # The running sheen takes the new scheme's ink as the scheme changes: Chromium
     # resolved a keyframe's `light-dark()` ink once, leaving dark words on the dark panel.
@@ -4150,7 +4177,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     page, but never the page's link, which grants access."""
     url = serve(LONG_PAGE)
     page = floating(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     render_floating_panel.raised_from(page)
     field(page).click()
     page.keyboard.type("x")
@@ -4166,10 +4193,11 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
     assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
-    assert "\nrevision: 1\n" in raised
+    assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
-    layer = next(block for block in details if block.startswith("Leaf layer\n"))
-    assert "\nrevision: 2\n" in layer
+    shown = next(block for block in details if block.startswith("Page version\n"))
+    assert "\nrevision: r2\n" in shown
+    assert any(block.startswith("Leaf version\n") for block in details)
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 
 
@@ -4505,13 +4533,18 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
     assert on_page is not None, "the page's field ends in a press and its key"
     page.keyboard.press("t")
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, "Reply stands where the page's press does"
+    # Either engine moves a box by at least its layout unit (1/64 px in Chromium, 1/60 px
+    # in Firefox), but Firefox reads an edge through float32, so an edge that holds still
+    # can read a hundred-thousandth of a pixel off.
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
+        "Reply stands where the page's press does"
+    )
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(field(page)).not_to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, (
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
         "Reply stands there once the user has stepped out of the reply"
     )
 
@@ -5361,8 +5394,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
 
 def test_versions_travel_opens_in_the_panel(browser, serve):
     """Version travel opens Versions over the leaf's menu, whatever route asks for it:
-    the menu's row, which names the key as keys, apart from its value, and that key.
-    It lists each version with its note, marks the one shown, and travels to another."""
+    the menu's row, which names the key as keys, apart from its value, once focus
+    leaves the menu's search, and that key. It lists each version with its note, marks
+    the one shown, and travels to another."""
     url = serve(LONG_PAGE)
     stamp_page(
         serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "two"
@@ -5372,6 +5406,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="versions"]')
     expect(row.locator(".lf-fp-value")).to_have_text(re.compile(r"^v\d+$"))
+    page.keyboard.press("Shift+Tab")
     keys = row.locator(".lf-binding-sequence")
     expect(keys.locator("kbd.lf-key-badge")).to_have_text(["g", "V"])
     expect(keys).to_have_attribute("aria-label", "g then V")
@@ -5626,7 +5661,7 @@ def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     navigation route on desktop too (Search page, Page Map, Resume writing, Align current
     item at top) so mouse users can discover them without knowing their keys."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
-    expect(page.locator(".lf-fp-row > button:not(.lf-fp-expand)")).to_have_count(1)
+    expect(page.locator(".lf-fp-row > button")).to_have_count(1)
     menu = panel_menu(page)
     drawn = menu.locator(".lf-fp-chevron").evaluate_all(
         """chevrons => chevrons.map(c => {
@@ -6812,18 +6847,12 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
         # heard the key, as the browser's paste comes after its listeners, so the
         # upload and the thumbnail are that key's rendering.
         page.evaluate(
-            """encoded => document.addEventListener('keydown', function paste(event) {
+            f"""encoded => document.addEventListener('keydown', function paste(event) {{
               if (event.key !== 'v') return;
               document.removeEventListener('keydown', paste, true);
               event.preventDefault();
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-              document.querySelector('.lf-fp-field leaf-text').dispatchEvent(
-                new ClipboardEvent('paste', {
-                  bubbles: true, cancelable: true, clipboardData: transfer,
-                }));
-            }, true)""",
+              ({PASTE_PNG})(document.querySelector('.lf-fp-field leaf-text'), {{encoded}});
+            }}, true)""",
             base64.b64encode(picture).decode(),
         )
         with page.expect_response(lambda response: response.url.endswith("/api/media")):
@@ -7086,7 +7115,7 @@ def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, ser
 
 
 # How far the field's first line of words and the more-room mark stand below the box's
-# top edge as drawn, and how opaque the mark is.
+# top edge as drawn, and whether the mark is offered.
 BELOW_THE_EDGE = r"""() => {
   const edge = document.querySelector('.lf-fp-card').getBoundingClientRect().top;
   const host = document.querySelector('.lf-fp-field leaf-text');
@@ -7095,7 +7124,7 @@ BELOW_THE_EDGE = r"""() => {
   return {
     words: words.getBoundingClientRect().top - edge,
     mark: mark.getBoundingClientRect().top - edge,
-    opacity: Number(getComputedStyle(mark).opacity),
+    offered: getComputedStyle(mark).visibility === 'visible',
   };
 }"""
 
@@ -7212,7 +7241,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         page.keyboard.type(line)
     settled(page)
     three = page.evaluate(BELOW_THE_EDGE)
-    assert three["opacity"] == 0, three
+    assert not three["offered"], three
     top = page.locator(".lf-fp-field").bounding_box()["y"]
     page.keyboard.press("Shift+Enter")
     page.wait_for_function(
@@ -7227,7 +7256,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         [three["words"], three["mark"]], abs=1
     ), drawn
     settled(page)
-    assert page.evaluate(BELOW_THE_EDGE)["opacity"] == 1
+    assert page.evaluate(BELOW_THE_EDGE)["offered"]
     four_top = page.locator(".lf-fp-field").bounding_box()["y"]
     page.keyboard.press("Backspace")
     page.wait_for_function(
@@ -7241,13 +7270,13 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
-    assert drawn["opacity"] == 0, drawn
+    assert not drawn["offered"], drawn
     settled(page)
     rest = page.evaluate(BELOW_THE_EDGE)
     assert [rest["words"], rest["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), rest
-    assert rest["opacity"] == 0, rest
+    assert not rest["offered"], rest
     # Typing in Menu search shrinks the list in one frame with no transition too.
     page.locator(".lf-fp-leaf").click()
     settled(page)
@@ -7298,13 +7327,9 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     assert frame["lineCount"] == 4, frame
     assert frame["lastLineBottom"] <= frame["overflowBottom"] + 0.5, frame
     finish_panel_transitions(page)
-    before_send = page.evaluate("""() => {
-      const el = document.querySelector('.lf-fp-expand');
-      const style = getComputedStyle(el);
-      return {visibility: style.visibility, opacity: Number(style.opacity)};
-    }""")
-    assert before_send == {"visibility": "visible", "opacity": 1}, before_send
-    field(page).click()
+    page.locator(".lf-fp-expand").hover()
+    expect(page.locator(".lf-fp-expand")).to_have_css("opacity", "1")
+    field(page).focus()
     hold_panel_height(page)
     page.keyboard.press("Enter")
     pause_panel_transitions(page)
@@ -7313,12 +7338,48 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
       const style = getComputedStyle(el);
       return {
         visibility: style.visibility,
-        opacity: Number(style.opacity),
         transitions: el.getAnimations().filter(a => a instanceof CSSTransition).length,
       };
     }""")
-    assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
+    assert mark == {"visibility": "hidden", "transitions": 0}, mark
     finish_panel_transitions(page)
+
+
+def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
+    """Less room over a draft taller than the field's cap keeps the caret at the draft's
+    end in view in every frame, from the first, so the words never drop and jump back. The
+    bounds the motion lifts end with it, before the field is laid out at the height of the
+    whole draft, which would scroll it to its top."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    while not field(page).evaluate("box => box.scrollTop > 100"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("Another line")
+    settled(page)
+    expand = page.locator(".lf-fp-expand")
+    expand.click()
+    settled(page)
+    assert field(page).evaluate("box => box.scrollTop") == 0
+    page.evaluate("""() => {
+      const panel = document.querySelector('.lf-floating-panel');
+      const box = panel.querySelector('.lf-fp-field leaf-text');
+      new MutationObserver(() => {
+        if (!panel.hasAttribute('data-lf-expand-motion')) window.landed = box.scrollTop;
+      }).observe(panel, {attributeFilter: ['data-lf-expand-motion']});
+      // Hears each size after the field's own observer, as the frame is about to paint.
+      window.hidden = 0;
+      new ResizeObserver(() => {
+        const below = box.scrollHeight - box.clientHeight - box.scrollTop;
+        window.hidden = Math.max(window.hidden, below);
+      }).observe(box);
+    }""")
+    expand.click()
+    settled(page)
+    assert page.evaluate("hidden") <= 1
+    assert page.evaluate("landed") > 90
+    assert field(page).evaluate("box => box.scrollTop") > 90
 
 
 def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serve):
@@ -7431,9 +7492,18 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
               const items = root.querySelectorAll('.cm-line:has(.lf-md-marker)');
               return [...items].map((line) => {
                 const mark = line.querySelector('.lf-md-marker');
+                // The words' text nodes, as the message's are read: a range bounded
+                // by the marker's element gets a rect for the marker's box too in
+                // Firefox, a line tall at the marker's end.
+                const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+                const texts = [];
+                while (walk.nextNode())
+                  if (mark.compareDocumentPosition(walk.currentNode)
+                      & Node.DOCUMENT_POSITION_FOLLOWING && !mark.contains(walk.currentNode))
+                    texts.push(walk.currentNode);
                 const words = document.createRange();
-                words.setStartAfter(mark);
-                words.setEnd(line, line.childNodes.length);
+                words.setStart(texts[0], 0);
+                words.setEnd(texts.at(-1), texts.at(-1).length);
                 const rows = [...words.getClientRects()];
                 // The marker is the item's box's, the nearest list item holding the line.
                 let item = line;

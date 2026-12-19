@@ -116,7 +116,12 @@ import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { changeResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
-import { pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
+import {
+  landSend,
+  pinnedReply,
+  scrollThreadIntoView,
+  SendFootSchema,
+} from "./reply-landing.js";
 import {
   messageWithId,
   SAY_BOX,
@@ -242,6 +247,10 @@ const Asked = Schema.Struct({
   act: Schema.Literals(["answer", "start", "end", "unread"]),
   n: Schema.Number,
 });
+// A send from the card's own reply box, which the Mount lands once the card draws the
+// reading it sent into (`sent`): where the box stood as the user sent, numbered so each
+// send lands once.
+const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
 const HelpersSchema = strictRef((value)                   => isObject(value));
 
 const CardRef = Html.ref("ThreadCard.node", "div");
@@ -406,6 +415,7 @@ const CardWork = Mount.makeStream(
       arrived: Schema.Boolean,
       awaited: Schema.NullOr(Schema.String),
       asked: Schema.NullOr(Asked),
+      sent: Schema.NullOr(Sent),
     },
   },
   (node             , args, changes) =>
@@ -531,6 +541,8 @@ const CardWork = Mount.makeStream(
               });
             let drawnFrom                = null;
             let drawnHeld = false;
+            // The send from the card's box last landed (`sent`).
+            let landed = args.sent?.n ?? 0;
 
             // The reading the card last measured.
             let decided                       = null;
@@ -617,8 +629,11 @@ const CardWork = Mount.makeStream(
               // anchoring and a send's landing hold the page still.
               if (next.shown !== was.shown && !boxed(next))
                 replyShrink(replyRow())?.cancel();
-              // What the view drew, read after its draw (answers.ts, `drawing`). The
-              // panel's view lands it, and the card then fits its answer (`settle`).
+              // What the view drew, read after its draw (answers.ts, `drawing`). A send
+              // from the card's own box lands on the reading it drew, while the user
+              // stands in the card where the send left them (reply-landing.js,
+              // `landSend`). The panel's view lands what it drew, and the card then fits
+              // its answer (`settle`).
               const from = next.shown ?? next.reading;
               if (from !== drawnFrom && transcript()) {
                 const model = next.shown ?? plain(next.reading);
@@ -628,6 +643,11 @@ const CardWork = Mount.makeStream(
                 );
                 drawnFrom = from;
                 drawnHeld = model.held;
+                const sent = next.sent;
+                if (sent && sent.n !== landed) {
+                  landed = sent.n;
+                  if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+                }
                 if (panel) {
                   panel.drawn(key);
                   settle();
@@ -888,8 +908,10 @@ const ThreadCardNoDeps = Html.component({
     seen: Schema.Boolean,
     // Whether this opening offers Next unread, in a head line (`CardWork`).
     unreadSeat: Schema.Boolean,
-    // The latest press the card's Mount answers (`Asked`).
+    // The latest press the card's Mount answers (`Asked`), and the latest send from its
+    // reply box it lands (`Sent`).
     asked: Schema.NullOr(Asked),
+    sent: Schema.NullOr(Sent),
     // Whether the card's view has drawn the thread, so what it draws next arrives.
     arrived: Schema.Boolean,
   }),
@@ -911,6 +933,7 @@ const ThreadCardNoDeps = Html.component({
     seen: false,
     unreadSeat: false,
     asked: null,
+    sent: null,
     arrived: false,
   }),
   update: {
@@ -989,6 +1012,10 @@ const ThreadCardNoDeps = Html.component({
             : $.model;
         case "RequestedEditLast":
           return $.run(EditMessage.make({ id: event.id }));
+        case "ReplySent":
+          return $.evolve({
+            sent: (was) => ({ foot: event.foot, n: (was?.n ?? 0) + 1 }),
+          });
         default:
           return $.model;
       }
@@ -1061,6 +1088,7 @@ const ThreadCardNoDeps = Html.component({
             arrived: model.arrived,
             awaited: awaited?.label ?? null,
             asked: model.asked,
+            sent: model.sent,
           }),
         )
         // The view draws once the card's acts stand, in the flush after its node.

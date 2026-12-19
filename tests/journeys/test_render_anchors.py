@@ -29,6 +29,7 @@ from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
     WORDS_RANGE,
+    allow_clipboard,
     command_reference_rows,
     compare_with,
     consume_browser_errors,
@@ -59,7 +60,7 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
 
@@ -182,7 +183,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     url = live_url(serve(document()))
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
@@ -370,11 +371,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     wait_for_revision(page, 5)
     copy("#plain", document_controls, plain)
 
-    touch_context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    touch_context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     touch = open_page(browser, url, context=touch_context)
     # A finger shows no intent before it lands, so the corner control stays hidden, and
@@ -435,7 +437,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
-    cdp = touch_context.new_cdp_session(touch)
+    cdp = devtools(touch)
     assert frame
     x, y = frame["x"] + frame["width"] - 60, frame["y"] + 20
     cdp.send(

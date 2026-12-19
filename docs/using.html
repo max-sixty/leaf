@@ -489,8 +489,15 @@
                   dashes attach detail. Words the agent wrote sit upright; Leaf’s own
                   observations sit in italic. A pointer resting on a truncated line
                   shows it whole, and the leaf’s menu holds the full sentence for the
-                  keyboard and touch; a folded panel shows notices beside the leaf;
-                  screen readers still hear notices while you type.
+                  keyboard and touch; screen readers still hear notices while you type.
+                </p>
+                <p id="panel-line-folded">
+                  <strong>Folded panel.</strong> With no line to write in, the leaf
+                  shows words over the page only where nothing else tells you: why a
+                  press did nothing (<em>No open threads</em>), what it did out of sight
+                  (<em>Draft kept</em>), or what changed while you were away. It leaves
+                  out what you watched happen, such as a thread you resolved or a page
+                  update.
                 </p>
               </details>
             </section>
@@ -519,8 +526,8 @@
               <h2>Notices</h2>
               <p id="updates-notices-lede">
                 Notices stand in the panel’s line for four seconds (or until your next
-                input for an undo or action response) and announce to screen readers;
-                simultaneous news combines into one line.
+                input for an undo or action response) and announce to screen readers.
+                News the leaf’s dot and count already show is announced only.
               </p>
               <table id="updates-notice-kinds" class="site-compact">
                 <thead>
@@ -546,12 +553,25 @@
                   <tr id="updates-notice-input">
                     <td>New On Me, 2 new On Me</td>
                     <td>
-                      Something new waits on you (a thread question or added choice).
+                      Something new waits on you (a thread question or added choice)
+                      <lf-gloss class="note-cue"
+                        >Announced only<span popover
+                          >Shown on screen by the leaf’s count.</span
+                        ></lf-gloss
+                      >
                     </td>
                   </tr>
                   <tr id="updates-notice-failure">
                     <td>Not answered</td>
-                    <td>The harness reports that a response failed.</td>
+                    <td>
+                      The harness reports that a response failed
+                      <lf-gloss class="note-cue"
+                        >Announced only<span popover
+                          >Your update goes back on On Me, so the leaf’s count shows
+                          it.</span
+                        ></lf-gloss
+                      >
+                    </td>
                   </tr>
                   <tr id="updates-notice-version">
                     <td>Updated to v4</td>
@@ -927,9 +947,11 @@
               </tbody>
             </table>
             <p id="navigation-context">
-              <kbd>?</kbd> opens the command reference for the current context; menu
-              rows show their own shortcuts. On touch screens, use thread titles,
-              markers, Page Map and the <a href="#phone-scope">leaf’s menu</a>. The
+              <kbd>?</kbd> opens the command reference for the current context. A menu
+              row shows its shortcut only where that key works from where you are, so
+              none while you type in the menu’s search. On touch screens, use thread
+              titles, markers, Page Map and the <a href="#phone-scope">leaf’s menu</a>.
+              The
               <a href="/how-it-works/#navigation-tab-rule">movement rules</a>
               distinguish walks that wrap from lists that stop.
             </p>

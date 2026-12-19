@@ -168,17 +168,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   KeyScope,
-  sameAddress,
 
 
 } from "../dom/keyboard/key-reading.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { contents } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
+import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
@@ -1083,7 +1081,10 @@ export function createUndo({
         widget,
       },
     ]);
-    getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
+    getService(Notifications).notice("Edit discarded", {
+      about: "edit",
+      press: offerUndo(attempt),
+    });
   }
   keepDiscardsWith(keepDiscard);
   // Its row among the page's controls says how long ago the gesture it takes was made,
@@ -1101,12 +1102,6 @@ export function createUndo({
       const event = next(get);
       return event ? ago(get, event.ts) : "";
     },
-    // The key that runs it now, as every page command's row shows its own.
-    shortcut: (get) =>
-      (keyReading(get)?.reading.bindings ?? [])
-        .filter(({ to }) => sameAddress(to, UNDO))
-        .slice(0, 1)
-        .map(({ binding }) => spell(binding)),
     group: "page",
     offered: () => true,
     disabled: (get) => !savedReadingSettled(get) || !available(get),

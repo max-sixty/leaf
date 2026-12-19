@@ -63,6 +63,24 @@ def test_console_finding_drops_pre_27_3_webkit_interactive_widget_error():
     assert console_finding(other) == said(other.text)
 
 
+def test_console_finding_leaves_firefox_s_own_code_to_the_browser():
+    """A warning Firefox files under its own code, as Playwright's driver forcing layout
+    early, is no finding of the page's; the same warning filed under the page is."""
+    text = '[JavaScript Warning: "Layout was forced before the page was fully loaded.'
+    browser_s = SimpleNamespace(
+        type="warning",
+        text=text,
+        location={"url": "chrome://juggler/content/content/main.js"},
+    )
+    page_s = SimpleNamespace(
+        type="warning", text=text, location={"url": "http://127.0.0.1:1/"}
+    )
+    assert console_finding(browser_s) is None
+    assert console_finding(page_s) == Finding(
+        "console-warning", values={"text": text, "url": "http://127.0.0.1:1/"}
+    )
+
+
 def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):
     """A page that repaints its ledger forever cannot keep a false fact alive forever."""
 

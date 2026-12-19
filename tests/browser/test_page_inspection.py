@@ -6,6 +6,7 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     holding,
     http_error_console,
@@ -13,6 +14,7 @@ from render_harness import (
     panel_control,
     panel_menu,
     panel_view,
+    refuse,
     stamp_page,
     wait_for_revision,
 )
@@ -32,7 +34,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         head="<style>#last { color: var(--lf-muted); }</style>",
     )
     page = open_page(browser, serve(source, packages=()))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     before = page.locator("main").evaluate(
@@ -65,7 +67,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     assert report["current_view"]["observed_at"]
     identity = report["current_view"]["identity"]
     assert identity["delivery"]["runtime"]
-    assert identity["layer"]["fingerprint"]
+    assert identity["layer"]["generation"]
     assert "t=" not in identity["url"]
     assert identity["browser"]["user_agent"] == page.evaluate("navigator.userAgent")
     assert report["current_view"]["checks"] is not None, report["current_view"].get(
@@ -95,26 +97,26 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     # The same dialog combines the page's identity, which copies as text of its own.
     with subtests.test("Leaf version"):
         version = dialog.get_by_label("Leaf version", exact=True)
-        expect(version).to_contain_text("Revision")
         dirty = version.locator("dt", has_text="Dirty").locator("+ dd")
         if dirty.count():
             assert dirty.text_content() in ("Yes", "No")
-        fp = version.locator("dt", has_text="Fingerprint").locator(
+        served = version.locator("dt", has_text="Runtime").locator(
             "+ dd .lf-inspection-fact-value"
         )
-        expect(fp).to_have_text(identity["layer"]["fingerprint"])
-        fp.hover()
-        version.get_by_role("button", name="Copy Fingerprint", exact=True).click()
+        expect(served).to_have_text(identity["delivery"]["runtime"])
+        served.hover()
+        version.get_by_role("button", name="Copy Runtime", exact=True).click()
         page.wait_for_function(
             "expected => navigator.clipboard.readText().then(text => text === expected)",
-            arg=identity["layer"]["fingerprint"],
+            arg=identity["delivery"]["runtime"],
         )
-        dialog.get_by_role("button", name="Copy Leaf version", exact=True).click()
+    with subtests.test("page version"):
+        dialog.get_by_role("button", name="Copy Page version", exact=True).click()
         page.wait_for_function(
-            "navigator.clipboard.readText().then(text => text.startsWith('Leaf layer'))"
+            "navigator.clipboard.readText().then(text => text.startsWith('Page version'))"
         )
         copied = page.evaluate("navigator.clipboard.readText()")
-        assert "revision: 1" in copied
+        assert "revision: r1" in copied
     with subtests.test("rendering environment"):
         pre = dialog.locator('[aria-label="rendering environment"]')
         expect(pre.locator("code.language-json")).not_to_have_attribute(
@@ -261,7 +263,7 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
         nonlocal chunk_requests
         chunk_requests += 1
         if chunk_requests == 1:
-            route.abort("failed")
+            refuse(route)
         else:
             route.continue_()
 
@@ -269,7 +271,6 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
     page.route("**/runtime/panel/page-inspection.js", fail_first_chunk)
 
     panel_control(page, "inspection").click()
-    consume_browser_errors(page, "net::ERR_FAILED")
     expect(page.locator(".lf-inspection-dialog")).to_have_count(0)
     errors_row = panel_menu(page).locator('[data-lf-row="errors"]')
     expect(errors_row.locator(".lf-fp-error-dot")).to_be_visible()

@@ -17,6 +17,8 @@ import {
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
 import { normalizeContributionReading } from "../base/contribution-model.js";
+import { declarationFor } from "../state/registry.js";
+import { questionScope } from "../state/questions/source.js";
 import type {
   ContributionModel,
   ContributionReading,
@@ -31,6 +33,9 @@ type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
 export type ContributionOffer = ContributionModel & {
   source: () => ContributionSource;
+  // The key scope of the question the contribution's source asks, where it asks one
+  // (`askedBy`), which every control drawn for it carries among its key scopes.
+  question: string | null;
 };
 export type ContributionSource = {
   key: string;
@@ -63,8 +68,19 @@ type ContributionRegistration = {
   unregister: () => void;
 };
 const text = (value: unknown) => String(value ?? "").trim();
+// The question a contribution's source asks, where it is a widget that declares it asks
+// (`awaits`): the scope of that widget's question, `widget:<id>`.
+const askedBy = (source: Element | null) =>
+  source?.id && declarationFor(source)?.awaits
+    ? questionScope(`widget:${source.id}`)
+    : null;
 function readPublication(
-  offered: { key: string; read: () => ReadingOptions; activate: Activate | undefined },
+  offered: {
+    key: string;
+    read: () => ReadingOptions;
+    activate: Activate | undefined;
+    source: () => Element | null;
+  },
   source: () => ContributionSource,
 ) {
   const declared = offered.read();
@@ -79,6 +95,7 @@ function readPublication(
     key: offered.key,
     reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
     source,
+    question: askedBy(offered.source()),
   });
   return { reading, readingActions, model };
 }
@@ -121,7 +138,10 @@ export function registerContribution({
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;
   const sourceCapability = () => offered;
-  const publication = readPublication({ key: owner, read, activate }, sourceCapability);
+  const publication = readPublication(
+    { key: owner, read, activate, source: sourceOf },
+    sourceCapability,
+  );
 
   const entry = (entryKey: string) =>
     offered.reading.entries.find((candidate) => candidate.key === entryKey) ?? null;

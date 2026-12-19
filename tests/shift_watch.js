@@ -113,8 +113,9 @@
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
 // own box, such as the label a growing button centres, by an amount between the moves
-// of that box's two edges (`innerReflow`). Its continued lifetime never owns unrelated
-// page movement. A script re-times motion by cancelling
+// of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
+// is credited with the move of the edge it keeps its distance from (`frameOf`). Its
+// continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
 // an effect and beginning another in its place in the same task. The new effect
 // continues that motion where it has the cancelled effect's target and moving
 // properties, ends at the same values in its last keyframe, and starts within a pixel
@@ -172,9 +173,11 @@
 // Its moves in that frame stand only where Chrome reports painting them, as every move
 // did before runs. A scroll moves a landmark on screen and not in layout, and these
 // comparisons read a move as the landmark's own where both its screen and its layout
-// positions changed. In a frame that scrolls, the two can change for different
-// reasons: a sticky track whose own scroller scrolls as the page scrolls past it
-// moves on screen by its scroll and in layout by its sticking. Chrome removes
+// positions changed by more than the credits explain. In a frame that scrolls, the two
+// can change for different reasons: a sticky track whose own scroller scrolls as the
+// page scrolls past it moves on screen by its scroll and in layout by its sticking, and
+// words in a scroller an animation shrinks move in layout with the box and on screen by
+// the scroll that keeps their end in view (`uncredited`). Chrome removes
 // scrolling from what it reports. Scroll anchoring, holding the page still as content
 // above grows, changes the root's offset too, so it puts every landmark the root holds
 // on Chrome's report for that frame.
@@ -870,6 +873,32 @@ export function watchShifts({
   };
   const boxes = (nodes) =>
     new Map([...nodes].map((node) => [node, node.getBoundingClientRect()]));
+  // What a `clip-path` leaves of a box on screen, which it clips with all it holds,
+  // out-of-flow boxes included: an `inset()` cuts the border box by its insets, so a
+  // visually hidden box's `inset(50%)` leaves nothing, and any other shape is read as
+  // the border box, which holds it. Null where no clip-path stands.
+  const shapeClip = (style, rect, scaleX, scaleY) => {
+    if (style.clipPath === "none") return null;
+    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
+    const sides = inset
+      ? inset[1]
+          .split(/\s+round\s/)[0]
+          .trim()
+          .split(/\s+/)
+      : [];
+    const [top = "0", right = top, bottom = top, left = right] = sides;
+    const cut = (value, size, scale) => {
+      const length = parseFloat(value);
+      if (!Number.isFinite(length)) return 0;
+      return value.endsWith("%") ? (length / 100) * size : length * scale;
+    };
+    return {
+      left: rect.left + cut(left, rect.width, scaleX),
+      top: rect.top + cut(top, rect.height, scaleY),
+      right: rect.right - cut(right, rect.width, scaleX),
+      bottom: rect.bottom - cut(bottom, rect.height, scaleY),
+    };
+  };
   // A field's painted holder is a surface in its own right. Pure coordinate
   // containers paint no box; their children keep their independently protected
   // controls and reading landmarks even when carrier coordinates are rebased.
@@ -2006,6 +2035,7 @@ export function watchShifts({
       const hasBox = !range && node.getClientRects().length > 0;
       const position = hasBox ? style.position : "static";
       const clipping = clippingAxes(style);
+      const shape = hasBox ? shapeClip(style, rect, scaleX, scaleY) : null;
       const axes =
         node instanceof Element &&
         (node.scrollLeft ||
@@ -2084,6 +2114,10 @@ export function watchShifts({
         opacity: style.opacity,
         clipsX: hasBox && clipping.x,
         clipsY: hasBox && clipping.y,
+        shapeLeft: shape?.left ?? null,
+        shapeTop: shape?.top ?? null,
+        shapeRight: shape?.right ?? null,
+        shapeBottom: shape?.bottom ?? null,
         scrollportY: hasBox && ["auto", "scroll", "hidden"].includes(style.overflowY),
         paddingTop: range ? null : pixels(style.paddingTop),
         paddingBottom: range ? null : pixels(style.paddingBottom),
@@ -3395,6 +3429,12 @@ export function watchShifts({
     ) {
       const style = paintAt(parent, at);
       if (style.opacity === "0") return { paintable: false, visible: false };
+      if (style.shapeLeft !== null) {
+        left = Math.max(left, style.shapeLeft);
+        right = Math.min(right, style.shapeRight);
+        top = Math.max(top, style.shapeTop);
+        bottom = Math.min(bottom, style.shapeBottom);
+      }
       if (escaped && parent === containing) escaped = false;
       if (!escaped && parent !== node) {
         if (style.clipsX) {
@@ -3416,8 +3456,9 @@ export function watchShifts({
       }
     }
     const visible = right > left && bottom > top;
-    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts:
-    // the glyphs past it are not painted, so they cannot leave a region.
+    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts,
+    // and a clip-path on it or any box holding it (`shapeClip`): the glyphs past it are
+    // not painted, so they cannot leave a region.
     return {
       paintable: true,
       visible,
@@ -4102,6 +4143,44 @@ export function watchShifts({
   // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.
+  //
+  // A frame sized by the animated box inside it moves what is pinned to its edges, as a
+  // panel's corner mark rides the edge its card grows (`frameOf`). A pinned box keeps its
+  // distance from one edge, so its move must match that edge's.
+  const frameOf = (target, element, axis, from, to) => {
+    const size = axis === "left" ? "width" : "height";
+    const change = (box) => {
+      const before = boxAt(box, from),
+        after = boxAt(box, to);
+      return before && after ? after[size] - before[size] : NaN;
+    };
+    const holding = ancestryAt(element, to);
+    const grown = change(target);
+    let box = target;
+    while (box && !holding.includes(box)) {
+      const parent = boxParent(box, to);
+      if (
+        !parent ||
+        !inFlow(box, from) ||
+        !inFlow(box, to) ||
+        parent !== boxParent(box, from) ||
+        !(Math.abs(change(parent) - grown) < 1)
+      )
+        return null;
+      box = parent;
+    }
+    const pinned = (at) => {
+      const path = ancestryAt(element, at);
+      const inside = path.slice(0, Math.max(0, path.indexOf(box)));
+      const outermost = inside.findLast(
+        (held) => paintAt(held, at).position !== "static",
+      );
+      return outermost && paintAt(outermost, at).position === "absolute";
+    };
+    return box && paintAt(box, to).position !== "static" && pinned(from) && pinned(to)
+      ? box
+      : null;
+  };
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {
     const resizing = [...new Set(animations.map(continued))].filter(
       (animation) =>
@@ -4111,15 +4190,14 @@ export function watchShifts({
     if (!resizing.length) return;
     const held = ancestryAt(element, from),
       holding = ancestryAt(element, to);
-    const holders = resizing.filter(
+    const sources = resizing.filter(
       ({ effect: { target } }) =>
         target !== node &&
-        held.includes(target) &&
-        holding.includes(target) &&
+        held.includes(target) === holding.includes(target) &&
         paintAt(target, from)?.display !== "contents" &&
         paintAt(target, to)?.display !== "contents",
     );
-    if (!holders.length) return;
+    if (!sources.length) return;
     const first = restingLayout(node, from),
       last = restingLayout(node, to);
     if (!first || !last) return;
@@ -4131,16 +4209,19 @@ export function watchShifts({
     ]) {
       const moved = last[axis] - first[axis] - motion[axis];
       if (Math.abs(moved) < 1) continue;
-      for (const animation of holders) {
-        const target = animation.effect.target;
+      for (const animation of sources) {
+        const source = animation.effect.target;
         const inline =
-          (paintAt(target, to)?.writingMode === "horizontal-tb") === (axis === "left");
+          (paintAt(source, to)?.writingMode === "horizontal-tb") === (axis === "left");
         const sizes = [
           axis === "left" ? "width" : "height",
           inline ? "inlineSize" : "blockSize",
         ];
         const properties = effectProperties(animation);
         if (!properties.some((property) => sizes.includes(property))) continue;
+        const pinned = !holding.includes(source);
+        const target = pinned ? frameOf(source, element, axis, from, to) : source;
+        if (!target) continue;
         const before = layoutAt(target, from),
           after = layoutAt(target, to);
         if (!before || !after) continue;
@@ -4157,9 +4238,12 @@ export function watchShifts({
         // `change` farther.
         const own = boxes.get(target)[axis];
         const head = after[axis] - before[axis] - own;
+        const rides = pinned
+          ? [head, head + change].some((edge) => Math.abs(moved - edge) < 1)
+          : between(moved, head, head + change);
         const rejection = !between(head, 0, -change)
           ? { reason: "source-carried" }
-          : !between(moved, head, head + change)
+          : !rides
             ? { reason: "receiver-movement-mismatch" }
             : unplacedBy(element, target, to, axis);
         if (rejection) {
@@ -4471,6 +4555,14 @@ export function watchShifts({
     width: rect.width,
     height: rect.height,
   });
+  // Whether a landmark moved, in layout (`laid`) and on screen (`drawn`), by a pixel more
+  // than the credits explain in each. Layout coordinates remove scrolling, so there the
+  // animation credit alone answers for a landmark an animated box carries while its
+  // scroller scrolls.
+  const uncredited = (laid, drawn, scroll, motion) =>
+    Math.abs(laid) >= 1 &&
+    Math.abs(laid - motion) >= 1 &&
+    Math.abs(drawn - scroll - motion) >= 1;
   // Compares each protected node read at frame `to` with its reading at the frame
   // `from` gives it, crediting `animations` across them, less the displacement
   // `permitted` holds for it, and keeps each uncredited move of a node `judged` accepts
@@ -4597,14 +4689,20 @@ export function watchShifts({
             continue;
           const x =
             carriedBy(previousRect, currentRect, "x") !== 0 &&
-            Math.abs(layoutLeft - nextLeft) >= 1 &&
-            Math.abs(
-              currentRect.left - previousRect.left - scroll.left - motion.left,
-            ) >= 1;
+            uncredited(
+              nextLeft - layoutLeft,
+              currentRect.left - previousRect.left,
+              scroll.left,
+              motion.left,
+            );
           const y =
             carriedBy(previousRect, currentRect, "y") !== 0 &&
-            Math.abs(layoutTop - nextTop) >= 1 &&
-            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
+            uncredited(
+              nextTop - layoutTop,
+              currentRect.top - previousRect.top,
+              scroll.top,
+              motion.top,
+            );
           if (!x && !y) continue;
           const fromPaint = paintState(node, previousRect, around[before].at);
           const toPaint = paintState(node, drawnRect, around[after].at);
@@ -4874,12 +4972,15 @@ export function watchShifts({
       const motion = animationMotion(node, typing.at, painted, typing.moving);
       const x =
         carriedBy(before, after, "x") !== 0 &&
-        Math.abs(from.left - to.left) >= 1 &&
-        Math.abs(after.left - before.left - scroll.left - motion.left) >= 1;
+        uncredited(
+          to.left - from.left,
+          after.left - before.left,
+          scroll.left,
+          motion.left,
+        );
       const y =
         carriedBy(before, after, "y") !== 0 &&
-        Math.abs(from.top - to.top) >= 1 &&
-        Math.abs(after.top - before.top - scroll.top - motion.top) >= 1;
+        uncredited(to.top - from.top, after.top - before.top, scroll.top, motion.top);
       if (!x && !y) continue;
       const field = name(typing.field),
         place = name(node);
@@ -5093,9 +5194,12 @@ export function watchShifts({
       read(nativePerformance.now());
       drained(through);
     };
-    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
-    // child frame (`display: none`), leaving it zero-sized.
-    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
+    // Firefox stops requestAnimationFrame, IntersectionObserver and resize in a child
+    // frame its embedding page hides (`display: none`) and tells the frame nothing, so
+    // only the frame's size, zero, says it is hidden: read here, and on a task while
+    // the judgement waits.
+    const unsized = () => window !== top && (!innerWidth || !innerHeight);
+    if (document.hidden || unsized()) {
       unseen();
       return Promise.resolve();
     }
@@ -5134,6 +5238,13 @@ export function watchShifts({
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);
+        // The interval bounds only how soon a frame hidden meanwhile ends its wait.
+        const sized = () => {
+          if (complete) return;
+          if (unsized()) leftScreen();
+          else nativeTask(sized, 100);
+        };
+        nativeTask(sized, 100);
       }
       const finish = () => {
         if (complete) return;

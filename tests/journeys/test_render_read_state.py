@@ -246,7 +246,9 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
+    # Firefox scrolls the box to the focused leaf, so the box is put back at its top.
     _leaf(child).focus()
+    page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
     _open_first_unread(page, child)
     _still_unread(page, child)
 

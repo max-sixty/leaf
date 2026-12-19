@@ -32,8 +32,11 @@
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
    (`ShowFailure`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render check all
-   report through the same page-level evidence. Do not catch an error merely to stamp
-   readiness or continue accounting for pending attempts.
+   report through the same page-level evidence. The log keeps the first report of each
+   fault, told by its context, message and throw site (`exceptionSite`), up to 20, so
+   a failure that repeats each tick adds one event however its stack grows. Do not
+   catch an error merely to stamp readiness or continue accounting for pending
+   attempts.
 
    A fault that leaves part of the page not working as authored, such as the tab icon,
    an interaction demo that fails to load or run a command, or a code block that fails
@@ -59,7 +62,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
-import { exceptionText } from "../lib/exception.js";
+import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
@@ -663,11 +666,12 @@ function createServerClient({
     if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
     else reportedPrimitives.add(String(reason));
     const text = exceptionText(reason, context);
-    window.lfDocumentLifetime.whenActive(`report ${text}`, () => {
+    const site = exceptionSite(reason, context);
+    window.lfDocumentLifetime.whenActive(`report ${site}`, () => {
       console.error(`leaf: ${text}`);
       if (config.offlineInteractive) return;
-      if (reportedErrors.has(text) || reportedErrors.size >= 20) return;
-      reportedErrors.add(text);
+      if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
+      reportedErrors.add(site);
       postEventFn({
         kind: "error",
         text,

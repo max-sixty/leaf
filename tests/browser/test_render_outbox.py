@@ -49,6 +49,8 @@ from render_harness import (
     expect_panel_says,
     expect_questions_answered,
     fetch_whole_state,
+    heard_draft,
+    heard_draft_settled,
     held_frames,
     hold_routes,
     holding,
@@ -1731,9 +1733,11 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    with page.expect_event("requestfailed", lambda request: request == held[0].request):
-        cut.restore()
-        told(page)  # a complete state accounts A and projects A+B before release
+    cut.restore()
+    told(page)  # a complete state accounts A and projects A+B before release
+    # The route still holds A's answer, so the trip ends only once the page has ended
+    # A's POST without it.
+    round_trip(page)
     assert page.eval_on_selector_all(
         "#col-done > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]
@@ -2414,6 +2418,10 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     one.keyboard.press("Meta+Enter")
     round_trip(one)
     expect(two.locator(body)).to_have_text("Rewritten.")
+    # The second tab hears the save from the log and the settled edit from its drafts
+    # in two reads; an editor opened between them stands on the generation the second
+    # read settles, which closes it.
+    heard_draft_settled(two, "widget:edit:note-cli")
 
     draft_control(two, "edit", "note-cli").click()
     editor = two.locator("lf-draft leaf-text")
@@ -2430,6 +2438,40 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     press_draft_control(two, "cancel", "note-cli")
     expect(editor).to_have_count(0)
     assert two.locator(body).inner_text() == authored
+
+
+def test_an_editor_opened_before_the_drafts_read_settles_the_save_stays_open(
+    browser, serve
+):
+    """A tab hears another tab's save of a draft edit in two reads: the log's, which
+    draws the saved words, and its drafts', which settles the sent generation. An editor
+    opened between them opens on the saved words, and the settlement of what was already
+    saved takes nothing from it: the editor stays open until the user closes it."""
+    url = serve(UNDO_PAGE)
+    one = open_page(browser, url)
+    two = open_page(browser, url)
+    body = "lf-draft .lf-draft-body"
+
+    draft_control(one, "edit", "note-cli").click()
+    write(one.locator("lf-draft leaf-text"), "Rewritten.")
+    heard_draft(two, "widget:edit:note-cli", "Rewritten.")
+    held = []
+    two.route("**/api/drafts", held.append)
+    one.keyboard.press("Meta+Enter")
+    round_trip(one)
+    expect(two.locator(body)).to_have_text("Rewritten.")
+
+    draft_control(two, "edit", "note-cli").click()
+    editor = two.locator("lf-draft leaf-text")
+    expect(editor).to_be_focused()
+    two.unroute("**/api/drafts")
+    for route in held:
+        route.continue_()
+    heard_draft_settled(two, "widget:edit:note-cli")
+    told(two)
+    expect(editor).to_have_count(1)
+    expect(editor).to_have_js_property("value", "Rewritten.")
+    expect(editor).to_be_focused()
 
 
 def test_a_withdrawal_is_heard_by_a_tab_reading_a_later_version(browser, serve):

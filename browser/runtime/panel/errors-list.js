@@ -59,7 +59,7 @@ const report = (row          , details        ) =>
     [
       `Leaf error: ${row.message}`,
       `raised: ${new Date(row.at).toISOString()}`,
-      ...(row.revision === null ? [] : [`revision: ${row.revision}`]),
+      ...(row.revision === null ? [] : [`revision: r${row.revision}`]),
       row.stack,
     ].join("\n"),
     details,

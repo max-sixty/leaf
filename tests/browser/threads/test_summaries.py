@@ -428,8 +428,12 @@ def test_previous_progress_messages_can_fold_without_summary_prose(browser, serv
         for box in (label_box, control_box):
             assert bounds["x"] <= box["x"]
             assert box["x"] + box["width"] <= bounds["x"] + bounds["width"]
+        # Whole: the paragraph that lays out the label's lines holds them. The label is
+        # inline, which has no client box to measure against: Chromium reads both of
+        # its sizes as 0, and Firefox its scroll size as its words' width.
         assert label.evaluate(
-            "e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight"
+            "e => { const p = e.parentElement;"
+            " return p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight; }"
         )
     expand.focus()
     page.keyboard.press("Enter")

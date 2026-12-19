@@ -395,13 +395,16 @@ def blurs(box):
 def watch_handover(box):
     """Whether the user, once the field `box` they write in goes, is in the comment box
     drawn afresh before the task that took the field away ends, so no key they type
-    meanwhile lands anywhere else (`handed_over`). It hears the field go by the blur
-    Chromium fires as it removes a focused node, and reads where focus stands at each
-    turn of that task's microtasks."""
+    meanwhile lands anywhere else (`handed_over`). It hears the field go by the
+    mutation records of each tree it stands in, which both engines deliver before that
+    task ends (Firefox fires no blur as it removes a focused node), and reads where
+    focus stands at each turn of the task's microtasks from then on."""
     box.evaluate(
         """field => {
           window.lfHandover = null;
-          field.addEventListener("blur", () => {
+          const gone = new MutationObserver(() => {
+            if (field.isConnected) return;
+            gone.disconnect();
             let turns = 0;
             const look = () => {
               const now = document.activeElement;
@@ -410,7 +413,11 @@ def watch_handover(box):
               else window.lfHandover = false;
             };
             look();
-          }, { once: true });
+          });
+          for (let root = field.getRootNode(); ; root = root.host.getRootNode()) {
+            gone.observe(root, { childList: true, subtree: true });
+            if (!(root instanceof ShadowRoot)) break;
+          }
         }"""
     )
 

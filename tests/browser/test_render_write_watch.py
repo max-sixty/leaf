@@ -8,6 +8,8 @@ from render_harness import (
     take_browser_errors,
 )
 
+from leaf_dev.browser import devtools
+
 
 def test_child_list_restatements_are_judged_across_one_delivery(browser):
     page = browser.new_page()
@@ -235,7 +237,7 @@ def test_shadow_observation_does_not_retain_discarded_components(browser):
       window.retainedRoot = root;
       window.discardedRoot = new WeakRef(root);
     }""")
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     try:
         session.send("HeapProfiler.collectGarbage")
         # A detached root the page still owns remains watched, including closed roots.

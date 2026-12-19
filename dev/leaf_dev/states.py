@@ -3179,9 +3179,9 @@ def pane_focused(page: Page) -> None:
     page.locator("#sort-source").focus()
 
 
-def aim_cut_by_pane(page: Page) -> None:
-    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
-    the pane cuts the aim where it cuts the paragraph."""
+def over_note_cut_by_pane(page: Page) -> None:
+    """The pointer over the source note, whose top the source pane has scrolled out of
+    view."""
     page.locator("#sort-source").evaluate(
         """source => {
           const note = document.getElementById('sort-source-note');
@@ -3192,10 +3192,25 @@ def aim_cut_by_pane(page: Page) -> None:
     box = page.locator("#sort-source").bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + 120, box["y"] + 20)
+
+
+def aim_cut_by_pane(page: Page) -> None:
+    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
+    the pane cuts the aim where it cuts the paragraph."""
+    over_note_cut_by_pane(page)
     page.keyboard.down("Alt")
     page.wait_for_function(
         "() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')"
     )
+
+
+def design_label_cut_by_pane(page: Page) -> None:
+    """Design mode's name under the pointer, over a paragraph whose top a workspace pane
+    has scrolled out of view: the name stands inside the corner of what shows, and the
+    pane cuts it where it cuts the paragraph."""
+    over_note_cut_by_pane(page)
+    page.keyboard.press("l")
+    expect(page.locator(".lf-inspect")).to_contain_text("sort-source-note")
 
 
 def agent_at_work(page: Page) -> None:
@@ -3400,6 +3415,13 @@ def more_menu(page: Page) -> None:
     over the page's controls, the field its search and the tabs at its foot."""
     open_menu(page)
     page.locator(".lf-fp-menu").wait_for()
+
+
+def menu_search(page: Page) -> None:
+    """The leaf's menu with the caret in its search, as the leaf opens it: the search
+    keeps every letter for its words, so no row shows a key."""
+    more_menu(page)
+    page.locator(".lf-fp-search").click()
 
 
 def capture_menu(page: Page) -> None:
@@ -4659,6 +4681,7 @@ STATES = (
         window=WINDOWS["phone"],
     ),
     State("plan-more", "review-a-plan", more_menu),
+    State("plan-menu-search", "review-a-plan", menu_search),
     State("plan-capture", "review-a-plan", capture_area),
     State(
         "plan-capture-drag",
@@ -4960,6 +4983,7 @@ STATES = (
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),
     State("sort-aim-cut", "rust-sort", aim_cut_by_pane),
+    State("sort-design-label-cut", "rust-sort", design_label_cut_by_pane),
     # Each page the corpus composes, as it loads, named after its file.
     *(State(source.stem, source.stem) for source in corpus_sources()),
 )

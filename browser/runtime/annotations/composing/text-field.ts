@@ -520,19 +520,14 @@ class LeafText extends HTMLElement {
   #end = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
+  // Scrolls in the delivery itself, which comes before the frame paints: a measure asked
+  // of the editor here runs in the next frame, and a box closing over the field would
+  // draw one frame with the caret's row cut off.
   #sizes = sizeObserver(() => {
     const content = this.#content;
-    if (content.kind === "view" && content.view.hasFocus)
-      content.view.requestMeasure({
-        key: this,
-        read: () =>
-          this.#rowTravel(
-            content.module,
-            content.view,
-            content.view.state.selection.main.head,
-          ),
-        write: (travel) => moveScrollerBy(this, travel),
-      });
+    if (content.kind !== "view" || !content.view.hasFocus) return;
+    const { module, view } = content;
+    moveScrollerBy(this, this.#rowTravel(module, view, view.state.selection.main.head));
   });
 
   // How far the host scrolls to show the row holding `pos` whole, its leading as well
@@ -652,7 +647,11 @@ class LeafText extends HTMLElement {
       if (overlapsAcross(rect, square)) reading.corner = true;
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
-    for (const line of view.contentDOM.children) {
+    // A quote's or a list item's box holds its lines and is as wide as the field, so the
+    // lines are read wherever they stand.
+    for (const line of view.contentDOM.querySelectorAll(
+      ".cm-line, .lf-md-formula-block",
+    )) {
       const block = line.getBoundingClientRect();
       if (block.bottom <= top || block.top >= box.bottom) continue;
       const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;

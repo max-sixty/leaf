@@ -124,10 +124,10 @@ import {
 } from "./state/context.js";
 import {
   AnchoredCommentBox,
-  BoxLeaving,
+  BoxStands,
   CommentSeat,
+  LeaveBox,
 } from "./annotations/composing/anchored-comment-box.js";
-import { Leave } from "./records/dialog-opening.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -196,7 +196,7 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedMap: { key: Schema.Number },
   // The image viewer opened as `key` has closed.
   ClosedViewer: { key: Schema.Number },
-  // A close put the comment box away with a user to hand on.
+  // A close put the comment box away.
   LeftBox: {},
 });
 
@@ -298,13 +298,12 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
-    // Where the close that put the comment box away hands on the user it held, once
-    // that close's draw has committed (annotations/composing/anchored-comment-box.js;
-    // records/dialog-opening.js, `Leave`). Either way the landing takes focus off a
-    // field the draw hid, so it names no layer to blur.
-    leaving: {
-      provider: BoxLeaving,
-      onChange: (landing) => (landing ? ChromeMessage.LeftBox() : undefined),
+    // Whether the comment box stands. Its going is how the chrome hears a close put the
+    // box away, and the user the box held is handed on once that close's draw has
+    // committed (annotations/composing/anchored-comment-box.js, `LeaveBox`).
+    box: {
+      provider: BoxStands,
+      onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
     },
     reactions: RaisedReactions,
   },
@@ -322,8 +321,7 @@ export const ChromeRoot = Html.component({
         : $.model,
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
-    LeftBox: ($) =>
-      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
+    LeftBox: ($) => $.run(LeaveBox.make({})),
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>

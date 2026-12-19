@@ -157,7 +157,9 @@ function createErrorsService({
       unsaid = [];
     }
     if (say) unsaid.push(message);
-    const stack = new Error(message).stack ?? "";
+    // Firefox ends a stack with a line break, which would open a blank line after it
+    // wherever the stack is joined to other text, as a copied error is.
+    const stack = (new Error(message).stack ?? "").trimEnd();
     record("error", { message, stack });
     publish([
       Object.freeze({

@@ -508,7 +508,7 @@ export function discardRewrite(ending: RewriteEnding) {
 export function keepRewrite(ending: RewriteEnding) {
   if (rewriteUnchanged(ending.id, ending.said)) return discardRewrite(ending);
   finish(ending, false, false, null);
-  getService(Notifications).notice("Edit kept");
+  getService(Notifications).notice("Edit kept", { about: "edit" });
 }
 
 /** Save: words the message already says close the editor and send nothing; any others

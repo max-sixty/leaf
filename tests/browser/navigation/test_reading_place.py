@@ -1841,6 +1841,9 @@ def test_the_menu_keeps_its_place_when_a_revision_shortens_the_words_it_held(
     )
     context = browser.new_context(has_touch=True)
     page = open_page(browser, live_url(serve(source)), context=context)
+    # The words stand below the window as the page opens, and a press there reaches
+    # Firefox nowhere: bring them into view first, as the reader's scroll does.
+    page.locator("#remembered").scroll_into_view_if_needed()
     point = word_point(page.locator("#remembered"), "keeps")
     page.mouse.click(point["x"], point["y"])
     held = page.evaluate(

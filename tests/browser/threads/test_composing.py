@@ -44,7 +44,7 @@ from browser.threads import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered, wait_for_probe
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -602,7 +602,7 @@ def test_a_pointer_send_finishes_the_words_an_input_method_holds(browser, serve)
           return ended;
         }"""
     )
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
     ime.send(
         "Input.imeSetComposition",
         {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},

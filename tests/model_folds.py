@@ -328,7 +328,6 @@ def _fold(
         revisions=frozenset(parsed),
         revision=readings.__getitem__,
         registry=registry,
-        layer_of=lambda _revision: registry["$layer"],
         stored_data=lambda: data,
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),

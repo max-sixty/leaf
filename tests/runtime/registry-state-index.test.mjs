@@ -1,9 +1,9 @@
-/* The one traversal of `verbs`, and the layer it belongs to.
+/* The one traversal of `verbs`, and the registry it belongs to.
 
-   Derived state declarations belong to one complete registry, named by its layer's
-   identity. Warming the index must not make a later layer inherit the declarations of
-   the one before it, and verbs of both writers contribute while only recorded
-   declarations contribute owner selectors.
+   Derived state declarations belong to one complete registry. Warming the index must
+   not make a later registry inherit the declarations of the one before it, and verbs
+   of both writers contribute while only recorded declarations contribute owner
+   selectors.
 
    The vocabulary is stated here rather than loaded, so what the index returns is caused
    by these declarations and by nothing else a page might have vendored. */
@@ -60,8 +60,6 @@ test("authoring selectors and shared facts never enter widget state", () => {
   );
 });
 
-// The identity is the index's cache key, and in the product it is a content
-// fingerprint, so no two vocabularies here share one either.
 test("both writers contribute, and only recorded declarations own a selector", () => {
   load("writers", {
     "lf-index-action": {
@@ -91,7 +89,7 @@ test("both writers contribute, and only recorded declarations own a selector", (
   );
 });
 
-test("a later layer inherits nothing from the index warmed before it", () => {
+test("a later registry inherits nothing from the index warmed before it", () => {
   load("warmed", {
     "lf-index-gone": {
       verbs: { set: { record: {} } },

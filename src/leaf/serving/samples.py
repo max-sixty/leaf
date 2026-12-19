@@ -169,7 +169,7 @@ class Samples:
             events,
             holder,
             template,
-            artifact.registry,
+            executing(artifact).registry,
             {name: reading["contract"] for name, reading in data["sources"].items()},
         )
         return template["document"].data, seeded

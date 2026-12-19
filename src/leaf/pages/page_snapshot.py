@@ -89,7 +89,9 @@ class PageSnapshot:
         return self.context.revision(revision)
 
     def layer(self, revision: int | None) -> dict:
-        return self.context.layer_of(revision)
+        if revision in (None, self.active_revision()):
+            return self.candidate.registry["$layer"]
+        return page_layer(self.page_dir, revision)
 
     def events(self) -> list[dict]:
         return list(self.context.events)
@@ -220,11 +222,6 @@ def capture_page_snapshot(
                 shown if number == revision else read_revision(page_dir, number)
             ),
             registry=registry,
-            layer_of=lambda number: (
-                registry["$layer"]
-                if number in (None, revision)
-                else page_layer(page_dir, number)
-            ),
             stored_data=lambda: data,
             bound_files=dict,
             versions=versions,

@@ -360,11 +360,10 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             state = endpoint.page_state(revision)
         except ValueError as error:
             return endpoint.json({"error": str(error)}, 400)
-        # Reading state activates the page's source, which may leave a newer
-        # revision active than the one `_answer` resolved before the read.
-        if revision is None and state["active"] is not None:
-            revision = state["active"]["revision"]
-        endpoint.response_layer = revision_layer(endpoint.source, revision)
+        # The layer the state was read in, which names the revision it shows: reading
+        # state activates the page's source, which may leave a newer revision active
+        # than the one `_answer` resolved before the read.
+        endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json_body(endpoint.sent(state))
         # What the answer holds turns on the reading, data and revision the tab
         # names (`CACHE_CONTROL`).

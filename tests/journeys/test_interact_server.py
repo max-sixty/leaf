@@ -1603,7 +1603,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.context.layer["identity"],
+            layer=snapshot.layer(None)["identity"],
         )
         assert status == 200, raw
         child = preview.origin + json.loads(raw)["url"]

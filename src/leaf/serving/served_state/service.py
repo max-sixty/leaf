@@ -36,6 +36,7 @@ from leaf.serving.served_state.document import browser_document
 from leaf.serving.served_state.thread import thread_counts, unread_open_threads
 from leaf.source import page_inputs
 from leaf.source.data import read_data
+from leaf.source.layer import running_leaf
 from leaf.source.passages import collapse
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import (
@@ -45,6 +46,7 @@ from leaf.source.revision_artifact import (
     read_revision,
     revision_written,
 )
+from leaf.source.runtime_selection import executing
 from leaf.source.vocabulary import page_layer
 
 
@@ -150,7 +152,10 @@ class LivePage:
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:
             artifact = read_artifact(self.page_dir, revision)
-            return artifact, page.events, read_data(self.page_dir, artifact.registry)
+            # The data read in the vocabulary the sample's child runs
+            # (`samples.Samples.create`).
+            registry = executing(artifact).registry
+            return artifact, page.events, read_data(self.page_dir, registry)
 
     def drafts(self) -> dict:
         return read_drafts(self.page_dir)
@@ -280,8 +285,17 @@ class PageStateService:
                 view_revision=view_revision,
                 include_history=True,
             ).state
+            # The layer the shown revision runs under, or the page's before a
+            # revision exists, and the Leaf that composes it to serve the page.
+            shown = (
+                None
+                if context.active is None
+                else view_revision
+                if view_revision is not None
+                else context.active["revision"]
+            )
             state = {
-                "layer": served_page.served_layer(context, view_revision),
+                "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,
             }
         state["reading"] = self.source.state_reading(reading, state)

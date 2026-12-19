@@ -61,7 +61,6 @@ from leaf.source.layer import (
     composed_sheets,
     files_identity,
     forget_layers,
-    layer_inputs,
     layer_metadata,
     package_files,
     selected_layer,
@@ -334,13 +333,12 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         }
     ).removeprefix("sha256:")[:16]
     # Samples re-compose in their own directory. Keep just the local package
-    # copies this selection needs, using the same file inventory as page init.
-    names = tuple(record["packages"])
+    # copies this execution composed, using the same file inventory as page init.
     copies = {
         root.relative_to(artifact.page_dir).as_posix(): MappingProxyType(
             package_files(root)
         )
-        for root in layer_inputs(names, artifact.page_dir)
+        for root in composition.vocabulary.roots
         if root.is_relative_to(artifact.page_dir)
     }
     executed = _ExecutingArtifact(

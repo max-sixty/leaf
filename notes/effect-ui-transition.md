@@ -648,22 +648,26 @@ consumers left on `whenDocumentPresented`:
      a wait still on the pass once the reader leaves it resolves before a package
      reader's parts commit.
      1. **Placement and read tracking leave the stage.** _Done (#PR):_ placement
-        follows what it places itself (`records/thread/anchor-placement.ts`, the header
-        is the contract): the threads, the comment box's draft and the saved comment
-        drafts, with the document, the settlements and whether anchoring has begun. It
-        places every anchor once the document's root has drawn a reading that moved
-        any of them, after the root's flush (`PlaceThreads`, `Renderer.onFlush`), since
-        a seat draws in that flush the words a passage resolves in. `changes` tells
-        every move placement makes, and the page's geometry hears each (`pageShifted`,
-        `presentation.ts`). Read tracking reads the live collection, each body read in
-        the version its view drew (`records/thread/read.ts`). The stage paints the
-        primary reader and then has placement place every anchor again
-        (`placeAgain`), since what a reader draws can hold an element an anchor names,
-        as the floating panel's card of a thread holds its messages' elements. It
-        deleted the stage handing placement its inputs (`placeThreads`), the reading's
-        fields and atoms only placement read (draft, composing, saved, settled,
-        outlets), the stage's pass as placement moved a thread an outlet offered, and
-        read tracking's `begin`, `present`, `abort` and committed threads.
+        follows the application's state it places itself
+        (`records/thread/anchor-placement.ts`, the header is the contract): the threads,
+        the comment box's draft and the saved comment drafts, as a stream of the atom
+        on Effect UI's sync Scheduler, placing against the page as it stands in the
+        task that moved one, as `carry` and `PageWalk` follow theirs. So a draft saved in
+        another tab, which nothing on the page draws before placement places it, gets
+        its margin row (`tests/browser/drafts/test_shared_drafts.py`). Each move tells
+        the page's geometry directly (`placed`, the Layer's; `pageShifted`). Read
+        tracking reads the live collection, each body read in the version its view drew
+        (`records/thread/read.ts`). Until step 2 below, the stage still has placement
+        place every anchor again after it paints the reader, whether or not a reader
+        painted (`placeAgain`): what a reader draws can hold an element an anchor names,
+        as the floating panel's card of a thread holds its messages' elements, and the
+        whole-pass claims that need a draw first, a revision's, a widget's, a shadow
+        root's and data's, reach placement only through it. It deleted the stage
+        handing placement its inputs (`placeThreads`), the reading's fields and atoms
+        only placement read (draft, composing, saved, settled, outlets), the stage's
+        pass as placement moved a thread an outlet offered, placement's `changes`
+        PubSub and `hearPlacements`, and read tracking's `begin`, `present`, `abort` and
+        committed threads.
      2. **The reader leaves the stage, and the pass goes with every wait on it.** The
         stage is the primary reader's prepare and paint and the `placeAgain` after it.
         The reader paints in its own Mount after the flush that drew its outlets

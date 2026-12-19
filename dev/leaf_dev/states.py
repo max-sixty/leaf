@@ -3997,6 +3997,21 @@ def fleet_row_marks(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_row_popover(page: Page) -> None:
+    """A Fleet row's `···` popover, open on what waits on the user in its page and on
+    the row's own actions: Park, End session and Open tab."""
+    fleet_row_marks(page)
+    title = "Cut the importer over"
+    # The row shows its `···` to a pointer over it.
+    row = page.locator(".lf-fleet-row-shell", has_text=title)
+    row.hover()
+    row.get_by_role("button", name=f"Details and actions for {title}").click()
+    expect(
+        page.get_by_role("dialog", name=f"Details and actions for {title}")
+    ).to_be_visible()
+    settle(page)
+
+
 def fleet_agent_order(page: Page) -> None:
     """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
     the user answers above the one whose agent works with a question waiting and the
@@ -4035,6 +4050,12 @@ class State:
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
     State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State(
+        "fleet-row-popover",
+        "fleet",
+        fleet_row_popover,
+        region=".lf-fleet-popover:visible",
+    ),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
     State(
         "dynamic-request-preview",

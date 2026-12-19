@@ -1,7 +1,7 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; the rail's keys go on working from a row
-the user picked; and a Sweep steps through what waits on the user across pages,
-opening each at its question.
+the user picked; a Sweep steps through what waits on the user across pages, opening
+each at its question; and a row's End session asks Fleet's agent to end its session.
 
 The test answers the page's first request for the machine's pages with fixture pages,
 each framed as a blank document, and holds each later request, as the server holds one
@@ -12,7 +12,9 @@ from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from playwright.sync_api import expect
+from render_harness import sending
 
+from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
 
 FLEET = (
@@ -57,6 +59,27 @@ def _listed(origin, key, title, *, questions=(), **activity):
     }
 
 
+def _listing(browser, pages):
+    """A tab whose Fleet reads `pages` as the machine's other live pages."""
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    held = []
+
+    def listing(route):
+        if "after=fixture" in route.request.url:
+            held.append(route)
+        else:
+            route.fulfill(json={"reading": "fixture", "pages": pages})
+
+    page.route("**/api/pages*", listing)
+    page.route(
+        "**/fleet-fixture/**",
+        lambda route: route.fulfill(
+            body='<!doctype html><meta charset="utf-8">', content_type="text/html"
+        ),
+    )
+    return page
+
+
 def _with_page(url, page_id):
     parts = urlsplit(url)
     query = [*parse_qsl(parts.query), ("page", page_id)]
@@ -77,22 +100,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
         ),
         _listed(origin, survey, "Survey notes", state="running", detail="counting"),
     ]
-    page = browser.new_page(viewport={"width": 1280, "height": 900})
-    held = []
-
-    def listing(route):
-        if "after=fixture" in route.request.url:
-            held.append(route)
-        else:
-            route.fulfill(json={"reading": "fixture", "pages": pages})
-
-    page.route("**/api/pages*", listing)
-    page.route(
-        "**/fleet-fixture/**",
-        lambda route: route.fulfill(
-            body='<!doctype html><meta charset="utf-8">', content_type="text/html"
-        ),
-    )
+    page = _listing(browser, pages)
 
     # Arriving at an address that names a page shows that page, not the rail's first,
     # with focus in Fleet, so its keys answer at once.
@@ -135,3 +143,33 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     page.locator("lf-fleet .lf-fleet-total").click()
     page.keyboard.press("Escape")
     expect(sweep).to_have_count(0)
+
+
+def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve):
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    baffles = "b" * 32
+    page = _listing(browser, [_listed(origin, baffles, "Fit the baffles")])
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    # The row shows its `···` to a pointer over it.
+    actions = "Details and actions for Fit the baffles"
+    page.locator(".lf-fleet-row-shell", has_text="Fit the baffles").hover()
+    page.get_by_role("button", name=actions).click()
+    popover = page.get_by_role("dialog", name=actions)
+    with sending(page, "the end request"):
+        popover.get_by_role("button", name="End session").click()
+
+    # The press records one request naming the row's page, which asks for the
+    # agent's attention, and says where the answer arrives.
+    expect(popover).to_be_hidden()
+    ends = [
+        (event["detail"], event["attention"])
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "end"
+    ]
+    assert ends == [({"page_key": baffles}, True)]
+    expect(page.locator(".lf-chrome")).to_contain_text(
+        "Asked to end Fit the baffles. The answer arrives in Threads."
+    )

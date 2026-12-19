@@ -26,6 +26,18 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
 
 A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`claude agents`, or the Codex or Antigravity app).
 
+## End requests
+
+End session, in each row's `···`, sends an `end` action on `lf-fleet` asking you to end that row's agent session in its harness. Its `detail` names the row's page by `page_key`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
+
+Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user in a thread what ending it would leave behind, and end it once they confirm.
+
+```bash
+leaf package run fleet end.py <page_key>
+```
+
+The script ends the session the way its harness does and prints its result as JSON. Answer in a thread as for a launch, with what it did (`ended`), or with its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app.
+
 ## Ordering the sidebar
 
 As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. Fleet itself moves a row between groups the moment its listing says so: out of Needs attention once nothing waits on the user, and above the working sessions while its session sits idle until they answer. You rank the rows within each group by what answering each is worth, with a few words on why, which a row in Needs attention shows as its second line until what waits on the user there changes. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
@@ -51,4 +63,4 @@ It exits when what waits on the user changes in a row since your last order, and
 
 ## Sessions on an older Leaf
 
-Fleet lists every session that still runs, but a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and a newer Leaf may not read what an older one records. Fleet can then drop that session's row, or show its agent as not on the page, while it still works. You learn of a dropped row when the watcher reports one where questions waited as gone from Fleet, or when the user asks after a session. A row also leaves when its session ends, and for a moment while its server restarts, so first check that the row is still missing from Fleet and that the session's harness shows it running (`claude agents`, or the Codex or Antigravity app). If both hold, bring it back: tell the user in a thread on the widget which session it is and how it loads the update, such as `/reload-plugins` in that Claude Code session, which `claude attach <id>` opens when it runs in the background.
+Fleet lists every session that still runs, but a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and a newer Leaf may not read what an older one records. Fleet can then drop that session's row, or show its agent as not on the page, while it still works. You learn of a dropped row when the watcher reports one where questions waited as gone from Fleet, or when the user asks after a session. A row also leaves when its session ends, and for a moment while its server restarts, so first check that the row is still missing from Fleet and that the session's harness shows it running (`claude agents`, or the Codex or Antigravity app). If both hold, bring it back: tell the user in a thread which session it is and how it loads the update, such as `/reload-plugins` in that Claude Code session, which `claude attach <id>` opens when it runs in the background.

@@ -1,7 +1,8 @@
 """The Fleet package's scripts: `start.py` initializes and serves a persistent Fleet page
-with an agent session holding it, and `launch.py` starts an agent session for a launch
+with an agent session holding it, `launch.py` starts an agent session for a launch
 request, JSON in and JSON out, each harness started where it keeps sessions, in the
-branch's own worktree, with none of the caller session's identity."""
+branch's own worktree, with none of the caller session's identity, and `end.py` ends
+the session holding a page the way its harness ends one."""
 
 from __future__ import annotations
 
@@ -9,14 +10,17 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
 
-from interact_support import running_http_server
+import pytest
+from interact_support import STATED_TIMEOUT, running_http_server
 
 from leaf.base import harness as harness_model
 from leaf.base.state import PLUGIN_ROOT
@@ -24,6 +28,7 @@ from leaf.base.state import PLUGIN_ROOT
 SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
 SCRIPT = SCRIPTS / "launch.py"
 START = SCRIPTS / "start.py"
+END = SCRIPTS / "end.py"
 PROMPT = "--fix the flaky bench test; don't `rm -rf` anything"
 
 
@@ -383,6 +388,154 @@ def test_antigravity_creates_a_conversation_told_its_worktree(tmp_path: Path) ->
     # worktree it works in.
     [prompt] = created["body"]["prompt"]
     assert str(worktree) in prompt["text"] and prompt["text"].endswith(PROMPT)
+
+
+def end_held(bin_dir: Path, holder: dict, **env: str) -> tuple[int, dict]:
+    """Run end.py for the page `page-1`, which `leaf page list` lists as `holder`
+    holds it, from a caller with no session of its own unless `env` names one."""
+    fake(
+        bin_dir,
+        "leaf",
+        f"print(json.dumps({{'pages': [{{'page_key': 'page-1', **{holder!r}}}]}}))\n",
+    )
+    caller = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in harness_model.IDENTITY_VARIABLES
+    }
+    result = subprocess.run(
+        [sys.executable, str(END), "page-1"],
+        env={
+            **caller,
+            "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
+            "LEAF_BIN": str(bin_dir / "leaf"),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.stderr == "", result.stderr
+    return result.returncode, json.loads(result.stdout)
+
+
+def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
+    tmp_path: Path, spawn
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    # A session in a terminal, whose terminal reaps its process as it exits.
+    terminal = spawn([sys.executable, "-c", "import time; time.sleep(600)"])
+    threading.Thread(target=terminal.wait, daemon=True).start()
+    agents = [
+        {"kind": "background", "id": "1a2b3c4d", "sessionId": "job"},
+        {"kind": "interactive", "id": None, "pid": terminal.pid, "sessionId": "tty"},
+    ]
+    fake(
+        bin_dir,
+        "claude",
+        f"if sys.argv[1] == 'agents':\n    print(json.dumps({agents!r}))\n",
+    )
+    held = {"harness": "claude-code", "session_alive": True}
+
+    code, job = end_held(bin_dir, {**held, "claim_session": "job"})
+    assert code == 0 and job["ended"].startswith("Removed the background job 1a2b3c4d")
+    code, tty = end_held(bin_dir, {**held, "claim_session": "tty"})
+    assert code == 0 and tty["ended"].startswith("Ended its process")
+    assert terminal.wait(timeout=STATED_TIMEOUT) == -signal.SIGTERM
+    listed = ["agents", "--json", "--all"]
+    assert [run["argv"] for run in runs(bin_dir, "claude")] == [
+        listed,
+        ["rm", "1a2b3c4d"],
+        listed,
+    ]
+
+    # Fleet's own agent ending its own session would leave Fleet with none.
+    code, own = end_held(
+        bin_dir, {**held, "claim_session": "job"}, CLAUDE_CODE_SESSION_ID="job"
+    )
+    assert code == 1 and "no agent" in own["error"]
+    assert len(runs(bin_dir, "claude")) == 3
+
+
+def test_codex_archives_a_chat_unless_another_process_writes_it(
+    tmp_path: Path, monkeypatch
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    codex = fake(
+        bin_dir,
+        "codex",
+        """if sys.argv[1] == "app-server":
+    for line in sys.stdin:
+        message = json.loads(line)
+        with open(sys.argv[0] + ".rpc", "a") as rpc:
+            rpc.write(line)
+        if "id" not in message:
+            continue
+        if message["params"].get("threadId") == "open-chat":
+            answer = {"error": {"code": -32600,
+                                "message": "thread open-chat already has an active writer"}}
+        else:
+            answer = {"result": {}}
+        print(json.dumps({"id": message["id"], **answer}), flush=True)
+""",
+    )
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location("fleet_end", END)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
+    held = {"harness": "codex", "session_alive": True}
+
+    ended = module.end_session({**held, "claim_session": "chat-1"})
+    assert ended == "Archived the chat; `codex unarchive chat-1` brings it back."
+    # Codex lets one process write a chat, such as the Codex app once it loaded it.
+    with pytest.raises(module.HarnessError, match="already has an active writer"):
+        module.end_session({**held, "claim_session": "open-chat"})
+    rpc = [
+        json.loads(line)
+        for line in Path(f"{codex}.rpc").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [message["method"] for message in rpc] == [
+        "initialize",
+        "initialized",
+        "thread/archive",
+    ] * 2
+
+
+def test_antigravity_archives_the_conversation_in_the_app(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    home = tmp_path / "home"
+    daemon = home / ".gemini/antigravity/daemon"
+    daemon.mkdir(parents=True)
+    Antigravity.calls = []
+    with running_http_server(
+        ThreadingHTTPServer(("127.0.0.1", 0), Antigravity)
+    ) as server:
+        (daemon / "hub_1.json").write_text(
+            json.dumps({"httpPort": server.server_address[1], "csrfToken": "token"}),
+            encoding="utf-8",
+        )
+        code, result = end_held(
+            bin_dir,
+            {
+                "harness": "antigravity",
+                "claim_session": "conversation-1",
+                "session_alive": True,
+            },
+            HOME=str(home),
+        )
+
+    assert code == 0 and result["ok"] is True
+    _, updated = Antigravity.calls
+    assert (updated["method"], updated["token"]) == ("UpdateConversation", "token")
+    assert updated["body"] == {
+        "conversationId": "conversation-1",
+        "annotations": {"archived": True},
+    }
 
 
 LIVE_HOLDER = {"claim_session": "fleet-agent", "session_alive": True}

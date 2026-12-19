@@ -26,9 +26,9 @@ export function walksHere(pageRoutes                   )                     {
     .map(({ binding, to }) => [to.command, binding]);
 }
 
-/** Whether a key runs `history.undo` now. */
+/** Whether ⌘Z runs `history.undo` now. */
 export function undoOffered()          {
   return (keyReading(readAtom)?.reading.bindings ?? []).some(
-    ({ to }) => to.command === "history.undo",
+    ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
   );
 }

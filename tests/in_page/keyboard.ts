@@ -4,6 +4,7 @@
    (dom/keyboard/outside-keys.ts). */
 import { Atom } from "/vendor/effect-ui.js";
 import { askKey, declareKeys, keyReading, readAtom } from "/runtime/check-api.js";
+import { undoOffered as undoRuns } from "../../dev/leaf_dev/in_page/key_routes.js";
 
 type Press = Parameters<typeof declareKeys>[1];
 type KeyRow = Parameters<Press>[0];
@@ -14,12 +15,7 @@ const reading = () => keyReading(readAtom)?.reading;
 
 /** Whether ⌘Z would run Undo where the user is, as `offered` says. */
 export function undoOffered(offered: boolean): boolean {
-  const bindings = reading()?.bindings ?? [];
-  return (
-    bindings.some(
-      ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
-    ) === offered
-  );
+  return undoRuns() === offered;
 }
 
 /** Each command a key runs where the user is, by its id, with those keys, and each

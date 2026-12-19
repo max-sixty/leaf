@@ -109,12 +109,6 @@ export const landedOn = (node: Element) =>
     ? node.matches(":focus")
     : activeIn(node.getRootNode()) === node || Boolean(node.shadowRoot?.activeElement);
 
-// Whether the user's focus is lost: on the body, or on a node no longer drawn.
-export const focusLost = () => {
-  const at = deepFocus();
-  return !at || at === document.body || !drawn(at);
-};
-
 // What makes a control like another to a user who comes back for it, as Remove for
 // Remove: its tag and its classes, as a selector.
 export const likeSelector = (control: Element) =>

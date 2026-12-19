@@ -29,7 +29,7 @@ import {
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
-import { QuickShortcuts, bindingEnabledFor, parsed } from "./bindings.js";
+import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
 import { hearHandedKeys } from "../../base/field-keys.js";
 import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
 import {
@@ -164,23 +164,6 @@ const ListenerMessage = UiSchema.TaggedEnum({
   HeldKey: {},
 });
 
-// The presses that make a binding, as Effect UI matches one: an exact character, where
-// Caps Lock writes the other case of a letter and Shift says which letter was meant.
-const pressesOf = (binding: string) => {
-  const { key, mods } = parsed(binding);
-  const shift = mods.includes("Shift");
-  const modifiers = {
-    ...(mods.includes("Mod") && { mod: true }),
-    ...(mods.includes("Alt") && { alt: true }),
-  };
-  const [lower, upper] = [key.toLowerCase(), key.toUpperCase()];
-  if (key.length === 1 && lower !== upper)
-    return [lower, upper].map((letter) => ({ key: letter, shift, ...modifiers }));
-  // A named key says its Shift; the layout decides whether a symbol needs one.
-  return key.length > 1 || key === " "
-    ? [{ key, shift, ...modifiers }]
-    : [{ key, ...modifiers }];
-};
 // Escape's last step is the close request's to ask for (`CloseRequests`), so no key has it.
 const shortcuts = (bindings: readonly KeyBinding[]) =>
   bindings

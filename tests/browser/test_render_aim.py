@@ -101,7 +101,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.example_data import named_source
-from leaf_dev.in_page import quotes
+from leaf_dev.in_page import layout_passes, quotes
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -4947,9 +4947,8 @@ def test_legend_tags_step_apart_as_the_page_slides_under_a_sticky_bar(browser, s
 
 def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     """Each legend box is anchored to its own element, so it stays on a sticky bar the
-    page scrolls under and on an element a transform moves, with no pass to place it
-    again (annotations/design.js, `paintLegend`); a fixed bar and a popover's content, which no
-    frame cuts, stand beside it."""
+    page scrolls under and on an element a stylesheet repositions, with no pass to
+    place it again. A fixed bar and a popover's content stand beside it."""
     page = open_page(browser, serve(OFF_FLOW_PAGE))
     resized(page, 1280, 720)
     page.evaluate("() => document.getElementById('pop').showPopover()")
@@ -4968,18 +4967,28 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     page.mouse.wheel(0, 600)
     scroll_settled(page)
     assert page.evaluate(offsets, ["nav"]) == [["nav", -1, -1]]
-    # A sheet moves the element with no mutation a pass could hear; the box is read in
-    # the same task, before any frame.
-    moved = page.evaluate(
+    # A sheet moves two visible paragraphs with no mutation a pass could hear.
+    # Read both boxes in the same task, before any frame.
+    moved, transformed = page.evaluate(
         """(offsets) => {
           const sheet = new CSSStyleSheet();
-          sheet.replaceSync('#p3 { transform: translateX(30px); }');
+          sheet.replaceSync(`
+            #p8 { position: relative; left: 30px; }
+            #p9 { transform: translateX(30px); }
+          `);
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-          return eval(offsets)(['p3']);
+          return eval(offsets)(['p8', 'p9']);
         }""",
         offsets,
     )
-    assert moved == [["p3", -1, -1]], moved
+    assert moved == ["p8", -1, -1]
+    # Firefox's anchor() omits transforms, so the page has to announce that
+    # rearrangement (browser/browser-support.md, "An anchor's transforms in Firefox").
+    if browser.browser_type.name == "firefox":
+        layout_passes.layout_changed(page.locator("#p9"))
+        rendered(page)
+        (transformed,) = page.evaluate(offsets, ["p9"])
+    assert transformed == ["p9", -1, -1]
 
 
 def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):

@@ -199,11 +199,25 @@ have landed. "Completed items" below lists the PRs.
        placement's own checks of anchoring, and the `afterDraw`s before the page's
        scripts and the stamp. `startPage` and `presentPage` keep the rest of the
        sequence until C2.
-     - Component requirements drop out on their way to `mountDocument` in four places:
-       `ChromeRoot`'s `R` is `any`, `contents` returns `never`, `drawRoot` drops a
-       widget's child `R`, and `mountRoot` supplies `R` by a cast. Once they carry it,
-       omitting the view's entire Command Layer, or #10255's `SettleThreads` from the
-       panel view's Layer, fails to type-check.
+     - **Component requirements reach `mountDocument`: done (#10286).** Each component
+       the document's root draws carries what it needs to the root's type
+       (`RootRequirements`, `document-root.ts`), and `mountRoot` takes it from its
+       caller's context (`readings/effect-root.ts`), so a page whose application leaves
+       out a service any view, Command or widget under the root needs fails to
+       type-check at `mountDocument`, as leaving out `chromeCommands`, `SettleThreads`
+       from the panel view's Layer, that whole Layer, or Leaf's services from a widget's
+       seat does. A widget may ask only what `WidgetRequirements` names
+       (`effect-widget.ts`), and its seat names those its own Layer provides
+       (`SeatedWidget`, `host/widget-seat.ts`). A Feature's implementation may leave to
+       the tree only what the authored nodes it draws ask and shared state
+       (`TreeProvided`), and the entry module picks each Feature's implementation for the
+       page: the overlay's margin or none (`annotations/margin-chrome.ts`), and Leaf's
+       icon or an export's hidden one. Only a package reader's parts take the
+       document's context outside the tree (`mountChrome`). It deleted `mountRoot`'s
+       cast, `mountDocument`'s hand-kept list, the casts and annotations that dropped
+       requirements (`contents`, `drawRoot`, `drawNodes`, `drawSource`, `withKeys`,
+       `BlockControls`, `clockWords`, `tooltip` and the panel's and packages' views),
+       and the chrome's and the authored drawer's branches on the page's mode.
      - **E. Reveal and travel land on what the reveal drew.** `reveal` waits for
        whole-app presentation once a widget-drawn `<details>` toggles
        (`dom/widget-elements.ts`, `presentedAfterDraw`), so travel into a widget waits on

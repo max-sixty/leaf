@@ -24,9 +24,9 @@ const widgetUrl = (tag: string) =>
     : runtimeResource(`/widgets/${tag}.js`);
 
 // A widget's component, the `export default` of its module, which loads the first time
-// a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
-// services, which each seat's Layer provides, the document's `AtomRegistry`, and an
-// ancestor widget's shares.
+// a seat draws the tag. Its type names no requirements, as this module stands below the
+// services `defineWidget` admits; the seat that draws it names those its own Layer
+// provides (host/widget-seat.js, `SeatedWidget`).
 type Widget = Component.Mountable.Members<any, any, never>;
 
 const loadWidget = (tag: string) =>

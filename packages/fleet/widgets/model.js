@@ -1,12 +1,21 @@
 /* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure data normalization, standing classification, asymmetric FIFO rail ordering,
- * park signatures, and deep-link URL helpers for `<lf-fleet>`.
+ * park signatures, Sweep's stops, and deep-link and address helpers for `<lf-fleet>`.
  *
  * Kept free of DOM globals so runtime tests can exercise every rule directly.
  *
  * Asymmetric FIFO ordering (maintainer choice from Fleet Hub): in Attention grouping,
  * newly seen pages and pages promoted to a higher-priority band append to the end of
- * that band immediately; demotions stay pinned in their current band until the reader
- * moves to another page or re-clicks Attention (`settleRailDemotions`).
+ * that band immediately; demotions stay held in their current band (`isHeld`, drawn
+ * with a muted title) until the reader looks away from the rail, as they move to
+ * another page, step into the framed page, leave the window or the tab, change the
+ * filter, or re-click Attention (`settleRailDemotions`).
+ *
+ * The standing words are Fleet Hub's, which match the floating panel's status
+ * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
+ * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
+ * band of unheld pages keeps the glossary's "not on this page" and stays folded until
+ * opened (the maintainer's pick on the package's decision page, over opening it when
+ * nothing needs attention).
  *
  * A row ends in the same marks as the page's own Leaf icon (maintainer choice): a
  * number that counts only what waits on the user (`priorityCounter`), and a blue dot
@@ -33,6 +42,8 @@
 
 
 
+/** Where a page stands, in words. `dated` words read with the page's age after them,
+ *  as "Last checked in 5m ago". */
 
 
 
@@ -70,6 +81,21 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** One stop of a Sweep: an open question on the user, or a question waiting in an
+ *  agent's terminal, which opens its page at its target. */
 
 
 
@@ -174,45 +200,53 @@ function pageParkSignature(page                )         {
 
 export function describeStanding(page                )           {
   const act = page.activity;
-  const silence =
+  const silence = (mark              )           =>
     act.state === "stalled" && act.reason === "stopped"
-      ? "Stopped"
+      ? { mark, text: "Stopped", dated: Boolean(act.ts) }
       : act.ts
-        ? "Gone quiet"
-        : "Haven’t checked in yet";
+        ? { mark, text: "Last checked in", dated: true }
+        : { mark, text: "Haven’t checked in yet", dated: false };
+  const said = (mark              , text        )           => ({
+    mark,
+    text,
+    dated: false,
+  });
 
-  if (act.presence === "gone") {
-    return { mark: "detached", text: "Not on this page right now" };
-  }
+  if (act.presence === "gone") return said("detached", "Not on this page right now");
   if (isTerminalBlocked(page)) {
-    return { mark: "terminal", text: "Question waiting in the terminal" };
+    return said("terminal", "Question waiting in the terminal");
   }
-  if (act.state === "stalled") {
-    return { mark: "stalled", text: silence };
-  }
-  if (act.state === "running") {
-    return { mark: "running", text: act.detail || "Working" };
-  }
+  if (act.state === "stalled") return silence("stalled");
+  if (act.state === "running") return said("running", act.detail || "Working");
   if (page.on_user_items.length > 0) {
-    return {
-      mark: "waiting_me",
-      text: page.agent ? `${page.agent} awaits` : "Waiting on me",
-    };
+    return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
-  if (act.presence === "here") {
-    return {
-      mark: "idle",
-      text: "Nothing waiting on me",
-    };
-  }
-  return { mark: "idle", text: "Away" };
+  if (act.presence === "here") return said("idle", "Idle · 0 On Me");
+  return said("idle", "Away");
+}
+
+/** Whether a row draws its title heavier: something on the page waits on the user,
+ *  needs operational intervention, its agent has gone quiet, or it holds unread threads. */
+export function needsAttention(page           )          {
+  return (
+    page.activity.intervention !== null ||
+    page.activity.state === "stalled" ||
+    page.on_user_items.length > 0 ||
+    page.threads.unread > 0
+  );
+}
+
+/** Whether a row stands in a higher band than its page's own, waiting to move down
+ *  once the reader looks away (`settleRailDemotions`). */
+export function isHeld(page           , railOrder           )          {
+  const slot = railOrder[page.page_key];
+  return slot !== undefined && BAND_PRIORITY[slot.band] < BAND_PRIORITY[page.band];
 }
 
 function urgencyRank(page                )         {
   const act = page.activity;
   const onUser = page.on_user_items.length;
   const unread = page.threads.unread;
-  const strandedAway = act.intervention === "nudge";
 
   if (act.presence === "gone") {
     if (onUser > 0 || act.intervention === "reclaim") return 8;
@@ -223,7 +257,6 @@ function urgencyRank(page                )         {
   if (onUser > 0) return 2;
   if (act.state === "stalled") return 3;
   if (unread > 0) return 4;
-  if (strandedAway) return 5;
   if (act.state === "running") return 6;
   if (act.presence === "here") return 7;
   return 10;
@@ -532,32 +565,35 @@ export function priorityCounter(page           )                         {
 export function rowSubtitle(page           , group           )              {
   const waitsTerminal = isTerminalBlocked(page);
   const running = page.activity.state === "running" && !waitsTerminal;
+  const { standing } = page;
 
   if (waitsTerminal) {
-    return { text: page.standing.text, voice: "leaf", tone: "danger" };
+    return { text: standing.text, voice: "leaf", tone: "danger", dated: false };
   }
   if (page.activity.state === "stalled") {
-    return { text: page.standing.text, voice: "leaf", tone: "warn" };
+    return { text: standing.text, voice: "leaf", tone: "warn", dated: standing.dated };
   }
   if (running && page.activity.detail) {
-    return { text: page.activity.detail, voice: "agent", tone: "default" };
-  }
-  if (running) {
-    return { text: "Working", voice: "leaf", tone: "default" };
-  }
-  if (group === "repo") {
-    const label = page.worktree || page.agent || page.standing.text;
     return {
-      text: label,
-      voice: page.worktree || page.agent ? "interface" : "leaf",
+      text: page.activity.detail,
+      voice: "agent",
       tone: "default",
+      dated: false,
     };
   }
-  const label = pageLocation(page) ?? (page.agent || page.standing.text);
+  if (running) {
+    return { text: "Working", voice: "leaf", tone: "default", dated: false };
+  }
+  const label =
+    group === "repo"
+      ? page.worktree || page.agent || standing.text
+      : (pageLocation(page) ?? (page.agent || standing.text));
+  const standingWords = label === standing.text;
   return {
     text: label,
-    voice: label === page.standing.text ? "leaf" : "interface",
+    voice: standingWords ? "leaf" : "interface",
     tone: "default",
+    dated: standingWords && standing.dated,
   };
 }
 
@@ -569,10 +605,134 @@ export function pageMetaParts(page           )                    {
   return parts;
 }
 
+/** The lines a row's tooltip adds to its title: where the page is and what waits on
+ *  the user there. The view ends the first line with the page's live age. */
 export function rowTooltipDetail(page           )                    {
   const meta = [...pageMetaParts(page)];
   if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
   if (page.on_user_items.length > 0) meta.push(`${page.on_user_items.length} On Me`);
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return meta.length > 0 ? [meta.join(" · ")] : [];
+  return [meta.join(" · ")];
+}
+
+/** What waits on the user across the rail's unparked pages, for the top bar a hidden
+ *  rail leaves: questions on live pages and questions in their agents' terminals, or,
+ *  where none waits on a live page, the questions left on pages no session holds. */
+export function onMeTotal(pages                      , parked           )            {
+  let live = 0;
+  let stranded = 0;
+  for (const page of pages) {
+    if (isParked(page, parked)) continue;
+    if (page.activity.presence === "gone") stranded += page.on_user_items.length;
+    else live += page.on_user_items.length + (isTerminalBlocked(page) ? 1 : 0);
+  }
+  return live > 0
+    ? { count: live, stranded: false }
+    : { count: stranded, stranded: true };
+}
+
+/** A Sweep's stops, in the rail's order of urgency: each unparked page's question in
+ *  its agent's terminal, then its open questions. Pages no session holds join only
+ *  when nothing waits on a live page. */
+export function sweepStops(
+  pages                      ,
+  parked           ,
+)                       {
+  const live = !onMeTotal(pages, parked).stranded;
+  const stops              = [];
+  for (const page of pages) {
+    if (isParked(page, parked)) continue;
+    if (live && page.activity.presence === "gone") continue;
+    const stop = { pageKey: page.page_key, pageTitle: page.title };
+    if (isTerminalBlocked(page)) {
+      stops.push({
+        ...stop,
+        item: null,
+        label: "Question waiting in the terminal",
+        target: null,
+        thread: null,
+      });
+    }
+    for (const item of page.on_user_items) {
+      stops.push({
+        ...stop,
+        item: item.id,
+        label: item.title || "Untitled question",
+        target: item.target,
+        thread: item.thread,
+      });
+    }
+  }
+  return stops;
+}
+
+/** Whether the user has answered a Sweep's stop since the Sweep began: its question
+ *  left the page's On Me, its terminal stopped waiting, or its page left the list. */
+export function sweepStopAnswered(
+  stop           ,
+  pages                      ,
+)          {
+  const page = pages.find((entry) => entry.page_key === stop.pageKey);
+  if (!page) return true;
+  if (stop.item === null) return !isTerminalBlocked(page);
+  return !page.on_user_items.some((item) => item.id === stop.item);
+}
+
+/** The Sweep's next stop from `from` in `direction`, wrapping, passing over the stops
+ *  of pages parked since it began, or null where every stop's page is parked. */
+export function nextSweepStop(
+  stops                      ,
+  from        ,
+  direction        ,
+  pages                      ,
+  parked           ,
+)                {
+  const count = stops.length;
+  for (let step = 1; step <= count; step += 1) {
+    const at = (((from + direction * step) % count) + count) % count;
+    const page = pages.find((entry) => entry.page_key === stops[at]?.pageKey);
+    if (!page || !isParked(page, parked)) return at;
+  }
+  return null;
+}
+
+/** The page shown once the user parks the shown page `key`: the next unparked page
+ *  after it in order of urgency, wrapping, preferring one that needs attention, then
+ *  one at work. */
+export function pageAfterPark(
+  pages                      ,
+  parked           ,
+  key        ,
+)                   {
+  const at = pages.findIndex((page) => page.page_key === key);
+  const after = at < 0 ? pages : [...pages.slice(at + 1), ...pages.slice(0, at)];
+  const candidates = after.filter(
+    (page) => page.page_key !== key && !isParked(page, parked),
+  );
+  return (
+    candidates.find(
+      (page) => page.band === "needs_attention" || page.band === "stranded",
+    ) ??
+    candidates.find((page) => page.band === "working") ??
+    candidates[0] ??
+    null
+  );
+}
+
+/** The address names the shown page by the start of its key (`?page=`), so a reload,
+ *  a bookmark or a copied address comes back to Fleet showing that page. A page can
+ *  put only its own origin in the address bar, and each framed page is an origin of
+ *  its own, so the framed page's own address is the row menu's Open tab. */
+export const PAGE_PARAM = "page";
+
+export function pageId(key        )         {
+  return key.slice(0, 12);
+}
+
+/** The page a key names, or the start of one, as the address does. */
+export function addressedPage(
+  pages                      ,
+  id               ,
+)                   {
+  return (id && pages.find((page) => page.page_key.startsWith(id))) || null;
 }

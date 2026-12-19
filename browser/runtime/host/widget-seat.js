@@ -164,7 +164,11 @@ import {
 
 
 } from "./data.js";
-import { leafServicesLayer } from "./leaf-services.js";
+import {
+  leafServicesLayer,
+
+
+} from "./leaf-services.js";
 import { SeatOutlets } from "../records/thread/outlets.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
@@ -997,6 +1001,12 @@ const retrying = (
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+// A widget's component as the seat draws it: it may ask what `defineWidget` admits
+// (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
+// Leaf's services and the mark's press, which this names, so a seat that leaves one out
+// fails to type-check. The rest the widget takes from the tree it draws in.
+
+
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
@@ -1055,7 +1065,7 @@ const SeatInner = Html.component({
   view: (h, model) => {
     const { ext, root, told } = h.props;
     const { node, authoredChildren } = ext;
-    const Widget = lazyWidgetFor(node.tag);
+    const Widget               = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Widget.preload();

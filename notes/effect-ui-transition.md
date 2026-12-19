@@ -311,7 +311,7 @@ have landed. "Completed items" below lists the PRs.
            its slot in `liveRepaintPainters`, `walkPosition`'s retirement on reading,
            and the walks' repaints: `retireWalk`'s, `stepTo`'s, `WalkStop`'s, the parked
            cursor's, the command reference's two and the page search's five.
-       - **D4. The comment key's hint and the box at rest as readings: done (#D4PR).**
+       - **D4. The comment key's hint and the box at rest as readings: done (#10351).**
          Where `c` goes is one reading of its destination through `get`
          (`annotations/composing/surface.ts`, `reach`), which the keys' chips and Go-to's
          `c` read, and what shows it is another (`shown`): the box `c` enters with the

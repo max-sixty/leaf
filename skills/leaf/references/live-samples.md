@@ -38,12 +38,17 @@ The sample uses the parent's layer and has its own event log, so its decisions a
 comments never reach the parent's log or On Me. Its page starts as the sample nears
 the window, so a page can hold many samples and load only those the user reaches; one
 in a shut tab or a closed disclosure starts as it opens. Until then its frame stands
-empty, and the browser's Find can't reach its text. When the sample is
-about the window itself, such as Leaf's panel and its views, add the boolean `window`
-attribute to show a whole Leaf window at a fixed height. The user can click or Tab into
-the sample and use it fully; Escape returns to the parent, and Reset starts it fresh
-from the template. A sample's
-history is temporary, so use an ordinary Leaf page when the history must last. A page
+empty, and the browser's Find can't reach its text.
+
+By default the frame grows to fit the sample's contents. A heading above a `100vh`
+section keeps making the frame taller because the section already fills the frame
+at each new height. The boolean `window` attribute gives the sample a fixed height
+and lets its contents scroll. It also shows the whole Leaf window, including the
+panel and its views.
+
+The user can click or Tab into the sample and use it fully. Escape returns to the
+parent, and Reset starts it fresh from the template. A sample's history is
+temporary, so use an ordinary Leaf page when the history must last. A page
 with a live sample can't be exported (`serving-pages.md`, "Exported files").
 
 To give the sample a page-wide setting such as `data-annotations="page"`, put it on the

@@ -1,4 +1,4 @@
-// <lf-chosen>: the choice another widget holds, as words.
+/* Compiled from lf-chosen.ts by build/typescript.mjs; edit that file. */ // <lf-chosen>: the choice another widget holds, as words.
 //
 // `Seat` passes `value` from the output of the widget its `for` names.
 import { Html, Schema } from "/vendor/effect-ui.js";
@@ -13,7 +13,7 @@ const Chosen = Html.component({
   name: "Chosen",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading()),
+    value: Schema.optional(InputReading        ()),
   }),
   model: Schema.Null,
   message: Schema.Never,

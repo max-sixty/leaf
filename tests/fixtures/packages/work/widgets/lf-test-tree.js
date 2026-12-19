@@ -1,4 +1,4 @@
-/* A page-owned worktree adapter preserves the source record's stable identity
+/* Compiled from lf-test-tree.ts by build/typescript.mjs; edit that file. */ /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
@@ -9,11 +9,27 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 
+// A worktree's snapshot; the source's value maps each element's id to one.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const TestTree = Html.component({
   name: "TestTree",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading()),
+    value: Schema.optional(InputReading                                    ()),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -23,8 +39,8 @@ const TestTree = Html.component({
   view: (h) => {
     const id = h.props.id ?? "";
     const view = h.props.value?.value ?? null;
-    const present = Boolean(view && id && Object.hasOwn(view, id));
-    const record = present ? view[id] : null;
+    const record = view && id && Object.hasOwn(view, id) ? view[id] : undefined;
+    const present = record !== undefined;
     return drawRoot(h, (root) =>
       root.children(
         h.details

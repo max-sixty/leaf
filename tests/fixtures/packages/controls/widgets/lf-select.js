@@ -1,4 +1,4 @@
-// <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
+/* Compiled from lf-select.ts by build/typescript.mjs; edit that file. */ // <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
 // `<demo-option>` children, recording `choose` via `RecordAction` and publishing its
 // selected value as its `value` output through `WidgetOutput`.
 import {
@@ -15,6 +15,8 @@ import {
   defineWidget,
   drawRoot,
   RecordAction,
+
+
   sourceText,
   WidgetOutput,
   widgetProps,
@@ -28,12 +30,14 @@ const Message = UiSchema.TaggedEnum({
   SyncedLabels: { labels: Schema.Record(Schema.String, Schema.String) },
 });
 
-const parsedCache = new WeakMap();
+
+
+const parsedCache = new WeakMap                       ();
 
 /** Parse `<demo-select placeholder="...">` and its `<demo-option value="...">` items
  *  from `props.children`, handling both opaque markup (Leaf page) and structured children
  *  (portable plain page). */
-function parseDemoSelect(children) {
+function parseDemoSelect(children                                   )         {
   const demo = (children ?? []).find(
     (node) => typeof node !== "string" && node.tag === "demo-select",
   );
@@ -41,8 +45,7 @@ function parseDemoSelect(children) {
   const cached = parsedCache.get(demo);
   if (cached) return cached;
   const placeholder = demo.attrs.placeholder ?? "";
-  /** @type {{ value: string, label: string }[]} */
-  const options = [];
+  const options                    = [];
   if (demo.markup !== undefined) {
     const scratch = document.createElement("div");
     scratch.setHTMLUnsafe(demo.markup);
@@ -67,46 +70,55 @@ function parseDemoSelect(children) {
   return result;
 }
 
-const currentValueOf = (props, model) =>
+const SelectProps = Schema.Struct({ ...widgetProps });
+const SelectModel = Schema.Struct({
+  open: Schema.Boolean,
+  active: Schema.Number,
+  localValue: Schema.NullOr(Schema.String),
+  labelOverrides: Schema.Record(Schema.String, Schema.String),
+});
+
+const currentValueOf = (
+  props                         ,
+  model                         ,
+) =>
   props.state
     ? String(props.state.choose?.value ?? "")
     : (model.localValue ?? props.attrs?.value ?? "");
 
-// Observes direct mutations to `<demo-option>` text so the combobox label stays in sync.
-const WatchOptionLabels = Mount.makeStream("WatchDemoSelectLabels", {}, (demoEl) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const read = () => {
-          /** @type {Record<string, string>} */
-          const labels = {};
-          for (const opt of demoEl.querySelectorAll("demo-option")) {
-            labels[opt.getAttribute("value") ?? ""] = (opt.textContent ?? "").trim();
-          }
-          Queue.offerUnsafe(queue, Message.SyncedLabels({ labels }));
-        };
-        const observer = new MutationObserver(read);
-        observer.observe(demoEl, {
-          subtree: true,
-          childList: true,
-          characterData: true,
-        });
-        return observer;
-      }),
-      (observer) => Effect.sync(() => observer.disconnect()),
+// Observes direct mutations to the listbox's `<demo-option>` text so the combobox label
+// stays in sync.
+const WatchOptionLabels = Mount.makeStream(
+  "WatchDemoSelectLabels",
+  {},
+  (listbox             ) =>
+    Stream.callback     ((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const read = () => {
+            const labels                         = {};
+            for (const opt of listbox.querySelectorAll("demo-option")) {
+              labels[opt.getAttribute("value") ?? ""] = (opt.textContent ?? "").trim();
+            }
+            Queue.offerUnsafe(queue, Message.SyncedLabels({ labels }));
+          };
+          const observer = new MutationObserver(read);
+          observer.observe(listbox, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+          });
+          return observer;
+        }),
+        (observer) => Effect.sync(() => observer.disconnect()),
+      ),
     ),
-  ),
 );
 
 const Select = Html.component({
   name: "Select",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    active: Schema.Number,
-    localValue: Schema.NullOr(Schema.String),
-    labelOverrides: Schema.Record(Schema.String, Schema.String),
-  }),
+  props: SelectProps,
+  model: SelectModel,
   message: Message,
   reads: {
     output: {
@@ -158,12 +170,11 @@ const Select = Html.component({
           .attr("placeholder", placeholder || undefined)
           .prop("open", model.open)
           .prop("value", value)
-          .onMount(WatchOptionLabels())
           .children(
             h.input
               .attr("readonly", "")
               .attr("role", "combobox")
-              .attr("aria-expanded", String(model.open))
+              .attr("aria-expanded", model.open ? "true" : "false")
               .attr("placeholder", placeholder || undefined)
               .value(label)
               .on("click", Message.ToggledOpen())
@@ -187,6 +198,7 @@ const Select = Html.component({
             h.div
               .attr("role", "listbox")
               .attr("hidden", model.open ? undefined : "")
+              .onMount(WatchOptionLabels())
               .children(
                 options.map((option) =>
                   h

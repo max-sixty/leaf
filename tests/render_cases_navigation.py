@@ -345,9 +345,9 @@ session.</p></details>
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
 # map the user sees counts `:visible` chips. The map holds Leaf's own controls and
-# fields too, the floating panel's leaf and comment field on every page, so a count of
-# a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind but a
-# control's or a field's, the page's own left out with Leaf's.
+# fields too, the floating panel's Leaf icon and comment field on every page, so a
+# count of a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind
+# but a control's or a field's, the page's own left out with Leaf's.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
 ROUTE_CHIPS = (
     f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
@@ -964,7 +964,7 @@ def live_watcher(page_dir, page):
     told(page)
 
 
-# What the tab is wearing, once the panel's leaf has judged `want` and the tab agrees
+# What the tab is wearing, once the Leaf icon has judged `want` and the tab agrees
 # with it. The runtime builds the href, so reading it back is reading what the browser
 # was handed; null until both hold, which is what makes this a wait — a status arrives on
 # a poll, and the tab is repainted in the pass that repaints the dot.
@@ -977,7 +977,7 @@ def live_watcher(page_dir, page):
 # The tone read is the sheet the runtime appended, never the mark's own — and the two are
 # not told apart by their colours. The mark is authored in the accent, so a working page
 # paints it the shade it already was, and a reading that took the first rule it found
-# would agree with the leaf on the one state where nothing had to have happened.
+# would agree with the Leaf icon on the one state where nothing had to have happened.
 TAB_TONE = """(want) => {
     const leaf = document.querySelector('.lf-fp-leaf');
     const el = leaf.querySelector('svg[data-lf-icon=leaf]');

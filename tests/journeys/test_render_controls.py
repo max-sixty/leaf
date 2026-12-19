@@ -425,8 +425,8 @@ RING_CASES = (
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
-    # The leaf's menu, opened by its press into its search; ↓ lands on a row.
-    ("the leaf's menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
+    # The Leaf menu, opened by its press into its search; ↓ lands on a row.
+    ("the Leaf menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
     # lands on its first row.
     (
@@ -517,7 +517,7 @@ RING_SCOPE_SURFACE = {
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
-    "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
+    "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
     "a reaction palette": ".lf-react-strip:has(.lf-react-palette)",
@@ -527,9 +527,9 @@ RING_SCOPE_SURFACE = {
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
     "On Me": (".lf-fp-leaf",),
-    # The leaf opens the On view on the tab its marks point at, so the Menu tab turns it
-    # to the menu where they point at a list.
-    "the leaf's menu": (
+    # The Leaf icon opens the On view on the tab its marks point at, so the Menu tab
+    # turns it to the menu where they point at a list.
+    "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
     ),
@@ -652,7 +652,7 @@ def _each_aim_surface(page, page_dir):
     """Stand each surface up in turn, yielding at every stop.
 
     In turn rather than all at once, because they do not coexist: the panel stands one
-    view at a time, the leaf's menu among them, and the reference is modal, so a sweep
+    view at a time, the Leaf menu among them, and the reference is modal, so a sweep
     that waited for the last of them would meet a page that had put the others away.
     """
     comment, answered = [
@@ -687,7 +687,7 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, On Me's chooser, the preview's facts in About, and Versions
+    # The Leaf menu, On Me's chooser, the preview's facts in About, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
@@ -1088,7 +1088,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     browser, serve, color_scheme, width
 ):
     """The feature-gallery sweep above reads broad authored UI with the chrome shut: it
-    never presses a key, so the panel's views, its field, the leaf's menu and its
+    never presses a key, so the panel's views, its field, the Leaf menu and its
     Versions, the command reference and the sequence's chips are surfaces four readings
     pass straight over. A `role="list"` whose children were not all list items shipped
     through it, green every time.
@@ -1151,9 +1151,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, and its Versions, each read once its fade has finished.
+    # The Leaf menu, and its Versions, each read once its fade has finished.
     panel_menu(page)
-    sweep("in the leaf's menu")
+    sweep("in the Leaf menu")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     open_versions(page)
@@ -1229,7 +1229,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
         ):
             break
     else:
-        raise AssertionError("Tab never reached the panel's leaf")
+        raise AssertionError("Tab never reached the Leaf icon")
     rendered(page)
 
     assert seen_stop(page) is None, (
@@ -1347,7 +1347,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     faults += walked_faults
     if name in RING_EXAMPLES:
         if name == RING_CHROME:
-            # `triage-board` uses a custom `<main>` and arrives folded to the leaf;
+            # `triage-board` uses a custom `<main>` and arrives folded to the Leaf icon;
             # unfold after the arrival Tab walk so the chrome ring samples inspect the
             # panel's resting row and menu.
             unfold_row(page)

@@ -261,7 +261,7 @@ pnpm exec wrangler tail --config worker/wrangler.toml
 
 ### Find a session's records
 
-A user reports the 12-digit session reference the leaf's menu copies, the session's
+A user reports the 12-digit session reference the Leaf menu copies, the session's
 public `reference`. It is a support handle, stable for the browser identity's lifetime, and no
 endpoint accepts it as identity. Start from it:
 

@@ -1,5 +1,5 @@
 """Meaningful news from successfully presented server readings, heard in the live region
-and shown by the panel's leaf."""
+and shown by the Leaf icon."""
 
 import re
 
@@ -22,8 +22,8 @@ def said(page):
 
 def test_a_reply_asking_the_user_is_heard_whole_and_counted_on_the_leaf(browser, serve):
     """The live region hears the reply that asks once, its question being the reply
-    itself. The leaf counts the question and dots the reply, so the panel's seat keeps
-    the agent's status."""
+    itself. The Leaf icon counts the question and dots the reply, so the panel's seat
+    keeps the agent's status."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "What should change?")
     page = open_page(browser, url)
@@ -69,8 +69,9 @@ def test_a_new_agent_comment_is_announced_without_moving_focus(browser, serve):
 
 
 def test_a_failed_answer_is_heard_and_counted_on_the_leaf(browser, serve):
-    """The update a failed answer left waits on the user, so the leaf counts it, and the
-    live region hears what became of the answer rather than the agent's words."""
+    """The update a failed answer left waits on the user, so the Leaf icon counts it,
+    and the live region hears what became of the answer rather than the agent's
+    words."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Please run this request.")
     page = open_page(browser, url)

@@ -1,4 +1,4 @@
-"""`<lf-panel-trigger>`: page-owned seat for Leaf's floating panel trigger."""
+"""`<lf-leaf-icon>`: page-owned seat for the floating panel's Leaf icon."""
 
 import re
 from pathlib import Path
@@ -26,29 +26,29 @@ from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "pages" / "panel-trigger.html"
+    Path(__file__).resolve().parents[1] / "fixtures" / "pages" / "leaf-icon.html"
 ).read_text(encoding="utf-8")
 
 # Add a responsive hide rule so hiding the rail during editing mirrors a real breakpoint
 # resize without triggering `onPressAway` or `shift_watch.js`.
 RAIL_PAGE_WITH_TOGGLE = FIXTURE.replace(
     "</style>",
-    "  @media (max-width: 700px) { .pt-rail { display: none; } .pt-body { margin-inline-start: 0; } }\n"
+    "  @media (max-width: 700px) { .icon-rail { display: none; } .icon-body { margin-inline-start: 0; } }\n"
     "</style>",
 )
 
 TOP_PAGE = leaf_page(
-    "panel-trigger-top",
+    "leaf-icon-top",
     """<header id="top-bar" style="position:fixed;inset-block-start:66px;inset-inline:0;display:flex;justify-content:flex-end;padding-inline:12px">
-  <lf-panel-trigger id="pt-seat"></lf-panel-trigger>
+  <lf-leaf-icon id="icon-seat"></lf-leaf-icon>
 </header>
-<main><h1 id="title">Header trigger</h1><p id="intro">Panel opens below.</p></main>""",
+<main><h1 id="title">Leaf icon in a header</h1><p id="intro">Panel opens below.</p></main>""",
 )
 
 INFLOW_HEADER_PAGE = leaf_page(
-    "panel-trigger-inflow",
+    "leaf-icon-inflow",
     """<header style="display:flex;justify-content:flex-end;padding:8px 12px">
-  <lf-panel-trigger id="pt-seat"></lf-panel-trigger>
+  <lf-leaf-icon id="icon-seat"></lf-leaf-icon>
 </header>
 <main style="min-height:2400px">
   <h1 id="title">Scrolling header</h1>
@@ -56,35 +56,33 @@ INFLOW_HEADER_PAGE = leaf_page(
 </main>""",
 )
 
-# A trigger above the middle of the window, with a strip over it that a short box fits in
-# and a long one doesn't.
+# A Leaf icon above the middle of the window, with a strip over it that a short box
+# fits in and a long one doesn't.
 MIDDLE_PAGE = leaf_page(
-    "panel-trigger-middle",
+    "leaf-icon-middle",
     """<div style="position:fixed;inset-block-start:280px;inset-inline-start:24px">
-  <lf-panel-trigger id="pt-seat"></lf-panel-trigger>
+  <lf-leaf-icon id="icon-seat"></lf-leaf-icon>
 </div>
-<main style="margin-inline-start:40vw"><h1 id="title">Pane trigger</h1>
+<main style="margin-inline-start:40vw"><h1 id="title">Leaf icon in a pane</h1>
 <p id="intro">The panel stands on the side with more of the window.</p></main>""",
 )
 
 
-def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
-    browser, serve
-):
-    """A page with `<lf-panel-trigger>` starts folded onto the seat even when the shared
+def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, serve):
+    """A page with `<lf-leaf-icon>` starts folded onto the seat even when the shared
     `lf-chrome-rest` preference is `"row"`, overlays `.lf-fp-leaf` with no overhang and no
     card shadow, mirrors `:state(open)`, keeps `.lf-fp-leaf` pinned while the panel opens
     and closes, exposes `"Close"` while unfolded, returns focus to the page on `c` then a
     single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
-    leaves `lf-chrome-rest` untouched. While folded over an unsent page comment, the leaf
-    wears the grey draft dot and opens Threads, whose field holds the words."""
+    leaves `lf-chrome-rest` untouched. While folded over an unsent page comment, the Leaf
+    icon wears the grey draft dot and opens Threads, whose field holds the words."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
     page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
     page.reload()
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
-    seat = page.locator("#pt-seat")
+    seat = page.locator("#icon-seat")
     card = page.locator(".lf-fp-card")
 
     expect(panel).to_have_attribute("data-lf-anchored", "")
@@ -105,7 +103,8 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
             seat_box,
         )
 
-    # One click opens Menu directly above the seat, and the leaf stays pinned inside it.
+    # One click opens Menu directly above the seat, and the Leaf icon stays pinned
+    # inside it.
     leaf.click()
     expect(panel).to_have_attribute("data-lf-open", "menu")
     expect(leaf).to_have_attribute("aria-expanded", "true")
@@ -120,15 +119,15 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     assert open_leaf["x"] == pytest.approx(seat_box["x"], abs=1.0)
     assert open_leaf["y"] == pytest.approx(seat_box["y"], abs=1.0)
 
-    # Clicking the pinned leaf again collapses straight back to the seat.
+    # Clicking the pinned Leaf icon again collapses straight back to the seat.
     leaf.click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(leaf).to_be_focused()
     assert not seat.evaluate("el => el.matches(':state(open)')")
 
-    # Unfolding with `.` advertises "Close" on the leaf instead of the next door.
-    page.locator("#pt-intro").click()
+    # Unfolding with `.` advertises "Close" on the Leaf icon instead of the next door.
+    page.locator("#icon-intro").click()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
@@ -137,7 +136,7 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
 
     # `c` opens the comment field; one Escape collapses it, keeps words, and returns
     # focus to the page rather than stranding it on `.lf-fp-leaf`.
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
     page.keyboard.press("c")
     editor = page.locator(".lf-fp-field leaf-text")
     expect(editor).to_be_focused()
@@ -147,14 +146,14 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     expect(leaf).not_to_be_focused()
 
     # Reopening keeps the draft; a press elsewhere on the page folds the popped row.
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
     page.keyboard.press("c")
     expect(editor).to_be_focused()
     assert editor.evaluate("el => el.value") == "Keep this draft safe"
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # Folded, the leaf counts the unsent comment and opens on it.
+    # Folded, the Leaf icon counts the unsent comment and opens on it.
     dot = leaf.locator(".lf-fp-news-dot")
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(leaf).to_have_accessible_name(re.compile(r"^Threads\b.*1 draft unsent"))
@@ -164,7 +163,7 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     expect(dot).to_be_hidden()
     leaf.click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
 
     # Draw mode (`w`) keeps the row visible; pressing `.` must not claim it folded.
     page.keyboard.press("w")
@@ -182,15 +181,16 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     assert page.evaluate("() => localStorage.getItem('lf-chrome-rest')") == '"row"'
 
 
-def test_panel_trigger_flips_below_wrapped_header_and_clamps_height(browser, serve):
-    """A trigger seated below a narrow top strip (such as a wrapped header at y=66) flips
-    below instead of crushing Threads into the top strip, and stays inside the viewport."""
+def test_leaf_icon_flips_below_wrapped_header_and_clamps_height(browser, serve):
+    """A Leaf icon seated below a narrow top strip (such as a wrapped header at y=66)
+    flips below instead of crushing Threads into the top strip, and stays inside the
+    viewport."""
     url = serve(TOP_PAGE)
     for i in range(25):
         panel_comment(serve.page_dir, f"Long thread item number {i}", author="agent")
     page = open_page(browser, url)
     page.set_viewport_size({"width": 560, "height": 760})
-    seat = page.locator("#pt-seat")
+    seat = page.locator("#icon-seat")
     leaf = page.locator(".lf-fp-leaf")
     card = page.locator(".lf-fp-card")
     threads_view = page.locator(panel_view("threads"))
@@ -253,15 +253,15 @@ def test_panel_trigger_flips_below_wrapped_header_and_clamps_height(browser, ser
     assert row_thread and stage_thread and row_thread["y"] > stage_thread["y"]
 
 
-def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
-    """The panel stands on the side of its trigger with more of the window, whatever it
-    holds, so a draft growing past the room on the other side leaves the box and its
+def test_a_long_draft_and_its_image_stay_beside_the_leaf_icon(browser, serve):
+    """The panel stands on the side of its Leaf icon with more of the window, whatever
+    it holds, so a draft growing past the room on the other side leaves the box and its
     first line where they stood. The fourth line narrows no line. An attached image hangs
     under a box that opens down, as an anchored comment's does, and inside the window,
     where a draft filling the room gives way to it and scrolls."""
     page = open_page(browser, serve(MIDDLE_PAGE))
     page.set_viewport_size({"width": 1200, "height": 760})
-    seat = page.locator("#pt-seat").bounding_box()
+    seat = page.locator("#icon-seat").bounding_box()
     card = page.locator(".lf-fp-card")
     words = page.locator(".lf-fp-field leaf-text")
     page.locator("#intro").click()
@@ -291,7 +291,7 @@ def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
 
 
 def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve):
-    """A thread opened down from a trigger keeps its reply under its messages, so its
+    """A thread opened down from a Leaf icon keeps its reply under its messages, so its
     view has only the reply's side to grow on. With the user in the reply, the view holds
     its height, so the reply stays where it is, and one press on New reply shows the
     answer they waited for."""
@@ -329,10 +329,11 @@ def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve)
     expect(view.locator(".lf-msg").last).to_be_in_viewport(ratio=1)
 
 
-def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve):
-    """Hiding a trigger's container restores ordinary placement while keeping an active
-    comment editor open and focused even when `lf-chrome-rest` is `"mark"`; scrolling a
-    non-sticky header off-screen falls back into the viewport instead of following it."""
+def test_leaf_icon_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve):
+    """Hiding a Leaf icon's container restores ordinary placement while keeping an
+    active comment editor open and focused even when `lf-chrome-rest` is `"mark"`;
+    scrolling a non-sticky header off-screen falls back into the viewport instead of
+    following it."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
     page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
@@ -342,7 +343,7 @@ def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, s
     card = page.locator(".lf-fp-card")
     editor = page.locator(".lf-fp-field leaf-text")
 
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
     page.keyboard.press("c")
     expect(editor).to_be_focused()
     write(editor, "Survives resize")
@@ -448,38 +449,38 @@ def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, s
     expect(s_panel).to_have_attribute("data-lf-rest", "mark")
 
 
-def test_panel_trigger_ignores_rendered_reply_trigger(browser, serve):
-    """A `<lf-panel-trigger>` rendered inside an agent message stays hidden in the DOM
+def test_leaf_icon_ignores_one_rendered_in_a_reply(browser, serve):
+    """A `<lf-leaf-icon>` rendered inside an agent message stays hidden in the DOM
     and never anchors the page's panel."""
     plain_url = serve(LONG_PAGE)
     append_carried_log_record(
         serve.page_dir,
         {
             "kind": "comment",
-            "id": "c-reply-trigger",
+            "id": "c-reply-icon",
             "author": "agent",
             "revision": 1,
-            "title": "Trigger inside reply",
-            "text": 'Ignore <lf-panel-trigger id="in-reply"></lf-panel-trigger> here.',
+            "title": "Leaf icon inside reply",
+            "text": 'Ignore <lf-leaf-icon id="in-reply"></lf-leaf-icon> here.',
         },
     )
     plain = open_page(browser, plain_url)
     plain.locator(".lf-fp-leaf").click()
     expect(plain.locator(panel_view("threads"))).to_be_visible()
-    plain.get_by_text("Trigger inside reply").click()
+    plain.get_by_text("Leaf icon inside reply").click()
     expect(plain.locator(panel_view("thread"))).to_be_visible()
     told(plain)
-    reply_trigger = plain.locator(".lf-msg-body lf-panel-trigger")
-    expect(reply_trigger).to_have_count(1)
-    expect(reply_trigger).to_be_hidden()
-    expect(reply_trigger.locator(".lf-fp-leaf")).to_have_count(0)
+    in_reply = plain.locator(".lf-msg-body lf-leaf-icon")
+    expect(in_reply).to_have_count(1)
+    expect(in_reply).to_be_hidden()
+    expect(in_reply.locator(".lf-fp-leaf")).to_have_count(0)
     expect(plain.locator(".lf-floating-panel")).not_to_have_attribute(
         "data-lf-anchored", ""
     )
 
 
 def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
-    """Pages without `<lf-panel-trigger>` never shadow the shared `lf-chrome-rest`
+    """Pages without `<lf-leaf-icon>` never shadow the shared `lf-chrome-rest`
     preference: unfolding in tab A and folding in tab B still folds tab A."""
     url = serve(LONG_PAGE)
     # Cross-tab `storage` events fold the sibling tab without a trusted input event in
@@ -510,13 +511,13 @@ def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
     expect(panel_a).to_have_attribute("data-lf-rest", "mark")
 
 
-def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser, serve):
-    """A seated `<lf-panel-trigger>` renders the real `.lf-fp-leaf` inside itself so
+def test_leaf_icon_inherits_styles_tab_order_stacking_and_hands_off(browser, serve):
+    """A seated `<lf-leaf-icon>` renders the real `.lf-fp-leaf` inside itself so
     `color-scheme`, custom properties, `border-radius`, `:hover`, inline Tab order, and
-    ordinary stacking all inherit; a second visible trigger stays dormant until the first
+    ordinary stacking all inherit; a second visible seat stays dormant until the first
     hides, and `:state(open)` applies only to the winning seat."""
     html = leaf_page(
-        "panel-trigger-lightdom",
+        "leaf-icon-lightdom",
         """<style>
   .row { display: flex; gap: 8px; align-items: center; }
   #seat-a {
@@ -531,11 +532,11 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
   <h1 id="title">Light-DOM inheritance</h1>
   <div class="row">
     <button id="before-seat" type="button">Before</button>
-    <lf-panel-trigger id="seat-a"></lf-panel-trigger>
+    <lf-leaf-icon id="seat-a"></lf-leaf-icon>
     <button id="after-seat" type="button">After</button>
   </div>
   <button id="show-cover" type="button">Show cover</button>
-  <lf-panel-trigger id="seat-b"></lf-panel-trigger>
+  <lf-leaf-icon id="seat-b"></lf-leaf-icon>
   <div id="cover" hidden></div>
 </main>
 <script>
@@ -571,7 +572,7 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
     assert styles["muted"] == "rgb(255, 0, 0)"
     assert styles["color"] == "rgb(255, 0, 0)"
 
-    # Hover reaches the host `<lf-panel-trigger>` and opens the leaf's tooltip.
+    # Hover reaches the host `<lf-leaf-icon>` and opens the Leaf icon's tooltip.
     leaf_a.hover()
     assert seat_a.evaluate("el => el.matches(':hover')")
     tip = page.locator(".lf-preview")
@@ -580,8 +581,9 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
     expect(tip).to_be_hidden()
     page.mouse.move(0, 0)
 
-    # Tab walks directly from `#before-seat` into the seated leaf, and `:state(open)`
-    # applies only to the winning seat; Leaf-handled keys do not leak to `body` bubble.
+    # Tab walks directly from `#before-seat` into the seated Leaf icon, and
+    # `:state(open)` applies only to the winning seat; Leaf-handled keys do not leak to
+    # `body` bubble.
     page.evaluate(
         "() => { window.__leaked = []; document.body.addEventListener('keydown', e => window.__leaked.push(e.key)); }"
     )
@@ -596,7 +598,7 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # A non-`<dialog>` overlay above `<lf-panel-trigger>` intercepts hits and clicks.
+    # A non-`<dialog>` overlay above `<lf-leaf-icon>` intercepts hits and clicks.
     box = leaf_a.bounding_box()
     assert box
     page.locator("#show-cover").click()
@@ -608,7 +610,7 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # Hiding the first seat hands the button and anchor cleanly to the second seat.
+    # Hiding the first seat hands the Leaf icon and anchor cleanly to the second seat.
     leaf_a.focus()
     expect(leaf_a).to_be_focused()
     page.set_viewport_size({"width": 640, "height": 720})
@@ -621,13 +623,13 @@ def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser,
     expect(seat_b.locator(".lf-fp-leaf")).to_be_focused()
 
 
-def test_panel_trigger_is_stripped_from_static_export(browser, serve, tmp_path):
-    """Static exports drop `<lf-panel-trigger>`, and interactive runtime exports render
-    it hidden with no leaf button and no runtime errors."""
+def test_leaf_icon_is_stripped_from_static_export(browser, serve, tmp_path):
+    """Static exports drop `<lf-leaf-icon>`, and interactive runtime exports render
+    it hidden with no Leaf icon and no runtime errors."""
     serve(FIXTURE)
     out = tmp_path / "static.html"
     exporting_model.cmd_export(serve.page_dir, out, None)
-    assert "<lf-panel-trigger" not in out.read_text(encoding="utf-8")
+    assert "<lf-leaf-icon" not in out.read_text(encoding="utf-8")
 
     rt_out = tmp_path / "runtime.html"
     exporting_model.cmd_export(serve.page_dir, rt_out, None, runtime=True)
@@ -641,19 +643,20 @@ def test_panel_trigger_is_stripped_from_static_export(browser, serve, tmp_path):
         lambda route: route.fulfill(body=rt_html, content_type="text/html"),
     )
     page.goto("https://export.leaf.local/page.html", wait_until="load")
-    expect(page.locator("#pt-title")).to_be_visible()
-    seat = page.locator("#pt-seat")
+    expect(page.locator("#icon-title")).to_be_visible()
+    seat = page.locator("#icon-seat")
     expect(seat).to_be_hidden()
     expect(seat.locator(".lf-fp-leaf")).to_have_count(0)
     assert not errors
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["desktop", "touch"])
-def test_panel_trigger_leaf_unfolds_row_for_selection(browser, serve, touch):
-    """Pressing a folded `<lf-panel-trigger>` leaf while text is selected unfolds the
-    bare row when Menu would open (which would clear a desktop selection by focusing
-    search and hide the selection field behind Menu search on touch), while keeping
-    Threads reachable with selection and field intact once an unread thread waits."""
+def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
+    """Pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is selected
+    unfolds the bare row when Menu would open (which would clear a desktop selection by
+    focusing search and hide the selection field behind Menu search on touch), while
+    keeping Threads reachable with selection and field intact once an unread thread
+    waits."""
     url = serve(TOP_PAGE)
     context = (
         browser.new_context(
@@ -691,7 +694,7 @@ def test_panel_trigger_leaf_unfolds_row_for_selection(browser, serve, touch):
     assert page.evaluate("() => getSelection().toString()") == "Panel opens"
     expect(field).to_be_visible()
 
-    # Once an unread thread waits, pressing the leaf still opens Threads with the
+    # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
     # selection and selection field preserved.
     if not touch:
         leaf.click()
@@ -705,18 +708,19 @@ def test_panel_trigger_leaf_unfolds_row_for_selection(browser, serve, touch):
         expect(field).to_be_visible()
 
 
-def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
-    """While `<lf-panel-trigger>` seats the panel, closing Menu already folds back to the
-    seat, so `Fold to the leaf` stays out of Menu and Menu search; hiding the seat
+def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
+    """While `<lf-leaf-icon>` seats the panel, closing Menu already folds back to the
+    seat, so `Fold to the Leaf icon` stays out of Menu and Menu search; hiding the seat
     restores the enabled row even without a resize or scroll."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
     # Keep `lf-chrome-rest` at `"row"` so hiding the seat falls back straight to the open
-    # bar and a single leaf press opens Menu without an intervening unfold focus move.
+    # bar and a single press of the Leaf icon opens Menu without an intervening unfold
+    # focus move.
     page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
     page.reload()
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
-    seat = page.locator("#pt-seat")
+    seat = page.locator("#icon-seat")
     fold_row = page.locator('[data-lf-row="command:panel.floating.fold"]')
 
     expect(panel).to_have_attribute("data-lf-anchored", "")
@@ -731,7 +735,7 @@ def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # Hiding the seat without resizing or scrolling falls back to the corner bar and
-    # restores the working `Fold to the leaf` row in Menu.
+    # restores the working `Fold to the Leaf icon` row in Menu.
     seat.evaluate("el => { el.hidden = true; }")
     expect(panel).not_to_have_attribute("data-lf-anchored", "")
     rendered(page)
@@ -742,12 +746,12 @@ def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
 
-def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
-    """Clicking the seated leaf with nothing waiting opens Menu with `Comment on the
-    page` leading, showing `c` once focus leaves Menu's search, which keeps every letter;
-    clicking it or choosing it from Menu search closes Menu, opens the bare row above
-    the seat, and focuses the page comment field cleanly, and while Draw mode locks `c`
-    the row advertises `g C` and exits Draw mode on click."""
+def test_leaf_icon_menu_comment_on_page_opens_field(browser, serve):
+    """Clicking the seated Leaf icon with nothing waiting opens Menu with `Comment on
+    the page` leading, showing `c` once focus leaves Menu's search, which keeps every
+    letter; clicking it or choosing it from Menu search closes Menu, opens the bare row
+    above the seat, and focuses the page comment field cleanly, and while Draw mode
+    locks `c` the row advertises `g C` and exits Draw mode on click."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
@@ -773,8 +777,8 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # With the draft folded away the leaf opens Threads, and Menu is its next tab. Menu
-    # search ranks `Comment on the page` ahead of `About this page`, and Enter runs it
+    # With the draft folded away the Leaf icon opens Threads, and Menu is a tab away.
+    # Menu search ranks `Comment on the page` ahead of `About this page`, and Enter runs it
     # without handing that same Enter to the newly focused editor (`prevented: "stays"`),
     # which would otherwise send the restored draft immediately.
     leaf.click()
@@ -794,7 +798,7 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # While Draw mode locks `c`, Menu shows `g C` and clicking exits Draw mode into the field.
-    page.locator("#pt-intro").click()
+    page.locator("#icon-intro").click()
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     leaf.click()
@@ -808,11 +812,11 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
 
 
 def test_the_seated_leaf_says_only_what_the_page_and_leaf_do_not_show(browser, serve):
-    """Folded onto its seat, the leaf says over the page only what nothing there shows,
-    and for no longer than a notice's time, since it draws no press to wait for. A
-    Resolve leaves it silent, though a listener hears the words, since the thread closed
-    under the user's press. Undo names the gesture it took, and a press that does nothing
-    says why."""
+    """Folded onto its seat, the Leaf icon says over the page only what nothing there
+    shows, and for no longer than a notice's time, since it draws no press to wait for.
+    A Resolve leaves it silent, though a listener hears the words, since the thread
+    closed under the user's press. Undo names the gesture it took, and a press that does
+    nothing says why."""
     url = serve(FIXTURE)
     panel_comment(serve.page_dir, "Is the rail wide enough?")
     page = open_page(clocked(browser, native_frames=True), url)

@@ -110,7 +110,7 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
         context=context,
     )
-    # About this page, a row of the leaf's menu, shows which preview serves the page,
+    # About this page, a row of the Leaf menu, shows which preview serves the page,
     # which page it is and which Leaf serves it, and copies each.
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)

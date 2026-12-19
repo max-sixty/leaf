@@ -116,9 +116,9 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives its leaf, a link to the page, how much is On the user with the name of the
- * first of it, the agent's status, and how many threads hold words the user hasn't
- * read. These are the marks the panel makes, its count over the leaf and its dot
+ * gives the Leaf icon, a link to the page, how much is On the user with the name of
+ * the first of it, the agent's status, and how many threads hold words the user hasn't
+ * read. These are the marks the panel makes, the Leaf icon's count and its dot
  * for an unread reply; the panel makes no mark of the open threads, since On Me
  * lists each thread message that waits on the user, which the user chose
  * (`panel/floating-panel.js`, "The row"). The user ranked
@@ -254,9 +254,9 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 type Listing = { pages: Leaf[]; do: Instruction[]; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
-// (`activity.py`), in Claude Code's theme: the tone the page's floating panel paints its
-// leaf (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), muted where no
-// session holds the page or the agent closed it.
+// (`activity.py`), in Claude Code's theme: the tone the page's floating panel paints
+// the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), muted
+// where no session holds the page or the agent closed it.
 function toneOf({ presence, state }: Leaf["activity"]) {
   if (state === "running") return "suggestion";
   if (presence === "here") return state === "stalled" ? "warning" : "success";

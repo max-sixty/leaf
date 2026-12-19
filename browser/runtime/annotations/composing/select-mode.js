@@ -103,7 +103,7 @@ const NEXT_MATCH = Object.freeze({
 });
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
-// chosen target; `/` opens the page's text search directly or from that map. The leaf
+// chosen target; `/` opens the page's text search directly or from that map. The Leaf icon
 // menu's Annotations → Select mode opens this same picker. A choice
 // in Design mode keeps that mode's design intent; Draw reserves the page for ink and
 // offers no picker. Capture area also claims the page until it ends. While the picker
@@ -264,7 +264,7 @@ const pickerScopes = Atom.make((get)                      => {
   const choosable = canChoose(get);
   // The page itself is already a Comment target; `s` plus a hint names a more
   // particular one. Either route opens Comment, while reactions wait for a target. The
-  // leaf menu's Annotations lists it for every pointer. The user chose this over
+  // Leaf menu's Annotations lists it for every pointer. The user chose this over
   // listing it only where no keyboard is there to press `s`: a mouse user who never
   // learns `s` has no visible way to comment on a whole widget or picture, since
   // selecting words picks neither. They set aside a row at the menu's top level for

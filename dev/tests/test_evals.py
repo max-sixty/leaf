@@ -3360,7 +3360,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     (leaf_page / "index.html").write_text(
         "<!doctype html><html><head><title>L</title></head>"
         '<body><main class="layout-column"><h1 id="h">Hi</h1>'
-        '<lf-panel-trigger id="seat"></lf-panel-trigger>'
+        '<lf-leaf-icon id="seat"></lf-leaf-icon>'
         '<lf-group id="g"><h2 id="gh">Pick</h2>'
         '<lf-options id="o"><lf-option id="a" label="Alpha">Alpha</lf-option>'
         '<lf-option id="b" label="Beta">Beta</lf-option></lf-options></lf-group>'
@@ -3371,7 +3371,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     html_page.mkdir()
     (html_page / "index.html").write_text(
         '<!doctype html><div class="lf-floating-panel">Keep</div>'
-        "<lf-panel-trigger>Keep</lf-panel-trigger>"
+        "<lf-leaf-icon>Keep</lf-leaf-icon>"
         '<div class="lf-margin-projection">Keep</div>'
         "<script>const sheet = 1; window.__ok = sheet;</script>"
     )
@@ -3383,17 +3383,17 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         "() => new Promise((r) => {"
         " const f = () => {"
         "  const panel = document.querySelector('.lf-floating-panel');"
-        "  const trigger = document.querySelector('lf-panel-trigger');"
+        "  const icon = document.querySelector('lf-leaf-icon');"
         "  const margin = document.querySelector('.lf-margin-projection');"
         "  const controls = document.querySelector('.lf-group-controls');"
         "  const comment = document.querySelector('.lf-group-comment');"
         "  const opt = document.querySelector('lf-option#a');"
         "  const gutter = document.querySelector('lf-diff .lf-gutter');"
         "  const diffComment = document.querySelector('lf-diff .lf-diff-file-comment');"
-        "  if (!panel || !trigger || !margin || !controls || !comment || !opt || !gutter || !diffComment) return 0;"
+        "  if (!panel || !icon || !margin || !controls || !comment || !opt || !gutter || !diffComment) return 0;"
         "  const disp = (el) => el ? getComputedStyle(el).display : null;"
         "  const gs = getComputedStyle(gutter);"
-        "  const before = {panel: disp(panel), trigger: disp(trigger), margin: disp(margin),"
+        "  const before = {panel: disp(panel), icon: disp(icon), margin: disp(margin),"
         "    controls: disp(controls), comment: disp(comment), opt: disp(opt),"
         "    diffComment: disp(diffComment),"
         "    gutterDisplay: gs.display, gutterPointer: gs.pointerEvents,"
@@ -3412,7 +3412,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     )
     read_html = (
         "() => ({panel: getComputedStyle(document.querySelector('.lf-floating-panel')).display,"
-        " trigger: getComputedStyle(document.querySelector('lf-panel-trigger')).display,"
+        " icon: getComputedStyle(document.querySelector('lf-leaf-icon')).display,"
         " margin: getComputedStyle(document.querySelector('.lf-margin-projection')).display,"
         " ok: window.__ok ?? null})"
     )
@@ -3452,7 +3452,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         )
         assert res["error"] == "probed"
     assert observed["leaf"]["before"]["panel"] == "none"
-    assert observed["leaf"]["before"]["trigger"] == "none"
+    assert observed["leaf"]["before"]["icon"] == "none"
     assert observed["leaf"]["before"]["margin"] == "none"
     assert observed["leaf"]["before"]["controls"] == "none"
     assert observed["leaf"]["before"]["comment"] == "none"
@@ -3469,7 +3469,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     assert observed["leaf"]["ok"] is None
     assert observed["html"] == {
         "panel": "block",
-        "trigger": "inline",
+        "icon": "inline",
         "margin": "block",
         "ok": 1,
     }

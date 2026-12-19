@@ -923,12 +923,12 @@ const Fleet = Html.component({
       ],
     };
 
-    const triggerNodes = exhibit
+    const iconNodes = exhibit
       ? []
       : (h.props.children ?? []).filter(
-          (child) => typeof child !== "string" && child.tag === "lf-panel-trigger",
+          (child) => typeof child !== "string" && child.tag === "lf-leaf-icon",
         );
-    const hasSeat = triggerNodes.length > 0;
+    const hasSeat = iconNodes.length > 0;
 
     return withKeys(h, fleetKeys, (keys) =>
       drawRoot(h, (root) =>
@@ -949,7 +949,7 @@ const Fleet = Html.component({
                   ? h.div
                       .class("lf-fleet-seat")
                       .attr("data-lf-authored", "")
-                      .children(drawSource(h, triggerNodes))
+                      .children(drawSource(h, iconNodes))
                   : null,
                 h.div
                   .class("lf-fleet-backdrop")

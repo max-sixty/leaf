@@ -123,7 +123,7 @@ header lists what it credits.
   over the page and take no space, no rule pads or widens a block for them, and
   annotations read the page's CSS geometry (`readings/content-layout.js`) without
   reallocating it. The floating panel keeps no room either: the page lays out in the
-  whole window, the user folds the panel to its leaf where it covers what they read, and
+  whole window, the user folds the panel to its Leaf icon where it covers what they read, and
   it folds itself where focus lands on a place it alone would hide (`giveWay`). Readings
   of what the user sees count the panel's box (`dom/geometry.js`, `declareCover`).
   Checks: `test_a_comment_leaves_its_block_as_the_page_wrote_it` and the shift watch.
@@ -218,7 +218,7 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
 Leaf's controls compete with the page's own words for attention, so each earns its place
 and takes no more room or emphasis than its task needs.
 
-- **A surface at rest shows only what its task needs**; the leaf's menu holds the rest,
+- **A surface at rest shows only what its task needs**; the Leaf menu holds the rest,
   and symbols are no licence for more controls.
 - **A control takes only its own room.** Leaf never reserves a strip, a row or
   full-width padding to seat one small control; the control joins a line already there,
@@ -230,7 +230,7 @@ and takes no more room or emphasis than its task needs.
   fix that. A control names its action from `ACTIONS` (`runtime/lib/icon-paths.js`), so
   an action shows one symbol everywhere and says its name as its accessible name and
   tooltip. One control whose symbol follows its state replaces a button per state. The
-  leaf's menu rows keep their words, since the user opened the menu to read them, and a
+  Leaf menu's rows keep their words, since the user opened the menu to read them, and a
   reaction shows its emoji alone: the maintainer chose to let the user and the agent
   work out what each emoji means.
 
@@ -327,9 +327,9 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   continuous animation is the sheen that marks agent work in progress
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
   motion.
-- **The panel's leaf has a personality, and the user is still evolving it.** It answers
+- **The Leaf icon has a personality, and the user is still evolving it.** It answers
   moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion-controller.ts`),
-  and a change that adds a moment the user notices asks whether the leaf should answer
+  and a change that adds a moment the user notices asks whether the Leaf icon should answer
   it (`gesture` in `runtime/transport/notifications.js`).
 
 ### A region that must scroll behaves like the document

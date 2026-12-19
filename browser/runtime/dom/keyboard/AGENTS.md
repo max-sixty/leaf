@@ -23,7 +23,7 @@ a key that invokes it; a scope says where the binding applies. The owner of a co
 reports it as data from the state that draws its control: its keys, its words, whether it
 can run now, and the address that names what it acts on (`of`), never a callback or an
 element. The listener, the close request, `?`, tooltips, key chips, announcements, the
-leaf's menu rows and `aria-keyshortcuts` all read one reading of those reports, so a
+Leaf menu's rows and `aria-keyshortcuts` all read one reading of those reports, so a
 control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner

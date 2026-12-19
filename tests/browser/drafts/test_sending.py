@@ -307,12 +307,12 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     expect(box).to_have_js_property("value", words)
     # The box is back with the words, so the refusal names no address for them. It is
     # about the passage's box, so it stands there over the words, which send nothing
-    # until the user's first key or press there, and the leaf's dot waits for it.
+    # until the user's first key or press there, and the Leaf icon's dot waits for it.
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text("Comment not saved — refused before append")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # The first Enter only lifts the cover, with the caret at the words' end, so the
-    # words are never sent unseen; the error waits in the leaf's menu.
+    # words are never sent unseen; the error waits in the Leaf menu.
     page.keyboard.press("Enter")
     expect(cover).to_be_hidden()
     expect(box).to_be_focused()
@@ -392,7 +392,7 @@ def refuse(page, held):
 def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve):
     """The error stands over the refused words, not over the box: one comment box
     serves every passage, so once Escape puts the words away the error waits in the
-    leaf's menu, and the box opened on another passage is free of it. The words over
+    Leaf menu, and the box opened on another passage is free of it. The words over
     them stop at the box's last whole line."""
     browser, held = held_events
     page = open_page(browser, serve(LONG_PAGE))
@@ -505,7 +505,7 @@ def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
             },
         )
     # The field holds the later words, so it cannot say an error about nothing in
-    # particular: the refusal waits in the leaf's menu, its dot on the leaf.
+    # particular: the refusal waits in the Leaf menu, its dot on the Leaf icon.
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
     expect(page.locator(".lf-response-control")).not_to_be_visible()
 
@@ -583,7 +583,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
     cover = page.locator(".lf-fp-field .lf-compose-error")
     expect(cover).to_contain_text("Comment not saved — refused before append")
     # Resume writing leads to the comment, the one place that brings the reply back,
-    # and is the user coming back to its words: the error goes to the leaf's menu and
+    # and is the user coming back to its words: the error goes to the Leaf menu and
     # the caret stands at the words' end, where Enter sends them.
     page.keyboard.press("Escape")
     expect(box).not_to_be_focused()

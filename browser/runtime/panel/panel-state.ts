@@ -73,7 +73,7 @@ export interface PanelUiState {
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
  *  that the user stood in as they left it. A way back (`back`) returns them to the row
  *  they stood on in the list (`row`), else the one leading to the view they left
- *  (`left`, by its route's key), else to the list, or to the leaf where they left a
+ *  (`left`, by its route's key), else to the list, or to the Leaf icon where they left a
  *  reply for nothing else (`leaf`). */
 export type PanelEntry = Readonly<{
   at: string;

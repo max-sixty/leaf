@@ -56,7 +56,7 @@ def first_thread_head(page, page_dir):
 
 
 def expect_showing(page, version):
-    """The leaf's menu names the version the page shows on its Versions row; read it
+    """The Leaf menu names the version the page shows on its Versions row; read it
     and put the menu away."""
     expect(
         panel_menu(page).locator('.lf-fp-item[data-lf-row="versions"]')

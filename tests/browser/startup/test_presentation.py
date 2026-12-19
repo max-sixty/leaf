@@ -99,9 +99,9 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
 
 
 def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
-    """The reader's chrome preference, the panel folded to the leaf, is saved for every
-    page on the origin, but an isolated sample's child page starts without inheriting
-    it: the child's panel stands at its row while its host's stays folded."""
+    """The reader's chrome preference, the panel folded to the Leaf icon, is saved for
+    every page on the origin, but an isolated sample's child page starts without
+    inheriting it: the child's panel stands at its row while its host's stays folded."""
     content = (
         '<lf-sample id="practice" label="Practice">'
         '<template id="practice-source" data-sample>'
@@ -126,9 +126,9 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
 
 def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
     """The panel's rest is the reader's chrome preference for every page on the
-    origin, so folding the panel to the leaf in one tab folds it in another tab already
-    open, which the browser tells of the write, and unfolding it there unfolds it in
-    the first tab again."""
+    origin, so folding the panel to the Leaf icon in one tab folds it in another tab
+    already open, which the browser tells of the write, and unfolding it there unfolds
+    it in the first tab again."""
     url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     here = open_page(browser, url, context=context)
@@ -149,8 +149,8 @@ def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
 ):
     """With no saved chrome preference, only a reading-column page (`layout-column`,
     without `layout-workspace`) starts as the row; workspaces, mixed column+workspace
-    view pages, and custom-layout pages (no Layout class) start folded to the leaf so
-    the panel clears panes and custom arrangements. A saved preference still wins on
+    view pages, and custom-layout pages (no Layout class) start folded to the Leaf icon
+    so the panel clears panes and custom arrangements. A saved preference still wins on
     any layout."""
     workspace_url = serve(
         leaf_page(

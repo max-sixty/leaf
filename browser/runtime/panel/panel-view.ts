@@ -117,7 +117,7 @@ import {
   AnchoredCommentBox,
   CommentSeat,
 } from "../annotations/composing/anchored-comment-box.js";
-import { attachPanelLeaf, PanelSeat } from "./panel-trigger.js";
+import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -1595,7 +1595,7 @@ export const PageMatchCount = Html.component({
   },
 });
 
-// What waits and the page's status in the leaf's tooltip, as they read when the tooltip
+// What waits and the page's status in the Leaf icon's tooltip, as they read when the tooltip
 // opened: the status's ages go on with the clock, and words that changed under a resting
 // pointer would move there.
 const LeafSays = Html.component({
@@ -1830,7 +1830,7 @@ export const ActiveLeaf = Mount.make(
 );
 
 /** The panel's `.lf-fp-leaf` button, shared between `<leaf-floating-panel>` (when no
- *  page trigger is visible) and the active `<lf-panel-trigger>` (`panel-host.ts`). */
+ *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel-host.ts`). */
 export function panelLeafView<Msg>(
   h: Html.H<Msg>,
   {
@@ -1847,7 +1847,7 @@ export function panelLeafView<Msg>(
     onPress: Msg;
   },
 ) {
-  // The leaf names `o`, the page's key that presses it, where that key runs it
+  // The Leaf icon names `o`, the page's key that presses it, where that key runs it
   // (`aria-keyshortcuts`), and so does its tooltip.
   return ScopeKeys(h, {
     key: "leaf-keys",
@@ -1861,7 +1861,7 @@ export function panelLeafView<Msg>(
         {
           action: "menu",
           key: "leaf",
-          // The panel opens over or under its trigger, where the kit's own side would
+          // The panel opens over or under its seat, where the kit's own side would
           // stand the tooltip on it.
           side: seated && leaf.expanded ? "inline-end" : undefined,
           name: leaf.says?.name ?? "",
@@ -2314,7 +2314,7 @@ export const FloatingPanelView = Html.component({
       // asks and leaves for the thread by its own Escape.
       .attr(KEY_SCOPE, thread ? (stage?.question ?? undefined) : undefined)
       .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
-    // When flipped below a top-header trigger, place the comment row and list controls
+    // When flipped below a seat in a top header, place the comment row and list controls
     // first in both DOM and paint order so they stay pinned to the fixed top edge and
     // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
     // Keep the row first when no view stands open so closing a view on field focus does
@@ -2519,7 +2519,7 @@ export const FloatingPanelView = Html.component({
           h,
           "mark",
           "lf-fp-minimize",
-          "Fold to the leaf",
+          "Fold to the Leaf icon",
           {
             action: "minimize",
             key: "minimize",

@@ -1,7 +1,6 @@
 """Shared widgets browser-integration cases and readings."""
 
 import html
-import json
 
 from in_page import landing
 from interact_support import WIDGET_FIXTURES
@@ -130,7 +129,13 @@ GENERIC_VISUAL_PAGE = leaf_page(
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
-        "attributes": {"required": ["id"]},
+        "attributes": {
+            "properties": {
+                "staged": {"type": "boolean"},
+                "outer-part": {"type": "string"},
+            },
+            "required": ["id"],
+        },
         "content": "empty",
         "visual": {"prefixes": ["out", "inn", "htm"]},
         "example": '<lf-test-visual id="visual"></lf-test-visual>',
@@ -138,32 +143,16 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
 }
 
 
-def visual_widgets(
-    *,
-    tag="lf-test-visual",
-    staged=False,
-    invalid_part_id=False,
-):
-    """Serve one visual implementation with each case's declared state and faults,
-    defined as `tag` so several cases can stand on one page."""
-    configuration = {
-        "tag": tag,
-        "staged": staged,
-        "invalidPartId": invalid_part_id,
-    }
-    return {
-        "visual-fixture.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text(),
-        f"{tag}.js": (
-            "import { defineVisualFixture } from './visual-fixture.js';\n"
-            f"export default defineVisualFixture({json.dumps(configuration)});\n"
-        ),
-    }
+def visual_widgets(tag="lf-test-visual"):
+    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
+    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
 
 
 GENERIC_VISUAL_WIDGETS = visual_widgets()
-# The same visual drawn in two steps, as an animation or stepper draws it: `inner`
-# appears only in the second, which its registration's `reveal` draws on request.
-STAGED_VISUAL_WIDGETS = visual_widgets(staged=True)
+# The visual drawn in two steps (`staged`, tests/fixtures/widgets/visual-fixture.ts).
+STAGED_VISUAL_PAGE = GENERIC_VISUAL_PAGE.replace(
+    '<lf-test-visual id="visual">', '<lf-test-visual id="visual" staged>'
+)
 
 
 def prefixed_visual_layer(*prefixes):

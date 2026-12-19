@@ -16,7 +16,7 @@ from render_cases_widgets import (
     CHART_PAGE,
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
-    visual_widgets,
+    GENERIC_VISUAL_WIDGETS,
 )
 from render_harness import (
     LONG_PAGE,
@@ -479,9 +479,11 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         page.goto(
             asked_again(
                 serve(
-                    GENERIC_VISUAL_PAGE,
+                    GENERIC_VISUAL_PAGE.replace(
+                        'id="visual"', 'id="visual" outer-part="two words"'
+                    ),
                     layer_registry=GENERIC_VISUAL_LAYER,
-                    layer_widgets=visual_widgets(invalid_part_id=True),
+                    layer_widgets=GENERIC_VISUAL_WIDGETS,
                 )
             ),
             wait_until="load",

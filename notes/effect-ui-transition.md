@@ -574,9 +574,9 @@ Each document-pass stage goes in the PR that removes its last user.
     It deleted the Page Map's `walk` counter with its `Walk` Mount, and the panel's
     `walk` counter (`WalkStep`) with `PanelWalk`'s `walk` arg, its landing, its lookup
     of the list's ends, which no position read, and its copy of the list's stops, of
-    which it reads only whether there are any. Two counters this step found and left,
-    for Gate 2 to weigh:
-    - The command reference's `walked`, which `PlaceWalk` remembers
+    which it reads only whether there are any. Two counters remain.
+    - The Threads notice's `landingGen` goes in the 1c correction below.
+    - Gate 2 weighs the command reference's `walked`, which `PlaceWalk` remembers
       (`panel/page-keys/command-reference.ts`). Its walk stands on the command ↑↓
       chooses, which only the Model holds while focus stays in the search, and follows
       the Model as the search narrows, so a step's Command can't read it later.
@@ -584,11 +584,6 @@ Each document-pass stage goes in the PR that removes its last user.
       report or an atom), which changes `records/walk-position.ts` for every walk, or
       `PlaceWalk` takes the chosen command as its target, and ↑ or ↓ pressed at an end
       no longer says the place again.
-    - The panel's `landingGen`, Threads' landing on the rows a join notice settled,
-      which `panel/floating-panel.ts` feeds (`threadsSettle.gen`) to the view's
-      `Joined` and `PanelWalk`'s `landedJoin`. It needs the settle to reach the view as
-      an act (`PanelAct`, which `Acted` lands, as On's `ItemFolded` does) rather than a
-      generation both remember.
   - **The margin card's Close (1d F): done (#10237).** The card's, the comment box's and
     Select mode's closes keep their landing in host code alone, in the form 1d F's rest
     describes above (`leaveCommand`; `records/dialog-opening.ts`, the header is the
@@ -605,7 +600,50 @@ Each document-pass stage goes in the PR that removes its last user.
       carry its opening's intent. The fix keeps the element and the intent in a host
       record of the opening, as a `Leaving` is kept, so the messages and the event name
       only the opening and `ShowOnPage` reads the record.
-  - Design mode's aim label (1d C).
+  - **Design mode's aim label (1d C): done (#10244).** The name under the pointer is a
+    view's (`AimLabel`, `annotations/design.ts`; the comment over it is the contract),
+    drawn by the placement contract in a paint set of its own: the view binds the label
+    once and draws it in its home, or unseen at the window's corner until a placement
+    has measured it (`.lf-paint-unplaced`, where the key chips' seats wait too), and the
+    layer's one Mount places it from where the aim stands once the draw that shows it
+    has committed. The frames that cut it follow from what it stands over: the aimed box,
+    what the scroller whose edge cut the corner holds (`held`), or the window, where the
+    window's cut did (a stuck header, or a surface covering an item in the chrome).
+    `inspected` carries the aim's placement (`paintAim`,
+    `readings/target-paint.ts`), so a new placement under an unchanged name places the
+    label again. It deleted `LabelAim` with its hand-built stand, label and text and
+    class writes, `labelAim` with its moves and the aim's `aimed` record, the hand-built
+    stand itself (`paintStand`, `standIn`, `standAt`, `standBox`, `makeFrame`) and
+    `cutFrames`, and the count of the aim's placements (`placed`, `placements`).
+
+The following corrections to completed ports can proceed independently of the
+thread stage. Finish them before replacing the boot runners in 2a.
+
+- **Threads notice (1c).** Handle `PressedJoined` in the panel and its shared state.
+  Keep the held rows' baseline with the listing (`threads-controller.ts`,
+  `settleKeyAtom`). Let the same `SettleThreads` update release the rows and unfold
+  Resolved. Once the view draws those rows, its Commands scroll and focus the first
+  match as appropriate. Delete the round trip through `panel-host.ts`, `showJoined`
+  and the `landingGen` prop. Returning the request through `PanelActs` would keep
+  that trip. Exercise successive joins without booting the floating-panel controller.
+  Check the keyboard stop, a resolved-only arrival and a pointer press that leaves
+  the caret in search.
+- **Command dependencies (1d C and E).** Start with Escape in margin reactions.
+  Supply the Command's host in `app.layer` (`Command.Service` and `toLayer`,
+  `node_modules/effect/src/ui/Command.ts`). Withhold the host and confirm that
+  `browser/leaf.ts` fails to type-check at `mountDocument`. Then cover Capture area
+  and the same lookup in `threads.ts`'s `PressMark`. This replaces the direct
+  `getService` calls inside `Command.make`. During boot work, separately
+  try omitting the view's entire Command Layer. That can still compile because
+  `contents` erases child requirements and `mountRoot` assumes the document
+  supplies them.
+- **Change notice (2a, #10227).** In `host/since-seen.ts`, wait for first display
+  as `traverse` in `records/history.ts` does. If the page hasn't presented yet,
+  await `afterPresentation(() => undefined)`. Start the comparison after that
+  wait. The count is background news, so `arrived` and the final scroll to a
+  fragment must be free to finish while it runs. Refocus a page showing a newer
+  revision with an unrelated task still pending. The notice must be able to
+  appear before the task finishes.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the
@@ -661,11 +699,9 @@ consumers left on `whenDocumentPresented`:
      flush after the send's commit, once its update has shown the reading
      (`Measured`), so only its own run knows the turn stands. The panel lets go of the
      room a press held as it hears the send (`ReplySent`), before the draw its landing
-     scrolls in. The since-seen count waits for whole-app presentation
-     (`whenApplicationPresented`), as a load does before it marks the page presented
-     (`browser/leaf.ts`, `presentPage`). It deleted the reply box's own landing with
-     its `lands` mode, the card and seat sends' wait for the document pass, and the
-     panel's queued room release.
+     scrolls in. It deleted the reply box's own landing with its `lands` mode, the
+     card and seat sends' wait for the document pass, and the panel's queued room
+     release. The change notice still needs the correction above.
   2. **The thread stage goes with every consumer still on it.** The stage is
      placement (`placeThreads`), the primary reader's prepare and paint, and read
      tracking; no 1d step owns them. These consumers move with it, onto what replaces
@@ -858,10 +894,13 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   recorded starting baseline via `accounts sessions` — noting it folds subagents into
   parents, omits Tend CI, and prices unknown models at $0), and at each gate, the
   overview session stops dispatching new builders and has a fresh reviewer in another
-  harness judge the whole effort. Its
-  brief holds the Goal above in full, the PRs merged since the last review with the
-  owners each deleted and added, the ratchet counts then and now, and the open PRs. It
-  leaves out the overview session's own account and verdicts. The reviewer answers:
+  harness judge the whole effort. Give the reviewer the Goal, base and head first.
+  Have them choose a completed port and follow an interaction as `browser/AGENTS.md`,
+  "Renderers", describes. Trace its service dependencies too. Check a second action
+  across the same boundary before showing them the plan. Then compare with the
+  plan, the owners each merged PR added and deleted, the open PRs and the change
+  in ratchet counts. Leave the overview session's verdicts out of the brief.
+  The reviewer answers:
   1. Is Leaf closer to plain Effect UI, with fewer patches, and the remaining patches
      kept in their own modules?
   2. Is any work building a Leaf mechanism where Effect UI already has a form?
@@ -875,6 +914,11 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   dispatch resumes. When any answer finds drift, dispatch stays paused, and the finding
   goes to the maintainer as a decision before new work starts. Open PRs continue unless
   the review names them.
+
+  For each correction the maintainer accepts at this review, put a case that
+  exposes the problem in the owning plan entry. Check it on the candidate head
+  before closing the finding. If the behavior stays, explain what requires it
+  and why a narrower solution failed.
 
 ## Completed items
 

@@ -6,10 +6,10 @@
  * only the eye reads, as the key chips' layers do beside the live region that speaks
  * them, and leaves readable what is read, as a change's card is.
  *
- * Stand each box in the planes of what carries its target (`paintStand`), alone or in a
- * set; a set keeps which of its targets stand near enough to be shown. A view draws its
- * set's stands, frames and boxes itself and has host code only measure and position
- * them (`paintHomes`), as the margin's rail draws its rows' homes. */
+ * Each box stands in a set, in the planes of what carries its target (`paintHomes`); a
+ * set keeps which of its targets stand near enough to be shown. A view draws its set's
+ * stands, frames and boxes itself and has host code only measure and position them, as
+ * the margin's rail draws its rows' homes. */
 
 import {
   anchorBox,
@@ -17,7 +17,6 @@ import {
   anchorReaches,
   anchorReading,
   anchorStyle,
-  cutFrames,
   cutFrameStyle,
   nameAnchor,
   scrollsWith,
@@ -31,7 +30,6 @@ import {
   shownBox,
 } from "../dom/geometry.js";
 import { hasArea, intersect } from "../lib/rect.js";
-import { move } from "../dom/dom-move.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { layoutPx } from "../lib/keeps.js";
@@ -46,7 +44,7 @@ import {
 import type { View } from "effect/ui";
 import type { Box } from "../base/box.js";
 import type { ClipCache } from "../dom/geometry.js";
-import type { Anchor, AnchorReading, CutLevel } from "../dom/css-anchors.js";
+import type { Anchor, AnchorReading } from "../dom/css-anchors.js";
 
 type Level = {
   holder: Element | null;
@@ -93,12 +91,6 @@ type ReadPaint = { node: string; target: Element | null } & (
       at: Box | null;
     }
 );
-export type PaintStand = {
-  root: HTMLDivElement;
-  carrier: HTMLDivElement;
-  frames: { level: CutLevel; frame: HTMLElement }[];
-};
-
 // A stand holds paint boxes over their targets in the planes of what carries the
 // targets, through the anchored cut frames every box that follows scrolled content
 // stands in (dom/css-anchors.js). Each box that clips a target (`paintClips`) gets a frame
@@ -109,23 +101,13 @@ export type PaintStand = {
 // band it cuts, and each box to its own target, so it follows that target through
 // layout, a transform or a sticky offset as well: a scroll anywhere around a target
 // moves its box and every cut over it in the frame that scrolls, and placing it again
-// after the scroll writes nothing. Boxes the same frames cut share a stand (`standIn`,
-// then `standBox` for each).
+// after the scroll writes nothing. Boxes the same frames cut share a stand.
 //
 // Where an anchor cannot position the stand (`anchoredBy`), as for a target in a native
 // layer the stand is not in or a box in the chrome after the stand, every frame and box
 // stands where the window holds it as measured, and the pass a scroll brings places them
 // again. The stand, not the box, carries the paint's stacking (`data-lf-paint-plane`),
 // since the frames it holds stack what they hold.
-export function paintStand(): PaintStand {
-  const root = document.createElement("div");
-  root.className = "lf-ui lf-target-paint lf-paint-stand";
-  root.style.position = "fixed";
-  const carrier = document.createElement("div");
-  carrier.className = "lf-paint-carrier";
-  root.append(carrier);
-  return { root, carrier, frames: [] };
-}
 
 // The box an anchor carries `el` by for a stand at `root`: its anchor box
 // (dom/css-anchors.js), where every scroll that moves `el` moves that box with it
@@ -141,22 +123,16 @@ function anchoredBy(el: Element, root: Element) {
     : null;
 }
 
-const makeFrame = () => {
-  const frame = document.createElement("div");
-  frame.className = "lf-paint-frame";
-  return frame;
-};
-
 // Each of `levels` with the anchor that carries its holder's frame for a stand at
 // `root` (`anchoredBy`), null where it has no holder or the anchor cannot carry it, where
 // that anchor stands (`at`, `anchorBox`) and its name (`reading`, `anchorReading`). Read
 // before any write, since each reads style or layout.
 /** @param anchors holder → its reading, shared by a pass's levels */
-function anchorLevels<L extends Level>(
-  levels: L[],
+function anchorLevels(
+  levels: Level[],
   root: Element,
-  anchors: Map<Element, AnchorLevel> = new Map(),
-): (L & AnchorLevel)[] {
+  anchors: Map<Element, AnchorLevel>,
+): (Level & AnchorLevel)[] {
   return levels.map((level) => {
     const { holder } = level;
     if (!holder) return { ...level, anchor: null, at: null, reading: null };
@@ -177,7 +153,7 @@ function anchorLevels<L extends Level>(
 // How the boxes of a stand over `levels`, whose levels carry their holders' anchors
 // (`anchorLevels`), stand: anchored where `anchored` says they will be and every frame's
 // holder can be, else where the window holds them, written from `origin`, the client
-// point the carrier's corner stands at (`standBox`); and the levels its frames cut at,
+// point the carrier's corner stands at (`boxStyle`); and the levels its frames cut at,
 // each anchored as its boxes are. It reads neither style nor layout, so a pass can stand
 // many stands after its writes begin.
 function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
@@ -194,25 +170,6 @@ function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
     axes,
   }));
   return { stood, cuts };
-}
-
-// Stands `stand`'s frames over `placed` (`standing`), and answers how its boxes stand.
-function standIn(
-  stand: PaintStand,
-  placed: { levels: (Level & AnchorLevel)[] },
-  anchored: boolean,
-): Stood {
-  const { stood, cuts } = standing(placed.levels, anchored);
-  stand.frames = cutFrames(
-    cuts,
-    stand.frames.map(({ frame }) => frame),
-    makeFrame,
-  );
-  const outer = stand.frames[0]?.frame;
-  if (outer && outer.parentNode !== stand.root) move(stand.root, outer, null);
-  const inner = stand.frames.at(-1)?.frame ?? stand.root;
-  if (stand.carrier.parentNode !== inner) move(inner, stand.carrier, null);
-  return stood;
 }
 
 // The style that stands a box over `rect` in a stand `stood` answered: anchored to
@@ -240,27 +197,6 @@ function boxStyle(
     ...(rect.right === undefined ? {} : { width: layoutPx(rect.right - rect.left) }),
     ...(rect.bottom === undefined ? {} : { height: layoutPx(rect.bottom - rect.top) }),
   };
-}
-
-// Stands `box` over `rect` in a stand `stood` answered (`boxStyle`).
-export function standBox(
-  box: Pick<ElementCSSInlineStyle, "style">,
-  rect: StandRect,
-  stood: Stood,
-  anchor: Anchor | null = null,
-  at: Box | null = anchor && anchorBox(anchor),
-) {
-  Object.assign(box.style, boxStyle(rect, stood, anchor, at));
-}
-
-// Stands `stand`'s frames over `placed`, anchored to its surface where the anchor
-// reaches, and answers how a box in it stands (`standBox`) with the anchor and where it
-// was read.
-export function standAt(stand: PaintStand, placed: Placement) {
-  const anchor = anchoredBy(placed.surface, stand.root);
-  const at = anchor && anchorBox(anchor);
-  const levels = anchorLevels(placed.levels, stand.root);
-  return { ...standIn(stand, { levels }, Boolean(anchor)), anchor, at };
 }
 
 // Which of a set's targets stand near enough to be shown (dom/geometry.js,
@@ -594,10 +530,10 @@ export function paintHomes(name: string) {
 /** The stands a view draws for a set's `homes` (`paintHomes`): each stand, its frames,
  *  outermost first, each standing as its key's through the set's `Stand`, and its
  *  carrier holding the boxes `box` draws by their keys. */
-export const drawStands = <Msg>(
+export const drawStands = <Msg, R = never>(
   h: Html.H<Msg>,
   homes: readonly PaintHome[],
-  box: (key: string) => View.Child<Msg> | null,
+  box: (key: string) => View.Child<Msg, R> | null,
   Stand: ReturnType<typeof paintHomes>["Stand"],
 ) =>
   homes.map((home) => {

@@ -2165,6 +2165,11 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     rendered(page)
     assert current_location_ring(page)
 
+    # Leaf keeps the reading of where focus shows while a widget follows it, and keeps a
+    # one-shot read of it only until the registry evicts that read. A press whose frame
+    # comes before the eviction meets the kept reading. Followed here, every press
+    # meets it, whatever the timing.
+    navigation_key_scopes.follow_shown_focus(page)
     bounds = words.bounding_box()
     assert bounds is not None
     middle = (bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2)

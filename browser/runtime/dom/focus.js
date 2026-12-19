@@ -43,7 +43,13 @@
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
 import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom,               } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
@@ -695,11 +701,21 @@ function watchCurrentLocationAround(node                ) {
 // (annotations/composing/text-field.js). A frame's host never matches it either, so a
 // frame shows its focus unless a press put the user there or is their latest input in
 // it (`inputInFrame`), as a live sample rings its frame. It is a reading of where the
-// user is and of whether their latest input was a press (`pressLedState`), so a widget
-// follows it through `get`, and a frame's owner asks it what no focus pseudo-class says
-// of a frame. A painter of the page's focus reads it once (`visibleFocus`) in the frame
-// a move or a turn of the input asks for (`onCurrentLocation`, `onPressTurn`).
+// user is, of whether their latest input was a press (`pressLedState`), and of the
+// browser's focus, so a widget follows it through `get`, and a frame's owner asks it
+// what no focus pseudo-class says of a frame. A painter of the page's focus reads it
+// once (`visibleFocus`) in the frame a move or a turn of the input asks for
+// (`onCurrentLocation`, `onPressTurn`).
+//
+// The browser's focus can move while the user stays put: across a label press it goes
+// to the body or to a box around the label, and the node the user stands on stops
+// matching `:focus-visible` while `focused` still names it. So the reading follows each
+// `focus` and `blur` this module hears (`browserFocusMoved`) as well as where the user
+// is. Otherwise a reading the registry holds, while a widget follows it or until the
+// registry evicts a one-shot read, would keep naming that node until the press ends.
+const browserFocusMoved = invalidation();
 const shown = Atom.make((get) => {
+  get(browserFocusMoved);
   const node = focused(get);
   const pressed = get(pressLedState.atom);
   return node &&
@@ -821,6 +837,7 @@ function readFocusEvent(event       ) {
 // within its root and suppresses the original focusin. Stages can subscribe earlier;
 // a retained move without an event subscribes at the change that made it (`treeChanged`).
 function enter(event       ) {
+  invalidate(browserFocusMoved);
   if (read.has(event)) return;
   read.add(event);
   watchCurrentLocationAround(deepFocus());
@@ -839,6 +856,7 @@ function enter(event       ) {
 // moving focus, and can take the arrival from under the move. The readers hear of a
 // leaving for nowhere only a task later (`readDeparture`).
 function blurred(event       ) {
+  invalidate(browserFocusMoved);
   const to = (event              ).relatedTarget;
   if (to === null || to === document.body) queueMicrotask(locationMoved);
 }

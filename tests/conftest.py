@@ -794,10 +794,11 @@ def _chromium(_playwright):
 def _browser(request):
     """The process the `browser` fixture lends: the worker's `_chromium`, or its
     `_firefox` under `--browser firefox`. The `browser` fixture closes any contexts
-    a test leaves open."""
+    a test leaves open. `dev/tests` imports this fixture without the option, so it
+    lends Chromium there."""
     yield request.getfixturevalue(
         "_firefox"
-        if request.config.getoption("--browser") == "firefox"
+        if request.config.getoption("--browser", "chromium") == "firefox"
         else "_chromium"
     )
 

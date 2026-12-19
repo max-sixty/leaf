@@ -906,7 +906,8 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
     // typing one, whose draft is drawn key by key:
     // - A list's marker or a heading's `#` is words until a space follows it. CommonMark
     //   reads one alone on its line as an empty item or heading, so the first key of
-    //   `*word*` or `+1` would draw a bullet.
+    //   `*word*` or `+1` would draw a bullet. With its space, a bullet or a first
+    //   number can start a list right below prose even while the item is empty.
     // - A list's marker straight after an item's is words. CommonMark opens a list in the
     //   item, so `- *word*` would pass through a bullet in a bullet, and a marker typed
     //   again after the one Shift+Enter wrote would leave it there. A list in an item
@@ -928,6 +929,11 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
         const lone = mark === words;
         if (silent)
           return (
+            (state.parentType === "paragraph" &&
+              mark !== undefined &&
+              !lone &&
+              state.skipSpaces(from + tab + mark.length) === state.eMarks[line] &&
+              (mark.length === 1 || Number(mark.slice(0, -1)) === 1)) ||
             state.parentType === "blockquote" ||
             (state.parentType === "list" && lone) ||
             state.sCount[line]! < state.blkIndent

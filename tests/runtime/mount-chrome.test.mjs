@@ -63,10 +63,10 @@ const NoMargin = Html.component({
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, and what the reactions' and Capture area's Commands act through, which the
 // document's root provides (document-root.js, `mountDocument`); these roots use neither.
-const withChrome = (layer, margin = MarginChrome.toLayer(NoMargin)) =>
+const withChrome = (layer) =>
   Layer.mergeAll(
     layer,
-    margin,
+    MarginChrome.toLayer(NoMargin),
     Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
     Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
   );

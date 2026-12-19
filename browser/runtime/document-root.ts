@@ -87,12 +87,10 @@ import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
   captureAreaCommands,
-  type CapturePage,
 } from "./annotations/composing/capture-area.js";
 import {
   MarginReactions,
   marginReactionCommands,
-  type MarginReactionsHost,
   RaisedReactions,
 } from "./annotations/reactions.js";
 import type { OpenThread } from "./host/leaf-services.js";
@@ -732,25 +730,32 @@ export const pageInputsLayer = Layer.mergeAll(
   keyCaretsLayer,
 );
 
+/** The Commands of the chrome's views that reach past the views, which the root
+ *  provides as the page shows, each taking what it acts through as it is built. */
+const chromeCommands = Layer.mergeAll(
+  reportAboutErrorLayer,
+  tellStatusLayer,
+  commandReferenceLayer,
+  marginReactionCommands,
+  captureAreaCommands,
+);
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`, the Commands of
- *  the chrome's views, and the port of a live sample's `connection`), then removes what
+ *  complete context once with the root's own Layers (`pageInputsLayer`,
+ *  `chromeCommands`, and the port of a live sample's `connection`), then removes what
  *  the body held as parsed (the source template, and where an early fault revealed it,
  *  the locked copy of the authored content and the notice of the fault), and reloads if
- *  the root fails. `rootLayer`'s type names each service those Layers need beyond the
- *  document's registry, so a page whose application leaves one out fails to type-check
- *  where it calls this. `authored` is what the document delivery wrote says of its
- *  `lang`, `dir` and title. */
-export async function mountDocument<A>(
+ *  the root fails. `rootLayer` supplies what `chromeCommands` need beyond the document's
+ *  registry, which its type derives from them, so a page whose application leaves one
+ *  out fails to type-check where it calls this, and what the root's views ask of the
+ *  application (`PressMapItem`, `OpenThread`, `RespondTo`). `authored` is what the
+ *  document delivery wrote says of its `lang`, `dir` and title. */
+export async function mountDocument(
   rootLayer: Layer.Layer<
-    | Errors
-    | Notifications
+    | Exclude<Layer.Services<typeof chromeCommands>, AtomRegistry.AtomRegistry>
     | PressMapItem
     | OpenThread
-    | RespondTo
-    | MarginReactionsHost
-    | CapturePage
-    | A,
+    | RespondTo,
     never,
     AtomRegistry.AtomRegistry
   >,
@@ -776,11 +781,7 @@ export async function mountDocument<A>(
     const docContext = openDocumentLayer(
       document,
       Layer.mergeAll(
-        reportAboutErrorLayer,
-        tellStatusLayer,
-        commandReferenceLayer,
-        marginReactionCommands,
-        captureAreaCommands,
+        chromeCommands,
         pageInputsLayer,
         hostedSampleLayer(connection?.port),
       ).pipe(Layer.provideMerge(rootLayer)),

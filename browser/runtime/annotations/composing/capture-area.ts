@@ -46,7 +46,7 @@
  * already where they went.
  *
  * The targets a capture reads and the box its picture lands in are the application's
- * (`CapturePage`). The view's Commands that reach them require them where the document's
+ * (`CapturePage`). The view's Commands that reach them take them where the document's
  * root provides those Commands (`captureAreaCommands`), so a page whose application
  * leaves them out fails to type-check. */
 import {
@@ -82,7 +82,6 @@ import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js"
 import { offlineInteractive, runtime } from "../../state/context.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
-import { getService } from "../../base/document-context.js";
 import { PointerClaim } from "./pointer-claim.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { EventMap } from "../../../types/contract.js";
@@ -173,16 +172,6 @@ const Region = Schema.Struct({
 type Region = typeof Region.Type;
 const Window = Schema.Struct({ right: Schema.Number, bottom: Schema.Number });
 type Window = typeof Window.Type;
-
-const Raise = Command.make(
-  "CaptureArea.raise",
-  { args: { message: Schema.String } },
-  ({ message }) =>
-    Effect.sync(() => {
-      getService(Errors).raiseError(message);
-      return Component.noop;
-    }),
-);
 
 // The target nearest the rectangle's centre, the smallest among equals, as the page
 // stands at confirmation, revisions, widget updates and reflow made while the user
@@ -305,9 +294,15 @@ class Attach extends Command.Service<Attach>()("CaptureArea.attach", {
   },
 }) {}
 
-/** The Commands of Capture area's view that reach the page, which act through what the
- *  application supplies of it (`CapturePage`). The document's root provides them
- *  (document-root.js, `mountDocument`). */
+// Say why a capture failed, wherever the user is.
+class Raise extends Command.Service<Raise>()("CaptureArea.raise", {
+  args: { message: Schema.String },
+}) {}
+
+/** The Commands of Capture area's view that reach beyond its own nodes, which act
+ *  through what the application supplies of the page (`CapturePage`) and the page's
+ *  errors and notices. The document's root provides them (document-root.js,
+ *  `mountDocument`). */
 export const captureAreaCommands = Layer.mergeAll(
   Capture.toLayer(
     Effect.gen(function* () {
@@ -351,6 +346,15 @@ export const captureAreaCommands = Layer.mergeAll(
             void Promise.resolve(adding).then(() =>
               notifications.notice(`Captured — ${warnings.join(" ")}`),
             );
+        });
+    }),
+  ),
+  Raise.toLayer(
+    Effect.gen(function* () {
+      const errors = yield* Errors;
+      return ({ message }) =>
+        Effect.sync(() => {
+          errors.raiseError(message);
         });
     }),
   ),

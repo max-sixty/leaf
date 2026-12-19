@@ -102,13 +102,11 @@ export class ComposeThread extends Command.Service<ComposeThread>()(
   { args: { datum: Schema.optional(Schema.String) } },
 ) {}
 
-/** A press of the `ThreadMark` (threads.js) the page widget `widget` draws: it toggles
- *  the thread card or resumes the put-away draft the mark owns, and where neither
- *  stands, opens the comment box on the widget, as `ComposeThread` does. Leaf's own
- *  mark issues it, so packages never name it. */
-export class PressMark extends Command.Service<PressMark>()("leaf/PressMark", {
-  args: { widget: Schema.String },
-}) {}
+/** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
+ *  resumes the put-away draft the mark owns, and where neither stands, opens the
+ *  comment box on the widget, as `ComposeThread` does. Leaf's own mark issues it, so
+ *  packages never name it. */
+export class PressMark extends Command.Service<PressMark>()("leaf/PressMark", {}) {}
 
 const ThreadActionPayload = Schema.Union([
   Schema.Struct({
@@ -313,9 +311,9 @@ export const leafServicesLayer = (
     PressMark.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
-        return ({ widget }) =>
+        return () =>
           Effect.sync(() => {
-            if (!threads.pressMark(widget)) threads.composeThread(identity);
+            if (!threads.pressMark(identity.id)) threads.composeThread(identity);
           });
       }),
     ),

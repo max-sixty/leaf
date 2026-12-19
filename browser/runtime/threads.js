@@ -283,7 +283,7 @@ const ThreadMarkControl = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => $.run(PressMark.make({ widget: $.props.widget })),
+    Pressed: ($) => $.run(PressMark.make()),
   },
   view: (h) => {
     if (!h.reads.commentable) return contents(h, []);

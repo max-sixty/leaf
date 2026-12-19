@@ -71,9 +71,9 @@ from interact_support import (
     stored_file,
     wait_for,
     working,
-    write_page_listing,
     write_record,
 )
+from model_folds import served_page_listing
 from starlette.responses import FileResponse
 
 from leaf.agents import presence as presence_model
@@ -3196,6 +3196,18 @@ def test_a_pages_own_listing_publications_do_not_rescan_its_neighbors(
     assert len(calls) == 2
 
 
+def _write_page_listing(path, page):
+    listings_model.PAGE_LISTING.write(
+        path,
+        {
+            "page": str(page),
+            "page_key": cleanup_model.page_key(page),
+            "server_id": "fixture-server",
+            "listing": served_page_listing(PAGE),
+        },
+    )
+
+
 def test_neighbor_discovery_needs_no_native_subscription(
     page_dir, tmp_path, monkeypatch
 ):
@@ -3213,7 +3225,7 @@ def test_neighbor_discovery_needs_no_native_subscription(
     neighbour_page(neighbor, title="New neighbor")
     assert presence_model.neighbor_candidates()
     second = tmp_path / "second"
-    write_page_listing(rows / "second.json", second)
+    _write_page_listing(rows / "second.json", second)
     assert second in [page for page, _record in presence_model.neighbor_candidates()]
 
 
@@ -4251,12 +4263,12 @@ def test_neighbour_discovery_sees_a_page_listing_made_in_one_clock_tick(
     written = _coarse_write_clock(monkeypatch)
     rows = cleanup_model.state_home() / listings_model.PAGE_LISTINGS_DIR
     rows.mkdir(parents=True, exist_ok=True)
-    write_page_listing(rows / "first.json", page_dir / "first")
+    _write_page_listing(rows / "first.json", page_dir / "first")
     (rows / "placeholder").write_text("")
     written(rows)
     before = presence_model.neighbor_candidates()
     (rows / "placeholder").unlink()
-    write_page_listing(rows / "second.json", page_dir / "second")
+    _write_page_listing(rows / "second.json", page_dir / "second")
     written(rows)
     assert page_dir / "second" not in [page for page, _record in before]
     assert page_dir / "second" in [

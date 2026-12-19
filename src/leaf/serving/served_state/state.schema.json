@@ -164,7 +164,7 @@
           "type": "integer"
         },
         "agent": {
-          "description": "The name the page calls its agent (`presence.page_agent`).",
+          "description": "The agent's display name (`presence.page_agent`).",
           "type": "string"
         },
         "claim_session": {
@@ -407,7 +407,7 @@
       "enum": ["done", "failed", "dropped", null]
     },
     "CompactActivity": {
-      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`LivePage.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of On Me and unread threads (`activity.canonical_activity`).",
+      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of On Me and unread threads (`activity.canonical_activity`).",
       "type": "object",
       "properties": {
         "presence": {
@@ -1775,17 +1775,22 @@
       "required": ["error", "current"],
       "additionalProperties": false
     },
-    "LivePage": {
-      "description": "One of the machine's other live pages, as its own server publishes its compact page listing (`page_listing_publisher.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A listing is open: a neighbor's Leaf may publish fields this one ignores.",
+    "PageListing": {
+      "description": "What a serving page publishes for its neighbors (`page_listing_publisher.py`).",
       "type": "object",
       "properties": {
-        "page_key": { "type": "string" },
-        "url": { "type": "string" },
         "title": { "type": "string" },
-        "session_cwd": { "type": ["string", "null"] },
-        "agent": { "type": "string" },
+        "session_cwd": {
+          "description": "The claimant session's working directory, or null.",
+          "type": ["string", "null"]
+        },
+        "agent": {
+          "description": "The agent's display name (`presence.page_agent`).",
+          "type": "string"
+        },
         "activity": { "$ref": "#/$defs/CompactActivity" },
         "on_user_items": {
+          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind, collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
           "items": {
             "type": "object",
@@ -1801,6 +1806,7 @@
           }
         },
         "threads": {
+          "description": "The open threads and how many of them the user hasn't read (`thread_counts`).",
           "type": "object",
           "properties": {
             "open": { "type": "integer", "minimum": 0 },
@@ -1810,6 +1816,7 @@
           "additionalProperties": false
         },
         "unread_threads": {
+          "description": "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`service._unread_threads`).",
           "type": "array",
           "items": {
             "type": "object",
@@ -1824,8 +1831,6 @@
         }
       },
       "required": [
-        "page_key",
-        "url",
         "title",
         "session_cwd",
         "agent",
@@ -1834,6 +1839,16 @@
         "threads",
         "unread_threads"
       ]
+    },
+    "LivePage": {
+      "description": "One of the machine's other live pages, with its published listing, stable key and current address (`presence.other_pages`).",
+      "$ref": "#/$defs/PageListing",
+      "type": "object",
+      "properties": {
+        "page_key": { "type": "string" },
+        "url": { "type": "string" }
+      },
+      "required": ["page_key", "url"]
     },
     "NewsResponse": {
       "description": "The response `GET /api/news` gives (`http_routes.news_route`): two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",

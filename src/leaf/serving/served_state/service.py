@@ -217,7 +217,7 @@ class LivePage:
 
 def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order
-    (`page_listings.PAGE_LISTING` owns the item shape). A row in a thread takes its
+    (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
     thread's title (null while untitled), as the panel's card heads it
     (`onListItemProps` in `panel/on-list-controller.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each

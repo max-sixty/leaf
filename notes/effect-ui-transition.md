@@ -218,7 +218,7 @@ have landed. "Completed items" below lists the PRs.
        requirements (`contents`, `drawRoot`, `drawNodes`, `drawSource`, `withKeys`,
        `BlockControls`, `clockWords`, `tooltip` and the panel's and packages' views),
        and the chrome's and the authored drawer's branches on the page's mode.
-     - **E. Reveal and travel land on what the reveal drew: done (#PRNUM).** A reveal's
+     - **E. Reveal and travel land on what the reveal drew: done (#10307).** A reveal's
        `ready` waits on what it opened and nothing else on the page
        (`dom/widget-elements.ts`, `reveal`): a widget-drawn `<details>`'s `toggle`, a
        widget's view Leaf showed until the holder draws it (`records/views.ts`,

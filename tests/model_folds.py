@@ -221,7 +221,9 @@ class _FoldedPage(LivePage):
         return []
 
     def layer(self, revision: int | None) -> dict:
-        return self.context.registry["$layer"]
+        registry = self.context.registry
+        assert registry is not None, "a fold always pins a registry"
+        return registry["$layer"]
 
     @contextmanager
     def state_read(self):

@@ -45,7 +45,7 @@ It exits when what waits on the user changes in a row since your last order, and
   >
   > 1. Run `leaf package run fleet order.py rows <page>`. It prints how to order the rows, then the rows in your last order, with what each session's agent is doing, what waits on the user and your last reason, and marks what changed.
   > 2. If a marked row's listing doesn't tell you enough to place it, you may look closer (`leaf page list` gives each page's directory, and `leaf page state <directory>` its open questions), but most changes need no look.
-  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<at most 48 characters, to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page>`, which writes the order to Fleet.
+  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which rows moved and why.
 

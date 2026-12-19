@@ -830,7 +830,6 @@ function renderRow(
       h.div.class("lf-fleet-row-sub").children(
         h.span
           .class("lf-fleet-sub-text")
-          .attr("data-lf-reason", subtitle.reason ? "" : undefined)
           .attr(
             "data-lf-voice",
             subtitle.voice === "interface" ? undefined : subtitle.voice,

@@ -377,7 +377,6 @@ test("a row shows the agent's reason until what waits on the user there changes"
     voice: "agent",
     tone: "default",
     dated: false,
-    reason: true,
   });
   const [terminal] = normalizePages(
     [livePage({ activity: { state: "running", intervention: "terminal" } })],

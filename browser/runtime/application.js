@@ -8,6 +8,34 @@
    host/app-services.js's, and the page's thread acts (records/thread/actions.js,
    `ThreadActions`).
 
+   It makes every owner before the document's root draws, the chrome's controllers
+   among them; work an owner does on what a view draws binds where the view mounts, as
+   the floating panel binds to its box (panel/panel-host.js, `PanelHost`). Owners that
+   act through one another are made in one order and reach those made after them
+   through closures. Each such cycle stands for a fact the two share, which a redesign
+   would make state both read:
+   - the floating panel and the comment surface (`commentOnTarget`; `pageComment`,
+     `revealResponse`): where the comment box stands, and the page field's opening;
+   - the floating panel and select mode (`searchPageText`, `pageSearchOpen`;
+     `searchPanel`): the page search's opening and words (state/page-search.js);
+   - the comment surface and the reactions (`setReact`, `isReactArmed`; `response`):
+     whether reactions stand armed on the box's target;
+   - the comment surface and drawing (`drawingEdits`; `draftDrawing`,
+     `openAnchoredDrawing`): the draft's drawing;
+   - the aim with select mode, drawing and Design mode, and page geometry with Design
+     mode (`refreshAim`, `pageShifted`; `selectMode`, `drawModeActive`,
+     `designMode`): the page mode standing (dom/page-modes.js);
+   - anchor travel, the thread destinations and the thread presentation
+     (`threadFocusTarget`; `scrollToThread`, `revealThread`, `arrive`;
+     `primaryPresentation`, `primaryChanged`): a thread's opening and where it is drawn
+     (records/thread/destination.js), with travel's landing issued as a Command;
+   - anchor travel and the floating panel, through Resume writing and the On Me walk
+     (`clearFor`; `arriveEditor`, `arrive`): where travel lands, which the panel gives
+     way to;
+   - the margin's overlay and the floating panel (`openInPanel`; the panel's Show on
+     page through the destinations): the choice of threads in the panel
+     (records/thread/threads-in-panel.js) and the thread's opening.
+
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */

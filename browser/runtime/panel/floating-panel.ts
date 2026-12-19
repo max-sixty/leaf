@@ -663,10 +663,10 @@ export function createFloatingPanel({
         return;
     }
   }
-  // The panel's props, which the document's root draws once the panel mounts
-  // (panel-host.js, `drawPanel`): until then it draws the panel's starting shell, whose
-  // nodes the setup below wires. The peek must follow the Leaf icon in the tree so it can
-  // anchor to it.
+  // The panel's props, which the document's root draws from its first draw
+  // (panel-host.js, `PanelController`), the shell among them whose nodes the panel works
+  // on while its box stands (`bind`). The peek must follow the Leaf icon in the tree so
+  // it can anchor to it.
   // The Leaf icon's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.

@@ -831,7 +831,7 @@ consumers left on `whenDocumentPresented`:
     `refreshThread` (`application.ts`). The floating panel's view asks for none itself; its
     registration as the primary reader and the routes into it ask as any reader's
     and route's do (`attachPresentation`, `taken`).
-  - _Contributed controls' hand-offs: done (#PR)._ A focus a contribution asks for an
+  - _Contributed controls' hand-offs: done (#10267)._ A focus a contribution asks for an
     entry's control is state, one for the page, so a later ask replaces an earlier
     one (`requestControlFocus`, `askedFocus`; `features/contribution-controls.ts`, the
     header is the contract), and a control that goes while the user stands on it,

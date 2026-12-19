@@ -310,6 +310,11 @@ export function createFieldPreview(
       return false;
     }
   }
+  // A caret at a code span's start stands beside an empty widget there, outside the
+  // chip, so it takes the caret stop CodeMirror keeps beside a widget
+  // (`cm-widgetBuffer`) rather than the code's own text past the chip's padding, and is
+  // drawn where the next letter lands.
+  const edgeStop = new Spelled("");
   const validFormulas = new Map<string, boolean>();
   const isInlineFormula = (token: Placement["token"]) =>
     token.type === "code_inline" &&
@@ -457,6 +462,10 @@ export function createFieldPreview(
         }
         add(from, words[0], syntax);
         add(words[1], to, syntax);
+        if (token.type === "code_inline")
+          for (const { empty, head } of state.selection.ranges)
+            if (empty && head === from)
+              out.push(Decoration.widget({ widget: edgeStop, side: 1 }).range(head));
       } else if (token.type === "image") {
         // A replacement a plugin draws may not take a line break, so a picture whose
         // source spans lines stays source. With the caret in its source the picture

@@ -541,24 +541,35 @@ const PrimaryReaderMount = Mount.makeStream(
             for (const left of [owed, carried]) if (left) settleOwed(left);
           }),
         );
+        // Two owed paints as one: the place held longest is the one to keep, and a newer
+        // hold taken before anything drew lets go where it stands.
+        const merged = (older             , newer      )       => {
+          if (!older) return newer;
+          if (older.keep && newer.keep) newer.keep();
+          return {
+            ends: [...older.ends, ...newer.ends],
+            keep: older.keep ?? newer.keep,
+          };
+        };
         let painted                = Promise.resolve();
         const paint = () => {
           if (!owed) return painted;
-          // The place held longest is the one to keep; a newer hold taken before anything
-          // drew lets go where it stands.
-          if (carried?.keep && owed.keep) owed.keep();
-          const run       = carried
-            ? { ends: [...carried.ends, ...owed.ends], keep: carried.keep ?? owed.keep }
-            : owed;
+          const run = merged(carried, owed);
           owed = null;
           carried = null;
-          let next              = null;
+          // Whether the paint drew before the view had laid out the threads it gave it,
+          // and so handed its claims on to the paint after it has, as it drew.
+          let handed = false;
           const drawn = () => {
             const held = run.keep !== null;
             run.keep?.();
             run.keep = null;
-            if (!laidOut() && presentation?.primary)
-              next = { ends: run.ends, keep: held ? holdUserPlace() : null };
+            if (laidOut() || !presentation?.primary) return;
+            handed = true;
+            carried = merged(carried, {
+              ends: run.ends,
+              keep: held ? holdUserPlace() : null,
+            });
           };
           const now = registry.get(reading);
           painted = (
@@ -566,12 +577,10 @@ const PrimaryReaderMount = Mount.makeStream(
             Promise.resolve()
           ).then(
             () => {
-              if (next) carried = next;
-              else settleOwed(run);
+              if (!handed) settleOwed(run);
             },
             (error         ) => {
-              settleOwed(run);
-              next?.keep?.();
+              if (!handed) settleOwed(run);
               throw error;
             },
           );

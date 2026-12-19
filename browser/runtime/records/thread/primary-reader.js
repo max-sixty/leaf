@@ -297,7 +297,6 @@ export function createPrimaryReader(
   let failing = false;
   let failed = false;
   let generation = 0;
-  let pending                         = null;
   let selected               = [];
   const views = new Map                      ();
   const destinations = new Map                        ();
@@ -443,9 +442,6 @@ export function createPrimaryReader(
   ) {
     const current = ++generation;
     failing = false;
-    pending?.abort();
-    const abort = new AbortController();
-    pending = abort;
     // Each thread as the reader shows it, held news and all, which the presentation's
     // view is told too, so it lays out the turns the parts draw: as its card shows it,
     // where the reader draws it whole, else as the thread's places decide of what the
@@ -550,7 +546,7 @@ export function createPrimaryReader(
             },
       );
     }
-    if (!active || current !== generation || abort.signal.aborted) return null;
+    if (!active || current !== generation) return null;
     selected = nominations;
     shown = byKey;
     // A thread the reader stops measuring leaves its parts place, as the reader's own
@@ -570,10 +566,10 @@ export function createPrimaryReader(
             throw error;
           },
         );
-        if (active && current === generation && !abort.signal.aborted) failed = false;
+        if (active && current === generation) failed = false;
         return widgets;
       },
-      current: () => active && current === generation && !abort.signal.aborted,
+      current: () => active && current === generation,
     };
   }
   const messageSource = (thread              , key        ) => {
@@ -886,7 +882,6 @@ export function createPrimaryReader(
       ),
     cancel() {
       ++generation;
-      pending?.abort();
       clear();
       if (failing) {
         failing = false;
@@ -900,7 +895,6 @@ export function createPrimaryReader(
     unregister() {
       active = false;
       ++generation;
-      pending?.abort();
       clear();
       stopArrivals();
     },

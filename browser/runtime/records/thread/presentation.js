@@ -143,8 +143,7 @@ export function createThreadPresentation({
 
 
  ) {
-  let primary                                                                      =
-    null;
+  let primary                             = null;
 
   declareOutletSide(surfaceView.composition);
 
@@ -158,7 +157,7 @@ export function createThreadPresentation({
   // registration, as that reader may ask it to open a thread.
   const attachPresentation = (
     owner         ,
-    { parts, held, laidOut, reveal, takes, paint }                  ,
+    { held, laidOut, reveal, takes, paint }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
@@ -169,7 +168,7 @@ export function createThreadPresentation({
       () => paint?.() ?? Promise.resolve(),
       { ...(onFailure ? { onFailure } : {}) },
     );
-    const registration = { owner, open: reveal, reader, parts, takes };
+    const registration = { owner, open: reveal, reader, takes };
     primary = registration;
     onPrimaryChange?.();
     return {

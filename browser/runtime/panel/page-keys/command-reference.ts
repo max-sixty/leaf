@@ -79,7 +79,11 @@ import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
 import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
-import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
+import {
+  beginWalk,
+  listWalkPosition,
+  walkPosition,
+} from "../../records/walk-position.js";
 import {
   stepText,
   keySequenceModel,
@@ -735,6 +739,9 @@ export const PlaceWalk = Mount.make(
         Effect.gen(function* () {
           place = { ids: next.ids, chosen: next.chosen };
           referencePlace.set(place);
+          // The walk's position is painted in the repaint frame, so a place the search
+          // narrowed asks for the frame while the reference's walk stands.
+          if (walkPosition()?.kind === "shortcut-command") repaint();
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];

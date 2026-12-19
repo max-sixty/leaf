@@ -1267,7 +1267,12 @@ export function createGoToSequence({
     hints.confirm(spell(binding));
   };
 
+  // The sequence arms or rests as one change, so its words (`goToWords`) never read an
+  // armed sequence whose map is not yet waiting to be read as one holding no target.
   function setGoToSequence(on         ) {
+    Atom.batch(() => armOrRest(on));
+  }
+  function armOrRest(on         ) {
     // The map waits for a still scene, so the glides under way land at once, where the
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
@@ -1302,7 +1307,7 @@ export function createGoToSequence({
     if (!chosen) return;
     targetFilter.set(chosen);
     // The narrowed hints show the eye what the filter found, so a listener alone is
-    // told; with none, the field says so while the filter stands (`goToStatus`).
+    // told; with none, the field says so while the filter stands (`goToWords`).
     const found = hints.narrow();
     say.announce(
       found.length

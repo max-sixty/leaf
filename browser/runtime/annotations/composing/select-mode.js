@@ -618,11 +618,10 @@ export function createSelectMode({
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
   const hintRenderKey = objectIds();
-  // Moves each time `matches` starts fresh or clears, so the published search
-  // (`publishSearch`) starts its ranges again.
-  let searchRun = 0;
   let refreshScheduled = false;
-  let publishedRun = -1;
+  // The list of matches the published ranges were made from, which a search starting
+  // afresh replaces (`publishSearch`).
+  let publishedFrom                          = null;
   let publishedRanges                = [];
   let publishedSnapshot                         = EMPTY_SEARCH_MATCHES;
 
@@ -785,7 +784,6 @@ export function createSelectMode({
 
   function clearMatches() {
     closeOpenedPopover();
-    searchRun++;
     matches.set([]);
     matchesIn = null;
     matchesFor = "";
@@ -926,7 +924,6 @@ export function createSelectMode({
     to                                                            ,
   )       {
     Atom.batch(() => {
-      searchRun++;
       matchesIn = pageText();
       matchesFor = query;
       pending.set(query ? pageMatches(query) : null);
@@ -1039,19 +1036,15 @@ export function createSelectMode({
 
   // The page's words changed under the search, which, while it stands open, finds its
   // matches again once the script that changed them has ended, reading the page's
-  // styles outside a draw (`scheduleSearchRefresh`). A search the field no longer shows
-  // waits for `n` (`repeatSearch`).
+  // styles outside a draw, with the changes that script made taken as one. A search
+  // still finding its matches starts again by itself (`findMore`), and one the field no
+  // longer shows waits for `n` (`repeatSearch`).
   function pageChanged() {
-    if (pageSearchOpen(readAtom)) scheduleSearchRefresh();
-  }
-
-  function scheduleSearchRefresh() {
-    if (refreshScheduled) return;
+    if (refreshScheduled || !pageSearchOpen(readAtom)) return;
     refreshScheduled = true;
     setTimeout(() => {
       refreshScheduled = false;
-      if (pageSearchOpen(readAtom) && !pending.peek() && pageText() !== matchesIn)
-        refreshMatches();
+      if (!pending.peek()) refreshMatches();
     });
   }
 
@@ -1167,15 +1160,23 @@ export function createSelectMode({
   }
 
   function chooseMatch() {
-    settle();
-    const active = activeMatch.peek();
-    const segments = matches.peek()[active];
-    if (!segments) return;
-    repeatedSearch = { query: matchesFor, index: active };
-    // Closing the prompt transfers the match to a native selection. Its position stays
-    // live until that selection is left, just as a subsequent n/N landing does.
-    setSelectMode(false);
-    const said = landOnMatch(segments, repeatedSearch.query);
+    // The search settles and closes as one change, so the marks never mark matches the
+    // settling finds for the closing to take away.
+    const chosen                                       = {};
+    Atom.batch(() => {
+      settle();
+      const active = activeMatch.peek();
+      const segments = matches.peek()[active];
+      if (!segments) return;
+      repeatedSearch = { query: matchesFor, index: active };
+      Object.assign(chosen, { segments, query: matchesFor });
+      // Closing the prompt transfers the match to a native selection. Its position
+      // stays live until that selection is left, just as a subsequent n/N landing does.
+      setSelectMode(false);
+    });
+    const { segments, query } = chosen;
+    if (!segments || query === undefined) return;
+    const said = landOnMatch(segments, query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
     getService(Notifications).announce(
       (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
@@ -1283,15 +1284,15 @@ export function createSelectMode({
   function publishSearch() {
     syncSearchControls();
     if (!pageSearchOpen(readAtom)) {
-      publishedRun = -1;
+      publishedFrom = null;
       publishedRanges = [];
       publishedSnapshot = EMPTY_SEARCH_MATCHES;
       publishPageSearch(EMPTY_PAGE_SEARCH);
       return;
     }
     const found = matches.peek();
-    if (publishedRun !== searchRun || found.length < publishedRanges.length) {
-      publishedRun = searchRun;
+    if (publishedFrom !== found) {
+      publishedFrom = found;
       publishedRanges = [];
       publishedSnapshot = EMPTY_SEARCH_MATCHES;
     }

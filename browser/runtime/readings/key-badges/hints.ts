@@ -1234,10 +1234,14 @@ export function createHintSession<C extends { code: string }>(
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
+  // The map is read and held as one change, so what it offers (`offered`) never reads
+  // empty between the two.
   const ready = () => {
     if (!unread.peek()) return;
-    unread.set(false);
-    hold(read());
+    Atom.batch(() => {
+      unread.set(false);
+      hold(read());
+    });
   };
   const enabled = (candidate: C) => [...candidate.code].every(bindingEnabled);
 

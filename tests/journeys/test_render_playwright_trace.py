@@ -2329,7 +2329,9 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
     sent = pointer["phases"]["action"]["timestamp"]
     widget.get_by_role("button", name="Zoom in", exact=True).click()
     widget.get_by_role("button", name="Zoom in", exact=True).click()
-    bar = widget.locator(f'.lf-trace-input-bar[data-lf-id="{following["id"]}"]')
+    # Both presses fall on the first call or just past it. Scrolling to the next
+    # call can put the first press behind the column of lane names.
+    bar = widget.locator(f'.lf-trace-input-bar[data-lf-id="{pointer["id"]}"]')
     bar.scroll_into_view_if_needed()
     rendered(user)
     first, last = (

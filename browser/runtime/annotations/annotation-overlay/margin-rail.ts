@@ -96,7 +96,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -544,9 +544,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const found = <N extends Element>(ref: Renderer.Ref<N>) =>
           Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
-        const at = focused(readAtom);
-        const dropped =
-          !at || at === document.body || !at.isConnected || !at.checkVisibility();
+        const dropped = focusLost(readAtom);
         // A contributed control's own contribution places a user it owes a place
         // (features/contribution-controls.js, `contributionTakesUserFrom`).
         if (

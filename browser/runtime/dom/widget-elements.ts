@@ -41,7 +41,7 @@ import { inputCount } from "./user-inputs.js";
 import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
-import { whenApplicationPresented } from "../state/semantic-state.js";
+import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
 import {
@@ -75,10 +75,23 @@ import type { PressRecords } from "./press.js";
 // the late capture that lets stale work move a user who has since moved on.
 // Exposure is synchronous. A widget that sets `hidden` on a sibling of the element it
 // reveals before its listener returns, as a view holder hides the panel it leaves, replaced
-// the view that stood there, so travel can place the target before waiting on ready,
-// which joins the `updateComplete` of each element holding what was revealed that has
-// one: a widget whose view switch finishes after its listener extends its own
-// `updateComplete`.
+// the view that stood there, so travel can place the target before waiting on ready.
+//
+// `ready` settles once what the reveal opened has drawn, and nothing else on the page
+// holds it: a busy widget elsewhere or a page's `pending-task` doesn't. It joins the
+// `updateComplete` of each element holding what was revealed that has one (a widget
+// whose view switch finishes after its listener extends its own), the `toggle` a
+// widget-drawn `<details>` draws its contents on (`<lf-diff collapsed>` opening a file),
+// and, for a view of a widget's that Leaf swapped in, the draw that shows it
+// (records/views.js, `Views.reveal`), after which the rest of the chain is revealed,
+// since a box the view holds may be closed only while the view shows, as a side list's
+// drawer is a closed popover only once the tab holding it opens. Where a widget holds
+// what was opened, `ready` then waits on the region of each widget holding the target
+// (state/semantic-state.js, `whenWidgetsPresented`), which stands while the widget's
+// module loads and while a `Busy` it places stands, as a diff's does while it highlights
+// the file it opens. A widget's region is named by its `id`, so one with no `id` is
+// waited on only for its draw. `pending` says whether there is anything to wait on;
+// where there isn't, `ready` settles at once.
 //
 // A view a reveal put in place of another still counts as replaced, for a later reveal
 // over it, until the user's next input (`swapped`). Travel to a widget's part opens the
@@ -86,16 +99,22 @@ import type { PressRecords } from "./press.js";
 // `revealAddressed`), and the reveal that lands the travel finds that view already
 // open; until the user acts, they have not read the view that replaced theirs, so that
 // travel lands at once too.
-// Waits past Effect UI's microtask flush so any `Busy` or view change a reveal
-// triggered has claimed its presentation region before checking presentation.
-const presentedAfterDraw = () =>
-  Promise.resolve().then(() => whenApplicationPresented());
-
 const swapped = new WeakMap<Element, number>();
+
+// What the widgets among `elements` owe the page's presentation, by their `id`s.
+const widgetsDrawn = (elements: readonly Element[]) =>
+  whenWidgetsPresented(
+    elements.flatMap((element) =>
+      isWidgetHost(element) ? (drawnFrom(element)?.attrs.id ?? []) : [],
+    ),
+  );
+
 export function reveal(el: Element | null, mayReveal: () => boolean) {
-  const chain = [];
-  const settling = new Set();
+  const chain: Element[] = [];
+  const settling = new Set<PromiseLike<unknown>>();
   let replacedView = false;
+  // Whether a widget holding the target draws what the reveal opened.
+  let widgetDraws = false;
   for (let a = el; a; a = renderedParent(a)) chain.push(a);
   chain.reverse();
   walk: for (const [at, a] of chain.entries()) {
@@ -106,16 +125,17 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
       if (closing === "details") {
         const details = a as HTMLDetailsElement;
         // Setting `details.open` queues a browser `toggle` task; a widget-drawn
-        // `<details>` (such as `<lf-diff collapsed>`) mounts its `Busy` only once
-        // that task runs, while plain authored `<details>` stay synchronous.
-        const host = !drawnFrom(details) && owners.some(isWidgetHost);
-        const toggled = host
-          ? new Promise<void>((resolve) =>
+        // `<details>` draws what it opens only once that task runs, while plain
+        // authored `<details>` stay synchronous.
+        if (!drawnFrom(details) && owners.some(isWidgetHost)) {
+          widgetDraws = true;
+          settling.add(
+            new Promise<void>((resolve) =>
               details.addEventListener("toggle", () => resolve(), { once: true }),
-            )
-          : null;
+            ),
+          );
+        }
         details.open = true;
-        if (toggled) settling.add(toggled.then(presentedAfterDraw));
       } else if (closing === "popover")
         showNativeLayer(a as HTMLElement, { focus: false });
       else {
@@ -124,19 +144,16 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         );
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
-          getService(Views).reveal(holder, a);
+          const drawn = getService(Views).reveal(holder, a);
           if ("hidden" in a && a.hidden) {
-            // Single-tree seated view: the member shows once its holder's Seat draws
-            // again, after the reveal returns. The rest of the chain is revealed once
-            // that draw is presented, since a box the view holds may be closed only
-            // while the view shows, as a side list's drawer is a closed popover only
-            // once the tab holding it opens.
+            // A seated view: the member shows once its holder draws it, after the
+            // reveal returns, and once a holder still loading has drawn.
             if (shown.some((sibling) => sibling !== a)) {
               replacedView = true;
               swapped.set(a, inputCount());
             }
             settling.add(
-              presentedAfterDraw().then(() =>
+              Promise.all([drawn, widgetsDrawn(owners)]).then(() =>
                 mayReveal() && !(a as HTMLElement).hidden
                   ? reveal(el, mayReveal).ready
                   : undefined,
@@ -152,20 +169,20 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           replacedView = true;
           swapped.set(a, inputCount());
         }
-        // Effect UI widget hosts flush `beforematch` / `Views.reveal` updates on the
-        // next microtask and may mount `Busy` while asynchronous rendering (such as
-        // diff highlighting) completes; wait for presentation to settle after the flush.
-        let host = false;
+        // A widget hears `beforematch`, or the view Leaf showed, and draws in Effect
+        // UI's flush; one that places a `Busy` while it finishes, as a diff
+        // highlighting, claims its region in that flush.
         for (const owner of owners) {
           if (owner.updateComplete?.then) settling.add(owner.updateComplete);
-          else if (isWidgetHost(owner)) host = true;
+          else if (isWidgetHost(owner)) widgetDraws = true;
         }
-        if (host) settling.add(presentedAfterDraw());
       }
     }
   }
-  const pending = settling.size > 0;
-  const ready = Promise.all(settling);
+  const pending = settling.size > 0 || widgetDraws;
+  const ready = Promise.all(settling).then(() =>
+    widgetDraws ? widgetsDrawn(chain) : undefined,
+  );
   // Most reveal callers need only synchronous native/widget disclosure. A surface that
   // registers asynchronous presentation is already its error owner; observe this joined
   // promise so callers may ignore it without creating a duplicate page rejection.

@@ -86,7 +86,6 @@ import {
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -236,8 +235,9 @@ function placeScroll(
   }
 }
 
-// Synchronous when the target is already revealed; defers to `afterDraw` when an async
-// seated view (such as `<lf-tabs>`) must commit its visibility change first.
+// Synchronous when the target is already revealed; once what the reveal opened has
+// drawn where it opened something that draws after it (dom/widget-elements.js, `reveal`),
+// as an `<lf-tabs>` draws the panel it shows.
 export function scrollToElement(
   element: Element | null,
   behavior: ScrollBehavior = scrollBehavior(),
@@ -250,7 +250,7 @@ export function scrollToElement(
     if (intent() && element.isConnected)
       placeScroll({ at: element, behavior, block }, replacedView);
   };
-  if (pending) void ready.then(() => afterDraw(land));
+  if (pending) void ready.then(land);
   else land();
   return ready;
 }
@@ -272,7 +272,7 @@ export function scrollToRange(
     if (intent() && placeHolder(where))
       placeScroll({ at: where, behavior }, replacedView);
   };
-  if (pending) void ready.then(() => afterDraw(land));
+  if (pending) void ready.then(land);
   else land();
   return ready;
 }

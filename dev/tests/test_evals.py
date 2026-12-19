@@ -3429,8 +3429,9 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
             urls = json.loads(instructions.split("Pages:\n", 1)[1].splitlines()[0])
 
             def run(*args: str) -> str:
-                # A call that fails or hangs reports the CLI's output and its
-                # daemon's error log, which the temporary directory loses.
+                # A call that fails or hangs records the CLI's output and its
+                # daemon's error log, which the temporary directory loses. The
+                # record outlives an error from judge_pages' own close-all.
                 try:
                     done = subprocess.run(
                         [*cmd, "-s=p", *args],
@@ -3451,10 +3452,11 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
                     f"\n{log}:\n{log.read_text(errors='replace')}"
                     for log in sorted((cwd / "daemon").glob("**/*.err"))
                 )
-                raise AssertionError(
+                observed["failure"] = (
                     f"browser CLI {args[0]} {outcome}\nstdout: {out!r}\n"
                     f"stderr: {err!r}{logs}"
                 )
+                raise AssertionError(observed["failure"])
 
             run("open", urls["leaf"], "--config", str(cwd / "browser.json"))
             out = run("eval", read_leaf).split("### Result\n", 1)[1]
@@ -3469,6 +3471,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         res = eval_pages.judge_pages(
             pages, {}, "Check.", {}, tmp_path / name, hide_session_chrome=hide
         )
+        assert "failure" not in observed, observed["failure"]
         assert res["error"] == "probed"
     assert observed["leaf"]["before"]["panel"] == "none"
     assert observed["leaf"]["before"]["icon"] == "none"

@@ -130,7 +130,7 @@
         font-size: var(--lf-t-5);
       }
 
-      .alert-today,
+      .alert-existing,
       .alert-what,
       .alert-note,
       .alert-owner {
@@ -220,7 +220,7 @@
             ? `misses ${plural(missed, "real incident")}`
             : `catches ${happened === 1 ? "the" : `all ${happened}`} real`;
           const outcome = pair.querySelector(".alert-outcome");
-          keepsText(outcome, `${does} · ${catches}`);
+          keepsText(outcome, `Proposed · ${does} · ${catches}`);
           const noisy = route === "page" && fired > real;
           keeps(outcome, "data-tone", missed ? "danger" : noisy ? "warn" : "ok");
 
@@ -295,32 +295,32 @@
               <div class="alert-total" id="alert-total-oncall" data-total="oncall">
                 <dt>Pages toward budget</dt>
                 <dd>
-                  <strong></strong> of <output for="budget">10</output> allowed · today
-                  37
+                  Proposed <strong></strong> of <output for="budget">10</output><br />
+                  Existing 37
                 </dd>
               </div>
               <div class="alert-total" id="alert-total-false" data-total="false">
                 <dt>False pages toward budget</dt>
-                <dd><strong></strong> today 31</dd>
+                <dd>Proposed <strong></strong><br />Existing 31</dd>
               </div>
               <div class="alert-total" id="alert-total-finance" data-total="finance">
                 <dt>Finance-ops pages</dt>
-                <dd><strong></strong> today 0</dd>
+                <dd>Proposed <strong></strong><br />Existing 0</dd>
               </div>
               <div class="alert-total" id="alert-total-tickets" data-total="tickets">
                 <dt>Tickets</dt>
-                <dd><strong></strong> today 4</dd>
+                <dd>Proposed <strong></strong><br />Existing 4</dd>
               </div>
               <div class="alert-total" id="alert-total-missed" data-total="missed">
                 <dt>Real incidents missed</dt>
-                <dd><strong></strong> today 2</dd>
+                <dd>Proposed <strong></strong><br />Existing 2</dd>
               </div>
             </dl>
             <div class="alert-pair" id="alert-rate" data-alert="rate">
               <article class="alert-evidence" id="alert-rate-evidence">
                 <hgroup class="alert-head">
                   <h3><code>payments-5xx-rate</code></h3>
-                  <p class="alert-today">Today: over 1%, pages</p>
+                  <p class="alert-existing">Existing · over 1%, pages</p>
                 </hgroup>
                 <p class="alert-what">
                   Share of requests returning a 5xx, over 5 minutes.
@@ -340,7 +340,7 @@
                       <td align="right">3</td>
                     </tr>
                     <tr data-threshold="1%">
-                      <th scope="row">over 1% <span class="lf-tag">today</span></th>
+                      <th scope="row">over 1% <span class="lf-tag">Existing</span></th>
                       <td align="right">12</td>
                       <td align="right">3</td>
                     </tr>
@@ -372,7 +372,7 @@
                   <label id="rate-threshold-0-5"
                     ><input type="radio" name="rate-threshold" value="0.5%" /> over
                     0.5%</label
-                  ><label id="alert-rate-today"
+                  ><label id="rate-threshold-1"
                     ><input type="radio" name="rate-threshold" value="1%" checked />
                     over 1%</label
                   ><label id="rate-threshold-2"
@@ -401,7 +401,7 @@
               <article class="alert-evidence" id="alert-latency-evidence">
                 <hgroup class="alert-head">
                   <h3><code>payments-p99-latency</code></h3>
-                  <p class="alert-today">Today: over 800 ms, pages</p>
+                  <p class="alert-existing">Existing · over 800 ms, pages</p>
                 </hgroup>
                 <p class="alert-what">p99 latency over 10 minutes.</p>
                 <table class="alert-replay" id="alert-latency-replay">
@@ -419,7 +419,9 @@
                       <td align="right">2</td>
                     </tr>
                     <tr data-threshold="800ms">
-                      <th scope="row">over 800 ms <span class="lf-tag">today</span></th>
+                      <th scope="row">
+                        over 800 ms <span class="lf-tag">Existing</span>
+                      </th>
                       <td align="right">19</td>
                       <td align="right">2</td>
                     </tr>
@@ -481,7 +483,7 @@
               <article class="alert-evidence" id="alert-declines-evidence">
                 <hgroup class="alert-head">
                   <h3><code>card-auth-decline-spike</code></h3>
-                  <p class="alert-today">Today: over 2×, opens a ticket</p>
+                  <p class="alert-existing">Existing · over 2×, opens a ticket</p>
                 </hgroup>
                 <p class="alert-what">
                   Card authorization declines against their 7-day baseline, for 15
@@ -502,7 +504,7 @@
                       <td align="right">1</td>
                     </tr>
                     <tr data-threshold="2x">
-                      <th scope="row">over 2× <span class="lf-tag">today</span></th>
+                      <th scope="row">over 2× <span class="lf-tag">Existing</span></th>
                       <td align="right">3</td>
                       <td align="right">1</td>
                     </tr>
@@ -551,7 +553,7 @@
               <article class="alert-evidence" id="alert-webhooks-evidence">
                 <hgroup class="alert-head">
                   <h3><code>webhook-backlog</code></h3>
-                  <p class="alert-today">Today: over 5,000, pages</p>
+                  <p class="alert-existing">Existing · over 5,000, pages</p>
                 </hgroup>
                 <p class="alert-what">Undelivered merchant webhooks in the queue.</p>
                 <table class="alert-replay" id="alert-webhooks-replay">
@@ -569,7 +571,9 @@
                       <td align="right">0</td>
                     </tr>
                     <tr data-threshold="5000">
-                      <th scope="row">over 5,000 <span class="lf-tag">today</span></th>
+                      <th scope="row">
+                        over 5,000 <span class="lf-tag">Existing</span>
+                      </th>
                       <td align="right">6</td>
                       <td align="right">1</td>
                     </tr>
@@ -628,7 +632,7 @@
               <article class="alert-evidence" id="alert-ledger-evidence">
                 <hgroup class="alert-head">
                   <h3><code>ledger-reconciliation-lag</code></h3>
-                  <p class="alert-today">Today: over 90 min, off</p>
+                  <p class="alert-existing">Existing · over 90 min, off</p>
                 </hgroup>
                 <p class="alert-what">
                   Minutes since the last successful ledger reconciliation run.
@@ -648,7 +652,9 @@
                       <td align="right">2</td>
                     </tr>
                     <tr data-threshold="90min">
-                      <th scope="row">over 90 min <span class="lf-tag">today</span></th>
+                      <th scope="row">
+                        over 90 min <span class="lf-tag">Existing</span>
+                      </th>
                       <td align="right">7</td>
                       <td align="right">2</td>
                     </tr>
@@ -711,7 +717,7 @@
               <article class="alert-evidence" id="alert-cert-evidence">
                 <hgroup class="alert-head">
                   <h3><code>gateway-cert-expiry</code></h3>
-                  <p class="alert-today">Today: under 14 days, opens a ticket</p>
+                  <p class="alert-existing">Existing · under 14 days, opens a ticket</p>
                 </hgroup>
                 <p class="alert-what">
                   Days until the payment gateway’s TLS certificate expires.
@@ -732,7 +738,7 @@
                     </tr>
                     <tr data-threshold="14d">
                       <th scope="row">
-                        under 14 days <span class="lf-tag">today</span>
+                        under 14 days <span class="lf-tag">Existing</span>
                       </th>
                       <td align="right">1</td>
                       <td align="right">1</td>

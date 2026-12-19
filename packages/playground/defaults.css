@@ -3,13 +3,13 @@
  * - `<form method="dialog">` holds local scene controls (excluded from submit and Reset,
  *   forwarded to `<lf-sample>`) in a detached neutral Scene bar.
  * - `.lf-playground-controls` wraps `<lf-playground-preset>` buttons, `<aside>` shared
- *   Choice controls, and (when `<aside>` or `controls="rail"` is present) actions into
+ *   choices, and (when `<aside>` or `controls="rail"` is present) actions into
  *   one sticky `inline-size` container placed in row 1 by default or column 2 at
  *   `>= 44rem` with `controls="rail"`.
  * - Everything else is the unwrapped stage, with no `overflow: clip` pane wrapper.
  * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set or a child
  *   widget reports `actions: true` through `PlaygroundShare`. An `explore` playground
- *   sends nothing, so its `<aside>` carries no Choice label. */
+ *   sends nothing, so its `<aside>` carries no Choices label. */
 lf-playground {
   --lf-block-frame: 1;
   --lf-playground-top: var(--lf-top);
@@ -308,7 +308,7 @@ lf-playground:not([controls="rail"]) {
 
   &:not([explore]) > .lf-playground-controls > aside::before,
   &:not([explore]) > aside::before {
-    content: "Choice";
+    content: "Choices";
     flex: none;
     inline-size: 100%;
     color: var(--lf-accent);

@@ -27,6 +27,9 @@ Don't say *widget entry* for an element declaration, *item* for an addressable e
 (it stays ordinary English for a list item or a row of a list), or *holder* for a
 compound owner.
 
+For a playground's controls and previews, use the names in
+`packages/playground/instructions/author.md` ("What the reader is deciding").
+
 ## Authored reading structure
 
 | Term | Identity criterion |

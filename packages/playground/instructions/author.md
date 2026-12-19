@@ -13,12 +13,22 @@ cover. Which word wraps first on the smaller paperback? A single
 control for scale can help them explore quickly if they can also see
 the type sizes in points that will go to the printer.
 
-For a change to an existing design, put today's version beside the
-candidates. Use the real component with its own assets and behaviour
-where possible. Hold the starting content, scale and state constant so
-differences mean what they appear to mean. Keep the controls and the
-parts being compared still as settings change (`references/page-margins-and-layers.md`,
-"Space for changing text"). Whole pages can run in
+The **preview** shows the result. **Choices** change the design.
+**Presets** set several choices at once. **Scene** controls change the
+conditions you see it under, such as the theme or which row has focus.
+Show every design in the same scene, at the same scale and with the same
+content. Use the real component with its own assets and behaviour where possible.
+
+When changing an existing design, put it beside the alternatives. Label
+the current version **Existing** or use its branch name, such as `main`.
+Label the version that follows the choices **Proposed**. Call a preset
+that reproduces the current design **Match existing**. With several
+alternatives, give each a descriptive name. A single preview needs no
+comparison labels.
+
+Keep the controls and the parts being compared still as settings change
+(`references/page-margins-and-layers.md`, "Space for changing text").
+Whole pages can run in
 `<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
 play several animations in sync.
 
@@ -60,11 +70,10 @@ the name to read the explanation, or presses it to keep it open.
 
 ## What reaches the agent
 
-Distinguish trying a case from choosing a setting. In a fare calculator,
-the sample journey can change without changing the rates. Put those
-local controls in a direct `<form method="dialog">` so Leaf still reflects
-their values for previews while leaving them out of submission and Reset.
-Include the journey in the submitted settings when the user is choosing a trip.
+Only submission records a choice. Put Scene controls in a direct
+`<form method="dialog">` so Leaf leaves them out of submission and Reset.
+For example, a sample journey belongs in Scene when the reader sets fares,
+and in Choices when the reader picks a trip.
 
 Add `explore` on `<lf-playground>` when the reader is inspecting appearance
 across options rather than recording a choice.
@@ -78,9 +87,9 @@ the `lf-playground` example in `leaf page reference <page>`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
 registry entry covers line breaks), unless a child widget sets the instruction.
-Say where the result belongs and how to check it. After applying the choice, set the fields' authored defaults
-to the chosen settings. That keeps the design visible and gives Reset a known
-point to return to.
+Say where the result belongs and how to check it. Reset restores the fields'
+authored defaults. After applying the recorded choice, set those defaults
+to the chosen settings so the design stays visible.
 
 ## Stateful previews
 

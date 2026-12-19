@@ -82,6 +82,7 @@ import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
+import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
   type ObserveFeedbackFn,
@@ -198,7 +199,7 @@ function passingFacts(
   { pressless = false } = {},
 ) {
   const notice = get(noticeReadingAtom);
-  const { goTo } = get(statusContextAtom);
+  const goTo = goToWords(get);
   const walk = activeWalk(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
@@ -325,13 +326,10 @@ export function createFieldController({
   // Null while none stand.
   const selectedWords = createStateAtom<SelectedWords | null>(null, { registry });
 
-  // Whether a mode stands, so the row is its (`modeName`) and the field takes no
-  // words (field-readings.js, `still`), as the mode's words in the repaint frame say
-  // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const modeStands = (get: AtomRead = readAtom) => get(statusContextAtom).mode !== null;
-  // Whether the field takes no words now (`closed`), read from the keyboard's reading as
-  // the repaint frame reads it, so a command in the task that ends a mode, as a Go-to
-  // destination's after `g i`, finds the field open before that frame paints it.
+  // Whether a mode stands, so the row is its (`modeName`) and the field takes no words
+  // (field-readings.js, `still`; `closed`), read from the keyboard's reading, so the
+  // field and the row's ✕ change together, and a command in the task that ends a mode,
+  // as a Go-to destination's after `g i`, finds the field open.
   const modeHolds = (get: AtomRead) => modeSays(get) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
@@ -566,7 +564,7 @@ export function createFieldController({
       },
       goTo,
       step: pips ? null : step,
-      still: modeStands(get),
+      still: modeHolds(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () => getStatus(get).summaryParts,

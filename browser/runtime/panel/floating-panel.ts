@@ -995,9 +995,8 @@ export function createFloatingPanel({
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
   // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a mode
-  // stands now (`modeSays`), since the mode's words and its exit row are read in the
-  // repaint frame: for the paint a search's close makes, they still name the search,
-  // and the row would draw its ✕ for that paint and take it away in the next.
+  // stands now (`modeSays`), so the draw a search's close makes, which no longer names
+  // the search, draws no ✕ for it.
   const fieldExit = (
     search: SearchMode,
     top: PanelRoute | null | undefined,

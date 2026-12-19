@@ -91,7 +91,11 @@ import { createDrawingController } from "./annotations/composing/drawing.js";
 import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
-import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
+import {
+  createSelectMode,
+  pickerLayer,
+  searchLayer,
+} from "./annotations/composing/select-mode.js";
 import {
   createReactionController,
   marginReactionsLayer,
@@ -814,13 +818,11 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
-      // Status.
-      () => paintStatusContext(goToSequence.goToStatus),
+      // The walk's position in the status.
+      paintStatusContext,
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
       responseSurface.letBoxRest,
-      // The page search's marks.
-      targets.paintSearchMatches,
     ];
     const offlineRepaintPainters = [
       () => publishInputHint(responseSurface.commentHint()),
@@ -894,6 +896,7 @@ function createApplication({
     walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
+    searchLayer(() => targets),
     // Where `c` goes and the control the user sees for a key's route, which the key
     // chips measure (readings/key-badges/command-hints.js), once the chrome has made them.
     Layer.succeed(CommandHintsHost, {

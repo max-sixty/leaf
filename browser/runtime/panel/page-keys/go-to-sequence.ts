@@ -247,6 +247,16 @@ const armed = createStateAtom(false);
 // The kind filter the user has asked for, which the sequence's rows and words read
 // through `get`, as they read the letters typed (`goToHints`).
 const targetFilter = createStateAtom<TargetFilter | null>(null);
+/** What the field says while the sequence waits for a key and its map holds no member,
+ *  the page's targets or a filter's being out of view, or null: useful state for as
+ *  long as the sequence waits, not a four-second event, since without it the next key
+ *  would go to Go-to with nothing on screen saying so. Whether the map holds a member is
+ *  the map's own answer from the reading it already holds (hints.js, `offered`), which
+ *  until the map is read is that it may, so the field says nothing yet. */
+export const goToWords = (get: AtomRead) =>
+  get(armed.atom) && !get(goToHints.offered)
+    ? `No visible ${get(targetFilter.atom)?.words[1] ?? "targets"}`
+    : null;
 // The page keys targets have worn as their codes since the sequence armed
 // (`namedKey`), which the map answers beside its letters (`navigation.target`). Until
 // the map is read none is (hints.js, `arm`); a key typed sooner enters `onGoToMiss`,
@@ -1257,7 +1267,12 @@ export function createGoToSequence({
     hints.confirm(spell(binding));
   };
 
+  // The sequence arms or rests as one change, so its words (`goToWords`) never read an
+  // armed sequence whose map is not yet waiting to be read as one holding no target.
   function setGoToSequence(on: boolean) {
+    Atom.batch(() => armOrRest(on));
+  }
+  function armOrRest(on: boolean) {
     // The map waits for a still scene, so the glides under way land at once, where the
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
@@ -1292,7 +1307,7 @@ export function createGoToSequence({
     if (!chosen) return;
     targetFilter.set(chosen);
     // The narrowed hints show the eye what the filter found, so a listener alone is
-    // told; with none, the field says so while the filter stands (`goToStatus`).
+    // told; with none, the field says so while the filter stands (`goToWords`).
     const found = hints.narrow();
     say.announce(
       found.length
@@ -1305,18 +1320,6 @@ export function createGoToSequence({
     `visible ${one}`,
     `visible ${many}`,
   ];
-
-  // Hint chips show the eye that the sequence waits for a key. Where none shows, the
-  // page's targets or a filter's being out of view, the field says so for as long as
-  // the sequence waits, which is useful state, not a four-second event; without it the
-  // next key would go to Go-to with nothing on screen saying so. Whether the map holds a
-  // member is the hint session's answer from the reading it already holds, which keeps
-  // the shortcut repaint out of the expensive visibility and hit-test pass; until the
-  // map is read the answer is that it may (`offered`), so the field says nothing yet.
-  function goToStatus() {
-    if (!armed.peek() || hints.offered()) return null;
-    return `No visible ${targetFilter.peek()?.words[1] ?? "targets"}`;
-  }
 
   function pressArmed(
     command: string,
@@ -1408,7 +1411,6 @@ export function createGoToSequence({
   }
 
   return {
-    goToStatus,
     setGoToSequence,
     measureHints: hints.measure,
     mountGoToSequence,

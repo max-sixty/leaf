@@ -104,7 +104,12 @@ import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import { GoToHints, GoToJumps, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import {
+  GoToHints,
+  GoToJumps,
+  GoToKeys,
+  goToWords,
+} from "./panel/page-keys/go-to-sequence.js";
 import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
@@ -663,7 +668,8 @@ const coreFoundationLayer = Layer.mergeAll(
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
-  Notifications.layer,
+  // The panel's seat gives way to the field's Go-to words while they stand.
+  Notifications.layer((get) => goToWords(get) !== null),
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));

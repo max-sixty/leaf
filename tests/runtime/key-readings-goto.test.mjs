@@ -29,7 +29,7 @@ test("Select mode's way out says where it goes as search opens over the hints", 
     t,
     PickerKeys,
     pickerLayer(() => picker).pipe(
-      Layer.provide(Notifications.layer),
+      Layer.provide(Notifications.layer(() => false)),
       Layer.provide(documentRuntime.layer),
     ),
   );

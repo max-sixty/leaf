@@ -1,6 +1,8 @@
 /* This module owns Select mode and whole-page text search. Its transient hints
- * are the hint session's chips (readings/key-badges/hints.js), and its search marks and
- * count status are synchronous projections over native controller state. */
+ * are the hint session's chips (readings/key-badges/hints.js). The search's state is
+ * its list of matches, the match it stands on and whether it stands open: its marks
+ * follow that state (`searchMarks`), its walk's place is read from it in the repaint
+ * frame (dom/repaint.js), and it publishes it for widgets (state/page-search.js). */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import {
@@ -13,6 +15,7 @@ import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Context,
   Effect,
@@ -21,6 +24,7 @@ import {
   Layer,
   ListNavigation,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -28,9 +32,20 @@ import { contents } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
 import { holdWords, keeps } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 
-import { pageText, readingHolding, quoteFrom } from "../../readings/passages.js";
+import {
+  PageWalk,
+  pageText,
+  readingHolding,
+  quoteFrom,
+} from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,
@@ -213,6 +228,119 @@ const matches = createStateAtom<Match[]>([]);
 // availability reads (`searchStands`). A step or a choice takes matches at once until
 // it can be answered as it would be with every match in (`settle`).
 const pending = createStateAtom<Iterator<Match | null> | null>(null);
+// Moves as a slice adds matches to the array `matches` holds, which grows in place, so
+// a reading that counts them, as the marks do, follows each slice.
+const matchesGrew = invalidation();
+// The match the search stands on, by its index in `matches`, or -1 where it stands on
+// none, which the marks follow.
+const activeMatch = createStateAtom(-1);
+// Whether a match's segments still stand where the search found them.
+const matchIsRangeable = (segments: Match) =>
+  segments.length > 0 &&
+  segments.every(
+    ({ node, start, end }) =>
+      node.isConnected && start >= 0 && start <= end && end <= node.length,
+  );
+// A match's words, a range for each of its segments' runs of text.
+function matchRanges(segments: Match): StaticRange[] {
+  const ranges: StaticRange[] = [];
+  for (const segment of segments) {
+    if (segment.end <= segment.start) continue;
+    const [startContainer, startOffset, endContainer, endOffset] =
+      segmentBounds(segment);
+    ranges.push(
+      new StaticRange({ startContainer, startOffset, endContainer, endOffset }),
+    );
+  }
+  return ranges;
+}
+// The search's marks while page search stands: the list as it has arrived, how many of
+// it have, and the match the search stands on.
+type SearchMarks = { found: readonly Match[]; count: number; active: number } | null;
+const searchMarksReading = Atom.make((get): SearchMarks => {
+  if (!pageSearchOpen(get)) return null;
+  get(matchesGrew);
+  const found = get(matches.atom);
+  return { found, count: found.length, active: get(activeMatch.atom) };
+});
+/** The marks of an open page search, for as long as the document's root stands: every
+ *  match in `lf-search-match` (priority 4), the match the search stands on above them in
+ *  `lf-search-active` (priority 5), and `SEARCH_WORDS` on the elements holding them
+ *  (marks.css). They follow the search (`searchMarksReading`) as it opens and closes,
+ *  as a slice adds matches and as the active match moves, and mark each match's
+ *  segments, so a match never marks words it skips. A slice adds its matches to the
+ *  marks already standing, so stepping through matches or streaming a large document
+ *  never rebuilds the whole set; a search starting afresh, which `matches` holds in a
+ *  new array, rebuilds them, and `replace` keeps `SEARCH_WORDS` on elements that still
+ *  match without taking it off and putting it back. */
+const searchMarks = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const heldSearchWords = holdWords(SEARCH_WORDS);
+    let painted: {
+      found: readonly Match[];
+      count: number;
+      all: Highlight;
+      active: Match | null;
+    } | null = null;
+    const clear = () => {
+      if (!painted) return;
+      CSS.highlights.delete(SEARCH_MATCH);
+      CSS.highlights.delete(SEARCH_ACTIVE);
+      heldSearchWords.clear();
+      painted = null;
+    };
+    // Marks the matches `found` holds from `from` up to `count` in `all`.
+    const mark = (
+      all: Highlight,
+      found: readonly Match[],
+      from: number,
+      count: number,
+    ) => {
+      for (let i = from; i < count; i++) {
+        const segments = found[i];
+        if (!segments || !matchIsRangeable(segments)) continue;
+        const ranges = matchRanges(segments);
+        heldSearchWords.add(ranges);
+        for (const range of ranges) all.add(range);
+      }
+    };
+    const paint = (marks: SearchMarks) => {
+      if (!marks?.count) return clear();
+      const { found, count, active } = marks;
+      let at = painted;
+      const fresh = at?.found !== found;
+      if (!at || fresh) {
+        const all = Object.assign(new Highlight(), { priority: 4 });
+        CSS.highlights.set(SEARCH_MATCH, all);
+        heldSearchWords.replace(() => mark(all, found, 0, count));
+        at = painted = { found, count, all, active: null };
+      } else if (count > at.count) {
+        mark(at.all, found, at.count, count);
+        at.count = count;
+      }
+      const current = found[active] ?? null;
+      if (!fresh && current === at.active) return;
+      at.active = current;
+      if (current && matchIsRangeable(current))
+        CSS.highlights.set(
+          SEARCH_ACTIVE,
+          Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
+        );
+      else CSS.highlights.delete(SEARCH_ACTIVE);
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        registry.subscribe(searchMarksReading, paint, { immediate: true }),
+      ),
+      (stop) =>
+        Effect.sync(() => {
+          stop();
+          clear();
+        }),
+    );
+  }),
+);
 // Whether a step or a choice has a search to answer it: one with matches in, or one
 // still finding them, which `settle` finishes. A change to the page starts the search
 // again with none in (`restart`), so the matches alone don't say.
@@ -401,6 +529,24 @@ export const pickerLayer = (
       }),
     ),
   );
+/** The search's marks (`searchMarks`), and the open search finding its matches again as
+ *  the walk hears the page's words change (readings/passages.js, `PageWalk`), which can
+ *  take its matches' words away, which the application provides from the picker the
+ *  chrome makes (`createSelectMode`), as `pickerLayer` is. */
+export const searchLayer = (
+  picker: () => Pick<ReturnType<typeof createSelectMode>, "pageChanged"> | undefined,
+) =>
+  Layer.mergeAll(
+    searchMarks,
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        yield* Stream.runForEach(walk.changes, () =>
+          Effect.sync(() => picker()?.pageChanged()),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+      }),
+    ),
+  );
 // Whether Select mode stands, which `PickerKeys` reads to hear the mode close.
 const PickerStands = UiAtom.share(Atom.make(selectModeOpen), {
   name: "PickerStands",
@@ -460,7 +606,6 @@ export function createSelectMode({
   // replaces (`pageText`).
   let matchesIn: PageReading | null = null;
   let matchesFor = ""; // the query they match
-  let active = -1;
   // Where the search lands once it can tell: the match the search stood on before the
   // page changed, found again, else the match at its index; for a new query, the first
   // match at or below the top of the window, else the first. `show` brings it into view.
@@ -473,18 +618,10 @@ export function createSelectMode({
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
   const hintRenderKey = objectIds();
-  // Search highlights paint every found match in `lf-search-match` (priority 4) and the
-  // active match above it in `lf-search-active` (priority 5), incrementally as slices
-  // arrive so stepping through matches or streaming a large document never rebuilds the
-  // whole set. `searchRun` moves each time `matches` starts fresh or clears.
-  let searchRun = 0;
-  let paintedRun = -1;
-  let paintedCount = 0;
-  let paintedMatch: Highlight | null = null;
-  let paintedActive: Match | null = null;
-  const heldSearchWords = holdWords(SEARCH_WORDS);
   let refreshScheduled = false;
-  let publishedRun = -1;
+  // The list of matches the published ranges were made from, which a search starting
+  // afresh replaces (`publishSearch`).
+  let publishedFrom: readonly Match[] | null = null;
   let publishedRanges: StaticRange[] = [];
   let publishedSnapshot: readonly StaticRange[] = EMPTY_SEARCH_MATCHES;
 
@@ -624,7 +761,11 @@ export function createSelectMode({
       setPageSearch(true);
       return;
     }
-    if (on) pickerMode.set({ shows: "hints", leaving: null });
+    // A closed picker shows its hints when it next stands, so a search it closed on
+    // shows nothing, its marks included, until an opening asks for search again.
+    pickerMode.set(
+      on ? { shows: "hints", leaving: null } : { ...pickerMode.peek(), shows: "hints" },
+    );
     searchPanel.present();
     if (on) {
       hints.arm((found) =>
@@ -634,7 +775,6 @@ export function createSelectMode({
         ),
       );
     } else {
-      clearSearchPaint();
       publishSearch();
       hints.disarm();
     }
@@ -644,11 +784,10 @@ export function createSelectMode({
 
   function clearMatches() {
     closeOpenedPopover();
-    searchRun++;
     matches.set([]);
     matchesIn = null;
     matchesFor = "";
-    active = -1;
+    activeMatch.set(-1);
     pending.set(null);
     landing = null;
   }
@@ -663,7 +802,6 @@ export function createSelectMode({
       getService(Notifications).announce("Search the page.");
     } else {
       clearMatches();
-      clearSearchPaint();
       publishSearch();
       releaseFocus();
       // Search may have travelled to a match, so the map the user comes back to is read
@@ -707,16 +845,6 @@ export function createSelectMode({
     return `${query}\u0000${parts.join(",")}`;
   }
 
-  function matchIsRangeable(segments: Match) {
-    return (
-      segments.length > 0 &&
-      segments.every(
-        ({ node, start, end }) =>
-          node.isConnected && start >= 0 && start <= end && end <= node.length,
-      )
-    );
-  }
-
   function selectionIs(segments: Match) {
     const selection = getSelection();
     if (
@@ -750,6 +878,7 @@ export function createSelectMode({
 
   function matchWalkPosition(query: string) {
     const found = matches.peek();
+    const active = activeMatch.peek();
     const selected = found[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
@@ -777,8 +906,8 @@ export function createSelectMode({
     const found = matches.peek();
     const selected = found[index];
     if (!selected) return;
-    active = index;
-    if (repeatedSearch) repeatedSearch.index = active;
+    activeMatch.set(index);
+    if (repeatedSearch) repeatedSearch.index = index;
     showMatch();
     const said = landOnMatch(selected, query);
     getService(Notifications).announce(
@@ -788,19 +917,21 @@ export function createSelectMode({
   }
 
   // Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
-  // its first slice.
+  // its first slice. Its readers, the marks among them, hear the search as that slice
+  // leaves it, so a mark standing on words the new search finds again stays.
   function find(
     query: string,
     to: { was: Match | null; index: number; show: boolean } | null,
   ): void {
-    searchRun++;
-    matchesIn = pageText();
-    matchesFor = query;
-    pending.set(query ? pageMatches(query) : null);
-    landing = query ? to : null;
-    matches.set([]);
-    active = -1;
-    findMore(true);
+    Atom.batch(() => {
+      matchesIn = pageText();
+      matchesFor = query;
+      pending.set(query ? pageMatches(query) : null);
+      landing = query ? to : null;
+      matches.set([]);
+      activeMatch.set(-1);
+      findMore(true);
+    });
   }
 
   // The search again, standing where it stood, after the page changed under it.
@@ -808,16 +939,17 @@ export function createSelectMode({
     find(
       matchesFor,
       landing ?? {
-        was: matches.peek()[active] ?? null,
-        index: Math.max(active, 0),
+        was: matches.peek()[activeMatch.peek()] ?? null,
+        index: Math.max(activeMatch.peek(), 0),
         show: false,
       },
     );
   }
 
-  // One slice of the standing search, and the next asked for while it stands. The count
-  // is drawn each slice, and the page repaints on the first slice, when matches arrive,
-  // when the search lands and when it ends.
+  // One slice of the standing search, and the next asked for while it stands. Each slice
+  // publishes the count, and the marks follow the matches it adds; the walk's position
+  // is painted again on the first slice, when matches arrive, when the search lands and
+  // when it ends.
   function findMore(first: boolean = false): void {
     const search = pending.peek();
     if (search && pageText() !== matchesIn) {
@@ -849,15 +981,17 @@ export function createSelectMode({
       }
       if (next.value) {
         found.push(next.value);
-        if (active < 0 && landing && landsOn(next.value, landing.was))
-          active = found.length - 1;
+        if (activeMatch.peek() < 0 && landing && landsOn(next.value, landing.was))
+          activeMatch.set(found.length - 1);
       }
       if (enough(found) || performance.now() >= until) break;
     }
     if (found.length && !from) matches.set([...found]);
+    else if (found.length > from) invalidate(matchesGrew);
     if (!landing) return false;
-    if (active < 0 && !pending.peek() && found.length)
-      active = landing.was ? Math.min(landing.index, found.length - 1) : 0;
+    if (activeMatch.peek() < 0 && !pending.peek() && found.length)
+      activeMatch.set(landing.was ? Math.min(landing.index, found.length - 1) : 0);
+    const active = activeMatch.peek();
     if (active < 0 && pending.peek()) return false;
     const { show } = landing;
     landing = null;
@@ -880,7 +1014,8 @@ export function createSelectMode({
   function settle(more: (found: Match[]) => boolean = () => true) {
     if (pending.peek() && pageText() !== matchesIn) restart();
     else refreshMatches();
-    const enough = (found: Match[]) => (active >= 0 || !landing) && more(found);
+    const enough = (found: Match[]) =>
+      (activeMatch.peek() >= 0 || !landing) && more(found);
     if (!pending.peek() || enough(matches.peek())) return;
     take(enough, Infinity);
   }
@@ -894,17 +1029,22 @@ export function createSelectMode({
   function refreshMatches() {
     const query = matchesFor;
     if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
+    const active = activeMatch.peek();
     const current = matches.peek()[active] ?? null;
     find(query, { was: current, index: Math.max(active, 0), show: false });
   }
 
-  function scheduleSearchRefresh() {
-    if (refreshScheduled) return;
+  // The page's words changed under the search, which, while it stands open, finds its
+  // matches again once the script that changed them has ended, reading the page's
+  // styles outside a draw, with the changes that script made taken as one. A search
+  // still finding its matches starts again by itself (`findMore`), and one the field no
+  // longer shows waits for `n` (`repeatSearch`).
+  function pageChanged() {
+    if (refreshScheduled || !pageSearchOpen(readAtom)) return;
     refreshScheduled = true;
     setTimeout(() => {
       refreshScheduled = false;
-      if (pageSearchOpen(readAtom) && !pending.peek() && pageText() !== matchesIn)
-        refreshMatches();
+      if (!pending.peek()) refreshMatches();
     });
   }
 
@@ -945,7 +1085,7 @@ export function createSelectMode({
     return layers;
   };
   function showMatch() {
-    const segments = matches.peek()[active];
+    const segments = matches.peek()[activeMatch.peek()];
     const start = segments?.[0]?.node ?? null;
     closeOpenedPopover(start);
     if (!segments || !start || matchRect(passageStart(segments))) return;
@@ -967,17 +1107,19 @@ export function createSelectMode({
   }
 
   function moveMatch(direction: Step) {
-    settle((found) => direction < 0 || active + 1 < found.length);
+    settle((found) => direction < 0 || activeMatch.peek() + 1 < found.length);
     const found = matches.peek();
     if (!found.length) {
       publishSearch();
       return;
     }
-    if (stillFinding(active, direction)) {
+    const from = activeMatch.peek();
+    if (stillFinding(from, direction)) {
       publishSearch();
       return getService(Notifications).notice("Searching");
     }
-    active = ListNavigation.step(active, found.length - 1, direction);
+    const active = ListNavigation.step(from, found.length - 1, direction);
+    activeMatch.set(active);
     const selected = found[active]!;
     publishSearch();
     showMatch();
@@ -1018,14 +1160,23 @@ export function createSelectMode({
   }
 
   function chooseMatch() {
-    settle();
-    const segments = matches.peek()[active];
-    if (!segments) return;
-    repeatedSearch = { query: matchesFor, index: active };
-    // Closing the prompt transfers the match to a native selection. Its position stays
-    // live until that selection is left, just as a subsequent n/N landing does.
-    setSelectMode(false);
-    const said = landOnMatch(segments, repeatedSearch.query);
+    // The search settles and closes as one change, so the marks never mark matches the
+    // settling finds for the closing to take away.
+    const chosen: { segments?: Match; query?: string } = {};
+    Atom.batch(() => {
+      settle();
+      const active = activeMatch.peek();
+      const segments = matches.peek()[active];
+      if (!segments) return;
+      repeatedSearch = { query: matchesFor, index: active };
+      Object.assign(chosen, { segments, query: matchesFor });
+      // Closing the prompt transfers the match to a native selection. Its position
+      // stays live until that selection is left, just as a subsequent n/N landing does.
+      setSelectMode(false);
+    });
+    const { segments, query } = chosen;
+    if (!segments || query === undefined) return;
+    const said = landOnMatch(segments, query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
     getService(Notifications).announce(
       (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
@@ -1043,7 +1194,7 @@ export function createSelectMode({
   // The active match's place, for a listener where the walk can't place the match it
   // landed on, as where the selection that should hold it holds other words.
   const matchPlace = () =>
-    walkPositionLabel("Match", active + 1, matches.peek().length);
+    walkPositionLabel("Match", activeMatch.peek() + 1, matches.peek().length);
 
   function repeatSearch(direction: Step) {
     const repetition = repeatedSearch;
@@ -1056,14 +1207,15 @@ export function createSelectMode({
     const found = matches.peek();
     if (!found.length) {
       repeatedSearch = null;
-      active = -1;
+      activeMatch.set(-1);
       getService(Notifications).notice(`No matches left for “${repetition.query}”`);
       return repaint();
     }
     const from = Math.min(index, found.length - 1);
     if (stillFinding(from, direction))
       return getService(Notifications).notice("Searching");
-    active = ListNavigation.step(from, found.length - 1, direction);
+    const active = ListNavigation.step(from, found.length - 1, direction);
+    activeMatch.set(active);
     const selected = found[active]!;
     repetition.index = active;
     showMatch();
@@ -1132,15 +1284,15 @@ export function createSelectMode({
   function publishSearch() {
     syncSearchControls();
     if (!pageSearchOpen(readAtom)) {
-      publishedRun = -1;
+      publishedFrom = null;
       publishedRanges = [];
       publishedSnapshot = EMPTY_SEARCH_MATCHES;
       publishPageSearch(EMPTY_PAGE_SEARCH);
       return;
     }
     const found = matches.peek();
-    if (publishedRun !== searchRun || found.length < publishedRanges.length) {
-      publishedRun = searchRun;
+    if (publishedFrom !== found) {
+      publishedFrom = found;
       publishedRanges = [];
       publishedSnapshot = EMPTY_SEARCH_MATCHES;
     }
@@ -1155,84 +1307,9 @@ export function createSelectMode({
       open: true,
       query: matchesFor,
       finding: pending.peek() !== null,
-      active,
+      active: activeMatch.peek(),
       matches: publishedSnapshot,
     });
-  }
-
-  function matchRanges(segments: Match): StaticRange[] {
-    const ranges: StaticRange[] = [];
-    for (const segment of segments) {
-      if (segment.end <= segment.start) continue;
-      const [startContainer, startOffset, endContainer, endOffset] =
-        segmentBounds(segment);
-      ranges.push(
-        new StaticRange({ startContainer, startOffset, endContainer, endOffset }),
-      );
-    }
-    return ranges;
-  }
-
-  function clearSearchPaint() {
-    if (paintedMatch) CSS.highlights.delete(SEARCH_MATCH);
-    if (paintedActive) CSS.highlights.delete(SEARCH_ACTIVE);
-    heldSearchWords.clear();
-    paintedMatch = null;
-    paintedActive = null;
-    paintedRun = -1;
-    paintedCount = 0;
-  }
-
-  // StaticRanges avoid live DOM mutation overhead across thousands of matches, and
-  // `heldSearchWords.replace` keeps `SEARCH_WORDS` on elements that still match across
-  // edits without remove-and-readd churn. A page mutation under an open search schedules
-  // a fresh pass outside the render frame so `searchableWords()` reads styles outside
-  // paint.
-  function paintMatches() {
-    if (matchesFor && !pending.peek() && pageText() !== matchesIn) {
-      scheduleSearchRefresh();
-      return;
-    }
-    const found = matches.peek();
-    if (!found.length) return clearSearchPaint();
-    const reset = paintedRun !== searchRun || found.length < paintedCount;
-    const addNew = () => {
-      for (let i = paintedCount; i < found.length; i++) {
-        const segments = found[i];
-        if (!segments || !matchIsRangeable(segments)) continue;
-        const ranges = matchRanges(segments);
-        heldSearchWords.add(ranges);
-        for (const range of ranges) paintedMatch?.add(range);
-      }
-      paintedCount = found.length;
-    };
-    if (reset) {
-      paintedMatch = Object.assign(new Highlight(), { priority: 4 });
-      paintedCount = 0;
-      paintedRun = searchRun;
-      CSS.highlights.set(SEARCH_MATCH, paintedMatch);
-      heldSearchWords.replace(addNew);
-    } else {
-      addNew();
-    }
-    const current = found[active] ?? null;
-    if (current !== paintedActive || reset) {
-      paintedActive = current;
-      if (current && matchIsRangeable(current)) {
-        CSS.highlights.set(
-          SEARCH_ACTIVE,
-          Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
-        );
-      } else {
-        CSS.highlights.delete(SEARCH_ACTIVE);
-      }
-    }
-  }
-
-  // The search's marks, painted in the frame that repaints the page, while search stands.
-  function paintSearchMatches() {
-    if (pageSearchOpen(readAtom)) return paintMatches();
-    clearSearchPaint();
   }
 
   // What Select mode says beside its words as it stands up: its own keys and search's,
@@ -1263,7 +1340,7 @@ export function createSelectMode({
   function onMarkedMatch(ev: MouseEvent) {
     if (!pageSearchOpen(readAtom) || ev.button !== 0) return false;
     refreshMatches();
-    const segments = matches.peek()[active];
+    const segments = matches.peek()[activeMatch.peek()];
     if (!segments) return false;
     const path = ev.composedPath();
     const { clientX: x, clientY: y } = ev;
@@ -1351,7 +1428,7 @@ export function createSelectMode({
     visibleTargets,
     chooseTarget,
     choosing: choosingTarget,
-    paintSearchMatches,
+    pageChanged,
     measureHints: hints.measure,
     selectModeOpen,
     pageSearchOpen,

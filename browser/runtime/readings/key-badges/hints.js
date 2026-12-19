@@ -90,7 +90,6 @@ import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
 import { documentHoldsKeys } from "../../dom/focus-targets.js";
 
-import { repaint } from "../../dom/repaint.js";
 
 
 
@@ -1183,16 +1182,7 @@ export function createHintSession                            (
     words,
   }                       ,
 ) {
-  const {
-    typed,
-    walkAt,
-    unread,
-    mapped,
-    miss,
-    offered: offeredAtom,
-    stale,
-    scene,
-  } = state;
+  const { typed, walkAt, unread, mapped, miss, stale, scene } = state;
   const { id } = state.walk;
   let armed = false;
   let candidates      = [];
@@ -1244,12 +1234,15 @@ export function createHintSession                            (
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
+  // The map is read and held as one change, so what it offers (`offered`) never reads
+  // empty between the two.
   const ready = () => {
     if (!unread.peek()) return;
-    unread.set(false);
-    hold(read());
+    Atom.batch(() => {
+      unread.set(false);
+      hold(read());
+    });
   };
-  const offered = (get           = readAtom) => get(offeredAtom);
   const enabled = (candidate   ) => [...candidate.code].every(bindingEnabled);
 
   // Every way the map is replaced whole puts the user back at its head, with no letters
@@ -1319,7 +1312,6 @@ export function createHintSession                            (
       else if (!typed.peek()) readAgain();
       if (!answered) then(candidates);
       measure();
-      repaint();
     });
   }
 
@@ -1344,7 +1336,6 @@ export function createHintSession                            (
     walkAt.set(-1);
     narrowed = true;
     mapped.set(candidates.filter(kept));
-    repaint();
     return mapped.peek();
   }
 
@@ -1360,7 +1351,6 @@ export function createHintSession                            (
     hold(current);
     say.announce("That target is no longer visible. The hints are reset.");
     measure();
-    repaint();
   }
 
   function reportMiss(steps                   , say     ) {
@@ -1450,7 +1440,6 @@ export function createHintSession                            (
     }
     // A page in flight, or a map whose arming hasn't yet been drawn (`arm`).
     const moving = scrolling() || scrollDrawn() !== null || reading !== null;
-    const offeredBefore = offered();
     const detached = candidates.some((candidate) => !identity(candidate).isConnected);
     const barriers = coverBoxes();
     const seen = scene.peek();
@@ -1490,9 +1479,6 @@ export function createHintSession                            (
         moving,
         barriers: moving ? seen.barriers : barriers,
       });
-    if (moving) return;
-    // A map that has just emptied or filled changes the words the page says of it.
-    if (offeredBefore !== offered()) repaint();
   }
 
   // The scene measured in the frame's pass, the asks before it runs taken as one, while
@@ -1528,7 +1514,6 @@ export function createHintSession                            (
     },
     measure: { drawn: measure, moved }                      ,
     narrow,
-    offered,
     prefix: (get           = readAtom) => get(typed.atom),
     pressWalk,
     ready,

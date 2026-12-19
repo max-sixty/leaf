@@ -49,7 +49,6 @@ import {
   gestureAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
-import { mountRepaint } from "/runtime/dom/repaint.js";
 import { callbacksPending, nextRender } from "/runtime/lib/frame-pass.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -120,7 +119,7 @@ function hintMap(t, names) {
   t.after(
     provideDocumentLayer(
       document,
-      Notifications.layer.pipe(
+      Notifications.layer(() => false).pipe(
         Layer.provide(
           Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         ),
@@ -325,7 +324,7 @@ test("arming reads the scene once it is drawn, and offers the map's rows until t
   const map = hintMap(t, ["one", "two"]);
   const armed = map.session.arm();
   assert.equal(map.reads(), 0);
-  assert.equal(map.session.offered(), true);
+  assert.equal(readAtom(map.state.offered), true);
   await armed;
   assert.equal(map.reads(), 1);
   await map.paint();
@@ -336,9 +335,9 @@ test("arming reads the scene once it is drawn, and offers the map's rows until t
 test("a map whose reading finds no member stops offering its rows once read", async (t) => {
   const map = hintMap(t, []);
   const armed = map.session.arm();
-  assert.equal(map.session.offered(), true);
+  assert.equal(readAtom(map.state.offered), true);
   await armed;
-  assert.equal(map.session.offered(), false);
+  assert.equal(readAtom(map.state.offered), false);
 });
 
 // The rows read the map through `get`, so the keys their scope says follow it, with no
@@ -717,28 +716,28 @@ test("a filter narrows the map to the members it keeps, their codes and seats un
   assert.equal(seat.style.cssText, stood);
 });
 
-// The walk's rows stand on whether the filtered map holds anyone, so a re-read that
-// empties or refills it asks for the keys again even while the unfiltered scene still
-// holds members.
-test("a re-read that empties or refills a filtered map repaints the keys", async (t) => {
+// The walk's rows and the words Go-to says of an empty map stand on whether the
+// filtered map holds anyone, so a reading of that follows a re-read that empties or
+// refills it even while the unfiltered scene still holds members.
+test("a re-read that empties or refills a filtered map moves what it offers", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
-  let frames = 0;
-  mountRepaint([() => frames++]);
-  t.after(() => mountRepaint([]));
+  const offers = [];
+  t.after(
+    documentRuntime.registry.subscribe(map.state.offered, (on) => offers.push(on)),
+  );
   await map.session.arm();
   map.filter(({ name }) => name.startsWith("t"));
   await map.paint();
-  await frame();
   assert.equal(map.canChoose(), false);
 
-  for (const scene of [["one"], ["one", "two"]]) {
+  for (const [scene, offered] of [
+    [["one"], false],
+    [["one", "two"], true],
+  ]) {
     map.show(scene);
     map.session.invalidate();
-    await frame();
-    const before = frames;
     await map.paint();
-    await frame();
-    assert.ok(frames > before, `no repaint after the map read ${scene}`);
+    assert.equal(offers.at(-1), offered, `what the map offers once it read ${scene}`);
   }
   assert.deepEqual(map.shown(), ["s"]);
 });

@@ -1,19 +1,19 @@
-/* Compiled from status-context.ts by build/typescript.mjs; edit that file. */ /* What the page says between notices about where the keyboard has the user: the Go-to
- * filter's word while a `g` sequence holds one, a walk's position ("1 of 3 threads")
- * after a list walk, and the words of the mode the user is in ("Draw"), the innermost
- * the keyboard's reading names in the one order of its places
- * (dom/keyboard/key-reading.ts, `mode`).
- * The floating panel reads this state atom for its empty field, where the Go-to words, or
- * a walk's position for its step's moment, take the status's place, and which takes
- * no words while a mode stands (panel/field-readings.js, `still`); its row names the
- * mode beside the mode's ✕ by `modeSays`, read when it paints. Painted in the repaint
- * frame (dom/repaint.js), since these readings follow focus, the sequence's state and the
- * register. A walk's reading
- * also names the stop it stands on (`target`, its owner's key), so a list that shows
- * the walk's items, as On Me does, can mark the one the walk is at. */
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-import { Notifications } from "../../transport/notifications.js";
-import { getService } from "../../base/document-context.js";
+/* Compiled from status-context.ts by build/typescript.mjs; edit that file. */ /* What the page says between notices about where the keyboard has the user: a walk's
+ * position ("1 of 3 threads") after a list walk (`statusContextAtom`), the Go-to
+ * filter's word while a `g` sequence holds one (page-keys/go-to-sequence.js,
+ * `goToWords`), and the words of the mode the user is in ("Draw"), the innermost the
+ * keyboard's reading names in the one order of its places
+ * (dom/keyboard/key-reading.ts, `mode`; `modeSays`).
+ * The floating panel's empty field reads them: the Go-to words, or a walk's position
+ * for its step's moment, take the status's place, and the field takes no words while a
+ * mode stands (panel/field-readings.js, `still`), as its row names the mode beside the
+ * mode's ✕. The Go-to words and the mode's are readings of the state they say. The
+ * walk's position is painted in the repaint frame (dom/repaint.js), since its readers
+ * read where the user is, which a gesture moves in several steps the frame takes as
+ * one. A walk's reading also names the stop it stands on (`target`, its owner's key),
+ * so a list that shows the walk's items, as On Me does, can mark the one the walk is
+ * at. */
+import { createStateAtom,               } from "../../base/state-atom.js";
 import { walkPosition } from "../../records/walk-position.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
@@ -21,11 +21,9 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 
 
-const EMPTY                = Object.freeze({ goTo: null, walk: null, mode: null });
+const EMPTY                = Object.freeze({ walk: null });
 
 const same = (a               , b               ) =>
-  a.goTo === b.goTo &&
-  a.mode === b.mode &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target &&
@@ -41,15 +39,8 @@ export const statusContextAtom = context.atom;
 /** The words of the mode the user is in, or null where none stands. */
 export const modeSays = (get          ) => keyReading(get)?.reading.mode?.says ?? null;
 
-/** Read the context again, `goToStatus` the Go-to sequence's word or null. */
-export function paintStatusContext(goToStatus                     ) {
+/** Read the walk's position again. */
+export function paintStatusContext() {
   const position = walkPosition();
-  const goTo = goToStatus();
-  const next                = Object.freeze({
-    goTo,
-    walk: position ? Object.freeze(position) : null,
-    mode: modeSays(readAtom),
-  });
-  getService(Notifications).setNoticeContext(Boolean(goTo));
-  context.set(next);
+  context.set(Object.freeze({ walk: position ? Object.freeze(position) : null }));
 }

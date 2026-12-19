@@ -54,6 +54,7 @@ from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import devtools
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -120,6 +121,28 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     notice.click()
     expect(rows).to_have_count(2)
     expect(notice).to_have_count(0)
+
+
+def test_a_comment_another_tab_puts_away_stands_in_this_tab_s_margin(
+    browser, serve, one_user
+):
+    """A comment written on a passage in another tab and put away stands in this tab's
+    margin too, by the passage it is about. On this page nothing draws the draft until
+    placement has placed it (records/thread/anchor-placement.js, `followed`), so its
+    arrival alone has to place it."""
+    url = serve(named_source("review-a-plan"))
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+    entry = first.locator('[data-lf-margin-for="plan-lede"] .lf-margin-marker')
+    expect(entry).to_have_count(0)
+
+    choose_comment_target(second, "#plan-lede")
+    write(second.locator(".lf-response-control"), "A comment from the other tab.")
+    second.keyboard.press("Escape")
+    expect(
+        second.locator('[data-lf-margin-for="plan-lede"] .lf-margin-marker')
+    ).to_have_count(1)
+    expect(entry).to_have_count(1)
 
 
 def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, serve):

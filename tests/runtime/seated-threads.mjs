@@ -17,7 +17,7 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
+import { placeThreads } from "./boot.mjs";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
@@ -179,7 +179,7 @@ export function serveThreads(section, threads) {
   const held = readAtom(threadStateAtom).collection.threads;
   placeThreads({
     threads: held,
-    draft: { open: false, anchor: null },
+    pending: null,
     saved: [],
   });
   return held;

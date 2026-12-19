@@ -27,7 +27,12 @@ import {
 } from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId } from "./model.js";
 
-const MAX_WARM_FRAMES = 4;
+// The pages the stage keeps loaded, the shown one included, so returning to one of
+// them shows it at once rather than loading it again. In Firefox and Chrome a hidden
+// page asks its server for nothing until it shows (runtime/host/state-feed.js), so each
+// one kept costs only its memory, and a count bounds that memory where an idle time would
+// not. Safari keeps a hidden page asking, so there each one kept also costs its polling.
+const MAX_WARM_FRAMES = 12;
 
 export type FocusSurface = "hub" | "page";
 

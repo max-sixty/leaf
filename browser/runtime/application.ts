@@ -20,10 +20,7 @@ import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
 import { readWork } from "./records/questions/place.js";
-import {
-  createQuestionView,
-  stampQuestionHere,
-} from "./records/questions/view.js";
+import { createQuestionView, stampQuestionHere } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";

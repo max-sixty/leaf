@@ -117,7 +117,6 @@ export function createPageGeometry({
     }
   });
 
-
   function mount() {
     if (mounted) return;
     // Scroll does not bubble: one door hears the root, nested page scrollers such as

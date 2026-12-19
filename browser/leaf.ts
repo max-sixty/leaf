@@ -326,13 +326,8 @@ async function boot() {
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
-      const {
-        floatingPanel,
-        responseSurface,
-        reactions,
-        targets,
-        goToSequence,
-      } = chrome;
+      const { floatingPanel, responseSurface, reactions, targets, goToSequence } =
+        chrome;
       version.mount();
       floatingPanel.mount();
       responseSurface.mount();

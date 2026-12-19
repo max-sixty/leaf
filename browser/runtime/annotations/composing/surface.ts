@@ -1870,7 +1870,9 @@ export const showWhereCommentGoes = (
         }
       }
       yield* Effect.acquireRelease(
-        Effect.sync(() => registry.subscribe(reading, publishSoon, { immediate: true })),
+        Effect.sync(() =>
+          registry.subscribe(reading, publishSoon, { immediate: true }),
+        ),
         (stop) =>
           Effect.sync(() => {
             stop();

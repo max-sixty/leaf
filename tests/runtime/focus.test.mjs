@@ -64,7 +64,7 @@ const key = (target, key = "a") =>
   target.dispatchEvent(
     new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
   );
-const pointer = (type, target) =>
+const pointer = (type, target, pointerType) =>
   target.dispatchEvent(
     new window.PointerEvent(type, {
       bubbles: true,
@@ -72,6 +72,7 @@ const pointer = (type, target) =>
       isPrimary: true,
       button: 0,
       pointerId: 1,
+      pointerType,
     }),
   );
 // The label's click alone, without the platform's activation of its control, which
@@ -1297,15 +1298,15 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   const kept = pressRecords();
   const overs = [];
   const stop = onPress(() => () => () => overs.push("over"));
-  const down = (target) => {
-    pointer("pointerdown", target);
+  const down = (target, pointerType = "touch") => {
+    pointer("pointerdown", target, pointerType);
     kept.keep({ pointerId: 1 }, target.localName);
   };
   // A widget can stop its release; the canonical owner still hears it first.
   box.addEventListener("pointerup", (event) => event.stopImmediatePropagation());
-  // A release leaves the press owed its click, so what was kept still reads.
+  // A tap can still be owed its click in a later task, so what was kept still reads.
   down(box);
-  pointer("pointerup", box);
+  pointer("pointerup", box, "touch");
   await settled();
   assert.equal(pressing()?.released, true);
   assert.equal(kept.kept(), "section");
@@ -1314,14 +1315,14 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   assert.deepEqual(overs, ["over"]);
   assert.equal(kept.kept(), "button");
   // A cancel owes no click: the press is over at the task after it.
-  pointer("pointercancel", other);
+  pointer("pointercancel", other, "touch");
   assert.equal(kept.kept(), "button");
   await settled();
   assert.equal(pressing(), null);
   assert.equal(kept.kept(), null);
   // A newer input follows every event a release owes: a key ends the stage it leaves.
   down(box);
-  pointer("pointerup", box);
+  pointer("pointerup", box, "touch");
   key(box);
   await settled();
   assert.equal(pressing(), null);
@@ -1332,6 +1333,12 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   await settled();
   assert.equal(pressing(), null);
   assert.deepEqual(overs, ["over", "over", "over", "over"]);
+  // A mouse click belongs to the release task. A missing click leaves no hold.
+  down(box, "mouse");
+  pointer("pointerup", box, "mouse");
+  assert.equal(kept.kept(), "section");
+  await settled();
+  assert.equal(kept.kept(), null);
   stop();
 });
 

@@ -343,15 +343,16 @@ const inPageImports = (runtime) => ({
     },
   ],
 });
-// The one dynamic import in-page code makes: a module by its address on the page,
-// `new URL(path, base).href`, with the path spelled out, as the body of a loader whose
-// return type names the module (`(): Promise<typeof Checks> => …`), which is what holds
-// the reads of what it loads to the module's declarations.
+// The one dynamic import in-page code makes: a module by its full address,
+// `new URL(path, base).href`, with the path spelled out, as the body of a
+// loader whose return type names the module (`(): Promise<typeof Checks> => …`), which
+// is what holds the reads of what it loads to the module's declarations.
 const pageAddressed =
   "ArrowFunctionExpression[returnType] > ImportExpression.body" +
   '[source.type="MemberExpression"][source.property.name="href"]' +
   '[source.object.type="NewExpression"][source.object.callee.name="URL"]' +
-  '[source.object.arguments.0.type="Literal"][source.object.arguments.1]';
+  '[source.object.arguments.0.type="Literal"]' +
+  "[source.object.arguments.1]";
 // esquery's regex takes no `/`, which `\x2F` spells.
 const esqueryRegex = (regex) => `/${regex.replaceAll("/", "\\x2F")}/`;
 

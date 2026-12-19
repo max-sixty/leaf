@@ -8,6 +8,10 @@
  * deep link, detected via `focusSeq`, while leaving unrelated page updates alone); a
  * changed origin (such as a server restart on a new port) reloads with the fresh URL.
  *
+ * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`),
+ * renaming the entry the user is on through Leaf's history (`replaceEntry`), which
+ * keeps where the user was on it.
+ *
  * Cross-port Leaf embed contract (`browser/runtime/base/embed-host.ts`):
  * - On each iframe's `load`, sends `{ type: "leaf-embed", kind: "hello" }` to its exact
  *   origin (never `"*"`).
@@ -16,8 +20,12 @@
  * - Reports `"page"` via `onFocus` while focus is on a pooled frame, otherwise `"hub"`. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
-import { buildPageTargetUrl } from "./model.js";
+import {
+  focusDestination,
+  onCurrentLocation,
+  replaceEntry,
+} from "/runtime/widget-api.js";
+import { buildPageTargetUrl, PAGE_PARAM, pageId } from "./model.js";
 
 const MAX_WARM_FRAMES = 4;
 
@@ -55,6 +63,12 @@ const StageArgs = {
 function originOf(url        )                {
   const parsed = URL.parse(url);
   return parsed && parsed.origin !== "null" ? parsed.origin : null;
+}
+
+function nameShownPage(key        ) {
+  const url = new URL(location.href);
+  url.searchParams.set(PAGE_PARAM, pageId(key));
+  replaceEntry(url);
 }
 
 function stripToken(url        )         {
@@ -97,6 +111,7 @@ export function makeStageMount     (callbacks
             const key = args.pageKey;
             activeKey = key;
             useTick += 1;
+            nameShownPage(key);
 
             const base = { protocol: location.protocol, hostname: location.hostname };
             const entry = entries.get(key);

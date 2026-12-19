@@ -31,7 +31,7 @@ const neighbour = (title) => ({
   threads: { open: 0, unread: 0 },
   unread_threads: [],
 });
-const titles = () => readLivePages(readAtom).map((row) => row.title);
+const titles = () => readLivePages(readAtom)?.map((row) => row.title) ?? null;
 const settle = async () => {
   for (let step = 0; step < 4; step += 1) await setImmediate();
 };
@@ -84,8 +84,8 @@ test("a reader's list follows each answer, and each request names the reading he
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
 
-  // A one-shot read starts no request.
-  assert.deepEqual(titles(), []);
+  // A one-shot read starts no request, and before any answer there is no list.
+  assert.equal(titles(), null);
   await settle();
   assert.equal(asked.length, 0);
 
@@ -147,9 +147,13 @@ test("a hidden tab or the last reader leaving ends the request out", async (t) =
   // is answered at once.
   await stop();
   assert.ok(asked[2].signal.aborted, "unsubscribing left the request out");
-  assert.deepEqual(titles(), []);
+  assert.equal(titles(), null);
   const again = follow();
   await settle();
   assert.equal(asked[3].after, "");
+  // An answer naming no page is a list, unlike the none a reader gets before it.
+  asked[3].resolve(Response.json({ reading: "none", pages: [] }));
+  await settle();
+  assert.deepEqual(titles(), []);
   await again();
 });

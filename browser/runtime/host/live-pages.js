@@ -16,9 +16,10 @@
    website visitor's page has no server until they act. An export has no server to ask.
    A live sample's server lists no other page, and a request held in each sample would
    take its host's connections, so a sample asks nothing either. Without a reactive
-   reader the service ends its request and drops the list, so a one-shot read
-   (`readAtom`) returns none. A failed request asks again after `RETRY_MS`, and the
-   list stands meanwhile.
+   reader the service ends its request and drops the list. Until the list has been
+   read, a reader gets `null` rather than an empty list, so it can say the pages are
+   loading rather than that none are live. A failed request asks again after
+   `RETRY_MS`, and the list stands meanwhile.
 
    An alternative is for a framed page to send its new counts to the page framing it,
    over the same frame bridge that returns focus to the framing page when the user
@@ -37,13 +38,12 @@ import { ServerClient } from "../transport/server-client.js";
 
 
 // The list held, in title order (presence.py), with the reading that names it. Before
-// the first answer it names none, which no list's reading equals, so the first request
-// is answered at once; an answer naming the reading already held changes nothing.
-const UNREAD                      = Object.freeze({
-  reading: "",
-  pages: Object.freeze([]),
-});
-const held = createStateAtom(UNREAD, {
+// the first answer there is no list, and the reading names none, which no list's
+// reading equals, so the first request is answered at once; an answer naming the
+// reading already held changes nothing.
+
+const UNREAD       = Object.freeze({ reading: "", pages: null });
+const held = createStateAtom      (UNREAD, {
   equals: (before, after) => before.reading === after.reading,
 });
 const syncs = new Set            ();
@@ -58,9 +58,10 @@ const watched = Atom.make((get) => {
   });
 });
 
-/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`).
- *  One-shot reads (`readAtom`, lacking `addFinalizer` as in `followKeys`) return the list
- *  already held without starting a request. */
+/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`),
+ *  or null until the list has been read. One-shot reads (`readAtom`, lacking
+ *  `addFinalizer` as in `followKeys`) return the list already held without starting a
+ *  request. */
 export const readLivePages = (get          ) => {
   if ("addFinalizer" in get) get(watched);
   return get(held.atom).pages;

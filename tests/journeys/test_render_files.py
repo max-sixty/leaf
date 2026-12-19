@@ -3,6 +3,7 @@
 import os
 import re
 
+from browser.threads import paste
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -57,7 +58,14 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     def replace(text):
         editor.click()
         editor.press("ControlOrMeta+a")
-        page.keyboard.insert_text(text)
+        # Firefox composes insert_text's literal newlines. They disappear from
+        # textContent when CodeMirror draws the lines as separate blocks. Paste
+        # into an empty field and keep autosave from seeing the empty edit.
+        page.clock.pause_at(page.evaluate("Date.now() / 1000") + 1)
+        page.keyboard.press("Delete")
+        paste(page, text)
+        page.clock.run_for(600)
+        page.clock.resume()
 
     def file_write(request):
         return request.method == "POST" and request.url.endswith("/api/files/notes")
@@ -121,12 +129,11 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     page.route("**/api/files/notes", hold_writes)
     with page.expect_request(file_write):
         replace("# Pending\n")
-        page.clock.run_for(600)
     page.wait_for_function("window.heldFileWrites === 1")
     expect(status).to_have_text("Auto-saves", use_inner_text=True)
     page.clock.run_for(1100)
     expect(status).to_have_text("Saving changes…", use_inner_text=True)
-    page.keyboard.insert_text("More typing.\n")
+    page.keyboard.type("More typing.\n")
     with page.expect_request(
         lambda request: (
             file_write(request)
@@ -143,7 +150,6 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(status).to_have_text("Auto-saves", use_inner_text=True)
     assert file.read_text() == "# Pending\nMore typing.\n"
     page.unroute("**/api/files/notes", hold_writes)
-    page.clock.resume()
 
     # An external clean update follows without replacing the editing owner. The
     # page's news names the write; nothing reads the file on a timer.
@@ -164,7 +170,6 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     page.route("**/api/files/notes", fail_write)
     failed_draft = "\n" * 40 + "# Draft\n"
     replace(failed_draft)
-    page.clock.run_for(600)
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     expect(status).to_have_text("Not saved", use_inner_text=True)
@@ -173,7 +178,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     assert editor_room() == resting_room
     expect(editor).to_have_attribute("aria-readonly", "false")
     caret_visible()
-    page.keyboard.insert_text("Retained.\n")
+    page.keyboard.type("Retained.\n")
     failed_draft += "Retained.\n"
     page.unroute("**/api/files/notes", fail_write)
 
@@ -246,7 +251,6 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     page.route("**/api/files/notes", hold_writes)
     with page.expect_request(file_write):
         replace(draft)
-        page.clock.run_for(600)
     page.wait_for_function("window.heldFileWrites === 1")
     caret_visible()
     file.write_text("# Other version\n")
@@ -255,7 +259,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(conflict).to_be_visible()
     expect(editor).to_be_focused()
     caret_visible()
-    page.keyboard.insert_text("Still typing.\n")
+    page.keyboard.type("Still typing.\n")
     draft += "Still typing.\n"
     expect(editor).to_contain_text("Still typing.")
     assert file.read_text() == "# Other version\n"
@@ -323,7 +327,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(comparison).to_be_visible()
     page.unroute("**/api/files/notes", fail_write)
     editor.focus()
-    page.keyboard.insert_text("Recovered.\n")
+    page.keyboard.type("Recovered.\n")
     draft += "Recovered.\n"
     with receipt(draft):
         choose("Save draft")
@@ -341,7 +345,6 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     # they take the file version, rather than leaving the editor on the compared one.
     page.route("**/api/files/notes", fail_write)
     replace("# Mine\n")
-    page.clock.run_for(600)
     expect(retry).to_be_visible()
     page.unroute("**/api/files/notes", fail_write)
     held_reads.clear()

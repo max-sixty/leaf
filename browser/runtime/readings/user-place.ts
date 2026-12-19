@@ -125,7 +125,6 @@ import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
-import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
@@ -213,10 +212,7 @@ const outOfSight: Atom.Atom<Element | null> = Atom.make((get) => {
     get.addFinalizer(
       whenChanges(
         () => focusPlace() === node,
-        (seen) => {
-          Atom.batch(() => get.setSelf(seen ? null : node));
-          repaint();
-        },
+        (seen) => Atom.batch(() => get.setSelf(seen ? null : node)),
         [node],
       ),
     );

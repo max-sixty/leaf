@@ -63,7 +63,6 @@ import {
 import { closeNativeLayer } from "../../dom/layer-stack.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
@@ -779,7 +778,6 @@ export function createSelectMode({
       hints.disarm();
     }
     armChanged();
-    repaint();
   }
 
   function clearMatches() {
@@ -812,7 +810,6 @@ export function createSelectMode({
       );
     }
     armChanged();
-    repaint();
   }
 
   function openPageSearch() {

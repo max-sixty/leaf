@@ -33,16 +33,24 @@ import { threadNamed, threadStateAtom } from "./state.js";
 import { focusThread, heldThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { messageScopes } from "./thread-keys.js";
+import { followDrawn } from "../../readings/passages.js";
 
 
 
-export const threadInput = (node                ) => threadReplyInput(threadIn(node));
+// The reply box of the thread drawn at `node`. Read through `get`, it follows what is
+// drawn in the thread (readings/passages.js, `followDrawn`), since a thread can hold
+// focus before its reply box stands, as the next one a resolve moves the user onto does.
+export const threadInput = (node                , get           ) => {
+  const thread = threadIn(node);
+  if (thread && get) followDrawn(get, thread);
+  return threadReplyInput(thread);
+};
 
 // The thread the user writes in from where they are, whole where it is drawn in
 // pieces (selectors.js, `wholeThread`), and its box.
 export const currentLocationThread = (get          ) => {
   const held = heldThread(get);
-  const box = threadReplyInput(held);
+  const box = threadInput(held, get);
   return held && box ? { held: wholeThread(held), box } : null;
 };
 

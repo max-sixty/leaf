@@ -87,11 +87,11 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
 
 
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
-    """A text box paints in the repaint frame, which an export mounts without page controls.
+    """A widget's own text box draws on an export, which has no page controls.
 
-    A choosable group builds its addition field offline too. Its placeholder, disabled
-    Add and empty-field flag are that paint's; focus alone repaints the placeholder with
-    its send key, and typing repaints the flag."""
+    A choosable group builds its addition field offline too, with its placeholder, its
+    disabled Add and its empty-field flag; focus alone adds the send key to the
+    placeholder, and typing takes the flag off."""
     serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(

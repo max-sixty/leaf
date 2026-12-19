@@ -158,7 +158,6 @@ import {
 } from "../../lib/shadow-tree.js";
 
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
-import { repaint } from "../../dom/repaint.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
 import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
@@ -1968,7 +1967,6 @@ export function createMarginProjection({
         }
         roving.clearReveal();
         roving.noteRowsChanged();
-        repaint();
       }
 
       // The card's place as the inventory changes: what decideCardTransition (margin-place.js)

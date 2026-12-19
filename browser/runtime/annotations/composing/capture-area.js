@@ -74,7 +74,6 @@ import { layoutWindow } from "../../dom/geometry.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { handBack } from "../../dom/focus-layers.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
-import { repaint } from "../../dom/repaint.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { handOn } from "../../records/dialog-opening.js";
 import { pageImage } from "../../host/page-image.js";
@@ -129,7 +128,6 @@ const ended = (key        ) => {
   if (opening.peek()?.key !== key) return;
   opening.set(null);
   leavePageMode("capture-area");
-  repaint();
 };
 
 // Stand a capture: its mode first, which puts open views and comment boxes away, then
@@ -140,7 +138,6 @@ const Open = Command.make("CaptureArea.open", { args: {} }, () =>
     enterPageMode("capture-area", () => ended(key), { nestIn: "design" });
     const at = focused(readAtom);
     opening.set({ key, origin: at === document.body ? null : at });
-    repaint();
     return Component.noop;
   }),
 );

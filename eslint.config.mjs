@@ -53,7 +53,6 @@ const runtimePrimitives = [
   "base/frame-visibility.js",
   "base/sample-port.js",
   "base/embed-host.js",
-  "dom/repaint.js",
   "dom/arrivals.js",
   "dom/layer-stack.js",
   "state/root-state.js",

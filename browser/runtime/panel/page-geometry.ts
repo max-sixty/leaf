@@ -8,8 +8,8 @@
  * boxes to position annotations and shared headers without rearranging the document.
  *
  * `layoutSizes` watches `document.body`'s content-box size without deriving a posture
- * from it. A width change schedules document layout, floating chrome placement,
- * `pageShifted` and `repaint()` in the following animation frame — outside
+ * from it. A width change schedules document layout, floating chrome placement and
+ * `pageShifted` in the following animation frame — outside
  * `ResizeObserver` delivery so a placement changing another watched box cannot create an
  * undelivered-notification loop. A height-only content reflow calls `pageShifted` during
  * observer delivery so page paint follows targets that moved (an image or font landing
@@ -26,7 +26,6 @@
  */
 
 import { watchScrolls } from "../dom/arrivals.js";
-import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
@@ -113,7 +112,6 @@ export function createPageGeometry({
             shiftPage(true);
           });
         }
-        repaint();
       } else if (moved) {
         shiftPage();
       }
@@ -123,7 +121,6 @@ export function createPageGeometry({
   const onResize = () => {
     refreshFloatingChrome();
     shiftPage(true);
-    repaint();
   };
 
   function mount() {

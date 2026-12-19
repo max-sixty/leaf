@@ -147,9 +147,10 @@ have landed. "Completed items" below lists the PRs.
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
 - **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits have landed, and the document pass is gone. What remains, in step 3's entries
-  below: `dom/repaint.ts`, the `afterDraw`/`afterScript` callers outside `partView` that
-  stand in for a draw's commit, and `browser/leaf.ts`'s imperative boot runners. Keep
+  waits and D have landed, and the document pass and the repaint frame are gone. What
+  remains, in step 3's entries below: the `afterDraw`/`afterScript` callers outside
+  `partView` that stand in for a draw's commit, and `browser/leaf.ts`'s imperative boot
+  runners. Keep
   end-of-script coalescing for browser observers and delivery, as a refused gesture's
   error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
@@ -182,7 +183,8 @@ have landed. "Completed items" below lists the PRs.
        press's result first.
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
-     lazy rendering and region completion. Its entries land in this order:
+     lazy rendering and region completion. Its entries land in this order; D's five PRs
+     are done:
      - **Startup's waits: done (#10278).** The page's script runner owns the one wait
        before the page's scripts and the fact that they have run (`runHeadScripts`;
        `state/page-source.ts`, `pageScriptsRan`): it waits for whole-app presentation,
@@ -243,11 +245,10 @@ have landed. "Completed items" below lists the PRs.
          root's draw (`judgePress`, `queueMicrotask`), which stands in for the press's
          draw having committed. C1, which moves the controllers into the root's Layer,
          can give it the root's flush.
-     - **D. `dom/repaint.ts`.** Each painter that boot hands `mountRepaint`
-       (`application.ts`, `liveRepaintPainters`) becomes a reading that its view or host
-       service follows, which deletes `mountRepaint`, `repaint` and the painter list. It
-       lands before C1, since the list is one of `mountChrome`'s outputs, in five PRs,
-       D3 in two, in this order:
+     - **D. `dom/repaint.ts`: done.** Each painter that boot handed `mountRepaint`
+       became a reading that its view or host service follows, which deleted
+       `mountRepaint`, `repaint` and the painter lists, before C1, in five PRs, D3 in
+       two:
        - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
          measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
          `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
@@ -310,14 +311,25 @@ have landed. "Completed items" below lists the PRs.
            its slot in `liveRepaintPainters`, `walkPosition`'s retirement on reading,
            and the walks' repaints: `retireWalk`'s, `stepTo`'s, `WalkStop`'s, the parked
            cursor's, the command reference's two and the page search's five.
-       - **D4. The comment key's hint and the resting box as readings.** The box `c`
-         enters is a reading of `commentDestination(get)`, and a host service follows
-         the resting target and places the floating box. Deletes the remaining
-         `repaint()` calls, among them Go-to's and Select mode's as they arm and rest,
-         which move `c`'s binding; the atom pump (`items.mount()`,
-         `records/questions/view.ts`), which repaints as the work changes and on
-         `PRESENTATION`; `repaintAsPageChanges`, `mountRepaint`, both lists and
-         `dom/repaint.ts`.
+       - **D4. The comment key's hint and the box at rest as readings: done (#D4PR).**
+         Where `c` goes is one reading of its destination through `get`
+         (`annotations/composing/surface.ts`, `reach`), which the keys' chips and Go-to's
+         `c` read, and what shows it is another (`shown`): the box `c` enters with the
+         keys that make the press, and the target the box would rest beside. One host
+         Layer publishes it (`showWhereCommentGoes`): it follows that reading, reads it
+         afresh in the frame's pass and publishes it there, as the one writer of the
+         box's hint (`records/comment-field.ts`, `publishInputHint`) and of the box at
+         rest, which it places beside a target the user can see and watches while the
+         reading names it (`dom/geometry.ts`, `whenChanges`). The floating box's
+         placement is state the reading follows, and a thread's reply box is read with
+         what is drawn in the thread (`records/thread/landing.ts`, `threadInput`). An
+         export publishes nothing, since its keys leave `c` unbound. The Layer reaches
+         the surface, which `mountChrome` makes, through a function and reads it once
+         the surface has mounted (`anchoredCommentBoxStands`), a bridge C1 replaces with
+         a service the Layer requires. It deleted `dom/repaint.ts` with `mountRepaint`,
+         `repaint`, both painter lists and the 27 `repaint()` calls, `commentHint`, the
+         question view's pump (`items.mount()`), `repaintAsPageChanges` and the
+         selection's repaint guard (`reflectSelection`).
      - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
        `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add
        document listeners they never release, become Layers built and released in the
@@ -331,7 +343,7 @@ have landed. "Completed items" below lists the PRs.
        `startFeed`'s `present` parameter and its calls (`host/state-feed.ts`), and boot's
        hand dispatch of `lf-presentation` (`readings/presentation.ts`, `PRESENTATION`), a
        one-time event that stands in for the page having presented; its listeners
-       (`records/questions/view.ts`, `lf-toc`) follow that fact instead. Needs C1's
+       (`annotations/comment-notes.ts`, `presented`; `lf-toc`) follow that fact instead. Needs C1's
        controllers.
      - **G, only if an entry above gives it a form.** A seat holds its region a
        microtask past publishing its outputs, so its consumers' claims join it

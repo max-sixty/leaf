@@ -37,7 +37,7 @@
    the box first, so those hide silently.
 
    The response surface (annotations/composing/surface.js) constructs the command owner
-   with the box's commands and boot's travel, delivery, and repaint capabilities.
+   with the box's commands and boot's travel and delivery capabilities.
    Importing this module exposes only the state the box draws and live draft readings;
    each box's field stands as the box draws it (`standBox`), once those owners exist. */
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -63,7 +63,6 @@ import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { currentLocationIn } from "../../dom/focus.js";
-import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
 
@@ -366,7 +365,6 @@ export function createAnchoredCommentBox({
   // (toggle, open, close, another tab's keystroke) can't each restate half of it.
   function syncSuggestMode() {
     syncResponseOptions();
-    repaint(); // the submit action says which of the two the box will do
   }
   function setSuggestionMode(suggest: boolean) {
     suggesting.set(Boolean(suggest));
@@ -458,7 +456,6 @@ export function createAnchoredCommentBox({
     // takes no one with it, and the next opening judges each outlet afresh.
     if (!open) sessions().leave(ANCHORED_COMMENT_BOX_KEY);
     if (!open && refusedSeats.peek().size) refusedSeats.set(new Set());
-    repaint();
   }
 
   // The quote suggestion mode auto-seeded, so reopening on a new anchor can tell

@@ -183,7 +183,7 @@ have landed. "Completed items" below lists the PRs.
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
      lazy rendering and region completion. Widget startup waits for whole-app
      presentation (`records/widget-loader.ts`), which this step takes.
-     - _Component requirements reach `mountDocument`: done (#PRNUM)._ Each component
+     - _Component requirements reach `mountDocument`: done (#10286)._ Each component
        the document's root draws carries what it needs to the root's type
        (`RootRequirements`, `document-root.ts`), and `mountRoot` takes it from its
        caller's context (`readings/effect-root.ts`), so a page whose application leaves

@@ -552,17 +552,13 @@ Each document-pass stage goes in the PR that removes its last user.
     control standing for its entry, the entry a margin or inline control answers for
     (`recordEntry`) and the arrival its receipt plays in step on every control carrying
     it (`syncAgentArrival`), whose mark and delay are the one thing the module writes on
-    a control. Its `afterScript` hand-offs stay for 2a: a requested focus, its retry as
-    a surface stands the control, and the hand-offs of a following user from the control
-    that goes and to the one that comes. Each waits for the control that some surface
-    stands for the contribution. It deleted `presentContributionHost`,
-    `presentContributionReceipts`, the controls' descriptions
-    (`agentWorkflowDescriptions`) and the writers of their description, tooltip,
-    workflow and turn, `withoutOffer`, the `KEY_SCOPE` writes on track, untrack and
-    unregister, the writer in the rail's `PresentEntry` with its `writesSeat`,
-    `receipts`, `awaitsUser` and `agent` args, the Page Map's `presentRow` and its row
-    Mount's subscription to the agent's name, and the writing beacon's write of its
-    entry.
+    a control. It deleted `presentContributionHost`, `presentContributionReceipts`, the
+    controls' descriptions (`agentWorkflowDescriptions`) and the writers of their
+    description, tooltip, workflow and turn, `withoutOffer`, the `KEY_SCOPE` writes on
+    track, untrack and unregister, the writer in the rail's `PresentEntry` with its
+    `writesSeat`, `receipts`, `awaitsUser` and `agent` args, the Page Map's
+    `presentRow` and its row Mount's subscription to the agent's name, and the writing
+    beacon's write of its entry.
   - **The walks' step counters (1d F, Item 3): done (#10232).** Each step of the Page
     Map's walk over its rows and of the panel's list walk is a Command its update
     issues, which lands the user on the stop it names (`LandOnRow`,
@@ -835,17 +831,26 @@ consumers left on `whenDocumentPresented`:
     `refreshThread` (`application.ts`). The floating panel's view asks for none itself; its
     registration as the primary reader and the routes into it ask as any reader's
     and route's do (`attachPresentation`, `taken`).
-  - _Handoffs the later steps take:_ the four `afterScript` callbacks in
-    `features/contribution-controls.ts` each hand the user onto a contributed control
-    once some surface stands it. Which surface's control that is (the margin's, Page
-    Map's or an inline group's, whichever shows) only the contribution's registration
-    knows, so landing them means the margin rail, Page Map and the inline group read
-    the focus request as state. `requestControlFocus` needs the control a surface
-    stands for the asked entry; `trackContributionControl` needs, for a request still
-    standing, the control a surface has just drawn, and for a user another control
-    dropped, the control standing for the same entry once its surface has placed it;
-    `untrackContributionControl` needs the control standing for the entry where its
-    target now is.
+  - _Contributed controls' hand-offs: done (#10267)._ A focus a contribution asks for
+    an entry's control is state, one for the page, so a later ask replaces an earlier
+    one (`requestControlFocus`, `askedFocus`; `features/contribution-controls.ts`, the
+    header is the contract), and a control that goes while the user stands on it,
+    after its target moved, asks for its entry the same way. Each surface's view reads
+    the ask beside what its own draw shows and lands it from its own Command once that
+    draw has committed, its own way (`landAsked`): the rail reads which row shows the
+    asked control (`asked`), so an option a closed group hides takes the user once a
+    draw opens the group, and the Page Map and an inline group read whether their draw
+    stands it. It deleted the four `afterScript` hand-offs (a requested focus, its retry
+    as a surface stands the control, and a following user's hand-offs from the control
+    that goes and to the one that comes), the request map and `handing`, the surfaces'
+    placement registry (`placeOnSurface`) and `focus`'s re-reading of every
+    contribution reader.
+    - Left: the Page Map's disclosure press lands on the first related entry the map
+      shows a frame after the press, else on the disclosure (`PressMapControl`,
+      `nextRender`). Its contributor publishes what the press reveals or hides when it
+      next draws, after the press, so an ask made at the press lands on a related
+      entry a closing press is about to hide; the landing needs the map to read the
+      press's result first.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

@@ -85,6 +85,7 @@
 .lf-code-copy {
   --lf-code-copy-box: calc(var(--lf-mark-size) + 4px);
   position: absolute;
+  pointer-events: auto;
   /* Hidden sources have no anchor; their chrome controls stay outside the window. */
   top: calc(
     anchor(top, -9999px) + var(--lf-block-control-inset) +

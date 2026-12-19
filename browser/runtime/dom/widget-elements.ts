@@ -77,21 +77,21 @@ import type { PressRecords } from "./press.js";
 // reveals before its listener returns, as a view holder hides the panel it leaves, replaced
 // the view that stood there, so travel can place the target before waiting on ready.
 //
-// `ready` settles once what the reveal opened has drawn, and nothing else on the page
-// holds it: a busy widget elsewhere or a page's `pending-task` doesn't. It joins the
-// `updateComplete` of each element holding what was revealed that has one (a widget
-// whose view switch finishes after its listener extends its own), the `toggle` a
-// widget-drawn `<details>` draws its contents on (`<lf-diff collapsed>` opening a file),
-// and, for a view of a widget's that Leaf swapped in, the draw that shows it
-// (records/views.js, `Views.reveal`), after which the rest of the chain is revealed,
-// since a box the view holds may be closed only while the view shows, as a side list's
-// drawer is a closed popover only once the tab holding it opens. Where a widget holds
-// what was opened, `ready` then waits on the region of each widget holding the target
-// (state/semantic-state.js, `whenWidgetsPresented`), which stands while the widget's
-// module loads and while a `Busy` it places stands, as a diff's does while it highlights
-// the file it opens. A widget's region is named by its `id`, so one with no `id` is
-// waited on only for its draw. `pending` says whether there is anything to wait on;
-// where there isn't, `ready` settles at once.
+// `ready` settles once what the reveal opened has drawn. Nothing else on the page holds
+// it, so a busy widget elsewhere or a page's `pending-task` doesn't. It waits on:
+// - the `updateComplete` of each element holding what was revealed that has one, which
+//   a widget whose view switch finishes after its listener extends;
+// - the `toggle` on which a widget-drawn `<details>` draws what it holds;
+// - for a widget's view Leaf showed, the holder's draw of it (records/views.js,
+//   `Views.reveal`). The rest of the chain is revealed after that draw, since a box the
+//   view holds may be closed only while the view shows, as a side list's drawer is a
+//   closed popover only once its tab opens.
+// Where a widget holds what was opened, `ready` then waits on the region of each widget
+// holding the target (state/semantic-state.js, `whenWidgetsPresented`). A region stands
+// while the widget's module loads and while a `Busy` it places stands, as a diff's does
+// while it highlights a file it opened. A region is named by the widget's `id`, so a
+// widget with no `id` is waited on only for its draw. `pending` says whether there is
+// anything to wait on.
 //
 // A view a reveal put in place of another still counts as replaced, for a later reveal
 // over it, until the user's next input (`swapped`). Travel to a widget's part opens the

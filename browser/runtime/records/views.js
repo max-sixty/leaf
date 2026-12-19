@@ -197,14 +197,14 @@ export const viewsLayer = Layer.effect(
 
       ();
     yield* Effect.addFinalizer(() => PubSub.shutdown(hub));
-    // How many of each holder's widgets follow its reveals (`reveals`). Only a follower
-    // can wait for the holder's draw of a member it reveals, since `Renderer.onFlush`
-    // reaches the widget's tree only from inside it, so a reveal waits on one only where
-    // one follows: a holder whose widget is still loading has none, and the reveal waits
-    // on the holder's region instead (dom/widget-elements.js, `reveal`). Neither the
-    // hub, which says nothing of who subscribes, nor the holder's region, which no
-    // widget without an `id` names and which a loaded widget that follows no reveals
-    // has presented, says whether one follows.
+    // How many widgets follow each holder's reveals (`reveals`). Only a follower can wait
+    // for the holder's draw of a member, since `Renderer.onFlush` reaches the widget's
+    // tree only from inside it, so a reveal waits for that draw only where a widget
+    // follows the holder. Where none does yet, as while the holder's widget loads, the
+    // reveal waits on the holder's region instead (dom/widget-elements.js, `reveal`).
+    // Nothing else says whether a widget follows: the hub doesn't say who subscribes, a
+    // widget with no `id` has no region a reveal can name, and a loaded widget that
+    // follows no reveals has already presented its region.
     const following = new WeakMap                 ();
 
     // Waits for the holder's draw of `member`: a flush of the widget's tree that shows
@@ -219,22 +219,25 @@ export const viewsLayer = Layer.effect(
       member         ,
       drawn                          ,
     ) => {
+      // A member already drawn, as by a holder Leaf shows members of, needs no wait.
+      if (member.isConnected && !member.hasAttribute("hidden")) {
+        drawn(true);
+        return Effect.void;
+      }
       const ended = Promise.withResolvers      ();
-      // Whether the wait has ended, which it tells `drawn` as it does.
-      const ends = () => {
-        const superseded =
-          (holder.id !== "" &&
-            registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
-          !member.isConnected;
-        if (!superseded && member.hasAttribute("hidden")) return false;
-        drawn(!superseded);
-        ended.resolve();
-        return true;
-      };
-      if (ends()) return Effect.void;
       return Effect.scoped(
         Effect.gen(function* () {
-          yield* Renderer.onFlush({ after: () => void ends() });
+          yield* Renderer.onFlush({
+            after: () => {
+              const superseded =
+                (holder.id !== "" &&
+                  registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
+                !member.isConnected;
+              if (!superseded && member.hasAttribute("hidden")) return;
+              drawn(!superseded);
+              ended.resolve();
+            },
+          });
           yield* Effect.promise(() => ended.promise);
         }),
       ).pipe(Effect.forkIn(owner, { startImmediately: true }), Effect.asVoid);

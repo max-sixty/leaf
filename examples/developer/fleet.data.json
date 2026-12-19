@@ -4,7 +4,7 @@
       {
         "page_key": "fitting",
         "title": "Fit the squirrel baffles",
-        "why": "Two questions; both block the next fitting",
+        "why": "Two questions block the fitting",
         "waiting": {
           "on_user": ["w:0", "w:1"],
           "unread": []
@@ -13,7 +13,7 @@
       {
         "page_key": "schema",
         "title": "Schema review",
-        "why": "Pick the column name the importer waits on",
+        "why": "Importer waits on a column name",
         "waiting": {
           "on_user": ["w:0"],
           "unread": []
@@ -22,7 +22,7 @@
       {
         "page_key": "release",
         "title": "Ship the importer release",
-        "why": "Merge is one click once the schema lands",
+        "why": "One-click merge after schema",
         "waiting": {
           "on_user": ["w:0"],
           "unread": []

@@ -394,22 +394,11 @@ function endWalk(walk         ) {
   if (walking.peek() === walk) retireWalk();
 }
 
-// Two readings of a walk the panel shows alike, with the marks compared by value, so
-// news on a stop, or the agent starting or ending its work there, redraws the walk's
-// pips while the user stays at one stop.
-const showsAlike = (a             , b             ) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.kind === b.kind &&
-    a.text === b.text &&
-    a.target === b.target &&
-    Equal.equals(a.marks, b.marks) &&
-    a.about === b.about &&
-    a.press === b.press &&
-    a.jump === b.jump &&
-    a.mode === b.mode);
-const shown = createStateAtom             (null, { equals: showsAlike });
+// The walk the panel shows, compared by value, so news on a stop, or the agent starting
+// or ending its work there, redraws the walk's pips while the user stays at one stop.
+const shown = createStateAtom             (null, {
+  equals: (a, b) => Equal.equals(a, b),
+});
 /** The walk the panel shows: where it stood as of the last frame (header). */
 export const shownWalk = (get          ) => get(shown.atom);
 // Where the walk stands now, which its publication follows.

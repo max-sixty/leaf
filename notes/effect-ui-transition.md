@@ -301,7 +301,8 @@ have landed. "Completed items" below lists the PRs.
            issues, or a widget's walk stop let go before the next one stands, shows its
            end. The same owner retires a walk whose reading is null as it publishes, so a
            walk the user left stays retired and a null within a gesture retires nothing.
-           The walk's cursor (`records/current-target.ts`, `walkCursorHolds`) and a
+           The walk's cursor (`records/current-target.ts`, `walkCursorHolds`, which
+           follows a scroll settling and a resize while the user is parked) and a
            widget's walk-stop place (`WalkStop`) are state the readings follow, and the
            command reference's pips follow its search as it narrows. It deleted
            `paintStatusContext` with `statusContextAtom` and `status-context.ts`

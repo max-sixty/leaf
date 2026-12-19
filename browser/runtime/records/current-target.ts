@@ -68,7 +68,15 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  eventInvalidation,
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../base/state-atom.js";
+import { watchScrollEnds } from "../dom/arrivals.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
@@ -431,16 +439,25 @@ const parkedTarget = (at: Cursor) =>
     currentScrollChoice: scrollChoices(),
   });
 
+// What the window shows moves as a scroll settles and as the window resizes, which can
+// take the place the user is parked at out of view without moving the cursor.
+const scrollSettled = invalidation();
+watchScrollEnds(() => invalidate(scrollSettled));
+const resized = eventInvalidation(window, "resize");
+
 /** Whether `walk` is still mid-step or the user is parked on the page after letting go of
  *  a stop (`walk-cursor.js`), so the walk's pips stay standing until they move on. Read
- *  through `get`, it follows the cursor and where the user is; whether the place parked
- *  at is still in view is read as it stands, since the input that scrolls it away moves
- *  the cursor. */
-export function walkCursorHolds(walk: WalkId, get: AtomRead = readAtom) {
+ *  through `get`, it follows the cursor, where the user is, and, while they are at
+ *  nothing, what the window shows, which decides whether the place they are parked at is
+ *  still in view. */
+export function walkCursorHolds(walk: WalkId, get: AtomRead) {
   const at = get(cursor.atom);
   if (at.tag === "stepping" && at.walk === walk) return true;
   const here = focused(get);
-  return (!here || here === document.body) && parkedTarget(at) !== null;
+  if (here && here !== document.body) return false;
+  get(scrollSettled);
+  get(resized);
+  return parkedTarget(at) !== null;
 }
 
 // Where a walk starts: the user's current location, else what they let go of while they

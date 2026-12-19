@@ -131,7 +131,7 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
-_MARK = re.compile(r"(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)|#{1,6}$")
+_MARK = re.compile(r"(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)|#{1,6}$")
 
 
 def _line_start(state, line: int, end: int, silent: bool) -> bool:
@@ -146,7 +146,14 @@ def _line_start(state, line: int, end: int, silent: bool) -> bool:
     lone = mark is not None and mark[0] == words
     if silent:
         return (
-            state.parentType == "blockquote"
+            (
+                state.parentType == "paragraph"
+                and mark is not None
+                and not lone
+                and state.skipSpaces(at + mark.end()) == state.eMarks[line]
+                and (len(mark[0]) == 1 or int(mark[0][:-1]) == 1)
+            )
+            or state.parentType == "blockquote"
             or (state.parentType == "list" and lone)
             or state.sCount[line] < state.blkIndent
         )

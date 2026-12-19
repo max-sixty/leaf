@@ -286,9 +286,10 @@ export function createFieldBlocks(
       const insert = `\n${outside.map(carried).join("")}${moves ? marker.replace(CHECKBOX, "") : marker}`;
       change = moves ? { from: box.from, to: box.from, insert } : { from, to, insert };
       if (moves && from < to) cut = { from, to };
-      // An empty first item can't interrupt a paragraph, which would read its marker
-      // as words, so a list that follows one directly takes a blank line first.
+      // Only a Markdown file needs a gap to keep an empty first item out of the
+      // preceding paragraph. In messages the marker and its space open the list.
       const paragraphAbove =
+        !state.facet(message) &&
         line.number > 1 &&
         placed.some(
           ({ token, from: a, to: b }) =>

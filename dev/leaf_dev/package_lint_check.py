@@ -13,10 +13,7 @@ from leaf_dev.draw_failures import reading
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return {"pass": False, "score": 0.0, "reason": f"unscored: {response['error']}"}
-    metadata = response["metadata"]
+    metadata = context["providerResponse"]["metadata"]
     page = Path(metadata["work"]) / "page"
     packages = local_package_dirs(page)
     if not packages:

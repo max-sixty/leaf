@@ -648,36 +648,37 @@ test("revising authored field defaults refreshes untouched values while keeping 
 
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
-    const initial = parseChildren(`
+    const fields = (title, tone, note) =>
+      parseChildren(`
       <aside>
-        <input name="title" value="Field note">
+        <input name="title" value="${title}">
         <select name="tone">
           <option value="quiet" selected>Quiet</option>
-          <option value="bold">Bold</option>
+          <option value="${tone}">${tone}</option>
         </select>
-        <input name="note" value="Keep me">
+        <input name="note" value="${note}">
       </aside>
     `);
     const s = yield* Story.make(Playground, {
-      ...props(undefined, initial),
+      ...props(undefined, fields("Field note", "bold", "Keep me")),
       attrs: { id: "settings", explore: "" },
     });
     s.send(Message.Edited({ name: "tone", value: "bold" }));
     s.send(Message.Edited({ name: "note", value: "My note" }));
-    s.props((current) => ({
-      ...current,
-      children: parseChildren(`
-        <aside>
-          <input name="title" value="Revised note">
-          <select name="tone">
-            <option value="quiet" selected>Quiet</option>
-            <option value="calm">Calm</option>
-          </select>
-          <input name="note" value="Changed default">
-        </aside>
-      `),
-    }));
-    s.send(Message.ReadTune());
+    const revise = (tone) => {
+      s.props((current) => ({
+        ...current,
+        children: fields("Revised note", tone, "Changed default"),
+      }));
+      s.send(Message.ReadTune());
+    };
+    revise("bold");
+    assert.deepEqual(s.model.values, {
+      title: "Revised note",
+      tone: "bold",
+      note: "My note",
+    });
+    revise("calm");
     assert.deepEqual(s.model.defaults, {
       title: "Revised note",
       tone: "quiet",

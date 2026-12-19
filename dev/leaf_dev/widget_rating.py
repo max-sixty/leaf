@@ -10,25 +10,19 @@ to verify the withdrawal is recorded and reflected.
 """
 
 import re
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-from leaf_dev import ROOT
-from leaf_dev.browser import headless_shell, load, tab
-from leaf_dev.serving import PageClient, ServedPage, live_copies
-from leaf_dev.widget_operate import SNAPSHOT_JS, verify_action_reload_undo
+from playwright.sync_api import Page
+
+from leaf_dev.serving import ServedPage
+from leaf_dev.widget_operate import (
+    Verdict,
+    grade_widget,
+    snapshot,
+    verify_action_reload_undo,
+)
 
 DIGIT = re.compile(r"(?<!\d)([1-5])(?!\d)")
 NON_RATING = re.compile(r"\b(clear|reset|undo|remove)\b", re.IGNORECASE)
-
-
-def _result(passed: bool, reason: str, **details) -> dict:
-    return {
-        "pass": passed,
-        "score": float(passed),
-        "reason": reason,
-        "metadata": {"widget_rating": details},
-    }
 
 
 def _rating_digit(control: dict) -> str | None:
@@ -83,91 +77,45 @@ def _detail_records_rating(detail: dict, target: str, explicit_digit: bool) -> b
     return any(DIGIT.search(value) for value in values)
 
 
-def _operate(served: ServedPage) -> dict:
-    pageerrors: list[str] = []
-    client = PageClient(served.address)
-    with headless_shell() as browser, tab(browser) as view:
-        view.on("pageerror", lambda error: pageerrors.append(str(error)))
-        load(view, served.address)
+def _operate(view: Page, served: ServedPage) -> Verdict:
+    ratings = view.locator("lf-rating")
+    if ratings.count() == 0:
+        return False, "no <lf-rating> element on page", {}
+    rating = ratings.first
+    widget_id = rating.get_attribute("id")
+    if not widget_id:
+        return False, "<lf-rating> has no id attribute", {}
 
-        ratings = view.locator("lf-rating")
-        if ratings.count() == 0:
-            return _result(False, "no <lf-rating> element on page")
-        rating = ratings.first
-        widget_id = rating.get_attribute("id")
-        if not widget_id:
-            return _result(False, "<lf-rating> has no id attribute")
+    initial = snapshot(rating)
+    chosen = _choose_button(initial["controls"])
+    if isinstance(chosen, str):
+        return False, f"<lf-rating id={widget_id}> {chosen}", {"widget": widget_id}
+    target_index, target_rating, explicit_digit = chosen
 
-        initial = rating.evaluate(SNAPSHOT_JS)
-        chosen = _choose_button(initial["controls"])
-        if isinstance(chosen, str):
-            return _result(
-                False, f"<lf-rating id={widget_id}> {chosen}", widget=widget_id
-            )
-        target_index, target_rating, explicit_digit = chosen
-
-        outcome, error = verify_action_reload_undo(
-            view,
-            client,
-            served,
-            tag="lf-rating",
-            widget_id=widget_id,
-            locator=rating,
-            control_index=target_index,
-            initial=initial,
-            action_label=f"rating {target_rating}",
-            verify_detail=lambda detail: (
-                None
-                if _detail_records_rating(detail, target_rating, explicit_digit)
-                else f"admitted action detail {detail!r} did not record rating {target_rating}"
-            ),
-        )
-        assert outcome is not None
-        extra = {k: outcome[k] for k in ("action", "undo", "surface") if k in outcome}
-        if error is not None:
-            return _result(
-                False,
-                error,
-                widget=widget_id,
-                rating=target_rating,
-                pageerrors=pageerrors,
-                **extra,
-            )
-        if pageerrors:
-            return _result(
-                False,
-                f"page errors while operating <lf-rating id={widget_id}>:"
-                f" {'; '.join(pageerrors)}",
-                widget=widget_id,
-                rating=target_rating,
-                pageerrors=pageerrors,
-                **extra,
-            )
-
-        return _result(
-            True,
-            f"<lf-rating id={widget_id}> recorded rating {target_rating},"
-            " survived reload, and reverted on Undo",
-            widget=widget_id,
-            rating=target_rating,
-            **extra,
-        )
+    outcome, error = verify_action_reload_undo(
+        served,
+        tag="lf-rating",
+        widget_id=widget_id,
+        locator=rating,
+        control_index=target_index,
+        initial=initial,
+        action_label=f"rating {target_rating}",
+        verify_detail=lambda detail: (
+            None
+            if _detail_records_rating(detail, target_rating, explicit_digit)
+            else f"admitted action detail {detail!r} did not record rating {target_rating}"
+        ),
+    )
+    details = {"widget": widget_id, "rating": target_rating, **outcome}
+    if error:
+        return False, error, details
+    return (
+        True,
+        f"<lf-rating id={widget_id}> recorded rating {target_rating},"
+        " survived reload, and reverted on Undo",
+        details,
+    )
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return {"pass": False, "score": 0.0, "reason": f"unscored: {response['error']}"}
-    metadata = response["metadata"]
-    page = Path(metadata["work"]) / "page"
-    if not (page / "index.html").is_file() or not (page / "events.jsonl").is_file():
-        return _result(False, f"no initialized page at {page}")
-    payload = Path(metadata["payload"]) if metadata.get("payload") else ROOT
-    try:
-        with live_copies([page], payload, plain=False) as (served,):
-            # Playwright's sync API refuses a thread that already runs an event loop
-            # (such as a pytest worker holding its own browser fixture).
-            with ThreadPoolExecutor(1) as pool:
-                return pool.submit(_operate, served).result()
-    except Exception as error:
-        return _result(False, f"could not operate <lf-rating>: {error}")
+    return grade_widget(context, "widget_rating", _operate)

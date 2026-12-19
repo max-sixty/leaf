@@ -74,7 +74,7 @@ export const reveals = (
 // be typed, so it is read holding a word, and stands in whichever block those words
 // will join, as a line of an open fence's code, or of a quote or list item they continue
 // lazily, and not in a list the line only trails; a block that takes it ends past the
-// draft. So a new nested item is an item from its marker on, though the message reads an
+// draft. So a new nested item is an item from its marker on, even where a file reads an
 // empty one as words of the paragraph above it. Nothing is placed in the word itself.
 // The last reading is kept, so a key that reads the draft it would leave, to choose its
 // edit, and the field reading the draft the key leaves parse it once.

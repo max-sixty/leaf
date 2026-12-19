@@ -48,7 +48,6 @@ from leaf.agents.codex_desktop import (
 from leaf.agents.codex_state import (
     delivery_lock_path,
     delivery_turn,
-    hook_turn,
 )
 from leaf.agents.delivery import delivery_pointer_xml
 from leaf.base.codex_transcript import sync_transcript_turn
@@ -56,7 +55,7 @@ from leaf.base.detached import starting_detached
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
-from leaf.base.sessions import ensure_session, hooks_ran
+from leaf.base.sessions import ensure_session, hooks_ran, session_record
 from leaf.base.state import flocked, session_file
 from leaf.records.transaction import PageTransaction, held_pages
 
@@ -184,16 +183,15 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
     # Resume may start with no input and therefore no prompt hook. Read the
     # provider's lifecycle before reserving the idle queue, including while
     # the resumed turn is still executing its first tool.
-    sync_transcript_turn(session_id)
+    observed = sync_transcript_turn(session_id)
     # A start the desktop app may have run holds later input back until the
     # chat's transcript settles it, even in an adapter the chat started outside
     # the app, as a terminal resume does.
     if settle_desktop_start(session_id):
         return False
-    observed_hook_turn = hook_turn(session_id)
     if (
-        observed_hook_turn is not None
-        and (hooks_ran(session_id) or observed_hook_turn.get("transcript_path"))
+        observed is not None
+        and (hooks_ran(session_id) or observed.get("transcript_path"))
         and delivery_turn(session_id) is not None
     ):
         # Codex runs a queued pointer only once the running turn ends, as a turn
@@ -208,7 +206,7 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
         return False
     lock = delivery_lock_path(session_id)
     with flocked(lock):
-        if hook_turn(session_id) != observed_hook_turn:
+        if session_record(session_id) != observed:
             # A prompt, ending, or tool step changed while activity was read.
             # Retry before reserving a transport against that newer observation.
             return False

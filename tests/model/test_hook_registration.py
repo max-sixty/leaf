@@ -473,10 +473,10 @@ for event, args, turn_id in cases:
     except SystemExit as error:
         assert error.code == 0, error.code
     if turn_id:
-        from leaf.agents.codex_state import hook_turn
-        observed = hook_turn("holds-nothing")
+        from leaf.base.sessions import session_record, turn_open
+        observed = session_record("holds-nothing")
         assert observed["turn"] == turn_id
-        assert observed["running"] == (event not in ("Stop", "Interrupt"))
+        assert turn_open(observed) == (event not in ("Stop", "Interrupt"))
 """
     _, imported = fresh_imports(program)
     assert unlisted_dependencies(imported, EVERY_TURN_DEPENDENCIES) == {}

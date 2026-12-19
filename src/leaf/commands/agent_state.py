@@ -4,7 +4,7 @@ they select from.
 The reading uses one transaction and holds the two lists the active view serves
 (`served_state.on_lists`): On Me (`on_user`) holds the open questions on the user, and
 the tasks handed back to them; On <agent> (`on_agent`) holds the agent's open tasks,
-the updates' and its promises. `page_state` returns the complete inventory
+the updates' and its own. `page_state` returns the complete inventory
 (`questions` and `tasks`), finished ones included, each saying where it stands
 (`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
 (`cmd_page_state`) compact that projection by default unless `include_finished=True`
@@ -30,7 +30,6 @@ turn-end check, which selects from it what its fork is shown
 
 from pathlib import Path
 
-from leaf.agents.delivery import current_answers
 from leaf.agents.turn_end_check import page_facts
 from leaf.base.files import revision_path
 from leaf.base.findings import Finding, note
@@ -38,6 +37,7 @@ from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import DATA_DIR
 from leaf.base.server import running_server
 from leaf.base.standing import is_open
+from leaf.log.action_words import anchor_context
 from leaf.log.construction import constructed_content
 from leaf.log.projection import (
     AuthoredOrders,
@@ -557,7 +557,7 @@ def page_state(
         assert active is not None and registry is not None
         browser = served["browser"]
         view = browser["views"][str(active["revision"])]
-        facts = EventFacts(page_dir, events, registry, browser["thread_memberships"])
+        facts = EventFacts(page_dir, context.work.durable)
         document = reading.documents[active["revision"]]
         _apply_document_state(
             state,
@@ -590,9 +590,7 @@ def page_state(
     if target is not None:
         subject = page_subject(page_dir, events, target)
         if subject is None:
-            held = logged_id(
-                page_dir, events, target, current_answers(page_dir, events)
-            )
+            held = logged_id(page_dir, context.work, target)
             raise Refused(
                 f"{target!r} names no thread or widget on this page"
                 + (f"; {held}" if held else "")
@@ -616,7 +614,7 @@ def page_state(
         assert reading is not None and registry is not None
         thread_reading = reading.thread
         selected["summaries"] = served_threads[thread_id]["summaries"]
-        if about := facts.thread_about(reading.threads[thread_id]):
+        if about := anchor_context(reading.threads[thread_id]):
             selected["about"] = about
         elements = [
             element for element in state["elements"] if element["thread"] == thread_id

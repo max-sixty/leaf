@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 import { itemEnding, itemOutcome } from "../../browser/runtime/state/on-lists.js";
-import { promiseWord } from "../../browser/runtime/records/thread/workflow.js";
+import { ownTaskWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
 
 const adopted = (name) => {
@@ -29,8 +29,8 @@ const adopted = (name) => {
 };
 const published = (app) => app.peek().effective.on_lists;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
-// What opened each row's record: a widget or a message for a question, an update or a
-// promise for a task.
+// What opened each row's record: a widget or a message for a question, an update or the
+// agent itself (`task`) for a task.
 const source = ({ record }) => record.source.kind;
 const updates = (items) => items.filter((item) => source(item) === "update");
 // A row as the server listed it, without the workflow and record this tab joins to it.
@@ -40,7 +40,7 @@ test("the browser publishes the On lists the server selected", () => {
   const { app, served, records } = adopted("on lists on both sides");
   const { on_user: onUser, on_agent: onAgent, done } = published(app);
   assert.deepEqual(onUser.map(listed), served.on_user);
-  // The server names each row's record by id, a promise's too, and this tab joins the
+  // The server names each row's record by id, an own task's too, and this tab joins the
   // row to it.
   for (const row of [...onUser, ...onAgent, ...done])
     assert.deepEqual(
@@ -61,15 +61,15 @@ test("the browser publishes the On lists the server selected", () => {
     "widget",
   ]);
   assert.deepEqual([...new Set(onAgent.map(({ kind }) => kind))], ["task"]);
-  assert.deepEqual([...new Set(onAgent.map(source))].sort(), ["promise", "update"]);
+  assert.deepEqual([...new Set(onAgent.map(source))].sort(), ["task", "update"]);
 });
 
-test("a start gone quiet holds nothing, so its promise reads Gone quiet, not On it", () => {
+test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it", () => {
   const { app } = adopted("quiet start");
   const words = Object.fromEntries(
     published(app).on_agent.map(({ record }) => [
       record.prompt.text,
-      promiseWord(record).text,
+      ownTaskWord(record).text,
     ]),
   );
   assert.deepEqual(words, {
@@ -109,7 +109,7 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
   const left = updates(published(app).on_agent);
   assert.deepEqual(kinds(left), [["task", "pending:a3"]]);
   assert.equal(left[0].thread, owed.thread);
-  assert.equal(source(published(app).on_agent.at(-1)), "promise");
+  assert.equal(source(published(app).on_agent.at(-1)), "task");
   app.refuse("a3");
   // Refusing the remaining follow-up returns to the server's queues: the answer
   // it was owed stays on the agent with no phantom local retry row on On Me.
@@ -234,7 +234,7 @@ test("a gesture on nothing that asks carries no word", () => {
   assert.equal("answered" in (app.entry("a3")?.event ?? {}), false);
 });
 
-test("Done lists answered questions and ended promises through their own records", () => {
+test("Done lists answered questions and ended own tasks through their own records", () => {
   const { app } = adopted("done");
   const { done } = published(app);
   const answered = done.find((item) => source(item) === "widget");
@@ -244,19 +244,19 @@ test("Done lists answered questions and ended promises through their own records
   );
   assert.equal(answered.id, answered.record.id);
   assert.deepEqual(itemOutcome(answered), { text: "Done", voice: "leaf" });
-  const promise = done.find((item) => source(item) === "promise");
-  assert.equal(promise.record.prompt.text, "Check the colours");
-  // The agent's end of its own promise is its act, with the detail it gave.
-  assert.deepEqual(itemOutcome(promise), { text: "Done", voice: "agent" });
-  assert.equal(itemEnding(promise).detail, "Matched the theme");
+  const ownTask = done.find((item) => source(item) === "task");
+  assert.equal(ownTask.record.prompt.text, "Check the colours");
+  // The agent's end of its own task is its act, with the detail it gave.
+  assert.deepEqual(itemOutcome(ownTask), { text: "Done", voice: "agent" });
+  assert.equal(itemEnding(ownTask).detail, "Matched the theme");
 });
 
 test("an item lands in the Done of the list it left, newest first", () => {
   const { app } = adopted("done");
   const { done } = published(app);
   const owners = Object.fromEntries(done.map((item) => [item.id, item.owner]));
-  // The answered question leaves On Me, and the ended promise On <agent>. The comment
-  // the agent answered with a promise stays owed through it (`workflows.py`).
+  // The answered question leaves On Me, and the ended own task On <agent>. The comment
+  // the agent answered by opening a task stays owed through it (`workflows.py`).
   assert.deepEqual(owners, { "widget:ship": "user", e4: "agent" });
   const times = done.map((item) => Date.parse(itemEnding(item).ended));
   assert.ok(times.every(Number.isFinite));

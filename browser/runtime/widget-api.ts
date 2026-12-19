@@ -101,7 +101,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // `readWork(get, region?)`: the page's questions and tasks, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
-export { readWork } from "./records/questions/place.js";
+export { readWork } from "./records/work/place.js";
 // `readUndo(get, region)`: the undo label for the latest undoable user widget action
 // standing inside `region` (excluding nested named groups, thread gestures, retired
 // asking widgets, exhibits and offline pages), or null when none stands.

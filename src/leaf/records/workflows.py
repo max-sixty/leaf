@@ -95,7 +95,7 @@ def attention_reading(readings) -> dict:
     """The questions, requests and work in hand an update can change.
 
     Delivery progress, receipt-only updates and presentation are absent. Work in hand,
-    an update the agent started or a promise it opened on a thread or widget, also holds
+    an update the agent started or a task it opened itself on a thread or widget, also holds
     the widget inputs in force on its subject, even while a question is being composed:
     changing a pick under ongoing work changes that work before Done. Admission
     compares this reading on either side of the append and stores the result.
@@ -112,9 +112,9 @@ def attention_reading(readings) -> dict:
     in_hand = [
         (item["id"], item["subject"]) for item in workflows if item["start"] is not None
     ] + [
-        (promise["id"], promise["source"]["subject"])
-        for promise in work.log.open_promises
-        if promise["source"]["subject"]["kind"] != "page"
+        (task["id"], task["source"]["subject"])
+        for task in work.log.open_own_tasks
+        if task["source"]["subject"]["kind"] != "page"
     ]
     inputs = [
         (source, spec)
@@ -308,8 +308,8 @@ def handed_over(
     each input the agent owes or answered opens.
 
     A start in force (`tasks.item_starts`) holds an update it names, and a start running
-    on an open promise over a widget holds that widget's actions delivered before it, as
-    the work the promise answers. A `handover` in the log (`events.md`) ends
+    on an open own task over a widget holds that widget's actions delivered before it,
+    as the work the task answers. A `handover` in the log (`events.md`) ends
     every start before it, so the updates they named are no longer in hand. The
     workflow names the start holding it as `start`,
     which `activity` takes off before serving.
@@ -346,9 +346,9 @@ def handed_over(
     # If the latest start on a widget predates an update's delivery, all the
     # earlier starts do too.
     widget_starts = {}
-    for promise in task_reading.open_promises:
-        subject = promise["source"]["subject"]
-        if (start := promise["start"]) and subject["kind"] == "widget":
+    for task in task_reading.open_own_tasks:
+        subject = task["source"]["subject"]
+        if (start := task["start"]) and subject["kind"] == "widget":
             widget = subject["id"]
             if (
                 widget not in widget_starts
@@ -583,9 +583,9 @@ def handed_over(
     # Every input a reply answered keeps its task, answered by its first answer in
     # the log, in the thread that answer stands in, whether or not the thread is
     # resolved: the agent's list's Done. An input handed back since holds its open
-    # task instead. A reply that promises the work rather than delivering it (its
-    # `task`) is no answer to list as done: the promise it opens is what the request is
-    # still owed, and that promise lands in Done when the agent ends it.
+    # task instead. A reply that opens a task for the work rather than delivering it
+    # (its `task`) is no answer to list as done: the task it opens is what the request
+    # is still owed, and that task lands in Done when the agent ends it.
     thread_of = {
         message["id"]: thread_id
         for thread_id, thread in threads.items()

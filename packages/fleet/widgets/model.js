@@ -130,8 +130,6 @@
 
 
 
-
-
 /** One stop of a Sweep: an open question on the user, or a question waiting in an
  *  agent's terminal, which opens its page at its target. */
 
@@ -663,13 +661,7 @@ export function rowSubtitle(
     return { text: standing.text, voice: "leaf", tone: "warn", dated: standing.dated };
   }
   if (reason !== null) {
-    return {
-      text: reason,
-      voice: "agent",
-      tone: "default",
-      dated: false,
-      reason: true,
-    };
+    return { text: reason, voice: "agent", tone: "default", dated: false };
   }
   if (running && page.activity.detail) {
     return {

@@ -121,17 +121,18 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.delivery import DeliveryRefused, batch_data, current_answers
+from leaf.agents.delivery import DeliveryRefused, batch_data
 from leaf.agents.instructions import WORDS, light_fork, read_answer, run_facts
+from leaf.agents.presence import read_work
 from leaf.agents.thread import OwedOnly, post_reply
 from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.base.state import page_key
-from leaf.log.events import build_threads, unanswered_updates, unlined
+from leaf.log.events import unanswered_updates, unlined
 from leaf.log.observation_log import note
+from leaf.log.thread_context import active_threads
 from leaf.records.transaction import PageTransaction
-from leaf.source.revision_artifact import active_enclosing
 
 # The words that open the line fork's question, which the transcript carries.
 LINE_OPENING = "<leaf-line-fork>"
@@ -146,12 +147,6 @@ ANSWER = {
     "required": ["line"],
     "additionalProperties": False,
 }
-
-
-def _threads(page: PageTransaction) -> dict[str, dict]:
-    """The page's threads as the fold builds them, with the page's containment
-    (`events.build_threads`)."""
-    return build_threads(page.events, active_enclosing(page.page_dir))
 
 
 def _round(basis: dict) -> str:
@@ -191,7 +186,7 @@ def look(session_id: str, page_dir: Path, after: int | None) -> tuple[list[dict]
         claim = page.active_claim
         if claim is None or claim["id"] != session_id:
             return [], after
-        threads = _threads(page)
+        threads = active_threads(page.page_dir, page.events)
     reports = []
     for thread, held in threads.items():
         owed = unanswered_updates(held)
@@ -208,7 +203,7 @@ def _awaits_line(page: PageTransaction, basis: dict) -> bool:
     """Whether the round `basis` names still awaits its line on `page`: its thread's
     waiting turns are the ones its line fork was asked about, and the agent has said
     nothing in the thread since the oldest of them (`unlined`)."""
-    thread = _threads(page).get(basis["thread"])
+    thread = active_threads(page.page_dir, page.events).get(basis["thread"])
     return thread is not None and [turn["id"] for turn in unlined(thread)] == list(
         basis["inputs"]
     )
@@ -285,32 +280,11 @@ def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
     return [light_fork(f"fork:{named}", line_prompt(whole, running), forked), *beside]
 
 
-def _owed(page: PageTransaction, thread: str, answers: dict) -> str | None:
-    """The input `thread`'s one owed reply is addressed to, among `answers`
-    (`delivery.current_answers`): the newest owed input waiting there, which may
-    be newer than the round's turns, as a pick on an option the agent sent in the
-    thread is (`workflows.handed_over`); None where the thread owes no reply."""
-    from leaf.log.events import settle
-
-    held = _threads(page).get(thread)
-    return next(
-        (
-            turn["id"]
-            for turn in reversed(settle(held).waiting if held else [])
-            if answers.get(turn["id"], {}).get("kind") == "reply"
-        ),
-        None,
-    )
-
-
 def _thread_data(page: PageTransaction, basis: dict) -> dict | None:
     """The round's waiting messages as Leaf delivers them (`delivery.batch_data`),
     with the thread whole, or None where its thread owes no reply."""
-    from leaf.agents.presence import read_work
-
     work = read_work(page.page_dir, page.events)
-    answers = current_answers(page.page_dir, page.events, work)
-    if _owed(page, basis["thread"], answers) is None:
+    if work.reply_owed(basis["thread"]) is None:
         return None
     by_id = {event["id"]: event for event in page.events}
     return batch_data(
@@ -433,15 +407,11 @@ def _line(session_id: str, basis: dict, text: str) -> dict:
     posted nothing."""
     try:
         with PageTransaction(Path(basis["page"])) as page:
-            owed = _owed(
-                page,
-                basis["thread"],
-                current_answers(page.page_dir, page.events),
-            )
+            owed = read_work(page.page_dir, page.events).reply_owed(basis["thread"])
         record = (
             post_reply(
                 Path(basis["page"]),
-                {"responds": owed},
+                {"responds": owed["responds"]},
                 text,
                 settlement=OwedOnly(fence=lambda page: _awaits_line(page, basis)),
                 claimed_session=session_id,

@@ -4,7 +4,7 @@
    A widget's answers are the rows of its keys it marks `decision` (effect-widget.ts,
    `withKeys`), which it knows from the same Model that draws their controls. Each drawing
    of the question, on the page or in a thread's message, offers them with `OfferAnswers`
-   under the question's name (state/questions/source.ts, `questionScope`) for as long as
+   under the question's name (state/work/source.ts, `questionScope`) for as long as
    it draws them, whether or not the user is in the question, and a surface away from the
    widget reads the first drawing's offer.
 
@@ -28,7 +28,7 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom,               } from "../../base/state-atom.js";
 import { InlineSchema, inlineText } from "../../lib/inline.js";
-import { questionScope } from "../../state/questions/source.js";
+import { questionScope } from "../../state/work/source.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 
 

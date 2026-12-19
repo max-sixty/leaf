@@ -4,9 +4,9 @@ what is on the agent, and what each has finished (`done`).
 A row names a question (`questions.py`) or a task (`tasks.py`), and its `kind` says
 which, as a plan step's `item` does. A user row is a question a message or a widget
 asks, or a task a harness handed back for resending (`workflows.handed_over`); an agent
-row is a task an update or the agent's own promise opened. Each source owns
+row is a task an update opened or the agent opened itself. Each source owns
 completion: a message's question takes a reply, a widget's its declared answer, an
-update's task the answer to it, and only the agent ends a promise.
+update's task the answer to it, and only the agent ends its own task.
 A browser view serves these lists and `page state` prints them, so their counts and
 membership agree. Which list a row stands on is a function of its record (`row_list`),
 so the browser keeps each served row, and places it and a row for each task its
@@ -14,9 +14,9 @@ unresolved sends open on the list its own record of the row says
 (`browser/runtime/state/semantic-application.js`, `localOnLists`).
 
 On Me holds records whose next actor is the user. On <agent> holds the open tasks
-updates opened, then the agent's promises. A widget's question becomes the agent's
-while a thread about it awaits the agent's word or an open promise names it in
-`gates`; that thread's newest unanswered turn or that promise already stands on
+updates opened, then the agent's own. A widget's question becomes the agent's
+while a thread about it awaits the agent's word or an open own task names it in
+`gates`; that thread's newest unanswered turn or that own task already stands on
 On <agent> as a task, so On <agent> lists that task alone
 (`questions.anchors_with_agent`, `questions.apply_task_gates`,
 `questions.thread_question_readings`).
@@ -44,8 +44,8 @@ several reads.
 
 A row that leaves a list lands in Done, whose `owner` names the list: the records no
 longer open, which an update's task is when the agent's reply answered it, a widget's
-question when the user answered it, here or elsewhere, or it was withdrawn, and a
-promise when the agent ended it. Done is served newest first by when each ended, and a
+question when the user answered it, here or elsewhere, or it was withdrawn, and an
+own task when the agent ended it. Done is served newest first by when each ended, and a
 row without a time goes last. A press on a page widget settles when
 `leaf task status <page> <id> done` ends its task, and its widget's question carries
 that ending, so the task leaves the inventory and lands in no Done.
@@ -162,7 +162,7 @@ def on_lists(
     on_agent += [
         _record_row(record, "agent")
         for record in agents
-        if record["source"]["kind"] == "promise"
+        if record["source"]["kind"] == "task"
     ]
     ended = sorted(
         (record for record in records if row_list(record) == "done"),

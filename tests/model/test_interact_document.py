@@ -49,7 +49,7 @@ from interact_support import (
     leaf,
     lock_contention,
     model_layer,
-    open_promises,
+    open_own_tasks,
     questions_on_user,
     read_page_data,
     refused_on,
@@ -65,6 +65,7 @@ from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
@@ -2244,7 +2245,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
     assert refused_on(result.stdout).values["operation"] == "reply"
     assert events_model.read_events(page_dir) == before
     assert files_model.list_revisions(page_dir) == revisions
-    assert "c1" in delivery_model.current_answers(page_dir, before)
+    assert "c1" in read_work(page_dir, before).answer_by_input
 
 
 def test_response_reference_selects_one_of_several_questions(page_dir):
@@ -2561,13 +2562,13 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         read = run("page", "state", name)
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]
-    promised = run(
+    tasked = run(
         "thread", "reply", "t-store", "--text", "Weighing it.", "--task", "Weigh"
     )
-    assert promised.exit_code == 0, promised.output
-    [task] = open_promises(json.loads(run("page", "state").output))
+    assert tasked.exit_code == 0, tasked.output
+    [task] = open_own_tasks(json.loads(run("page", "state").output))
     assert (task["id"], task["source"]["subject"]) == (
-        json.loads(promised.output)["id"],
+        json.loads(tasked.output)["id"],
         {"kind": "thread", "id": opened["id"]},
     )
 
@@ -4500,7 +4501,6 @@ def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch
     process reads the page's questions from the live version alone, however many
     versions came before. The withdrawn question is the control: only the first
     version asked."""
-    from leaf.agents.presence import read_work
 
     active = withdrawn_after_three_versions(page_dir)
     parsed = []

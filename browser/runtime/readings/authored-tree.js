@@ -57,7 +57,7 @@ import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
-import { questionScope } from "../state/questions/source.js";
+import { questionScope } from "../state/work/source.js";
 import { blockAttributes, codeOf } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
@@ -719,7 +719,7 @@ const drawElement = (
 
 // The question a group the author declares round a widget stands for, by the group's
 // id: the one widget question whose context it is (`prompt.target`), which stands
-// there (records/questions/place.ts, `questionPlace`); none where the group holds
+// there (records/work/place.ts, `questionPlace`); none where the group holds
 // several, each of which stands at its own widget.
 const contextsPart = selectPart((root) => root.effective.work.contexts);
 const groupQuestion = Atom.family((id        ) =>
@@ -733,7 +733,7 @@ const GroupQuestion = UiAtom.family(groupQuestion, { name: "GroupQuestion" });
 
 /** A group the author declares round a widget that asks the user carries the question's
  *  name among its key scopes, so its digits answer it wherever the user is in the group
- *  (state/questions/source.ts, `questionScope`). */
+ *  (state/work/source.ts, `questionScope`). */
 const AskingGroup = Html.component({
   name: "AskingGroup",
   props: Schema.Struct({ id: Schema.String }),

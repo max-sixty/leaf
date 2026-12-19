@@ -1,27 +1,11 @@
-"""Draw every kind of mark Leaf puts on a page once, on one sample, and show them side
-by side; `placement marks` instead puts a few marks on many kinds of box.
+"""Compare Leaf's marks by the questions a reader asks on one sample.
+`placement marks` puts a few marks on many kinds of box.
 
     uv run leaf-dev marks [--base [REF]]
 
-The gallery answers how Leaf's marks fit together: whether two marks that mean the same
-thing look alike, and two that mean different things look apart. Each tile is one state
-a reader brings the heat-loss example to (`TILES`), cut to one size around the box that
-wears its mark, so the marks compare at a glance. The tiles stand in groups, by what
-their marks say:
-
-- here, where the keyboard is: a question after `m`, a paragraph after Escape from its
-  comment box, an option by Tab, a thread card and its reply field, a Threads row, a
-  margin marker by Tab, Select mode's current hint, the question's margin entry, the
-  version shown in Versions, and search's current match;
-- about this, what a comment or thread is about, on a box: a thread open, its row
-  pointed at in Threads, its margin marker pointed at, a draft with its box open, the
-  Alt aim, Select mode's and Design mode's aims, a change's entry while comparing
-  versions, and a reaction's target;
-- about this, on words and rows: a comment on words at rest, pointed at from Threads,
-  with its thread open and as a draft, and the Threads row pointed at;
-- chosen: an option the user chose, at rest and with its thread open;
-- elsewhere, beside the page: a thread's margin marker, the agent's at-work bar, a
-  changed block's bar, the floating panel, and the browser's own selection.
+Each row in `GROUPS` puts related states side by side. Keep different routes even
+when their captures look identical: a change may break just one of them. Frame the
+same part of the box across a comparison, including the mark the row asks about.
 
 Each tile stands on a copy of the sample of its own, seeded with the comments it needs
 (`SEEDS`), since a reader's input leaves the page changed for whatever comes after it:
@@ -35,18 +19,17 @@ box at the edge the tile names, so a mark standing outside its box shows whole.
 
 It writes `.tmp/marks-gallery/report/index.html`, a Leaf page of the tiles under their
 groups' headings, each saying what the reader did and which mark shows. With `--base`,
-a tile the base draws otherwise is a pair, the base's before this tree's, marked
-changed, and the page's head links each one. Each run rewrites the page, so a running
+the page links to each changed tile. Each keeps its current capture in the row and
+opens a comparison with the base beneath it. Each run rewrites the page, so a running
 `--user` preview of it shows the new run as a revision; each run's captures stay in
 their own directory under `.tmp/marks-gallery/`. A tile that fails on an arm says why
 in its place, and the command then fails once the page is written. It prints the page's
 path and the command that previews it. Add a tile for a mark the gallery lacks: a line
-in `TILES`, a drive for its state, and a seed if its comments differ.
+in `GROUPS`, a drive for its state, and a seed if its comments differ.
 """
 
 import json
 import os
-import re
 import shutil
 import tempfile
 import traceback
@@ -520,195 +503,188 @@ class Tile:
 ROW = (8, 8)
 GROUPS = (
     (
-        "here",
-        "Here: where your keys go",
-        "Green, as a closed ring where the box takes one.",
+        "paragraph",
+        "Where do my keys go?",
+        "The ring marks focus. Violet marks a comment’s subject.",
         (
             Tile(
-                "h-question",
-                "The question, after <kbd>m</kbd>",
-                "the focus ring",
-                question,
-                QUESTION,
-            ),
-            Tile(
                 "h-paragraph",
-                "A paragraph, after Escape from its comment box",
-                "the focus ring",
+                "Escape from Comment",
+                "Green ring around the paragraph",
                 paragraph_after_escape,
                 PARAGRAPH,
             ),
             Tile(
-                "h-option",
-                "An option, by Tab",
-                "the focus ring inside the card; the list around it wears its"
-                " thread's brackets",
-                option_by_tab,
-                OPTION,
-            ),
-            Tile(
-                "h-card",
-                "The thread card, after <kbd>m</kbd> <kbd>t</kbd>",
-                "the focus ring on the card",
-                thread_card,
-                CARD,
-            ),
-            Tile(
-                "h-reply",
-                "The reply field, after <kbd>c</kbd> in the card",
-                "the focus ring inside the field",
-                reply_field,
-                f"{CARD} .lf-compose-field",
-            ),
-            Tile(
-                "h-row",
-                "A Threads row, focused and pointed at",
-                "the focus ring inside the row, on the ground of a row lighting its"
-                " thread",
-                row_pointed,
-                POINTED_ROW,
-                shift=ROW,
-            ),
-            Tile(
-                "h-marker",
-                "A margin marker, by Tab",
-                "the focus ring on the marker; its paragraph wears its thread's"
-                " brackets",
-                marker_by_tab,
-                PARAGRAPH_MARKER,
-                edge="right",
-                shift=(0, -8),
-            ),
-            Tile(
-                "h-hint",
-                "Select mode's current hint, by Tab",
-                "the focus ring on the chip",
-                select_hint,
-                PARAGRAPH,
-                shift=(-32, -8),
-            ),
-            Tile(
-                "h-entry",
-                "The question's margin entry, after <kbd>m</kbd>",
-                "the entry selected",
-                question,
-                ".lf-margin-face[data-lf-target-selected]",
-                shift=(-90, 0),
-            ),
-            Tile(
-                "h-version",
-                "Versions, the version the page shows",
-                "the current row",
-                versions_open,
-                '.lf-fp-version [aria-current="location"]',
-                shift=ROW,
-            ),
-            Tile(
-                "h-search",
-                "Search, the current match",
-                "the current match's ground beside the other matches'",
-                search_match,
-                PARAGRAPH,
-            ),
-        ),
-    ),
-    (
-        "about",
-        "About this: what a comment or thread is about",
-        "Open brackets on a box.",
-        (
-            Tile(
                 "a-here",
-                "Its thread open",
-                "the thread's brackets",
+                "Open the paragraph’s thread",
+                "Violet brackets around the paragraph",
                 thread_open,
                 PARAGRAPH,
             ),
             Tile(
-                "a-hover",
-                "Pointing at its row in Threads",
-                "the thread's brackets",
-                row_pointed,
-                PARAGRAPH,
-            ),
-            Tile(
-                "a-trace",
-                "Pointing at its margin marker",
-                "the thread's brackets",
-                marker_pointed,
-                PARAGRAPH_MARKER,
-                edge="right",
-                shift=(0, -8),
-            ),
-            Tile(
-                "a-pending",
-                "Your draft, its box open",
-                "the draft's brackets",
-                pending,
-                PARAGRAPH,
-            ),
-            Tile(
-                "a-aim",
-                "Alt aim, held",
-                "the aim",
-                aimed,
-                PARAGRAPH,
-                shift=(0, -8),
-            ),
-            Tile(
-                "a-select",
-                "Select mode, pointing at a box",
-                "the aim, with key chips",
-                select_aim,
-                PARAGRAPH,
-                shift=(-32, -8),
-            ),
-            Tile(
-                "a-design",
-                "Design mode, pointing at a box",
-                "the aim, with legend boxes and its label",
-                design_aim,
-                PARAGRAPH,
-                shift=(0, -16),
-            ),
-            Tile(
-                "a-change",
-                "Comparing versions, the keyboard on a change's entry",
-                "the change's brackets beside its bar",
-                change_entry,
-                PARAGRAPH,
-                shift=(-8, 0),
-                seed="none",
-            ),
-            Tile(
-                "a-action",
-                "A reaction's target, after <kbd>m</kbd> <kbd>e</kbd> Tab",
-                "the target's brackets; the reaction has focus",
-                reaction_target,
-                QUESTION,
-                edge="right",
-                shift=(70, 0),
-            ),
-        ),
-    ),
-    (
-        "words",
-        "About this, on words and rows",
-        "Words can't wear brackets, so they take a wash.",
-        (
-            Tile(
                 "w-rest",
-                "A comment on words, at rest",
-                "the comment's ink and wash",
+                "Commented words at rest",
+                "Pale violet highlight on the phrase",
                 at_rest,
                 PARAGRAPH,
                 shift=(190, 0),
                 seed="words",
             ),
             Tile(
+                "e-selection",
+                "Select text in the browser",
+                "Native selection over the words",
+                selected,
+                PARAGRAPH,
+            ),
+        ),
+    ),
+    (
+        "choice",
+        "What did I choose?",
+        "The check stays when focus moves. Brackets can mark the list or one answer.",
+        (
+            Tile(
+                "h-option",
+                "Tab · unchosen, thread on list",
+                "Focus inside the list’s brackets, with no check",
+                option_by_tab,
+                OPTION,
+                edge="right",
+            ),
+            Tile(
+                "c-tab",
+                "Tab · chosen answer",
+                "Check and green ring together",
+                option_by_tab,
+                OPTION,
+                seed="chosen",
+                edge="right",
+            ),
+            Tile(
+                "c-chosen",
+                "Saved answer at rest",
+                "Check and tint without a ring",
+                chosen,
+                OPTION,
+                seed="chosen",
+                edge="right",
+            ),
+            Tile(
+                "c-chosen-here",
+                "Open the answer’s thread",
+                "Check inside the thread’s brackets",
+                chosen_open,
+                OPTION,
+                seed="chosen",
+                edge="right",
+            ),
+        ),
+    ),
+    (
+        "location",
+        "Where am I?",
+        "Only the question takes the keys. Its margin icon also turns green.",
+        (
+            Tile(
+                "h-question",
+                "Press m · question focused",
+                "Focus ring on the question",
+                question,
+                QUESTION,
+            ),
+            Tile(
+                "h-entry",
+                "Same press, in the margin",
+                "Thin green border on the matching icon",
+                question,
+                ".lf-margin-face[data-lf-target-selected]",
+                shift=(-90, 0),
+            ),
+            Tile(
+                "h-version",
+                "Versions · displayed revision",
+                "The row for the version on display",
+                versions_open,
+                '.lf-fp-version [aria-current="location"]',
+                shift=ROW,
+            ),
+            Tile(
+                "h-search",
+                "Search · current match for “the”",
+                "Green current match among yellow ones",
+                search_match,
+                PARAGRAPH,
+            ),
+        ),
+    ),
+    (
+        "unread",
+        "What’s unread?",
+        "The blue dot stays through hover and keyboard focus.",
+        (
+            Tile(
+                "e-marker",
+                "Unread thread at rest",
+                "Blue dot on the thread’s margin marker",
+                at_rest,
+                PARAGRAPH_MARKER,
+                edge="right",
+                shift=(0, -8),
+            ),
+            Tile(
+                "a-trace",
+                "Point at its marker",
+                "Brackets on the paragraph beside the unread dot",
+                marker_pointed,
+                PARAGRAPH_MARKER,
+                edge="right",
+                shift=(0, -8),
+            ),
+            Tile(
+                "h-marker",
+                "Focus the marker",
+                "Green ring and unread dot beside the brackets",
+                marker_by_tab,
+                PARAGRAPH_MARKER,
+                edge="right",
+                shift=(0, -8),
+            ),
+            Tile(
+                "e-panel",
+                "Look in the panel",
+                "Unread dot beside the On Me count",
+                at_rest,
+                ".lf-fp-row:visible",
+                edge="right",
+                shift=(-8, 8),
+            ),
+        ),
+    ),
+    (
+        "thread",
+        "What does the thread refer to?",
+        "A Threads row points to a whole paragraph or just the words in violet.",
+        (
+            Tile(
+                "h-row",
+                "Hover a focused Threads row",
+                "Green ring and violet fill on the row",
+                row_pointed,
+                POINTED_ROW,
+                shift=ROW,
+            ),
+            Tile(
+                "a-hover",
+                "Its paragraph on the page",
+                "Brackets around the paragraph",
+                row_pointed,
+                PARAGRAPH,
+            ),
+            Tile(
                 "w-pointed",
-                "Pointing at its row in Threads",
-                "the words lit",
+                "Point at a phrase’s row",
+                "A stronger violet highlight on the words",
                 words_pointed,
                 PARAGRAPH,
                 shift=(190, 0),
@@ -716,73 +692,100 @@ GROUPS = (
             ),
             Tile(
                 "w-here",
-                "Its thread open",
-                "the words lit",
+                "Open the phrase’s thread",
+                "The same stronger highlight on the words",
                 thread_open,
                 PARAGRAPH,
                 shift=(190, 0),
                 seed="words",
             ),
+        ),
+    ),
+    (
+        "compose",
+        "Am I reading or writing?",
+        "The ring moves into the reply field. Violet also marks a draft’s subject.",
+        (
+            Tile(
+                "h-card",
+                "Press m, then t",
+                "Green ring around the thread card",
+                thread_card,
+                CARD,
+            ),
+            Tile(
+                "h-reply",
+                "Press c in the card",
+                "Green ring inside the reply field",
+                reply_field,
+                f"{CARD} .lf-compose-field",
+            ),
+            Tile(
+                "a-pending",
+                "Draft on a paragraph",
+                "Violet brackets around the paragraph",
+                pending,
+                PARAGRAPH,
+            ),
             Tile(
                 "w-draft",
-                "Your draft on words, its box open",
-                "the draft's ink and wash",
+                "Draft on selected words",
+                "Strong violet highlight on the words",
                 words_draft,
                 PARAGRAPH,
                 shift=(120, 0),
                 seed="words",
             ),
-            Tile(
-                "w-row",
-                "A Threads row, pointed at",
-                "the row lit as its thread's words are",
-                row_pointed,
-                POINTED_ROW,
-                shift=ROW,
-            ),
         ),
     ),
     (
-        "chosen",
-        "Chosen",
-        "A fill and a check inside the box.",
+        "aim",
+        "Where would I comment?",
+        "A tint previews the target. Hints and guides distinguish the modes.",
         (
             Tile(
-                "c-chosen",
-                "The option the user chose",
-                "the chosen ground and check",
-                chosen,
-                OPTION,
-                seed="chosen",
-            ),
-            Tile(
-                "c-chosen-here",
-                "The same, its thread open",
-                "the thread's brackets over the chosen ground",
-                chosen_open,
-                OPTION,
-                seed="chosen",
-            ),
-        ),
-    ),
-    (
-        "elsewhere",
-        "Elsewhere: in the margin and the panel",
-        "Bars, chips and dots beside the page.",
-        (
-            Tile(
-                "e-marker",
-                "A thread's margin marker, at rest",
-                "the marker and its unread dot",
-                at_rest,
-                PARAGRAPH_MARKER,
-                edge="right",
+                "a-aim",
+                "Hold Alt over the paragraph",
+                "Violet brackets and a pale fill",
+                aimed,
+                PARAGRAPH,
                 shift=(0, -8),
             ),
             Tile(
+                "a-select",
+                "Point in Select",
+                "Aimed paragraph beside letter hints",
+                select_aim,
+                PARAGRAPH,
+                shift=(-32, -8),
+            ),
+            Tile(
+                "a-design",
+                "Point in Design",
+                "Aimed paragraph with a label and guides",
+                design_aim,
+                PARAGRAPH,
+                shift=(0, -16),
+            ),
+            Tile(
+                "h-hint",
+                "Press Tab in Select",
+                "Green ring on the current letter hint",
+                select_hint,
+                PARAGRAPH,
+                shift=(-32, -8),
+            ),
+        ),
+    ),
+    (
+        "activity",
+        "What changed?",
+        "A bar marks work or a change. Grey brackets point to the subject.",
+        (
+            Tile(
                 "e-work",
-                "The agent at work on a block",
-                "the at-work bar",
+                "Agent working on the paragraph",
+                "Blue bar beside the paragraph",
                 at_work,
                 ".lf-at-work-bar",
                 shift=(-8, 0),
@@ -790,28 +793,30 @@ GROUPS = (
             ),
             Tile(
                 "e-change",
-                "Comparing versions, a changed block",
-                "the change bar",
+                "Compare versions",
+                "Grey bar beside the changed paragraph",
                 comparing,
                 ".lf-change-bar",
                 shift=(-8, 0),
                 seed="none",
             ),
             Tile(
-                "e-panel",
-                "The floating panel, at rest",
-                "the On Me count and the unread dot",
-                at_rest,
-                ".lf-fp-row:visible",
-                edge="right",
-                shift=(-8, 8),
+                "a-change",
+                "Focus the change’s entry",
+                "Grey brackets beside the change bar",
+                change_entry,
+                PARAGRAPH,
+                shift=(-8, 0),
+                seed="none",
             ),
             Tile(
-                "e-selection",
-                "The browser's selection",
-                "the browser's own, which Leaf leaves alone",
-                selected,
-                PARAGRAPH,
+                "a-action",
+                "Focus a reaction · m, e, Tab",
+                "A reaction has focus and its target has grey brackets",
+                reaction_target,
+                QUESTION,
+                edge="right",
+                shift=(70, 0),
             ),
         ),
     ),
@@ -878,30 +883,54 @@ def capture(browser, arms: dict[str, Arm], out: Path, scratch: Path):
     return commits, shots, failed
 
 
-# Each tile at the size Leaf draws it, in rows as wide as the page has.
 STYLE = """<style>
   .marks {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 360px));
-    gap: var(--lf-sp-3) var(--lf-sp-4);
+    container-type: inline-size;
   }
-  .marks > figure {
+  .marks section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lf-sp-3);
+    align-items: start;
+    max-inline-size: 104rem;
+    margin-inline: auto;
+    padding-block: var(--lf-sp-3);
+    border-block-start: 1px solid var(--lf-rule);
+  }
+  .marks header {
+    grid-column: 1 / -1;
+  }
+  .marks h2 {
+    font: 650 1rem/1.25 var(--lf-sans);
     margin: 0;
   }
-  .marks img {
+  .marks p, .marks figcaption {
+    font: .875rem/1.35 var(--lf-sans);
+    margin: var(--lf-sp-1) 0 0;
+  }
+  .marks p {
+    color: var(--lf-muted);
+  }
+  .marks figure {
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .marks figure > img {
+    box-shadow: none;
+    border-radius: 0;
     display: block;
     inline-size: 100%;
     block-size: auto;
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r);
   }
-  .marks figcaption {
-    display: flex;
-    flex-direction: column;
-    margin-block-start: var(--lf-sp-1);
+  @container (min-width: 31rem) {
+    .marks section { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .marks figcaption span {
-    color: var(--lf-muted);
+  @container (min-width: 53rem) {
+    .marks section { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @container (min-width: 66rem) {
+    .marks section { grid-template-columns: 12rem repeat(4, minmax(0, 1fr)); }
+    .marks header { grid-column: 1; }
   }
 </style>"""
 
@@ -916,58 +945,55 @@ def report(commits, shots, failed) -> Path:
     changed, summary = gallery.compared((tile.name for tile in TILES), head, base)
     width, height = TILE
 
-    def picture(tile: Tile) -> str:
-        alt = f"{re.sub('<[^>]+>', '', tile.title)}: {tile.says}"
+    def figure(tile: Tile) -> str:
         reasons = "".join(
             f"<p>Not drawn on {arm}: {escape(why)}</p>"
             for arm, why in ((arm, failed[arm].get(tile.name)) for arm in failed)
             if why
         )
-        if tile.name not in head:
-            return reasons
-        after = gallery.media(media, head[tile.name].read_bytes())
-        if tile.name in changed and tile.name in base:
-            before = gallery.media(media, base[tile.name].read_bytes())
-            return gallery.shot(f"{tile.name}-shot", alt, before, after) + reasons
-        alt = escape(alt, quote=True)
-        return f'<img src="{after}" width="{width}" height="{height}" alt="{alt}">' + (
-            reasons
+        picture = ""
+        comparison = ""
+        if tile.name in head:
+            after = gallery.media(media, head[tile.name].read_bytes())
+            picture = (
+                f'<img src="{after}" width="{width}" height="{height}"'
+                f' alt="{escape(tile.says, quote=True)}">'
+            )
+            if base is not None and tile.name in changed and tile.name in base:
+                before = gallery.media(media, base[tile.name].read_bytes())
+                pair = gallery.shot(f"{tile.name}-shot", tile.says, before, after)
+                comparison = (
+                    f'<details id="{tile.name}-comparison">'
+                    f"<summary>Changed · compare with base</summary>{pair}</details>"
+                )
+        return (
+            f'<figure id="{tile.name}">{picture}'
+            f"<figcaption>{escape(tile.title)}{comparison}{reasons}</figcaption></figure>"
         )
 
     sections = "\n".join(
-        f'<section id="{group}">'
-        f"<h2>{escape(title)}</h2>\n<p>{escape(lede)}</p>\n"
-        '<div class="marks" data-width="available">\n'
-        + "\n".join(
-            f'<figure id="{tile.name}">{picture(tile)}'
-            f"<figcaption><strong>{tile.title}"
-            + (" (changed)" if tile.name in changed else "")
-            + f"</strong><span>{escape(tile.says)}</span></figcaption></figure>"
-            for tile in tiles
-        )
-        + "\n</div>\n</section>"
+        f'<section id="{group}"><header><h2>{escape(title)}</h2>'
+        f"<p>{escape(lede)}</p></header>\n"
+        + "\n".join(figure(tile) for tile in tiles)
+        + "\n</section>"
         for group, title, lede, tiles in GROUPS
     )
     against = (
-        ""
-        if base is None
-        else f", beside the base, {commits['base'][:10]}: a tile the base draws"
-        " otherwise is a pair, the base's before this tree's"
+        "" if base is None else f" Compare changed tiles with {commits['base'][:10]}."
     )
     page = REPORT / "index.html"
     page.write_text(
         gallery.page(
             "Marks",
-            "Every kind of mark Leaf puts on a page, side by side.",
+            "Compare focus, comments, choices and activity on one page.",
             f"""<header>
 <h1>Marks</h1>
-<p>Every kind of mark Leaf puts on a page, drawn once each on the heat-loss example
-in Chromium at 2x, light scheme, on this tree ({commits["head"][:10]}){against}. Each
-tile is the same size, cut {PAD}px outside the box that wears its mark. Regenerate with
-<code>uv run leaf-dev marks --base</code>.</p>
+<p>Read across each row to compare marks on the heat-loss example.{against}</p>
 {summary}
 </header>
-{sections}""",
+<div class="marks" data-width="available">{sections}</div>
+<footer><p>Chromium at 2× in the light scheme · {commits["head"][:10]} ·
+<code>uv run leaf-dev marks --base</code></p></footer>""",
             head=STYLE,
         ),
         encoding="utf-8",
@@ -978,8 +1004,7 @@ tile is the same size, cut {PAD}px outside the box that wears its mark. Regenera
 @click.command("marks")
 @base_option()
 def marks(base) -> None:
-    """Draw every kind of mark Leaf puts on a page once, on one sample, and write a
-    Leaf page of them side by side."""
+    """Compare marks on one sample, grouped by the questions a reader asks."""
     os.environ.update(linux_font_environment())
     out = run_directory(OUT)
     with tempfile.TemporaryDirectory(prefix="leaf-marks-") as built:

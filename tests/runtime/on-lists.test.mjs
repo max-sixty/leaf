@@ -22,5 +22,5 @@ test("question and task rows keep their domain names", () => {
     itemNoun(row("task", "update", { owner: "user", thread: "t1" })),
     "resend",
   );
-  assert.equal(itemNoun(row("task", "promise", { owner: "agent" })), "task");
+  assert.equal(itemNoun(row("task", "task", { owner: "agent" })), "task");
 });

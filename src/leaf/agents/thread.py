@@ -11,9 +11,9 @@ from typing import NamedTuple, Never
 from leaf.agents.delivery import (
     DeliveryRefused,
     answer_address,
-    current_answers,
     record_pickup,
 )
+from leaf.agents.presence import read_work
 from leaf.agents.thread_titles import (
     fallback_title,
     title_event,
@@ -37,14 +37,13 @@ from leaf.log.events import (
 )
 from leaf.log.projection import page_reading
 from leaf.log.questions import questions_in_words
-from leaf.log.thread_context import thread_message, thread_names
+from leaf.log.thread_context import active_threads, thread_message, thread_names
 from leaf.records.activity import answer_command
 from leaf.records.authored_checks.admission import (
     check_markup,
     checked_text,
     logged_id,
     message_reading,
-    thread_answer_owed,
 )
 from leaf.records.authored_checks.source import (
     SourceCheck,
@@ -54,7 +53,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.tasks import TaskReading, start_event, task_fields
+from leaf.records.tasks import start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -66,7 +65,6 @@ from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import (
     RevisionArtifact,
-    active_enclosing,
     read_revision,
 )
 from leaf.source.structure import SourceDocument, shown_in
@@ -104,7 +102,7 @@ def asking_widget(fragment, registry: dict) -> dict | None:
 
 
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
-    held = logged_id(page_dir, events, name, current_answers(page_dir, events))
+    held = logged_id(page_dir, read_work(page_dir, events), name)
     raise Rejected(
         [
             Finding(
@@ -199,7 +197,7 @@ def _capture_anchor(
         )
     except ValueError as err:
         held = (
-            logged_id(page_dir, events, element, current_answers(page_dir, events))
+            logged_id(page_dir, read_work(page_dir, events), element)
             if element
             else None
         )
@@ -454,7 +452,7 @@ def ask_again(
         attempt=None,
         failure=None,
         validate_source=False,
-        promise=None,
+        task_spec=None,
         explicit_question=False if widget else ([name] if asked[name] else True),
         ephemeral=False,
         quote="",
@@ -498,26 +496,12 @@ def thread_questions(events: list, thread: str, registry: dict) -> dict[str, boo
     return asked
 
 
-def settling_answer(page_dir: Path, events: list[dict], responds: str) -> dict | None:
-    """The agent's latest answer since the input `responds` names that names it or an
-    input after it in its thread, which leaves that input answered (`events.settle`);
-    else None. A failure answer is no answer, so the first answer after one at the
-    same input carries `responds`, and every later one finds it here."""
-    for thread in build_threads(events, active_enclosing(page_dir)).values():
-        places = settle(thread).places
-        if (place := places.get(responds)) is None:
-            continue
-        return next(
-            (
-                turn
-                for turn in reversed(thread["turns"])
-                if is_answer(turn)
-                and turn["seq"] > place
-                and places.get(turn["responds"], -1) >= place
-            ),
-            None,
-        )
-    return None
+def _answer_turns(thread: dict, responds: str):
+    return (
+        turn
+        for turn in thread["turns"]
+        if is_answer(turn) and turn["responds"] == responds
+    )
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
@@ -528,9 +512,7 @@ def successful_replies(events: list[dict], responds: str) -> list[dict]:
     for thread in build_threads(events, {}).values():
         folded = {message["id"]: message for message in thread["msgs"]}
         replies.extend(
-            folded.get(turn["id"], turn)
-            for turn in thread["turns"]
-            if is_answer(turn) and turn["responds"] == responds
+            folded.get(turn["id"], turn) for turn in _answer_turns(thread, responds)
         )
     return replies
 
@@ -575,7 +557,7 @@ class _Address(NamedTuple):
 
 
 def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
-    """The `leaf task status` command that keeps `returned` off On Me under the promise
+    """The `leaf task status` command that keeps `returned` off On Me under the task
     `record` opened, preserving any gates `record` already carries."""
     spec = record["task"]
     status = spec.get("state") or "waiting"
@@ -633,9 +615,9 @@ def post_reply(
     the write, which would mark input the agent never read answered
     (`superseded-reply`); that is the one check (`_resolve_address`). At the newest input, a write goes in
     whether or not that input is still owed, and answers it only where it is. So
-    progress after an answer takes in hand the newest still-open promise an earlier
+    progress after an answer takes in hand the newest still-open task an earlier
     answer there opened, and an answer that declares nothing further is noted with
-    the `leaf task status ... done` that ends such a promise: `--task` and then `--done` on one
+    the `leaf task status ... done` that ends such a task: `--task` and then `--done` on one
     reference both go in.
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
@@ -661,12 +643,12 @@ def post_reply(
     ``check`` runs the reply's HTML before the page lease is taken
     (`MessageCheck`).
 
-    ``task`` titles work the reply promises and does not deliver: the reply opens
-    that promise on its thread, under the reply's own id (`tasks.promise_reading`), so
+    ``task`` titles work the reply owes and does not deliver: the reply opens that
+    task on its thread, under the reply's own id (`tasks.own_task_reading`), so
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`tasks`).
     ``gates`` names widget question ids (`widget:<id>`) gated off On Me
-    until the promise ends. ``running`` starts the newly opened promise atomically
+    until the task ends. ``running`` starts the newly opened task atomically
     in the same transaction with that status line.
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
@@ -684,16 +666,16 @@ def post_reply(
     relocation. Progress on work the agent owes says what it has in hand, so it also
     takes that work in hand with its text as the line (`tasks.start_reading`), which is
     why that text is one line: the update it addresses while that is owed, or else the
-    promise an answer opened, addressed by the update the answer answered or by the
-    promise's own message. The work reads Working beside its thread and in the page's
+    task an answer opened, addressed by the update the answer answered or by the
+    task's own message. The work reads Working beside its thread and in the page's
     status, so the user's message gets the agent's first words and its status line
-    from one write, and a promise's thread and On <agent> row show the line its work
+    from one write, and an own task's thread and On <agent> row show the line its work
     runs under. An `OwedOnly` writer's progress takes nothing in hand.
     """
     if running is not None and task is None:
         raise ValueError("running requires task")
-    promise = {"title": collapse(task)} if task is not None else {}
-    promise.update(task_fields(task_state, waiting_on, gates))
+    task_spec = {"title": collapse(task)} if task is not None else {}
+    task_spec.update(task_fields(task_state, waiting_on, gates))
     if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
         if check is not None and (markup := drawn_markup(text)):
@@ -734,7 +716,7 @@ def post_reply(
             address,
             settlement,
             ephemeral,
-            done=not (ephemeral or promise or question or failure is not None),
+            done=not (ephemeral or task_spec or question or failure is not None),
         )
         if addressed is None:
             return None
@@ -752,7 +734,7 @@ def post_reply(
             attempt=attempt,
             failure=failure,
             validate_source=validate_source,
-            promise=promise,
+            task_spec=task_spec,
             explicit_question=question,
             ephemeral=ephemeral,
             quote=quote,
@@ -765,9 +747,7 @@ def post_reply(
             drawn=drawn,
         )
         returned: list[str] = []
-        if claimed_session is None and promise and addressed.gated_decisions:
-            from leaf.agents.presence import read_work
-
+        if claimed_session is None and task_spec and addressed.gated_decisions:
             after = read_work(page_dir, page.events)
             returned = [
                 item["id"]
@@ -877,7 +857,7 @@ def _repeated_reply(
         or ("failure" in existing) != failed
         or bool(existing.get("no_reply")) != no_reply
         or (parent is not None and existing["parent"] != parent)
-        # Progress, and an answer after one that promised a task, answer nothing.
+        # Progress, and an answer after one that opened a task, answer nothing.
         or existing.get("responds") not in (None, responds)
     ):
         raise Rejected([Finding("attempt-conflict", values={"attempt": attempt})])
@@ -903,13 +883,11 @@ def _resolve_address(
     `OwedOnly` writer writes nothing instead. That is the one check on what a reply answers: a
     second reply at the newest reference goes in like the first, answering nothing
     new."""
-    from leaf.agents.presence import read_work
 
     page_dir, events = page.page_dir, page.events
     parent, responds = address.get("parent"), address.get("responds")
     work = read_work(page_dir, events)
-    owed_answers = current_answers(page_dir, events, work)
-    expected = owed_answers.get(responds)
+    expected = work.answer_by_input.get(responds)
     owed = expected is not None and expected["kind"] == "reply"
     if responds is not None and parent is None:
         if not owed:
@@ -921,31 +899,28 @@ def _resolve_address(
         parent = expected["parent"]
     assert parent is not None
     thread_id, parent = thread_addressed(page_dir, events, parent)
-    # Progress on the message that opened a promise still open takes it in hand.
+    # Progress on the message that opened a task still open takes it in hand.
     in_hand = (
         address["parent"]
         if responds is None
         and ephemeral
         and not isinstance(settlement, OwedOnly)
         and any(
-            promise["id"] == address["parent"]
-            for promise in TaskReading(events).open_promises
+            task["id"] == address["parent"] for task in work.durable.log.open_own_tasks
         )
         else None
     )
-    # A write at an input an earlier answer settled goes in, and answers nothing new.
-    answered = responds is not None and settling_answer(page_dir, events, responds)
-    answers = None if ephemeral or answered else responds
+    answers = None if ephemeral else responds
     advice: list[Finding] = []
     if responds is not None:
         thread = work.durable.threads.get(thread_id)
-        place = settle(thread).places.get(responds) if thread else None
+        places = settle(thread).places if thread else {}
+        place = places.get(responds)
         newest = work.durable.newest_inputs.get(thread_id)
-        stale = place is None or place != newest
-        if stale and isinstance(settlement, OwedOnly):
-            return None
-        if stale:
-            owed_here = thread_answer_owed(events, owed_answers, thread_id)
+        if thread is None or place is None or place != newest:
+            if isinstance(settlement, OwedOnly):
+                return None
+            owed_here = work.reply_owed(thread_id)
             held = (
                 f"{answer_command(owed_here, page_dir)} answers the thread"
                 if owed_here is not None
@@ -956,29 +931,35 @@ def _resolve_address(
             raise Rejected([Finding("superseded-reply", values=found)])
         if isinstance(settlement, OwedOnly) and not owed:
             return None
-        elif answered:
-            # The promises earlier answers at this reference opened that are still
+        # An answer since this input settled it if it named this input or a
+        # later one. A failure leaves the reference open to a successful answer.
+        if any(
+            is_answer(turn)
+            and turn["seq"] > place
+            and places.get(turn["responds"], -1) >= place
+            for turn in thread["turns"]
+        ):
+            answers = None
+            # The tasks earlier answers at this reference opened that are still
             # open: progress takes the newest in hand, and an answer that declares
             # nothing further is noted with the `leaf task status ... done` that ends each.
-            opened = {reply["id"] for reply in successful_replies(events, responds)}
-            open_promises = [
-                promise
-                for promise in TaskReading(events).open_promises
-                if promise["id"] in opened
+            opened = {turn["id"] for turn in _answer_turns(thread, responds)}
+            still_open = [
+                task for task in work.durable.log.open_own_tasks if task["id"] in opened
             ]
-            if ephemeral and open_promises:
-                in_hand = open_promises[-1]["id"]
+            if ephemeral and still_open:
+                in_hand = still_open[-1]["id"]
             advice += [
                 Finding(
-                    "promised-task",
+                    "open-own-task",
                     values={
                         "event": responds,
                         "page": str(page_dir),
-                        "task": promise["id"],
-                        "title": promise["prompt"]["text"],
+                        "task": task["id"],
+                        "title": task["prompt"]["text"],
                     },
                 )
-                for promise in open_promises
+                for task in still_open
                 if done
             ]
         elif ephemeral and owed and not isinstance(settlement, OwedOnly):
@@ -986,7 +967,7 @@ def _resolve_address(
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
         # what its thread owes owed.
-        owed = thread_answer_owed(events, owed_answers, thread_id)
+        owed = work.reply_owed(thread_id)
         if owed is not None:
             advice.append(
                 Finding(
@@ -1024,7 +1005,7 @@ def _compose_and_append(
     attempt: str | None,
     failure: str | None,
     validate_source: bool,
-    promise: dict | None,
+    task_spec: dict | None,
     explicit_question: bool | list[str],
     ephemeral: bool,
     quote: str,
@@ -1043,9 +1024,9 @@ def _compose_and_append(
     use the active revision; detaching still checks the saved source. Return the
     appended record and any checked activation for `_revision_advice` to read.
 
-    `promise` holds the fields of the promise the reply opens, its `title` and any
+    `task_spec` holds the fields of the task the reply opens, its `title` and any
     `waiting_on`, which the event carries as they are. When `running` is set, a `start`
-    event taking the newly opened promise in hand lands atomically with the reply; when
+    event taking the newly opened task in hand lands atomically with the reply; when
     `resolve` is True, a `resolve` event closes the thread atomically with the reply.
 
     `choices_owed` refuses a reply that leaves unmade a choice only the agent can
@@ -1077,17 +1058,17 @@ def _compose_and_append(
     opening = _messages(events)[thread_id]
     # Admission refuses a reply whose thread is taken back, so where the thread is
     # gone from the reading there is nothing to say of it.
-    before = build_threads(events, active_enclosing(page_dir)).get(thread_id)
+    before = active_threads(page_dir, events).get(thread_id)
     moving = bool(quote or element or part)
     widget = bool(markup) and bool(SourceDocument(markup).lf_elements)
     quiet = bool(said.get("no_reply"))
     if quiet and responds is None:
         raise Rejected([Finding("no-reply-nothing-owed", values={"thread": thread_id})])
     if ephemeral and (
-        promise or explicit_question or widget or failure or moving or detach
+        task_spec or explicit_question or widget or failure or moving or detach
     ):
         raise Rejected([Finding("ephemeral-content")])
-    if resolve and (ephemeral or promise or explicit_question):
+    if resolve and (ephemeral or task_spec or explicit_question):
         raise Rejected([Finding("resolve-with-open-work")])
     if detach and moving:
         raise Rejected([Finding("detach-with-target")])
@@ -1234,8 +1215,8 @@ def _compose_and_append(
         event["turn"] = turn
     if effective_question:
         event["question"] = effective_question
-    if promise:
-        event["task"] = promise
+    if task_spec:
+        event["task"] = task_spec
     if attempt is not None:
         event["attempt"] = attempt
     if failure is not None:
@@ -1297,7 +1278,7 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     user chose that: they end most threads with a last word and then Resolve, which
     means they are done with the thread and not that they took the word back, so
     the request stays owed (`events.updates_to_answer`) and its answer, like the result of
-    work the agent promised, brings nothing back to their list.
+    work the agent opened a task for, brings nothing back to their list.
 
     The user also chose that bringing the thread back is the agent's call
     (`skills/leaf/SOUL.md`, "Let the agent decide"), which it makes with `cmd_reopen`,
@@ -1308,8 +1289,8 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
 
     A rule that kept every message quiet would leave a question as the agent's only
     way to say it could not do what was asked. A rule keyed on the answer would
-    reopen the thread for a promised result, which names no input, and leave it
-    closed for the promise. A flag on the reply would have to be chosen before the
+    reopen the thread for the result of a task the agent opened, which names no input,
+    and leave it closed for the task. A flag on the reply would have to be chosen before the
     agent knows the thread is closed. A message that asks reopens the thread by itself, since the user
     answers a question in its thread and ends one they won't answer by resolving
     it."""
@@ -1342,7 +1323,9 @@ def post_answer(
         # A later pick or settlement may have changed what is owed since capture, so
         # the refusal names the answer owed now, or none.
         page_dir = Path(address["page"])
-        owed = current_answers(page_dir, read_events(page_dir)).get(address["action"])
+        owed = read_work(page_dir, read_events(page_dir)).answer_by_input.get(
+            address["action"]
+        )
         raise Rejected(
             [
                 Finding(
@@ -1404,7 +1387,7 @@ def fail_answer(
             raise DeliveryRefused(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
-        answer = current_answers(page_dir, page.events).get(responds)
+        answer = read_work(page_dir, page.events).answer_by_input.get(responds)
     if answer is not None and answer["kind"] == "status":
         return _fail_page_action_answer(
             page_dir, responds, failure, claimed_session, fence
@@ -1437,7 +1420,7 @@ def _fail_page_action_answer(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         events = page.events
-        answer = current_answers(page_dir, events).get(responds)
+        answer = read_work(page_dir, events).answer_by_input.get(responds)
         if answer is None or (fence is not None and not fence(page)):
             return None
         [update] = [event for event in events if event["id"] == responds]
@@ -1564,7 +1547,7 @@ def _folding_summaries(page_dir: Path, events: list, message: str) -> list[Findi
     thread = thread_names(events).get(message)
     if thread is None:
         return []
-    threads = build_threads(events, active_enclosing(page_dir))
+    threads = active_threads(page_dir, events)
     return [
         Finding(
             "edit-under-summary",

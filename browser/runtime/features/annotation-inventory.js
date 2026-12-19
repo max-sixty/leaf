@@ -85,7 +85,7 @@ import {
   isWorkflowProgress,
   progressFace,
   strongestWorkflow,
-  promiseWord,
+  ownTaskWord,
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
@@ -97,8 +97,8 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { questionPlace, workAtom, readWork } from "../records/questions/place.js";
-import { hasSource, isTask } from "../state/questions/source.js";
+import { questionPlace, workAtom, readWork } from "../records/work/place.js";
+import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -745,7 +745,7 @@ export function createAnnotationInventory({
         );
       }
     }
-    // A widget's question has a place on the page (records/questions/place.js); the rest
+    // A widget's question has a place on the page (records/work/place.js); the rest
     // have no node.
     for (const item of reading.work.user) {
       const id = item.id;
@@ -900,32 +900,32 @@ export function createAnnotationInventory({
     // with the line of the start running on it, or as an open task under its title.
     // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
-    for (const promise of reading.work.all) {
-      if (!isTask(promise) || promise.source.kind !== "promise") continue;
-      if (promise.state === "ended") continue;
-      const { subject } = promise.source;
+    for (const task of reading.work.all) {
+      if (!isTask(task) || task.source.kind !== "task") continue;
+      if (task.state === "ended") continue;
+      const { subject } = task.source;
       if (
         (subject.kind !== "widget" && subject.kind !== "element") ||
-        Number(promise.revision) > Number(reading.revision)
+        Number(task.revision) > Number(reading.revision)
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
       const target = byId(subject.id);
       // The start on it, standing or stopped.
-      const line = promise.start ?? null;
-      const title = promise.prompt.text ?? "";
-      const word = promiseWord(promise);
-      const account = [promise.agent, line?.text ?? title].filter(Boolean).join(" · ");
+      const line = task.start ?? null;
+      const title = task.prompt.text ?? "";
+      const word = ownTaskWord(task);
+      const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
-        id: `task:${promise.id}`,
+        id: `task:${task.id}`,
         // A start running on it is the agent at work there (margin-bars.js); a turn
         // waiting on a terminal dialog pauses the work bar, as a workflow does.
-        atWork: promise.state === "running" && promise.reason === null,
+        atWork: task.state === "running" && task.reason === null,
         text: labelWords(account),
         subject: labelWords(account),
         words: [
-          ...(promise.agent ? [`${promise.agent} · `] : []),
+          ...(task.agent ? [`${task.agent} · `] : []),
           agentSays(labelWords(line?.text ?? title)),
         ],
         workflowFace: Object.freeze({

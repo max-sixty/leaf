@@ -1393,7 +1393,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "ready"
     assert site_page.served_claim(page) == {
         "publication": {"agent": "Agent"},
-        "promised": False,
+        "ownTask": False,
         "sessionAlive": None,
         "listening": False,
     }

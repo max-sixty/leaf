@@ -793,7 +793,7 @@ def _plan_error(event: dict, readings) -> Finding | None:
     holds (`plans.plan_error`)."""
     if event["kind"] != "plan":
         return None
-    return plan_error(event, readings.log.promises, readings.work.plan_ids)
+    return plan_error(event, readings.log.own_tasks, readings.work.plan_ids)
 
 
 def _activation_error(view, event: dict) -> Finding | None:

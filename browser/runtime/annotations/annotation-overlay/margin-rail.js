@@ -285,7 +285,7 @@ function markerName(entry       , place              ) {
   // A workflow item says what the work is about, which its target's title doesn't,
   // without the workflow's word, which the face says.
   const subject = lone?.subject ?? inlineText(entry.title);
-  // A lone item's own words, such as a promise's title, which its subject does not say.
+  // A lone item's own words, such as an own task's title, which its subject does not say.
   const own = lone?.label ?? null;
   const said = own && !subject.includes(own) ? `, ${own}` : "";
   const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;

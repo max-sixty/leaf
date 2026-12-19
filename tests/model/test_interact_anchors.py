@@ -38,7 +38,7 @@ from interact_support import (
     with_modules,
 )
 
-from leaf.agents.delivery import current_answers
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
@@ -480,8 +480,8 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert says() == (None, None)
 
 
-def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_dir):
-    """The agent answers a request the user resolved its thread over with a promise,
+def test_the_result_of_an_own_task_stays_in_the_thread_the_user_closed(page_dir):
+    """The agent answers a request the user resolved its thread over with a task of its own,
     and later with the result at the same reference, which names no input. Both go
     into the thread without reopening it."""
     root = append_carried_log_record(
@@ -575,7 +575,10 @@ def test_a_section_handed_a_delivered_move_names_the_option_for_one(page_dir):
     )
     events = events_model.read_events(page_dir)
     pressed = next(event for event in events if event["kind"] == "action")
-    assert current_answers(page_dir, events)[pressed["id"]]["responds"] == pressed["id"]
+    assert (
+        read_work(page_dir, events).answer_by_input[pressed["id"]]["responds"]
+        == pressed["id"]
+    )
     mistaken = leaf(
         "thread",
         "reply",

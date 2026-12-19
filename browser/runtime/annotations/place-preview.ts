@@ -70,9 +70,9 @@ import type { View } from "effect/ui";
 import { kindWord, leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { questionEnding } from "../records/questions/answer.js";
-import { readWork } from "../records/questions/place.js";
+import { readWork } from "../records/work/place.js";
 import { readAtom } from "../base/state-atom.js";
-import { hasSource } from "../state/questions/source.js";
+import { hasSource } from "../state/work/source.js";
 import {
   drawsWithin,
   excerpt,

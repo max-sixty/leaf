@@ -109,7 +109,7 @@ import { answeredInWords } from "../questions/model.js";
 import {
   threadLeading,
   inHand,
-  promiseWord,
+  ownTaskWord,
   workflowWord,
   hasWorkflowLine,
 } from "./workflow.js";
@@ -248,10 +248,10 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // here, while no answer has come. Its words are the line the agent last gave for that
 // work, which is the request's state (a start, `tasks.py`), so they agree with the
 // page's status and the agent's On count. The work is read from the thread's workflows
-// and promises, not from whose turn the thread is, since the agent can be working on one
-// message while a question in the same thread waits on the user. A message's work speaks
-// before a promise's, and
-// a proactive progress message, which takes no request in hand, gives its own words.
+// and the agent's own tasks, not from whose turn the thread is, since the agent can be
+// working on one message while a question in the same thread waits on the user. A
+// message's work speaks before an own task's, and a proactive progress message, which
+// takes no request in hand, gives its own words.
 // `live` while the work runs; work whose turn ended or went stale without an answer
 // says so beside its last line. It stands where those words were said, at `position`,
 // the original log position (`facePlaces`): as the face of the step there, or as a
@@ -275,12 +275,12 @@ function workingMessage(
       STOPPED.has(workflow.reason) &&
       Boolean(workflow.detail),
   );
-  // The line of the start on a promise of the agent's on the thread: one running, else
-  // one that stopped or went quiet, which keeps the line it last said.
-  const promises = thread.tasks.filter((item) => item.source.kind === "promise");
-  const promised = promises.find(inHand)?.start ?? null;
-  const stoppedPromise =
-    promises.find((item) => item.state === "stalled" && item.start) ?? null;
+  // The line of the start on a task the agent opened itself on the thread: one running,
+  // else one that stopped or went quiet, which keeps the line it last said.
+  const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
+  const ownStart = ownTasks.find(inHand)?.start ?? null;
+  const stoppedOwnTask =
+    ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
   type Step = {
     words: string;
     position: number;
@@ -307,10 +307,10 @@ function workingMessage(
       }
     : running
       ? progressStep
-      : promised
+      : ownStart
         ? {
-            words: promised.text,
-            position: promised.seq,
+            words: ownStart.text,
+            position: ownStart.seq,
             live: true,
             condition: null,
             agent: null,
@@ -323,12 +323,12 @@ function workingMessage(
               condition: workflowWord(stopped, agent),
               agent: stopped.agent,
             }
-          : stoppedPromise?.start
+          : stoppedOwnTask?.start
             ? {
-                words: stoppedPromise.start.text,
-                position: stoppedPromise.start.seq,
+                words: stoppedOwnTask.start.text,
+                position: stoppedOwnTask.start.seq,
                 live: false,
-                condition: promiseWord(stoppedPromise),
+                condition: ownTaskWord(stoppedOwnTask),
                 agent: null,
               }
             : progressStep;
@@ -336,23 +336,23 @@ function workingMessage(
     return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
-  // A workflow's detail is explicit agent work text linked to its exact input. A
-  // promise's line can be user-authored, so it supplies no reply visibility evidence.
+  // A workflow's detail is explicit agent work text linked to its exact input. An own
+  // task's line can be user-authored, so it supplies no reply visibility evidence.
   const work = runningLine?.detail
     ? runningLine
-    : !running && !promised
+    : !running && !ownStart
       ? stopped
       : null;
   const progress =
-    !work && (running || (!promised && !stopped && !stoppedPromise))
+    !work && (running || (!ownStart && !stopped && !stoppedOwnTask))
       ? pending.at(-1)
       : null;
   // Date the words being shown, rather than another message or the workflow's
-  // liveness condition: the agent's last word on the item, its start's moment where a
-  // promise's start is the line. So the open thread dates On it here, once, and the words
-  // On it stands beside there carry no age of their own (`workflow.datedWords`).
+  // liveness condition: the agent's last word on the item, its start's moment where an
+  // own task's start is the line. So the open thread dates On it here, once, and the
+  // words On it stands beside there carry no age of their own (`workflow.datedWords`).
   const timestamp =
-    work?.ts ?? progress?.timestamp ?? (!running && promised ? promised.ts : null);
+    work?.ts ?? progress?.timestamp ?? (!running && ownStart ? ownStart.ts : null);
   const feedback: WorkingMessage["feedback"] = work?.input
     ? {
         input_id: work.input,
@@ -390,24 +390,24 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   const label = resolved ? word : "Resolve thread";
   const leading = threadLeading(thread, agent);
   // An answer says what it leaves (a question, `--task`); its head says so while that
-  // stands: a question the user still owes words to, a promise still open on the
-  // thread, in the word every other surface gives that promise (`promiseWord`). The
-  // promise keeps the reply's id (`tasks.promise_reading`), and its word opens the
-  // promise's row in On <agent> (messages.js).
+  // stands: a question the user still owes words to, or a task the agent opened itself
+  // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
+  // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
+  // task's row in On <agent> (messages.js).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
       .map((item) => item.message),
   );
-  const openPromises = new Map(
+  const openOwnTasks = new Map(
     thread.tasks
-      .filter((item) => item.source.kind === "promise" && item.state !== "ended")
-      .map((promise) => [promise.id, promise]),
+      .filter((item) => item.source.kind === "task" && item.state !== "ended")
+      .map((task) => [task.id, task]),
   );
   const leaves = (message: ThreadRecord["msgs"][number]) => {
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
-    const promise = message.task ? openPromises.get(message.id) : undefined;
-    return promise ? { word: promiseWord(promise), task: promise.id } : null;
+    const task = message.task ? openOwnTasks.get(message.id) : undefined;
+    return task ? { word: ownTaskWord(task), task: task.id } : null;
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

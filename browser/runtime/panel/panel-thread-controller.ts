@@ -28,7 +28,7 @@ import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
-import { questionPlace, readWork, workAtom } from "../records/questions/place.js";
+import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";

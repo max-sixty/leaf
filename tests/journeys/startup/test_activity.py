@@ -238,9 +238,9 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     # The answer responds to the follow-up, whose line goes with it.
     expect(view.locator(".lf-msg-sending")).to_have_count(0)
 
-    # Once the answer has settled the input, renewed work is promised in a new
+    # Once the answer has settled the input, renewed work opens a task in a new
     # thread reply rather than opened without a message.
-    promised = CliRunner().invoke(
+    tasked = CliRunner().invoke(
         cli_model.cli,
         [
             "thread",
@@ -253,7 +253,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
             "Re-run against the rolling deploy",
         ],
     )
-    assert promised.exit_code == 0, promised.output
+    assert tasked.exit_code == 0, tasked.output
     working(d, "re-running it against the rolling deploy", subject=held)
     told(page)
     expect(held_workflow).to_have_count(0)

@@ -836,7 +836,6 @@ function renderRow(
       h.div.class("lf-fleet-row-sub").children(
         h.span
           .class("lf-fleet-sub-text")
-          .attr("data-lf-reason", subtitle.reason ? "" : undefined)
           .attr(
             "data-lf-voice",
             subtitle.voice === "interface" ? undefined : subtitle.voice,
@@ -900,7 +899,7 @@ function renderRow(
       h.div.class("lf-fleet-parked-bar").children(
         selectBtn,
         h.button
-          .attrs(pressAttributes("inline", "lf-fleet-unpark-btn"))
+          .attrs(pressAttributes("word", "lf-fleet-unpark-btn"))
           .attr("disabled", exhibit ? "" : undefined)
           .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))
           .children("Unpark"),
@@ -1050,7 +1049,7 @@ function renderPopoverContent(
     ),
     h.div.class("lf-fleet-pop-foot").children(
       h.button
-        .attrs(pressAttributes("inline", "lf-fleet-pop-act"))
+        .attrs(pressAttributes("word", "lf-fleet-pop-act"))
         .attrs({ popovertarget: popId, popovertargetaction: "hide" })
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))

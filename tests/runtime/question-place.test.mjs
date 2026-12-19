@@ -4,11 +4,7 @@ import { placeThreads } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import {
-  questionPlace,
-  readWork,
-  subjectPlace,
-} from "/runtime/records/questions/place.js";
+import { questionPlace, readWork, subjectPlace } from "/runtime/records/work/place.js";
 import {
   pendingPlacement,
   placedThread,
@@ -24,7 +20,7 @@ import {
   isTask,
   questionContexts,
   questionPlaceNames,
-} from "/runtime/state/questions/source.js";
+} from "/runtime/state/work/source.js";
 import { servedOnListRow, servedState, servedThread } from "../served.mjs";
 
 // A list of questions with the indexes the page's inventory publishes.
@@ -338,7 +334,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     await import("/runtime/state/widget-output.js");
   const { declareContainerScope, keyLocation } =
     await import("/runtime/dom/keyboard/key-location.js");
-  const { questionScope } = await import("/runtime/state/questions/source.js");
+  const { questionScope } = await import("/runtime/state/work/source.js");
   const { registry } = documentRuntime;
   const roots = { held: null, arriving: null };
   const parse = (/** @type {string} */ markup, scope) => {

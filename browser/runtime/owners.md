@@ -160,7 +160,7 @@ where a package answers with the browser's own call instead.
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
-| A workflow's word, and its progress face on a control; an open task's word                            | `records/thread/workflow.js` `workflowWord`, `progressFace`, `promiseWord`             |
+| A workflow's word, and its progress face on a control; an open task's word                            | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`             |
 | Whose turn a thread is, where it stands and its leading record's word                                 | `records/thread/workflow.js` `threadLeading`                                           |
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                   | `features/margin-model.js` `threadMarks`                                               |
@@ -196,9 +196,9 @@ where a package answers with the browser's own call instead.
 | Which message drafts hold words or a drawing, for every view of drafts                                | `records/drafts.js` `draftsAtom`                                                       |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | The draft a text field holds, which an error about that draft covers                                  | `records/draft-editors.js` `draftIn`                                                   |
-| Which questions a region of the page holds                                                            | `records/questions/place.js` `readWork`                                                |
+| Which questions a region of the page holds                                                            | `records/work/place.js` `readWork`                                                     |
 | Latest undoable user widget action standing in a region of the page                                   | `records/undo.js` `readUndo`                                                           |
-| The element a widget's question answers at                                                            | `records/questions/place.js` `questionSource`                                          |
+| The element a widget's question answers at                                                            | `records/work/place.js` `questionSource`                                               |
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |

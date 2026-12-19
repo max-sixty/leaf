@@ -7,7 +7,6 @@ from leaf.log.action_words import ActionWords, RevisionReader
 from leaf.log.events import UndoReading, is_reaction_chip, updates_to_answer
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
-from leaf.log.thread_context import thread_memberships
 from leaf.records.activity import start_holds
 from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
@@ -45,7 +44,7 @@ def _view_threads(
     and the record stands on the agent's. A waiting update whose owed inputs are all
     inline reaction chips (`events.is_reaction_chip`) — with no owed thread-widget
     action sharing the batch — stays quiet while queued so a nod on a reply shows no
-    "Queued" chrome and never hides an open promise on the same thread; once running or
+    "Queued" chrome and never hides an open own task on the same thread; once running or
     stalled it speaks as usual. `records` are the questions and tasks of the view these
     threads are served in, so a pinned revision's threads take the leading record its
     own vocabulary reads; the tasks among them stand as `activity` read them."""
@@ -116,7 +115,7 @@ def browser_state(
 
     active_starts = {
         start["seq"]
-        for item in work.activity["promises"]
+        for item in work.activity["own_tasks"]
         if item["state"] == "running" and (start := item["start"])
     } | {
         start["seq"]
@@ -194,12 +193,7 @@ def browser_state(
         "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
-            for identity, threads in thread_memberships(
-                events,
-                durable.thread.thread_by_name,
-                durable.thread.thread_by_widget,
-                active_page.within,
-            ).items()
+            for identity, threads in durable.memberships.items()
             if threads
         },
         "version_notes": {

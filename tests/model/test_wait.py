@@ -36,7 +36,7 @@ from interact_support import (
     receive_through,
     record_claim,
     said,
-    served_promises,
+    served_own_tasks,
     serving,
     stamp_version,
     vendored_at_another_protocol,
@@ -49,6 +49,7 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -250,7 +251,7 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         events_model.read_events(page_dir), event["id"]
     ) == [reply]
     assert set(
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
+        read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     ) == {"c2"}
 
 
@@ -268,7 +269,7 @@ def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     _, _, shown = delivered(capsys)
     assert [event["id"] for event in shown] == ["c1"]
     assert handed_over(page_dir) == before
-    [task] = served_promises(page_state(page_dir)["browser"])
+    [task] = served_own_tasks(page_state(page_dir)["browser"])
     assert task["start"]["text"] == "running the browser suite"
 
 

@@ -56,6 +56,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
+from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -101,7 +102,7 @@ def left_owed_ids(page_dir: Path) -> list[str]:
         return []
     return (
         [item["input"] for item in left.updates]
-        + [promise["id"] for promise in left.promises]
+        + [own_task["id"] for own_task in left.own_tasks]
         + [item["id"] for item in left.running]
     )
 
@@ -1928,7 +1929,7 @@ def test_a_start_stands_through_a_turn_that_ends_with_no_stop(
     assert left_owed_ids(claimed) == [asked["id"]]
 
 
-@pytest.mark.parametrize("kind", ["update", "promise"])
+@pytest.mark.parametrize("kind", ["update", "task"])
 def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     claimed, interactive, monkeypatch, capsys, kind
 ):
@@ -1976,7 +1977,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     monkeypatch.setattr(
         hook_transport_model, "pick_up_acknowledged", lambda *_args, **_kw: None
     )
-    if kind == "promise":
+    if kind == "task":
         turn()
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None and owed in woke
@@ -2004,7 +2005,7 @@ def test_a_reminder_a_superseded_watch_recorded_is_still_said(
     in that moment still says it: its successor, reading the reminder given, would
     say nothing."""
     serving(claimed, 1)
-    promise = append_carried_log_record(
+    own_task = append_carried_log_record(
         claimed,
         {
             "kind": "task",
@@ -2022,7 +2023,7 @@ def test_a_reminder_a_superseded_watch_recorded_is_still_said(
 
     monkeypatch.setattr(session_model, "record_reminder", superseded)
     woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and promise in woke
+    assert woke is not None and own_task in woke
     assert left_owed_ids(claimed) == []
 
 
@@ -2033,7 +2034,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     over is told at its first prompt of a waiting task nothing has in hand, though
     the page's last owner was reminded of it and left it."""
     serving(claimed, 1)
-    promise = append_carried_log_record(
+    own_task = append_carried_log_record(
         claimed,
         {
             "kind": "task",
@@ -2046,7 +2047,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     woke = hooks_model.cmd_watch(
         "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
     )
-    assert woke is not None and promise in woke
+    assert woke is not None and own_task in woke
 
     drop_claim(claimed)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
@@ -2054,7 +2055,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s2"}
     )
-    assert promise in capsys.readouterr().out
+    assert own_task in capsys.readouterr().out
 
 
 def test_a_start_written_before_the_page_was_held_is_asked_about_once(
@@ -2078,22 +2079,22 @@ def test_a_start_written_before_the_page_was_held_is_asked_about_once(
         ],
     )
     assert created.exit_code == 0, created.output
-    promise = json.loads(created.output.strip().splitlines()[-1])["id"]
+    own_task = json.loads(created.output.strip().splitlines()[-1])["id"]
     claim_page(page_dir)
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
 
-    assert left_owed_ids(page_dir) == [promise]
+    assert left_owed_ids(page_dir) == [own_task]
     # A prompt that lists the task spends no check.
     hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(promise) in capsys.readouterr().out
+    assert _running_listed(own_task) in capsys.readouterr().out
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
-    assert left_owed_ids(page_dir) == [promise]
+    assert left_owed_ids(page_dir) == [own_task]
     woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and f"marked running: {promise}" in woke
+    assert woke is not None and f"marked running: {own_task}" in woke
     hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(promise) in capsys.readouterr().out
+    assert _running_listed(own_task) in capsys.readouterr().out
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     assert left_owed_ids(page_dir) == []
@@ -2519,9 +2520,9 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         page.take_claim(claude_code_model.ClaudeCodeHarness("s2", "Claude"))
     assert (
         "ref"
-        not in delivery_model.current_answers(
-            claimed, events_model.read_events(claimed)
-        )[asked["id"]]
+        not in read_work(claimed, events_model.read_events(claimed)).answer_by_input[
+            asked["id"]
+        ]
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
     fresh = [

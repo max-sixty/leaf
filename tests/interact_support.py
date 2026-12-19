@@ -56,6 +56,7 @@ from leaf.agents import codex as codex_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -818,9 +819,8 @@ def stamp_version(d, text="stamped"):
     return cmd_stamp(d, text)
 
 
-def let_a_pick_settle_a_thread(page_dir, thread):
-    """Declare `resolves` on `lf-options` and point the page's `picks` group at
-    `thread`, before the page is stamped.
+def answered_pick(page_dir):
+    """Open a thread and settle it with a pick of the first option.
 
     A settling answer rests on its widget and on the ids that widget's detail
     names inside itself, so a version rewriting one of those takes the answer
@@ -840,13 +840,52 @@ def let_a_pick_settle_a_thread(page_dir, thread):
     # answer owes no version of its own and only the thread is left to settle.
     source = page_dir / "index.html"
     source.write_text(
-        source.read_text()
-        .replace(PICKS_GROUP, f'<lf-options id="picks" resolves="{thread}">')
-        .replace(
+        PICKS_PAGE.replace(
+            PICKS_GROUP, '<lf-options id="picks" resolves="which">'
+        ).replace(
             '<lf-option id="flag-first" label="Flag first">',
             '<lf-option id="flag-first" label="Flag first" selected>',
         )
     )
+    opened = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "id": "which",
+            "author": "user",
+            "text": "which of these?",
+            "anchor": {"element": "picks"},
+        },
+    )
+    stamp_version(page_dir)
+    answered = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "picks",
+            "verb": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    return opened, answered
+
+
+def record_pick_revision(page_dir, rewritten):
+    # Rewriting the option they picked retracts the pick: the thing they chose is
+    # not the thing on the page any more. Leaving it alone is the other arm.
+    note = {
+        "kind": "version",
+        "author": "agent",
+        "version": 2,
+        "revision": 2,
+        "text": "rewrote the first option" if rewritten else "tidied the prose",
+    }
+    if rewritten:
+        note["restated"] = ["flag-first"]
+    append_carried_log_record(page_dir, note)
 
 
 def stamp(d, text="stamped"):
@@ -966,8 +1005,8 @@ def served_thread(browser: dict) -> dict:
 def served_questions(browser: dict, *, page: bool = False) -> dict:
     """The questions the one view `browser` serves, by the selections
     `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's promises
-    `served_promises`."""
+    The tasks the user's updates open are `served_updates`, and the agent's own
+    `served_own_tasks`."""
     [view] = browser["views"].values()
     return collection(
         [item for item in view["questions"] if (item["thread"] is None) == page]
@@ -981,20 +1020,20 @@ def served_updates(browser: dict) -> list[dict]:
     return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
-def served_promises(browser: dict) -> list[dict]:
-    """The agent's promises, open and ended, as the one view `browser` serves them
+def served_own_tasks(browser: dict) -> list[dict]:
+    """The agent's own tasks, open and ended, as the one view `browser` serves them
     (`tasks`)."""
     [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "promise"]
+    return [item for item in view["tasks"] if item["source"]["kind"] == "task"]
 
 
-def open_promises(state: dict) -> list[dict]:
-    """The promises the agent still owes among an agent-facing state's `tasks`, as
+def open_own_tasks(state: dict) -> list[dict]:
+    """The own tasks the agent still owes among an agent-facing state's `tasks`, as
     `page state` prints them for the page, a thread or a widget."""
     return [
         item
         for item in state["tasks"]
-        if item["source"]["kind"] == "promise" and item["state"] != "ended"
+        if item["source"]["kind"] == "task" and item["state"] != "ended"
     ]
 
 
@@ -1347,7 +1386,6 @@ def owed_answers(page_dir):
     """The answers the page's agent owes (`activity.answers`), as the hooks and
     `leaf page close` read them: each the workflow of the input its task names, with
     the task's id as `task` and the owed `answer`."""
-    from leaf.agents.presence import read_work
 
     return read_work(page_dir, events_model.read_events(page_dir)).answers
 
@@ -1954,7 +1992,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
                     task["id"]
                     for task in TaskReading(
                         events_model.read_events(page_dir)
-                    ).open_promises
+                    ).open_own_tasks
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -1981,7 +2019,7 @@ def end_work(page_dir):
     so nothing the agent opened for itself is in hand any more."""
     from leaf.records.tasks import TaskReading
 
-    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
+    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -2000,7 +2038,7 @@ def end_work_on(page_dir, subject):
     from leaf.records.work import page_subject
 
     named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
+    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
@@ -2039,7 +2077,7 @@ def working(page_dir, line, subject="page"):
     task = next(
         (
             task
-            for task in TaskReading(log_model.read_events(page_dir)).open_promises
+            for task in TaskReading(log_model.read_events(page_dir)).open_own_tasks
             if task["source"]["subject"] == named
         ),
         None,
@@ -2931,7 +2969,7 @@ def delivered_ref(page_dir: Path, input_id: str) -> str:
     """The `answer.ref` the page's log recorded for a received input, checked to
     resolve to that input in its delivery's envelope."""
     events = events_model.read_events(page_dir)
-    ref = delivery_model.current_answers(page_dir, events)[input_id]["ref"]
+    ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
     assert delivery_model.answer_address(ref)["input"]["id"] == input_id
     return ref
 

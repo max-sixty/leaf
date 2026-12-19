@@ -44,7 +44,7 @@ The table lists each fact the fold reads, and when it stops being believed.
 
 Activity says where the agent's side of the page stands (`activity.py`): `state` is
 `running`, `stalled`, `waiting`, or `idle` once no current work is owed (including
-pages whose only open promises are `later`). A `stalled` reading adds a `reason`
+pages whose only open own tasks are `later`). A `stalled` reading adds a `reason`
 (`stopped`, `quiet`, or `undelivered`), and `intervention` names the operational action
 asked of the user (`terminal`, `nudge`, `reclaim`, or `null`), independent of On Me.
 Beside it, `presence` says whether anyone is there to take input: `here`, `away`
@@ -207,11 +207,11 @@ tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and
   holds pending input or isn't a preview, and, where no watch follows the turn, for each
-  update's task no start holds (`activity.turn_answers`), open promise not currently
-  running (`activity.due_promises`), and item marked running the running check hasn't
+  update's task no start holds (`activity.turn_answers`), open own task not currently
+  running (`activity.due_own_tasks`), and item marked running the running check hasn't
   asked about (`activity.marked_running`). Where a watch follows the turn, the turn ends
   on its answer, and the watch wakes a turn of its own for what it left.
-- A wake for an update's task, an open promise or the running check is a reminder, given
+- A wake for an update's task, an open own task or the running check is a reminder, given
   once since the item last moved (`wake.left_owed`); a restatement of an item already
   running is no move. The wake's own words name the item and what the agent can do
   about it, and whatever gives the reminder records it, so no disagreement between the

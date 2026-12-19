@@ -26,6 +26,7 @@ from leaf.base.standing import collection
 from leaf.log.events import build_threads, thread_structure
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.log.questions import apply_task_gates, thread_question_readings
+from leaf.log.thread_context import thread_memberships
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
 from leaf.records.tasks import TaskReading
@@ -55,7 +56,7 @@ class WorkReading:
     @cached_property
     def page(self) -> PageReading | None:
         """The revision's page reading beside the log, folded on first use, so a
-        reader of the promises or the thread markup alone folds no page."""
+        reader of the own tasks or the thread markup alone folds no page."""
         return self._read_page() if self._read_page is not None else None
 
     @cached_property
@@ -89,6 +90,16 @@ class WorkReading:
         return thread_markup_reading(self.events, self.registry, self.structure)
 
     @cached_property
+    def memberships(self):
+        """Map each event id to every thread whose history it changes."""
+        return thread_memberships(
+            self.events,
+            self.thread.thread_by_name,
+            self.thread.thread_by_widget,
+            self.within,
+        )
+
+    @cached_property
     def thread_questions(self) -> list[dict]:
         return thread_question_readings(
             self.events,
@@ -100,7 +111,7 @@ class WorkReading:
     @cached_property
     def questions(self) -> dict:
         """What waits on the user: each page widget's, thread widget's and message's
-        question, as a `standing.collection`, with the promises' gates applied."""
+        question, as a `standing.collection`, with the own tasks' gates applied."""
         records = [
             dict(record)
             for record in (
@@ -108,7 +119,7 @@ class WorkReading:
                 *self.thread_questions,
             )
         ]
-        apply_task_gates(records, self.log.open_promises)
+        apply_task_gates(records, self.log.open_own_tasks)
         return collection(records)
 
     @cached_property
@@ -154,7 +165,7 @@ class WorkReading:
 
     def plan(self, tasks: list[dict]) -> dict | None:
         """The plan in force, its steps reading this reading's questions and the page's
-        `tasks`, the updates' and the promises, standing as `activity` reads them."""
+        `tasks`, the updates' and the agent's own, standing as `activity` reads them."""
         return plan_reading(
             self.events, self.structure.withdrawn, [*self.questions["all"], *tasks]
         )

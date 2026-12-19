@@ -171,9 +171,11 @@
 // Its moves in that frame stand only where Chrome reports painting them, as every move
 // did before runs. A scroll moves a landmark on screen and not in layout, and these
 // comparisons read a move as the landmark's own where both its screen and its layout
-// positions changed. In a frame that scrolls, the two can change for different
-// reasons: a sticky track whose own scroller scrolls as the page scrolls past it
-// moves on screen by its scroll and in layout by its sticking. Chrome removes
+// positions changed by more than the credits explain. In a frame that scrolls, the two
+// can change for different reasons: a sticky track whose own scroller scrolls as the
+// page scrolls past it moves on screen by its scroll and in layout by its sticking, and
+// words in a scroller an animation shrinks move in layout with the box and on screen by
+// the scroll that keeps their end in view (`uncredited`). Chrome removes
 // scrolling from what it reports. Scroll anchoring, holding the page still as content
 // above grows, changes the root's offset too, so it puts every landmark the root holds
 // on Chrome's report for that frame.
@@ -4528,6 +4530,14 @@
     width: rect.width,
     height: rect.height,
   });
+  // Whether a landmark moved, in layout (`laid`) and on screen (`drawn`), by a pixel more
+  // than the credits explain in each. Layout coordinates remove scrolling, so there the
+  // animation credit alone answers for a landmark an animated box carries while its
+  // scroller scrolls.
+  const uncredited = (laid, drawn, scroll, motion) =>
+    Math.abs(laid) >= 1 &&
+    Math.abs(laid - motion) >= 1 &&
+    Math.abs(drawn - scroll - motion) >= 1;
   // Compares each protected node read at frame `to` with its reading at the frame
   // `from` gives it, crediting `animations` across them, less the displacement
   // `permitted` holds for it, and keeps each uncredited move of a node `judged` accepts
@@ -4654,14 +4664,20 @@
             continue;
           const x =
             carriedBy(previousRect, currentRect, "x") !== 0 &&
-            Math.abs(layoutLeft - nextLeft) >= 1 &&
-            Math.abs(
-              currentRect.left - previousRect.left - scroll.left - motion.left,
-            ) >= 1;
+            uncredited(
+              nextLeft - layoutLeft,
+              currentRect.left - previousRect.left,
+              scroll.left,
+              motion.left,
+            );
           const y =
             carriedBy(previousRect, currentRect, "y") !== 0 &&
-            Math.abs(layoutTop - nextTop) >= 1 &&
-            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
+            uncredited(
+              nextTop - layoutTop,
+              currentRect.top - previousRect.top,
+              scroll.top,
+              motion.top,
+            );
           if (!x && !y) continue;
           const fromPaint = paintState(node, previousRect, around[before].at);
           const toPaint = paintState(node, drawnRect, around[after].at);
@@ -4931,12 +4947,15 @@
       const motion = animationMotion(node, typing.at, painted, typing.moving);
       const x =
         carriedBy(before, after, "x") !== 0 &&
-        Math.abs(from.left - to.left) >= 1 &&
-        Math.abs(after.left - before.left - scroll.left - motion.left) >= 1;
+        uncredited(
+          to.left - from.left,
+          after.left - before.left,
+          scroll.left,
+          motion.left,
+        );
       const y =
         carriedBy(before, after, "y") !== 0 &&
-        Math.abs(from.top - to.top) >= 1 &&
-        Math.abs(after.top - before.top - scroll.top - motion.top) >= 1;
+        uncredited(to.top - from.top, after.top - before.top, scroll.top, motion.top);
       if (!x && !y) continue;
       const field = name(typing.field),
         place = name(node);

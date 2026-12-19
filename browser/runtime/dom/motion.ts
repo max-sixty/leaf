@@ -97,6 +97,10 @@ export function playMotion(
     ...(pseudoElement ? { pseudoElement } : {}),
   });
   active.add(played);
+  // It fills before its start too: Chrome can resolve an animation's start time a
+  // fraction of a millisecond after the frame that first draws it, and without that fill
+  // the frame would draw the element at its destination, the next one back at the first
+  // keyframe.
   // Hold the last frame until the caller's direct `finished.then(cleanup)` has made
   // that frame true in DOM/CSS, then release the effect. The extra microtask is the
   // ordering: our reaction was registered first, so cancelling in it would expose the
@@ -242,25 +246,21 @@ export function unfoldBlock(
   return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
 }
 
-/** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
- *  `active` for reduced motion. It fills backwards: Chrome can resolve an animation's
- *  start time a fraction of a millisecond after the frame that first draws it, and an
- *  animation without fill applies no effect before its start, so that frame would draw
- *  the element at its destination and the next one back at the first keyframe. */
+/** A `playMotion` whose owner restores its box's resting state as it ends. `onEnd` runs
+ *  once the animation finishes or is cancelled. A finished one still holds its last
+ *  frame then, so nothing lays the element out at rest while the state `onEnd` clears
+ *  still stands. */
 export function tweenMotion(
   el: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
   { duration, easing }: { duration: number; easing: string },
   onEnd?: (anim: Animation) => void,
 ): Animation | null {
-  if (!motionPlays() || duration <= 0) return null;
-  const anim = el.animate(keyframes, { duration, easing, fill: "backwards" });
-  active.add(anim);
-  const done = () => {
-    active.delete(anim);
-    onEnd?.(anim);
-  };
-  anim.finished.then(done, done);
+  const anim = duration > 0 ? playMotion(el, keyframes, { duration, easing }) : null;
+  if (anim && onEnd) {
+    const done = () => onEnd(anim);
+    anim.finished.then(done, done);
+  }
   return anim;
 }
 
@@ -293,10 +293,7 @@ export function createHeightTransition(
   const clear = () => {
     const anim = current;
     current = null;
-    if (anim) {
-      active.delete(anim);
-      anim.cancel();
-    }
+    anim?.cancel();
     if (target !== null) {
       target = null;
       onTarget?.(null);
@@ -330,7 +327,6 @@ export function createHeightTransition(
       if (current) {
         const prev = current;
         current = null;
-        active.delete(prev);
         prev.cancel();
       }
       const to = elementBorderFrame(el).height;

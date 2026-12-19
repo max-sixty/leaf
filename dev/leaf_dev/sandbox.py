@@ -243,11 +243,15 @@ def claude_home(path: Path) -> Path:
     """Make `path` a home (`HOME`) holding the host's Claude Code login, so a Claude
     Code child run under it reads none of the host's settings, plugins, hooks,
     instructions or sessions. A macOS login is in the keychain, which the home
-    links to; elsewhere it is a copy of the host's credentials."""
+    links to; elsewhere it is a copy of the host's credentials. Its settings take
+    another process's message straight in, since a headless child that bypasses
+    permissions drops Leaf's wake otherwise
+    (`claude_code.message_claude_code_session`)."""
     keychain_home(path)
+    (path / ".claude").mkdir(parents=True, exist_ok=True)
+    (path / ".claude/settings.json").write_text('{"crossSessionInbound": "accept"}')
     credentials = claude_code_config() / ".credentials.json"
     if credentials.is_file():
-        (path / ".claude").mkdir(parents=True, exist_ok=True)
         shutil.copy(credentials, path / ".claude/.credentials.json")
     return path
 

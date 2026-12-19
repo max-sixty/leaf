@@ -3257,6 +3257,64 @@ def test_a_size_animation_carries_a_mark_pinned_to_its_frame(browser, script):
         assert take_browser_errors(page) == []
 
 
+# A card standing on its foot, whose scroller fills it and follows its words' end as the
+# card's size reaches it. A press begins a native animation of the card's height, paused
+# at its start, where the words fit.
+SHRINKING = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="card" style="position:fixed;bottom:0;left:40px;width:200px;height:200px">
+  <div id="port" style="height:100%;overflow:auto">
+    <p id="words" style="margin:0;height:200px">Words</p>
+  </div>
+</div>
+<script>
+  new ResizeObserver(() => {
+    const below = port.scrollHeight - port.clientHeight - port.scrollTop;
+    if (below) port.scrollTop += below;
+  }).observe(port);
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "200px"}, {height: "100px"}],
+      {duration: 100, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+  // One step of the shrink before each of three frames running, `script` in the second.
+  // A step lands between frames, as a playing animation's does, so each frame's
+  // callbacks find the new size and the scroll that followed the last one.
+  window.shrink = script => new Promise(done => {
+    const steps = [10, 50, 60];
+    const step = () => {
+      effect.currentTime = steps.shift();
+      if (steps.length === 1) eval(script);
+      requestAnimationFrame(() => setTimeout(steps.length ? step : done));
+    };
+    step();
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["", "words.style.boxSizing = 'border-box'; words.style.paddingTop = '30px'"],
+    ids=["follows", "pushed"],
+)
+def test_a_size_animation_carries_words_its_scroller_follows(browser, script):
+    """A card a press's animation shrinks carries the words in it, while their scroller
+    scrolls to keep their end in view after each size reaches it. Words a script pushes
+    down in the same frame still fail."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(SHRINKING))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => shrink(script)", script)
+    judge_watches()
+    if script:
+        consume_browser_errors(page, moved_within("p#words"))
+    else:
+        assert take_browser_errors(page) == []
+
+
 @pytest.mark.parametrize(
     "motion,translation,retarget",
     [

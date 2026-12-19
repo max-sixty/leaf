@@ -1698,7 +1698,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     expect(row).to_have_text("Copy link")
     assert preview_parts(row)[-1].startswith("Grants access")
     expect(menu.locator('.lf-fp-item[data-lf-row="inspection"]')).to_have_count(1)
-    expect(menu.locator('.lf-fp-item[data-lf-row="layer"]')).to_have_count(0)
+    expect(menu.locator('.lf-fp-item[data-lf-row="leaf"]')).to_have_count(0)
     row.click()
     panel_settled(page, open=False)
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Link copied"))
@@ -2230,7 +2230,7 @@ def threads_rows(page):
     return page.locator(f"{panel_view('threads')} .lf-fp-thread")
 
 
-HOVER_LIT = "() => [...(CSS.highlights.get('lf-mark-hover') ?? [])].map(String)"
+LIT = "() => [...(CSS.highlights.get('lf-mark-lit') ?? [])].map(String)"
 MARKED_ROW = re.compile(r"\blf-mark-hover\b")
 
 
@@ -2258,7 +2258,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     before = page.evaluate(boxes)
 
     kickoff.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
 
     words = page.evaluate(
@@ -2272,7 +2272,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(words["x"], words["y"])
     expect(lunch).to_have_class(MARKED_ROW)
     expect(kickoff).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     entry = page.evaluate(
         """() => {
@@ -2286,12 +2286,12 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
 
@@ -2299,24 +2299,24 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     # and its row in Threads.
     marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
     marker.focus()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
     rows.nth(1).focus()
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
     # resting on the margin entry gives way to the keys moving on through Threads.
     marker.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     page.keyboard.press("ArrowUp")
     expect(rows.nth(1)).to_be_focused()
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
@@ -4193,10 +4193,11 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
     assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
-    assert "\nrevision: 1\n" in raised
+    assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
-    layer = next(block for block in details if block.startswith("Leaf layer\n"))
-    assert "\nrevision: 2\n" in layer
+    shown = next(block for block in details if block.startswith("Page version\n"))
+    assert "\nrevision: r2\n" in shown
+    assert any(block.startswith("Leaf version\n") for block in details)
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 
 
@@ -7340,6 +7341,43 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     }""")
     assert mark == {"visibility": "hidden", "transitions": 0}, mark
     finish_panel_transitions(page)
+
+
+def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
+    """Less room over a draft taller than the field's cap keeps the caret at the draft's
+    end in view in every frame, from the first, so the words never drop and jump back. The
+    bounds the motion lifts end with it, before the field is laid out at the height of the
+    whole draft, which would scroll it to its top."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    while not field(page).evaluate("box => box.scrollTop > 100"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("Another line")
+    settled(page)
+    expand = page.locator(".lf-fp-expand")
+    expand.click()
+    settled(page)
+    assert field(page).evaluate("box => box.scrollTop") == 0
+    page.evaluate("""() => {
+      const panel = document.querySelector('.lf-floating-panel');
+      const box = panel.querySelector('.lf-fp-field leaf-text');
+      new MutationObserver(() => {
+        if (!panel.hasAttribute('data-lf-expand-motion')) window.landed = box.scrollTop;
+      }).observe(panel, {attributeFilter: ['data-lf-expand-motion']});
+      // Hears each size after the field's own observer, as the frame is about to paint.
+      window.hidden = 0;
+      new ResizeObserver(() => {
+        const below = box.scrollHeight - box.clientHeight - box.scrollTop;
+        window.hidden = Math.max(window.hidden, below);
+      }).observe(box);
+    }""")
+    expand.click()
+    settled(page)
+    assert page.evaluate("hidden") <= 1
+    assert page.evaluate("landed") > 90
+    assert field(page).evaluate("box => box.scrollTop") > 90
 
 
 def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serve):

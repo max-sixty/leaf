@@ -463,12 +463,16 @@ Each document-pass stage goes in the PR that removes its last user.
     user in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is
     the contract). A view whose own update closes a layer issues the landing there: the
     dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
-    and the reactions. A close that code beside the view makes writes where it hands the
-    user on into the state that view draws from (`Leaving`: back to the first of a list
-    of places that takes focus, or onto the page beside where they were), and the view
-    issues `Leave` as it hears that state, unless a newer gesture or the close's own act
-    has placed the user: the margin's card (`cardPlace`), the comment box (`boxSubject`,
-    which `ChromeRoot` follows) and Select mode (`pickerMode`). A close drawn inside an
+    and the reactions. A close that code beside the view makes records where it hands
+    the user on in its owner's record of what the layer stands for, which only host code
+    reads (`Leaving`: back to the first of a list of places that takes focus, or onto
+    the page beside where they were). The view hears only that the layer closed, from
+    state it already reads, and issues its owner's Command (`leaveCommand`), which reads
+    the record once the close's draw has committed, unless a newer gesture or the
+    close's own act has placed the user: the margin's card (`cardPlace`, heard as its
+    props show it gone), the comment box (`boxSubject`, which `ChromeRoot` hears put away
+    through `BoxStands`) and Select mode (`pickerMode`, which `PickerKeys` hears close
+    through `PickerStands`). A close drawn inside an
     outer close's draw issues no landing, so the outer landing wins by construction. The
     card's Close hands the user back to the entry it hung from as the rail draws it, and
     a fold's Escape to its toggle (`margin-rail.ts`, `landing`); the box's Escape hands
@@ -570,9 +574,9 @@ Each document-pass stage goes in the PR that removes its last user.
     It deleted the Page Map's `walk` counter with its `Walk` Mount, and the panel's
     `walk` counter (`WalkStep`) with `PanelWalk`'s `walk` arg, its landing, its lookup
     of the list's ends, which no position read, and its copy of the list's stops, of
-    which it reads only whether there are any. Two counters this step found and left,
-    for Gate 2 to weigh:
-    - The command reference's `walked`, which `PlaceWalk` remembers
+    which it reads only whether there are any. Two counters remain.
+    - The Threads notice's `landingGen` goes in the 1c correction below.
+    - Gate 2 weighs the command reference's `walked`, which `PlaceWalk` remembers
       (`panel/page-keys/command-reference.ts`). Its walk stands on the command ↑↓
       chooses, which only the Model holds while focus stays in the search, and follows
       the Model as the search narrows, so a step's Command can't read it later.
@@ -580,13 +584,52 @@ Each document-pass stage goes in the PR that removes its last user.
       report or an atom), which changes `records/walk-position.ts` for every walk, or
       `PlaceWalk` takes the chosen command as its target, and ↑ or ↓ pressed at an end
       no longer says the place again.
-    - The panel's `landingGen`, Threads' landing on the rows a join notice settled,
-      which `panel/floating-panel.ts` feeds (`threadsSettle.gen`) to the view's
-      `Joined` and `PanelWalk`'s `landedJoin`. It needs the settle to reach the view as
-      an act (`PanelAct`, which `Acted` lands, as On's `ItemFolded` does) rather than a
-      generation both remember.
-  - The margin card's Close (1d F).
+  - **The margin card's Close (1d F): done (#10237).** The card's, the comment box's and
+    Select mode's closes keep their landing in host code alone, in the form 1d F's rest
+    describes above (`leaveCommand`; `records/dialog-opening.ts`, the header is the
+    contract). The rail's posted landing stays its own owner, for the controls a row's
+    draw puts up (`margin-rail.ts`, `landing`). It deleted `LeavingSchema`, `Leave`
+    with its live `leaving` argument, the card's `leaving` prop with its projection and
+    equality term and `Closing`'s `landing`, and the two shares that carried a live
+    landing to a view (`BoxLeaving`, `PickerLeaving`). One live payload this step found
+    and left, for Gate 2 to weigh:
+    - About's Show on page (`panel/page-inspection.ts`, `ReadyToShow` and
+      `RequestedShow`; `document-root.ts`, `ShowRequested` and `ShowOnPage`) carries the
+      element to show and the press's intent through a message, an event, a message of
+      the root's and a Command's args (`elementRef`, `callbackRef`), and About's props
+      carry its opening's intent. The fix keeps the element and the intent in a host
+      record of the opening, as a `Leaving` is kept, so the messages and the event name
+      only the opening and `ShowOnPage` reads the record.
   - Design mode's aim label (1d C).
+
+The following corrections to completed ports can proceed independently of the
+thread stage. Finish them before replacing the boot runners in 2a.
+
+- **Threads notice (1c).** Handle `PressedJoined` in the panel and its shared state.
+  Keep the held rows' baseline with the listing (`threads-controller.ts`,
+  `settleKeyAtom`). Let the same `SettleThreads` update release the rows and unfold
+  Resolved. Once the view draws those rows, its Commands scroll and focus the first
+  match as appropriate. Delete the round trip through `panel-host.ts`, `showJoined`
+  and the `landingGen` prop. Returning the request through `PanelActs` would keep
+  that trip. Exercise successive joins without booting the floating-panel controller.
+  Check the keyboard stop, a resolved-only arrival and a pointer press that leaves
+  the caret in search.
+- **Command dependencies (1d C and E).** Start with Escape in margin reactions.
+  Supply the Command's host in `app.layer` (`Command.Service` and `toLayer`,
+  `node_modules/effect/src/ui/Command.ts`). Withhold the host and confirm that
+  `browser/leaf.ts` fails to type-check at `mountDocument`. Then cover Capture area
+  and the same lookup in `threads.ts`'s `PressMark`. This replaces the direct
+  `getService` calls inside `Command.make`. During boot work, separately
+  try omitting the view's entire Command Layer. That can still compile because
+  `contents` erases child requirements and `mountRoot` assumes the document
+  supplies them.
+- **Change notice (2a, #10227).** In `host/since-seen.ts`, wait for first display
+  as `traverse` in `records/history.ts` does. If the page hasn't presented yet,
+  await `afterPresentation(() => undefined)`. Start the comparison after that
+  wait. The count is background news, so `arrived` and the final scroll to a
+  fragment must be free to finish while it runs. Refocus a page showing a newer
+  revision with an unrelated task still pending. The notice must be able to
+  appear before the task finishes.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the
@@ -639,11 +682,9 @@ consumers left on `whenDocumentPresented`:
      flush after the send's commit, once its update has shown the reading
      (`Measured`), so only its own run knows the turn stands. The panel lets go of the
      room a press held as it hears the send (`ReplySent`), before the draw its landing
-     scrolls in. The since-seen count waits for whole-app presentation
-     (`whenApplicationPresented`), as a load does before it marks the page presented
-     (`browser/leaf.ts`, `presentPage`). It deleted the reply box's own landing with
-     its `lands` mode, the card and seat sends' wait for the document pass, and the
-     panel's queued room release.
+     scrolls in. It deleted the reply box's own landing with its `lands` mode, the
+     card and seat sends' wait for the document pass, and the panel's queued room
+     release. The change notice still needs the correction above.
   2. **The thread stage goes with every consumer still on it**, in two steps, since
      a wait still on the pass once the reader leaves it resolves before a package
      reader's parts commit.
@@ -733,6 +774,43 @@ consumers left on `whenDocumentPresented`:
           `framework-presentation.test.mjs` and `mount-chrome.test.mjs`,
           `tests/in_page/render_words_watch.ts` (`test_render_words_watch.py`), and the
           stage cases of `thread-presentation.test.mjs` and `effect-runtime.test.mjs`.
+||||||| fe7f183804
+     scrolls in. The since-seen count waits for whole-app presentation
+     (`whenApplicationPresented`), as a load does before it marks the page presented
+     (`browser/leaf.ts`, `presentPage`). It deleted the reply box's own landing with
+     its `lands` mode, the card and seat sends' wait for the document pass, and the
+     panel's queued room release.
+  2. **The thread stage goes with every consumer still on it.** The stage is
+     placement (`placeThreads`), the primary reader's prepare and paint, and read
+     tracking; no 1d step owns them. These consumers move with it, onto what replaces
+     it:
+     - `host/state-application.ts`'s two waits. Seats and margin entries draw from
+       placement, which only the stage hands the application's state
+       (`records/thread/anchor-placement.ts`, header; `records/thread/outlets.ts`,
+       `seatedIn`), and a package's reader paints in the stage. They also carry the
+       pass's failure: `passed()` rejects with the first paint failure, which
+       `applyState` reports before it accounts the reading. A coordinator region wait
+       never rejects, so on it a failed paint would leave `applyState` waiting inside
+       its admission semaphore.
+     - `records/undo.ts`. What ⌘Z shows and tints is drawn by whichever surface draws
+       its place (a widget, a seat, a margin card, the panel, a package's reader), none
+       of them the issuer (`UndoKeys`), so the issuer holds no Ref to land on; a
+       package's reader draws in a root of its own, and a card draws a changed reading
+       a flush after the commit that changed it, once its update has shown it
+       (`records/thread/card.ts`, `Measured`).
+     - `records/thread/folding.ts`'s two waits. Three surfaces hand in their landings
+       as closures taken at the press: a card, the panel's head line, and the field
+       end's Reopen, pressed outside any view. So no one view's update issues them, and
+       the refusal's way back waits for the pass `settleRejected` claims. Once the
+       views draw the gesture with no stage after them, that draw runs before any
+       answer can arrive, so the landing can follow the surface's draw and then the
+       answer, without `landGesture`'s two queued continuations.
+     - A package reader's reply part (`records/thread/primary-reader.ts`,
+       `landPartSend`). The part holds only the box; its sent turn is a message part
+       the reader paints inside the stage, so its landing waits for the pass.
+     - `records/thread/read.ts` with `presentation.ts`, `check-api.ts` with its test
+       users, the scheduler's double microtask (`createDocumentPass`, `enqueue`), and
+       the document-stage place hold (`holdsPasses`, `invalidateDom`).
 
         Preserve the reader's order: prepare and paint the reader, have placement place
         again, then complete reader widgets. Preserve cancellation, current-generation
@@ -892,10 +970,13 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   recorded starting baseline via `accounts sessions` — noting it folds subagents into
   parents, omits Tend CI, and prices unknown models at $0), and at each gate, the
   overview session stops dispatching new builders and has a fresh reviewer in another
-  harness judge the whole effort. Its
-  brief holds the Goal above in full, the PRs merged since the last review with the
-  owners each deleted and added, the ratchet counts then and now, and the open PRs. It
-  leaves out the overview session's own account and verdicts. The reviewer answers:
+  harness judge the whole effort. Give the reviewer the Goal, base and head first.
+  Have them choose a completed port and follow an interaction as `browser/AGENTS.md`,
+  "Renderers", describes. Trace its service dependencies too. Check a second action
+  across the same boundary before showing them the plan. Then compare with the
+  plan, the owners each merged PR added and deleted, the open PRs and the change
+  in ratchet counts. Leave the overview session's verdicts out of the brief.
+  The reviewer answers:
   1. Is Leaf closer to plain Effect UI, with fewer patches, and the remaining patches
      kept in their own modules?
   2. Is any work building a Leaf mechanism where Effect UI already has a form?
@@ -909,6 +990,11 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   dispatch resumes. When any answer finds drift, dispatch stays paused, and the finding
   goes to the maintainer as a decision before new work starts. Open PRs continue unless
   the review names them.
+
+  For each correction the maintainer accepts at this review, put a case that
+  exposes the problem in the owning plan entry. Check it on the candidate head
+  before closing the finding. If the behavior stays, explain what requires it
+  and why a narrower solution failed.
 
 ## Completed items
 

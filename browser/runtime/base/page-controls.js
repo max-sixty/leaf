@@ -10,9 +10,9 @@
  * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), its structured label/value pairs where About
- * lays them out instead of one flat block (`facts`, with an optional `kind` selecting
- * display format while `copies` keeps the raw `value`), whether
+ * it copies where it copies one (`copies`), the label/value pairs it copies instead where
+ * About lays them out (`facts`, with an optional `kind` selecting display format), which
+ * offer the row while there are any and copy as a line each under its label, whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -30,6 +30,7 @@
  * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
 import { Schema } from "/vendor/effect-ui.js";
 import {                invalidate, invalidation, readAtom } from "./state-atom.js";
+import { capitalized } from "../lib/words.js";
 import { afterScript } from "./rendering.js";
 
 
@@ -41,7 +42,8 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   claimant: 15,
   preview: 20,
   comment: 25,
-  layer: 30,
+  page: 28,
+  leaf: 30,
   inspection: 32,
   share: 35,
   latest: 50,
@@ -90,15 +92,7 @@ export const PageControlFactKind = Schema.Literals([
 
 
 
-const read =
-
-
-
-
-
-
-
- (
+const read =                                                                    (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
@@ -149,25 +143,34 @@ export function readPageControls(
     .filter((row) => !exitOnly || Boolean(row.exit))
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered, get) ?? true)
-    .map((row) =>
-      Object.freeze({
+    .flatMap((row) => {
+      const label = read(row.label, get);
+      const facts = row.facts?.(get) ?? null;
+      if (facts && !facts.length) return [];
+      return Object.freeze({
         key: row.key,
-        label: read(row.label, get),
+        label,
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,
         shortcut: read(row.shortcut, get) ?? EMPTY,
         group: includeGroup ? read(row.group, get) : null,
-        copies: read(row.copies, get) ?? "",
-        facts: read(row.facts, get) ?? null,
+        copies: facts ? copiedFacts(label, facts) : (read(row.copies, get) ?? ""),
+        facts,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,
         disabled: Boolean(read(row.disabled, get)),
         press: row.press ?? null,
-      }),
-    );
+      });
+    });
 }
+
+const copiedFacts = (label        , facts                            ) =>
+  [
+    capitalized(label),
+    ...facts.map((fact) => `${fact.label.toLowerCase()}: ${fact.value}`),
+  ].join("\n");
 
 /** One-shot read of the offered page controls outside an Effect derivation. */
 export const pageControls = (options

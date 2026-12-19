@@ -514,11 +514,11 @@
   --lf-code-muted: light-dark(#57606a, #9b9992); /* near-neutral, as its canvas is */
   --lf-code-border: light-dark(#d0d7de, #3b3a37);
   /* Comments use violet so their marks remain distinct from links, focus, and the
-     semantic status colors. One hue at three strengths says posted, hovered, and
-     active without changing meaning between page and code surfaces. The first also
-     fills the box the aim is over (element-marks.css). */
+     semantic status colors. One hue at two strengths says a comment's words are at
+     rest or lit, as they are while the user points at the comment or is in its thread,
+     without changing meaning between page and code surfaces. The first also fills the
+     box the aim is over (element-marks.css). */
   --lf-mark: light-dark(#dfd1ed66, #6152a059);
-  --lf-mark-hover: light-dark(#dfd1edb3, #6152a079);
   --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
   --lf-mark-ink: light-dark(#4a3b7d, #9d8fd6);
   /* The words a comment passage highlight covers (marks.css): in --lf-mark-ink, lifted in
@@ -699,8 +699,7 @@
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
      row's end, a status, a group heading, a field's hint. On the reading theme's paper
      it holds 4.5:1 against every surface the layer paints, tints and washes included;
-     the darkest is a panel row washed by its linked passage's hover (--lf-mark-hover),
-     where it reads 4.6:1 in either scheme. */
+     the darkest is the danger tint, where it reads 4.8:1 in the light scheme. */
   --lf-muted: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 63.8%) l

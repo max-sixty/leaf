@@ -22,7 +22,7 @@ async function enterAfterCode(source, { message, readOnly = false }) {
   const state = fieldState(
     { base: source, text: source, anchor: caret, head: caret, steps: [] },
     {
-      typed: (_native, insert) => insert(),
+      typed: (insert) => insert(),
       returned: () => true,
       oneLine: () => false,
       message: () => message,
@@ -90,7 +90,7 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
           steps: [],
         },
         {
-          typed: (_native, insert) => insert(),
+          typed: (insert) => insert(),
           returned: () => true,
           oneLine: () => false,
           message: () => message,
@@ -124,7 +124,7 @@ async function draftField(source, caret = source.length, message = true) {
     state: fieldState(
       { base: source, text: source, anchor: caret, head: caret, steps: [] },
       {
-        typed: (_native, insert) => insert(),
+        typed: (insert) => insert(),
         returned: () => true,
         oneLine: () => false,
         message: () => message,

@@ -190,7 +190,9 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         assert before["height"] < narrow["height"] - 20, (narrow, before)
         if platform == "android":
             # CodeMirror's EditContext input updates the renderer from a native
-            # textupdate, without a DOM beforeinput or an already changed layout.
+            # textupdate, before the layout changes; whether a DOM beforeinput
+            # comes first varies by Chromium version, and the field opens the
+            # edit's bracket once either way.
             thread_response_continuity.hear_edits_through(editor)
         expected = draft + "!"
         if edit == "resize-paste":

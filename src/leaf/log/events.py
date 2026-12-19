@@ -2,7 +2,7 @@
 
 from bisect import insort
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from functools import lru_cache
 from math import inf
 from operator import itemgetter
@@ -363,19 +363,6 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     # Each widget an agent's message sends → that message.
     sent_by = widget_messages(thread_structure(events))
 
-    def moved(changes: Iterable[Change | None], put: list, out: list) -> None:
-        # What a winner moving takes out of force, and the closing of the thread its
-        # new winner answers, which it puts in.
-        for change in changes:
-            if change is None:
-                continue
-            if change.before is not None:
-                out.append(change.before["id"])
-            if change.after is not None and (
-                answered := threads.get(change.after["meaning"].get("answer"))
-            ):
-                put.append((answered, change.after, True))
-
     for e in events:
         # Every turn said in a thread stays in its history, and so does the user
         # taking one back, so what an answer settled stays settled
@@ -395,21 +382,16 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         if kind == "undo":
             withdrawn_so_far.add(e["undoes"])
             out = [e["undoes"], *rewrites.get(e["undoes"], ())]
-            changes = [in_force.withdraw(e["undoes"])]
-        elif kind == "action":
-            changes = [in_force.admit(e)]
-        else:
-            changes = in_force.restate(e) if "restated" in e else []
-        moved(changes, put, out)
-        # An action on a widget a message in the thread sent joins the thread's
-        # history wherever it comes into force: where it is made, and where an undo
-        # of the action that replaced it brings it back.
-        for change in changes:
-            if (
-                change is not None
-                and (action := change.after) is not None
-                and (thread := thread_for.get(sent_by.get(action["widget"])))
-            ):
+        for change in in_force.step(e):
+            if change.before is not None:
+                out.append(change.before["id"])
+            action = change.after
+            if action is None:
+                continue
+            if answered := threads.get(action["meaning"].get("answer")):
+                put.append((answered, action, True))
+            # An undo can bring back a previous action on a message's widget.
+            if thread := thread_for.get(sent_by.get(action["widget"])):
                 thread["turns"].append(
                     action if action is e else {**action, "seq": e["seq"]}
                 )
@@ -1041,9 +1023,7 @@ class InForce:
     thread it answered still filed away, and the user is never asked the question
     again.
 
-    Each reader walks the log in order, handing actions to `admit`, undos to
-    `withdraw` and each event activating a revision that restates ids to `restate`
-    where they fall. An action stands from
+    Each reader passes the events in its window to `step` in log order. An action stands from
     its admission until an undo withdraws it, and the latest action in force wins, one
     answering nothing included. A revision that restates an id reaches each action made
     on an earlier revision that rests on it, and each stands as the revision
@@ -1097,39 +1077,47 @@ class InForce:
             for identity, coordinate in self._coordinate.items()
         }
 
-    def admit(self, action: dict) -> Change | None:
+    def step(self, event: dict) -> list[Change]:
+        if event["kind"] == "action":
+            return self._admit(event)
+        if event["kind"] == "undo":
+            return self._withdraw(event["undoes"])
+        if "restated" in event:
+            return self._restate(event)
+        return []
+
+    def _admit(self, action: dict) -> list[Change]:
         """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
         restated = set(restated_under(action, self.floors, self.within))
         reading = restated_reading(action, restated) if restated else action
         if reading is None:
-            return None
+            return []
         coordinate = event_coordinate(action)
         before = self.winner(coordinate)
         self._at.setdefault(coordinate, OrderedDict())[action["id"]] = reading
         self._coordinate[action["id"]] = coordinate
         for identity in action_rests_on(reading, self.within):
             self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
-        return Change(coordinate, before, reading)
+        return [Change(coordinate, before, reading)]
 
-    def withdraw(self, identity: str) -> Change | None:
+    def _withdraw(self, identity: str) -> list[Change]:
         """Take the action `identity` names out, where it stands."""
         coordinate = self._coordinate.get(identity)
         if coordinate is None:
-            return None
+            return []
         before = self.winner(coordinate)
         self._remove(identity)
         after = self.winner(coordinate)
-        return Change(coordinate, before, after) if after is not before else None
+        return [Change(coordinate, before, after)] if after is not before else []
 
-    def restate(self, activating: dict) -> list[Change]:
+    def _restate(self, activating: dict) -> list[Change]:
         """Read every action made on an earlier revision that rests on what the
         revision `activating` names restates as that revision does, and raise its
         floors for actions admitted after it."""
-        restated = activating.get("restated", [])
         # Coordinate → each action reached there → the restated ids it rests on.
         hit: dict[tuple, dict[str, set]] = {}
-        for identity in restated:
+        for identity in activating["restated"]:
             self.floors[identity] = max(
                 self.floors.get(identity, 0), activating["revision"]
             )

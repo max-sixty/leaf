@@ -67,14 +67,9 @@ def sample_events(
     walk = InForce(within)
     withdrawn = set()
     for event in events:
-        if event["kind"] == "action":
-            walk.admit(event)
-        elif event["kind"] == "undo":
-            if event["undoes"] in walk:
-                withdrawn.add(event["undoes"])
-            walk.withdraw(event["undoes"])
-        elif "restated" in event:
-            walk.restate(event)
+        if event["kind"] == "undo" and event["undoes"] in walk:
+            withdrawn.add(event["undoes"])
+        walk.step(event)
     standing = walk.standing()
     kept = standing.keys() | withdrawn
     copied = {}
@@ -263,29 +258,14 @@ def thread_memberships(
     memberships: dict[str, list[str]] = {}
     in_force = InForce(within)
     for event in events:
-        kind = event["kind"]
-        if kind == "undo":
-            named = memberships.get(event["undoes"], [])
-            changes = [in_force.withdraw(event["undoes"])]
+        if event["kind"] == "undo":
+            named = list(memberships.get(event["undoes"], ()))
         else:
             named = event_threads(event, names, widgets)
-            changes = (
-                [in_force.admit(event)]
-                if kind == "action"
-                else in_force.restate(event)
-                if "restated" in event
-                else []
-            )
-        named = [
-            *named,
-            *(
-                answer
-                for change in changes
-                if change is not None
-                for winner in (change.before, change.after)
-                if winner is not None and (answer := winner["meaning"].get("answer"))
-            ),
-        ]
+        for change in in_force.step(event):
+            for winner in (change.before, change.after):
+                if winner is not None and (answer := winner["meaning"].get("answer")):
+                    named.append(answer)
         memberships[event["id"]] = list(dict.fromkeys(named))
     return memberships
 
@@ -721,17 +701,6 @@ def unsent_at_messages(
     first = {}
     unsent_at = {}
 
-    def moved(change) -> None:
-        if change is None:
-            return
-        coordinate = change.coordinate
-        first.setdefault(coordinate, len(first))
-        held = unsent_at.setdefault(coordinate[0], {})
-        if change.after is not None and unsent(change.after):
-            held[coordinate] = change.after
-        else:
-            held.pop(coordinate, None)
-
     found = {}
     for event in events:
         if (widgets := about.get(event["id"])) and (
@@ -748,12 +717,12 @@ def unsent_at_messages(
                 {key: action[key] for key in ACTION_FIELDS}
                 for _coordinate, action in standing
             ]
-        kind = event["kind"]
-        if kind == "action":
-            moved(in_force.admit(event))
-        elif kind == "undo":
-            moved(in_force.withdraw(event["undoes"]))
-        elif "restated" in event:
-            for change in in_force.restate(event):
-                moved(change)
+        for change in in_force.step(event):
+            coordinate = change.coordinate
+            first.setdefault(coordinate, len(first))
+            held = unsent_at.setdefault(coordinate[0], {})
+            if change.after is not None and unsent(change.after):
+                held[coordinate] = change.after
+            else:
+                held.pop(coordinate, None)
     return found

@@ -1,7 +1,7 @@
 """Document-scoped browser projection and undo readings."""
 
 from leaf.log.action_words import ActionWords
-from leaf.log.events import UndoReading
+from leaf.log.events import UndoReading, event_coordinate
 from leaf.log.projection import PageReading, StateProjection
 from leaf.records.document_reading import DocumentReading
 from leaf.serving.served_state.wire import browser_projection
@@ -90,12 +90,9 @@ def browser_undo_candidates(
             if event["id"] in document.projection.classified:
                 if event["id"] not in document.projection.in_force:
                     continue
-                coordinate, _entry = document.projection.classified[event["id"]]
-            elif event["id"] in thread_projection.classified:
-                coordinate, _entry = thread_projection.classified[event["id"]]
-            else:
+            elif event["id"] not in thread_projection.classified:
                 continue
-            item["coordinate"] = list(coordinate)
+            item["coordinate"] = list(event_coordinate(event))
         candidates.append(item)
     if candidates and candidates[0]["event"]["id"] == newest:
         head = candidates[0]

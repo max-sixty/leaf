@@ -3558,6 +3558,16 @@ def go_to(page: Page) -> None:
     page.wait_for_function("() => document.body.hasAttribute('data-lf-go-to-active')")
 
 
+def select_mode(page: Page) -> None:
+    """Select mode armed from the keyboard, each target the window shows wearing its
+    chip."""
+    page.keyboard.press("s")
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('.lf-select-mode-hints .lf-chip-seat')]"
+        ".some((seat) => seat.checkVisibility())"
+    )
+
+
 def go_to_mid_page(page: Page) -> None:
     """The Go-to sequence armed a reading page down, where the page's jumps to its top
     and its bottom both stand, each wearing its key."""
@@ -4783,6 +4793,7 @@ STATES = (
     State("plan-panel-go-to", "review-a-plan", panel_go_to),
     State("plan-menu-go-to", "review-a-plan", menu_go_to),
     State("plan-card-go-to", "review-a-plan", card_go_to),
+    State("plan-select-mode", "review-a-plan", select_mode),
     State(
         "plan-thread-in-panel",
         "review-a-plan",

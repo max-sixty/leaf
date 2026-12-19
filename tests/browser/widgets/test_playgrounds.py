@@ -6,7 +6,7 @@ import re
 
 import pytest
 from in_page import aims, on_lists, reading_regions, widgets_playgrounds
-from interact_support import element_declaration, wait_for
+from interact_support import WIDGET_FIXTURES, element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -62,88 +62,9 @@ QUERY_EDITOR_REGISTRY = {
         },
     }
 }
-QUERY_EDITOR_WIDGET = """
-import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const Msg = UiSchema.TaggedEnum({
-  Typed: { region: Schema.String },
-  Sync: {},
-});
-
-const InitSync = Command.make("QueryEditor.initSync", {}, () =>
-  Effect.succeed(Msg.Sync()),
-);
-
-const instructionOf = (props, values) => {
-  const region = values?.filters?.region ?? "eu-west-1";
-  if (props.attrs && Object.hasOwn(props.attrs, "multiline")) {
-    return `Implement checkout alerts.\n\nRegion: ${region}\n  Keep the stable release available.`;
-  }
-  const stream = values?.stream ?? "checkout";
-  return `Implement ${stream} alerts for region ${region}.`;
-};
-
-const QueryEditor = Html.component({
-  name: "QueryEditor",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ failed: Schema.NullOr(Schema.String) }),
-  message: Msg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      onChange: () => Msg.Sync(),
-      report: () => ({
-        slices: {
-          filters: { default: { region: "eu-west-1" }, editor: "query-editor" },
-        },
-      }),
-    },
-  },
-}).make({
-  init: ($) => $.set({ failed: null }).run(InitSync.make()),
-  update: {
-    Typed: ($, { region }) =>
-      $.send(
-        PlaygroundShare,
-        PlaygroundMessage.SetValues({ values: { filters: { region } } }),
-      ),
-    Sync: ($) => {
-      const values = $.reads.playground?.values;
-      if (!values?.filters) return $.model;
-      const text = instructionOf($.props, values);
-      const failOn = $.props.attrs?.["fail-on"];
-      let next = $;
-      if (failOn && values.filters.region === failOn && $.model.failed !== failOn) {
-        next = $.evolve({ failed: failOn });
-        queueMicrotask(() => {
-          throw new Error(`The query preview cannot draw ${failOn}`);
-        });
-      }
-      if ($.reads.playground?.instruction === text) return next;
-      return next.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
-    },
-  },
-  view: (h) => {
-    const region = h.reads.playground?.values?.filters?.region ?? "eu-west-1";
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .children(
-        h.label.attr("for", "region-filter").children("Region filter"),
-        h.input
-          .attr("id", "region-filter")
-          .attr("type", "text")
-          .value(region)
-          .on("input", ({ value }) => Msg.Typed({ region: value })),
-        drawAuthored(h, h.props.children ?? []),
-      )));
-  },
-});
-
-export default defineWidget("lf-query-editor", QueryEditor);
-"""
+# A contributor that edits the `filters` slice's region in a field of its own and
+# writes the playground's instruction.
+QUERY_EDITOR_WIDGET = (WIDGET_FIXTURES / "playground-query-editor.js").read_text()
 
 CONTRIBUTOR_PAGE = leaf_page(
     "query configuration",
@@ -1733,92 +1654,8 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
 TILE_TOOL_REGISTRY = {
     "lf-tile-tool": element_declaration("lf-tile-tool", upgrade=True),
 }
-TILE_TOOL_WIDGET = """
-import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const Msg = UiSchema.TaggedEnum({
-  Grew: {},
-  Choose: {},
-  Reset: {},
-  Sync: {},
-});
-
-const InitSync = Command.make("TileTool.initSync", {}, () =>
-  Effect.succeed(Msg.Sync()),
-);
-
-const TileTool = Html.component({
-  name: "TileTool",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Msg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      onChange: () => Msg.Sync(),
-      report: () => ({
-        actions: true,
-        slices: { tile: { default: { size: 2 }, editor: "tile-tools" } },
-      }),
-    },
-  },
-}).make({
-  init: ($) => $.set(null).run(InitSync.make()),
-  update: {
-    Grew: ($) => {
-      const size = $.reads.playground?.values?.tile?.size ?? 2;
-      return $.send(
-        PlaygroundShare,
-        PlaygroundMessage.SetValues({ values: { tile: { size: size + 1 } } }),
-      );
-    },
-    Choose: ($) => $.send(PlaygroundShare, PlaygroundMessage.Choose()),
-    Reset: ($) => $.send(PlaygroundShare, PlaygroundMessage.Reset()),
-    Sync: ($) => {
-      const size = $.reads.playground?.values?.tile?.size;
-      if (!size) return $.model;
-      const text = `Make tiles ${size} units.`;
-      if ($.reads.playground?.instruction === text) return $.model;
-      return $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
-    },
-  },
-  view: (h) => {
-    const shared = h.reads.playground;
-    const size = shared?.values?.tile?.size ?? 2;
-    const chosen = Boolean(shared?.chosen);
-    const choosable = Boolean(shared?.choosable);
-    return drawRoot(h, (root) => root.children(h.div
-      .attr("id", "tile-tools")
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-said", "")
-      .attr("data-size", String(size))
-      .children(
-        h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
-        h.props.exhibit
-          ? null
-          : h.button
-              .attr("type", "button")
-              .class("tile-save")
-              .attr("data-lf-playground-choose", "")
-              .attr("data-lf-room", "Keep this size\\nUndo choice")
-              .attr("aria-disabled", choosable ? undefined : "true")
-              .on("click", Msg.Choose())
-              .children(h.span.children(chosen ? "Undo choice" : "Keep this size")),
-        h.props.exhibit
-          ? null
-          : h.button
-              .attr("type", "button")
-              .on("click", Msg.Reset())
-              .children("Reset"),
-      )));
-  },
-});
-
-export default defineWidget("lf-tile-tool", TileTool);
-"""
+# A contributor that draws the playground's actions itself.
+TILE_TOOL_WIDGET = (WIDGET_FIXTURES / "playground-tile-tool.js").read_text()
 
 PAGE_ACTIONS_PAGE = leaf_page(
     "page-drawn playground",
@@ -2659,66 +2496,9 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
         ),
         page_files={
             "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
-            "widgets/lf-lab-stage.js": """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const StageMsg = UiSchema.TaggedEnum({
-  SetInstruction: { text: Schema.String },
-});
-
-const SyncInstruction = Mount.makeStream(
-  "test/SyncLabInstruction",
-  { args: { text: Schema.String } },
-  (_node, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        let last = initial.text;
-        Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text: last }));
-        yield* Stream.runForEach(changes, ({ text }) =>
-          Effect.sync(() => {
-            if (text === last) return;
-            last = text;
-            Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text }));
-          }),
-        );
-      }),
-    ),
-);
-
-const LabStage = Html.component({
-  name: "test/LabStage",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: StageMsg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      report: () => ({ slices: { layout: { default: "grid" } } }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {
-    SetInstruction: ($, { text }) =>
-      $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
-  },
-  view: (h) => {
-    const values = h.reads.playground?.values ?? {};
-    const tone = values.tone ?? "calm";
-    const layout = values.layout ?? "grid";
-    const text = `Use ${tone} tone with ${layout} layout.`;
-    return drawRoot(h, (root) => root.children(h.p
-      .attr("id", "stage")
-      .onMount(SyncInstruction({ text }))
-      .children(`${tone} / ${layout}`)));
-  },
-});
-
-export default defineWidget("lf-lab-stage", LabStage);
-""",
+            "widgets/lf-lab-stage.js": (
+                WIDGET_FIXTURES / "playground-lab-stage.js"
+            ).read_text(),
         },
     )
     page = open_page(browser, url)

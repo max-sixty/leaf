@@ -112,7 +112,7 @@ import type { createResponseSurface } from "./composing/surface.js";
 import type { createMarginProjection } from "./annotation-overlay/margin-projection.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
-import type { createCommentTarget } from "./composing/comment-target.js";
+import { commentTarget } from "./composing/comment-target.js";
 
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
 type Margin = ReturnType<typeof createMarginProjection>;
@@ -412,7 +412,6 @@ export function createReactionController({
   returnToCovered,
   designModeActive,
   response,
-  commentTarget,
 }: {
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
@@ -421,7 +420,6 @@ export function createReactionController({
   returnToCovered: Margin["returnToCovered"] | undefined;
   designModeActive: () => boolean;
   response: ReactionResponseSurface;
-  commentTarget: ReturnType<typeof createCommentTarget>;
 }) {
   const {
     putAwayBox,

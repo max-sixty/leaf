@@ -112,7 +112,7 @@ import { PRESS } from "../lib/keys.js";
 
 
 
-
+import { commentTarget } from "./composing/comment-target.js";
 
 
 
@@ -412,9 +412,7 @@ export function createReactionController({
   returnToCovered,
   designModeActive,
   response,
-  commentTarget,
 }
-
 
 
 

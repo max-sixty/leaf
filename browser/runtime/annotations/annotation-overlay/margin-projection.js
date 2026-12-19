@@ -940,9 +940,6 @@ export function createMarginProjection({
       hoveredRow = null;
       refreshHighlight();
     },
-    onLeaveCluster: () => {
-      nextRender(refreshHighlight);
-    },
   });
 
   // The keyboard arrival waiting for its margin row to show (`accompany`).

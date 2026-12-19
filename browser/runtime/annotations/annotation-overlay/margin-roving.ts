@@ -87,7 +87,6 @@ export function createMarginRoving({
   setOptionsOpen,
   inRetainedContext,
   onEnterCluster,
-  onLeaveCluster,
 }: {
   // The rail's nav, once drawn.
   nav: () => HTMLElement | null;
@@ -110,7 +109,6 @@ export function createMarginRoving({
   ) => void;
   inRetainedContext: (node: EventTarget | null) => boolean;
   onEnterCluster: () => void;
-  onLeaveCluster: () => void;
 }) {
   const markerRows = () => rows().map((row) => row.marker);
 
@@ -388,7 +386,6 @@ export function createMarginRoving({
     if (!left) return;
     const row = rowOf(left);
     if (!row || (node && under(node, row.element))) return;
-    onLeaveCluster();
     if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
   });
 

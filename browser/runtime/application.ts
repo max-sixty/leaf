@@ -92,7 +92,6 @@ import { CapturePage, captureStands } from "./annotations/composing/capture-area
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
 import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
-import { createCommentTarget } from "./annotations/composing/comment-target.js";
 import {
   createReactionController,
   marginReactionsLayer,
@@ -731,7 +730,6 @@ function createApplication({
       arrive: anchorTravel.arrive,
     });
     createChangeWalk();
-    const commentTarget = createCommentTarget();
 
     floatingPanel = createFloatingPanel({
       pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
@@ -763,7 +761,6 @@ function createApplication({
       threadHere: (get) => threadDestinations.threadHere(get),
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
-      commentTarget,
       visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -789,7 +786,6 @@ function createApplication({
       returnToCovered: overlay?.returnToCovered,
       designModeActive: designMode.active,
       response: responseSurface,
-      commentTarget,
     });
     targets = createSelectMode({
       commentOnTarget: responseSurface.commentOnTarget,

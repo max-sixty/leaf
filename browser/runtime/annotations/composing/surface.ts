@@ -173,7 +173,7 @@ import type {
 import type { EventMap } from "../../../types/contract.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
-import type { createCommentTarget } from "./comment-target.js";
+import { commentTarget } from "./comment-target.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
@@ -206,7 +206,6 @@ type ResponseOptions = Pick<
   threadHere: ThreadDestinations["threadHere"];
   threadAtCurrentLocation: (get: AtomRead) => string | null;
   threadTarget: ThreadDestinations["threadTarget"];
-  commentTarget: ReturnType<typeof createCommentTarget>;
   visualActionAnchor: (anchor: Anchor | null) => Element | null;
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
@@ -232,7 +231,6 @@ export function createResponseSurface({
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -1430,7 +1428,7 @@ export function createResponseSurface({
     box: Element | null;
     onWords?: boolean;
     go: () => unknown;
-    rest?: NonNullable<ReturnType<ResponseOptions["commentTarget"]>>;
+    rest?: NonNullable<ReturnType<typeof commentTarget>>;
   } {
     const anchor = boxAnchor(get);
     // Words selected on the page outrank where the user stands, and a comment on them

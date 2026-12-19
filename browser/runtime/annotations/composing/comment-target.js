@@ -64,24 +64,24 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-export function createCommentTarget() {
-  function heldTarget(get          ) {
-    const held = focused(get);
-    if (!held || held === document.body) return null;
-    // Each draw of its parts a widget says on or inside the node, for a part only the
-    // widget names.
-    followLayout(get, held);
-    widgetPlace(get);
-    if (inChrome(held) && heldThread(get)) return null;
-    const place = placeOf(get, held);
-    if (!place || inChrome(place)) return null;
-    if (place !== held) return aimTargetAt(place);
-    const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
-    if (working) return aimTargetAt(working);
-    const aim = focusTargetAt(held);
-    if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
-    const group = groupHolding(get, held);
-    return group ? aimTargetAt(group) : aim;
-  }
-  return (get          ) => captured(heldTarget(get));
+function heldTarget(get          ) {
+  const held = focused(get);
+  if (!held || held === document.body) return null;
+  // Each draw of its parts a widget says on or inside the node, for a part only the
+  // widget names.
+  followLayout(get, held);
+  widgetPlace(get);
+  if (inChrome(held) && heldThread(get)) return null;
+  const place = placeOf(get, held);
+  if (!place || inChrome(place)) return null;
+  if (place !== held) return aimTargetAt(place);
+  const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
+  if (working) return aimTargetAt(working);
+  const aim = focusTargetAt(held);
+  if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
+  const group = groupHolding(get, held);
+  return group ? aimTargetAt(group) : aim;
 }
+
+/** The target a comment or reaction at current focus acts on, read through `get`. */
+export const commentTarget = (get          ) => captured(heldTarget(get));

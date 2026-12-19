@@ -173,7 +173,7 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
+import { commentTarget } from "./comment-target.js";
 
 
 
@@ -226,13 +226,11 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,

@@ -1386,19 +1386,21 @@ test("the part over a node follows the headings, ids and names a script or a wid
   }
 });
 
-// A thread card draws a message's widget in one of Leaf's surfaces, which the page's
-// reading leaves out, and the widget's place draws its `<tag>` anew as it switches
-// views. A reading that looks the widget up by id within the card's message follows the
-// element the card holds now, and nothing that keeps a record of the page's words hears
-// the swap.
-test("a lookup within a Leaf surface follows an element bearing its id swapped in", async () => {
+// A thread's view draws a message's widget in one of Leaf's surfaces, where the walk
+// tells no ids, and the widget's place draws its `<tag>` anew as it switches views. A
+// reading that looks the widget up by id within the thread follows the element the
+// thread holds now, through what the walk tells of the message's body, and nothing that
+// keeps a record of the page's words hears the swap.
+test("a lookup within a thread's view follows an element bearing its id swapped in", async () => {
   const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
   const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
   freshVocabulary();
   document.body.innerHTML =
     '<main><p id="p">Words</p></main>' +
-    '<div class="lf-chrome"><div id="message"><lf-w id="ask">Loading</lf-w></div></div>';
-  const message = /** @type {Element} */ (by("message"));
+    '<div class="lf-chrome"><section id="thread" class="lf-page-thread">' +
+    '<div class="lf-msg-body"><p>Who should run it?</p>' +
+    '<lf-w id="ask">Loading</lf-w></div></section></div>';
+  const thread = /** @type {Element} */ (by("thread"));
   /** @type {unknown[]} */
   const told = [];
   const close = provideDocumentLayer(
@@ -1413,7 +1415,7 @@ test("a lookup within a Leaf surface follows an element bearing its id swapped i
     ),
   );
   const reading = pageText();
-  const asked = await following((get) => elementByIdWith(get, "ask", message));
+  const asked = await following((get) => elementByIdWith(get, "ask", thread));
   try {
     await heard();
     const loading = by("ask");

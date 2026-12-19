@@ -34,7 +34,7 @@
 import { capitalized } from "../../lib/words.js";
 import { fitsRun } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
-import { elementById, PageWalk } from "../../readings/passages.js";
+import { elementById, followDrawn, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -131,10 +131,14 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
 /** The node that stands for the question the user is in, or null: what the stamp marks
  *  (`stampQuestionHere`) and On Me's margin entry selects
  *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
- *  focus, the questions and the elements their ids name (`questionPlace`). */
+ *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
+ *  under the node, so a move that carries the focused control out of the question, as
+ *  a revision's retained move can with no focus event, reads again. */
 export const questionNodeHere = (get: AtomRead) => {
   const held = focused(get);
-  return questionNode(currentLocationQuestion(get, held), scopeFor(held), get);
+  const node = questionNode(currentLocationQuestion(get, held), scopeFor(held), get);
+  if (node) followDrawn(get, node);
+  return node;
 };
 
 // The question view owns navigation to a question and On Me's reading of its answers.
@@ -583,11 +587,12 @@ const questionHere = Atom.make(questionNodeHere);
  *
  *  It stamps in the frame's pass, since which boxes a question shows through is layout,
  *  as the reading moves, and again as the walk hears the page change
- *  (readings/passages.js, `PageWalk`), since a change can draw anew the parts a boxless
- *  question shows through, as an inline suggestion's, while the question stands. The
- *  reading follows the elements its question's ids name, in the page and in a thread
- *  card's message alike, so a widget's place drawing its `<tag>` anew as it switches
- *  views moves the stamp onto the new one (`elementByIdWith`). */
+ *  (readings/passages.js, `PageWalk`) and as the window resizes, since a change can draw
+ *  anew the parts a boxless question shows through, as an inline suggestion's, and a
+ *  query can show or hide one, while the question stands. The reading follows the
+ *  elements its question's ids name, in the page and in a thread card's message alike,
+ *  so a widget's place drawing its `<tag>` anew as it switches views moves the stamp onto
+ *  the new one (`elementByIdWith`). */
 export const stampQuestionHere = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -620,6 +625,10 @@ export const stampQuestionHere = Layer.effectDiscard(
     );
     yield* Stream.runForEach(walk.changes, () => Effect.sync(stamp)).pipe(
       Effect.forkScoped({ startImmediately: true }),
+    );
+    yield* Effect.acquireRelease(
+      Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
+      () => Effect.sync(() => window.removeEventListener("resize", stamp)),
     );
   }),
 );

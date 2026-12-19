@@ -56,11 +56,9 @@ const proxyMark = markOne(RUNTIME_PAINT_ATTRIBUTE.proxied);
 /** Where the aim stands: its placement over the box it marks, a part of which shows. */
 export type AimPlacement = Placement & { shown: Box };
 
-export const clearAim = () => aimMark.mark(null);
-
 // The aim marks `surface`, the element itself where nothing draws it for it, as a
-// comment's mark does (annotations/comment-marks.js). Answers where it stands, or null
-// where none of it shows.
+// comment's mark does (annotations/comment-marks.js), or nothing where `element` is
+// null. Answers where it stands, or null where none of it shows.
 export function paintAim(
   element: Element | null,
   surface?: Element | null,
@@ -68,7 +66,7 @@ export function paintAim(
   surface ??= element;
   const placed = element && surface && placement(surface, inChrome(element));
   if (!surface || !placed?.shown) {
-    clearAim();
+    aimMark.mark(null);
     return null;
   }
   aimMark.mark(surface);

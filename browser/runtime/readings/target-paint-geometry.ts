@@ -128,11 +128,11 @@ function anchoredBy(el: Element, root: Element) {
 // that anchor stands (`at`, `anchorBox`) and its name (`reading`, `anchorReading`). Read
 // before any write, since each reads style or layout.
 /** @param anchors holder → its reading, shared by a pass's levels */
-function anchorLevels<L extends Level>(
-  levels: L[],
+function anchorLevels(
+  levels: Level[],
   root: Element,
-  anchors: Map<Element, AnchorLevel> = new Map(),
-): (L & AnchorLevel)[] {
+  anchors: Map<Element, AnchorLevel>,
+): (Level & AnchorLevel)[] {
   return levels.map((level) => {
     const { holder } = level;
     if (!holder) return { ...level, anchor: null, at: null, reading: null };

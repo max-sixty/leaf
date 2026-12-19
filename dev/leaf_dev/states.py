@@ -3179,9 +3179,9 @@ def pane_focused(page: Page) -> None:
     page.locator("#sort-source").focus()
 
 
-def aim_cut_by_pane(page: Page) -> None:
-    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
-    the pane cuts the aim where it cuts the paragraph."""
+def over_note_cut_by_pane(page: Page) -> None:
+    """The pointer over the source note, whose top the source pane has scrolled out of
+    view."""
     page.locator("#sort-source").evaluate(
         """source => {
           const note = document.getElementById('sort-source-note');
@@ -3192,6 +3192,12 @@ def aim_cut_by_pane(page: Page) -> None:
     box = page.locator("#sort-source").bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + 120, box["y"] + 20)
+
+
+def aim_cut_by_pane(page: Page) -> None:
+    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
+    the pane cuts the aim where it cuts the paragraph."""
+    over_note_cut_by_pane(page)
     page.keyboard.down("Alt")
     page.wait_for_function(
         "() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')"
@@ -3202,17 +3208,8 @@ def design_label_cut_by_pane(page: Page) -> None:
     """Design mode's name under the pointer, over a paragraph whose top a workspace pane
     has scrolled out of view: the name stands inside the corner of what shows, and the
     pane cuts it where it cuts the paragraph."""
-    page.locator("#sort-source").evaluate(
-        """source => {
-          const note = document.getElementById('sort-source-note');
-          source.scrollTop += note.getBoundingClientRect().top
-            - source.getBoundingClientRect().top + 24;
-        }"""
-    )
+    over_note_cut_by_pane(page)
     page.keyboard.press("l")
-    box = page.locator("#sort-source").bounding_box()
-    assert box is not None
-    page.mouse.move(box["x"] + 120, box["y"] + 20)
     expect(page.locator(".lf-inspect")).to_contain_text("sort-source-note")
 
 

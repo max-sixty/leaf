@@ -16,7 +16,7 @@ import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { inspected } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
-import { clearAim, paintAim } from "../../readings/target-paint.js";
+import { paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne } from "../../lib/keeps.js";
@@ -157,8 +157,7 @@ export function createAim({
     const at = pointerAt();
     const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
     paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const placed = target && paintAim(target.element, target.surface);
-    if (!placed) clearAim();
+    const placed = paintAim(aimed, target?.surface);
     inspected.set(
       target && placed && designMode.active() ? { name: nameOf(target), placed } : null,
     );

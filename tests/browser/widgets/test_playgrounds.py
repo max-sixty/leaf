@@ -974,7 +974,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     """With its controls on the stage, a playground in a short workspace keeps its stage
     full-width and operable. Presets stay visible and Tab brings its actions into the
     window: where the floating panel's row would stand over all of one at the window's
-    foot, the panel folds to the leaf, so the next Tab moves on from it rather than
+    foot, the panel folds to the Leaf icon, so the next Tab moves on from it rather than
     letting go of a control out of sight. A long instruction scrolls inside its
     popover."""
     page = open_page(browser, serve(SHORT_WORKSPACE_PLAYGROUND))
@@ -1005,7 +1005,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
         page.keyboard.press(key)
         expect(target).to_be_focused()
         expect(panel).to_have_attribute("data-lf-rest", "mark")
-        # The row narrows toward the leaf as it folds, covering part of the control
+        # The row narrows toward the Leaf icon as it folds, covering part of the control
         # until the motion ends.
         panel_settled(page, open=False)
         scroll_settled(page, "#tune")
@@ -2250,8 +2250,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
         failure="the page never read the other tab's settings",
     )
 
-    # The folded panel's leaf may stand over the submit's inline end in a workspace;
-    # a pointer press at the button's visible middle reaches it all the same.
+    # The folded panel's Leaf icon may stand over the submit's inline end in a
+    # workspace; a pointer press at the button's visible middle reaches it all the
+    # same.
     choose.click()
     expect(choose).to_have_accessible_name("Undo choice")
     round_trip(page)
@@ -3559,8 +3560,8 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
 ):
     """In a narrow `controls="rail"` workspace (`900x600`), inline Revert shares row 2
     with Reset/Reveal without growing the footer height and stays clear of the folded
-    Leaf button; under a finger (`360x844`) Revert's 44px reach stays clear of adjacent
-    footer buttons."""
+    panel's Leaf icon; under a finger (`360x844`) Revert's 44px reach stays clear of
+    adjacent footer buttons."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 900, 600)
     pg = page.locator("#notification-playground")

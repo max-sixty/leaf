@@ -29,7 +29,7 @@ def test_code_reference_keeps_command_context_and_cancel_destination(browser, se
     )
     page = open_page(browser, live_url(serve(source)), context=context)
     pre = page.locator("#code .lf-code-source")
-    # The leaf's menu goes away as its row opens the reference, so the leaf is the
+    # The Leaf menu goes away as its row opens the reference, so the Leaf icon is the
     # door the reference returns to.
     leaf = page.locator(".lf-fp-leaf")
     reference = page.locator(".lf-command-reference")

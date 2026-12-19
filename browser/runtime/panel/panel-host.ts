@@ -35,9 +35,9 @@ import {
   withSource,
 } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
-import { PanelTriggerFeature } from "../readings/seat.js";
+import { LeafIconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
-import { PanelSeat, registerPanelTrigger, setTriggerOpen } from "./panel-trigger.js";
+import { PanelSeat, registerLeafIcon, setLeafIconOpen } from "./leaf-icon.js";
 import {
   FloatingPanelEvents,
   type FloatingPanelProps,
@@ -239,8 +239,8 @@ export const FloatingPanel = Html.component({
       ),
 });
 
-const WatchTrigger = Mount.make(
-  "PanelTrigger.watch",
+const WatchLeafIcon = Mount.make(
+  "LeafIcon.watch",
   { args: { id: Schema.String, open: Schema.Boolean } },
   (
     node: unknown,
@@ -249,25 +249,25 @@ const WatchTrigger = Mount.make(
   ) =>
     Effect.gen(function* () {
       if (!isHTML(node)) return Component.noop;
-      setTriggerOpen(node, initial.open);
+      setLeafIconOpen(node, initial.open);
       yield* Effect.acquireRelease(
-        Effect.sync(() => registerPanelTrigger(initial.id, node)),
+        Effect.sync(() => registerLeafIcon(initial.id, node)),
         (stop) =>
           Effect.sync(() => {
-            setTriggerOpen(node, false);
+            setLeafIconOpen(node, false);
             stop();
           }),
       );
       yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => setTriggerOpen(node, next.open)),
+        Effect.sync(() => setLeafIconOpen(node, next.open)),
       );
       return Component.noop;
     }),
 );
 
-const PanelTrigger = Html.component({
-  name: "leaf/PanelTrigger",
-  props: PanelTriggerFeature.props,
+const LeafIcon = Html.component({
+  name: "leaf/LeafIcon",
+  props: LeafIconFeature.props,
   model: Schema.Null,
   message: PanelMessage,
   reads: { props: PanelProps, seat: PanelSeat },
@@ -284,10 +284,10 @@ const PanelTrigger = Html.component({
     const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
     const el = withSource(
       h
-        .el("lf-panel-trigger")
+        .el("lf-leaf-icon")
         .attrs(attrs)
         .attr("data-lf-panel-seat", seated ? "" : undefined)
-        .onMount(WatchTrigger({ id, open: seated && props.rest === "row" })),
+        .onMount(WatchLeafIcon({ id, open: seated && props.rest === "row" })),
       node,
     );
     return seated
@@ -311,5 +311,5 @@ const PanelTrigger = Html.component({
   },
 });
 
-/** Document layer providing `PanelTriggerFeature` to the document root. */
-export const panelTriggerLayer = PanelTriggerFeature.toLayer(PanelTrigger);
+/** Document layer providing `LeafIconFeature` to the document root. */
+export const leafIconLayer = LeafIconFeature.toLayer(LeafIcon);

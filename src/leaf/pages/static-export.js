@@ -199,7 +199,7 @@
     // The page's runtime module, by the name the export's import map gives it.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
     for (const node of document.querySelectorAll(
-      ".lf-chrome, body [data-lf-runtime], lf-panel-trigger",
+      ".lf-chrome, body [data-lf-runtime], lf-leaf-icon",
     ))
       node.remove();
     markHighlights();

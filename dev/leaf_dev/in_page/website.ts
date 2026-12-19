@@ -206,8 +206,9 @@ type Shown = {
     return by === null ? null : { at, by, message: found.messages[id] ?? null };
   }
 
-  // The page's status as the floating panel's leaf names it in every paint, whichever
-  // of the field's placeholder, a passing notice or a thread's turn the row shows.
+  // The page's status as the floating panel's Leaf icon names it in every paint,
+  // whichever of the field's placeholder, a passing notice or a thread's turn the row
+  // shows.
   function status() {
     return document.querySelector(".lf-fp-leaf")?.getAttribute("aria-label") || null;
   }

@@ -434,9 +434,10 @@ def test_a_draft_stays_with_its_subject_where_threads_lists_it(browser, serve):
 
 
 def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
-    """Where no thread has news, a draft the user put away dots the leaf grey, and a
-    press on the leaf opens Threads, where Drafts lists it. A draft whose box stands
-    open, a comment's or a reply's, is not put away, so writing in it dots nothing."""
+    """Where no thread has news, a draft the user put away dots the Leaf icon grey, and
+    a press on the Leaf icon opens Threads, where Drafts lists it. A draft whose box
+    stands open, a comment's or a reply's, is not put away, so writing in it dots
+    nothing."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-response-control")
     mark = page.locator(".lf-fp-leaf")

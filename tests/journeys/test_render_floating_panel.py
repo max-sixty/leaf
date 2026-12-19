@@ -1,4 +1,4 @@
-"The floating panel: Leaf's one chrome, a box over the page's foot.\n\nEach test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding\nthreads and taking in news, answering questions, travelling between versions, and\nfolding the panel to the leaf in the window's corner and back."
+"The floating panel: Leaf's one chrome, a box over the page's foot.\n\nEach test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding\nthreads and taking in news, answering questions, travelling between versions, and\nfolding the panel to the Leaf icon in the window's corner and back."
 
 import re
 from datetime import datetime, timedelta
@@ -359,7 +359,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
         identity={"agent": "Codex", "session": "codex-thread"},
     )
     told(page)
-    # The folded leaf's status is in its tooltip.
+    # The status of the folded panel's Leaf icon is in its tooltip.
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     leaf.hover()
@@ -463,7 +463,7 @@ def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
 ):
     """While the page shows a version older than the latest, the field's words say which
     before the status, and its end offers Open latest in Comment's place, so nothing in
-    the row moves and the leaf keeps its place; the press opens the latest, and the
+    the row moves and the Leaf icon keeps its place; the press opens the latest, and the
     words and the press go with it: in place on a tab the agent has since revised, and
     from a version the user travelled back to, where the press wears its keys, Versions'
     `g V` and then its `l`, which make it too, leaving Versions."""
@@ -508,7 +508,7 @@ def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
 
 def test_the_row_s_marks_and_presses_share_the_words_line(browser, serve):
     """Everything in the row stands on the one line the words are written on: the
-    leaf at rest, Dictate as the user opens the field, and Send while
+    Leaf icon at rest, Dictate as the user opens the field, and Send while
     they type, each centred on the field's last line of words, however many lines it
     holds. Send floats in the field's end corner, as an anchored comment box's does,
     and under a mouse the words take its column (drafts/test_send_corner.py follows
@@ -540,9 +540,9 @@ def test_the_row_s_marks_and_presses_share_the_words_line(browser, serve):
 
 
 def test_a_view_s_close_ends_its_controls_and_the_field_the_row(browser, serve):
-    """With a view open, its Close ends its controls and the field reaches the leaf at
-    the row's end, at rest and widened alike, so widening the field leaves Close beside
-    the controls."""
+    """With a view open, its Close ends its controls and the field reaches the Leaf icon
+    at the row's end, at rest and widened alike, so widening the field leaves Close
+    beside the controls."""
     page = floating(browser, serve(LONG_PAGE))
     field(page).click()
     page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 4)
@@ -884,7 +884,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(page.locator(".lf-live")).to_have_text("No saved drafts")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
-    # Resume writing, and the leaf's draft dot show at once.
+    # Resume writing, and the Leaf icon's draft dot show at once.
     first = "Check retry backoff in workers"
     page.keyboard.type(first)
     page.keyboard.press("ControlOrMeta+Shift+s")

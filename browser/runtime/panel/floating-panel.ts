@@ -7,36 +7,36 @@
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
- * - **Folded**, the leaf alone in the window's corner, coloured by the agent's state,
+ * - **Folded**, the Leaf icon alone in the window's corner, coloured by the agent's state,
  *   with its count of what waits on the user as a badge over its corner and a dot for
  *   threads with news, the row gathered into it where it stands at the row's end. The
- *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
+ *   user folds it from the Leaf menu or with `.`, or by a pointer with the small round
  *   button that rides the box's bottom-left corner while the pointer is near it, on the
  *   row and on an open view alike. The maintainer accepted the bottom-left corner as a
  *   stopgap and wants a better place for it: desktop windows keep minimize in a top
  *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
  *   view's head line holds its back press at the top-left and its Close at the top-right,
- *   and the leaf's count badge holds the row's top-right. It folds itself where focus
+ *   and the Leaf icon's count badge holds the row's top-right. It folds itself where focus
  *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
  *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the leaf; a press on the folded leaf unfolds it
+ *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it
  *   (and opens On Me in the same press when `leafOpens` points to On Me), and either
  *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
- *   status. The leaf's tone, counts and accessible name stay live, and notices
+ *   status. The Leaf icon's tone, counts and accessible name stay live, and notices
  *   answering a gesture show immediately.
- * - **The row**: the comment field, and at its end the leaf, coloured by the agent's
+ * - **The row**: the comment field, and at its end the Leaf icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
- *   opens the On view on the tab those marks point at (`leafOpens`), so the leaf is
+ *   opens the On view on the tab those marks point at (`leafOpens`), so the Leaf icon is
  *   both the way to the menu and to what waits on the user. The user chose this over
- *   the leaf at the row's start and an On Me mark at its end, two marks opening one
- *   view's tabs, and over a leaf that always opens the menu, which put On Me two
- *   presses away; the leaf at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
- *   between the field and the leaf, so the mode always has a way out on screen, and
- *   the leaf keeps its place, since it says the agent's state and leads to the rest. A
+ *   the Leaf icon at the row's start and an On Me mark at its end, two marks opening one
+ *   view's tabs, and over a Leaf icon that always opens the menu, which put On Me two
+ *   presses away; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
+ *   between the field and the Leaf icon, so the mode always has a way out on screen, and
+ *   the Leaf icon keeps its place, since it says the agent's state and leads to the rest. A
  *   mode owns the
  *   row while it stands, on the page and in a thread alike: the field's mode chip names it
  *   beside its ✕ in a word ("Draw", "Go to"; its scope's `says`), as a search's chip
@@ -50,7 +50,7 @@
  *   beside the mode's ✕. On the page too the ✕ is the mode's way out for a pointer.
  *   A draft the field holds
  *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
- *   leaf's, beside the field; more room would stand it apart from the field, which the
+ *   Leaf icon's, beside the field; more room would stand it apart from the field, which the
  *   user questioned. An open view has its ✕ on a line of its own, its
  *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in
  *   the row there too. Rejected: the ✕
@@ -67,10 +67,10 @@
  *   how long, and why). No transient message adds a row. A pointer resting on the field
  *   reads its words whole, as its `title`, where the field cuts them short, as it cuts a
  *   long status, which the user asked for (`cuts`, records/comment-field.js). Words the field shows whole
- *   have no title, since the user rejected a tooltip repeating them over the page. The leaf's menu holds the full status, and the Errors list, where an error
- *   the field has passed or no box stands for waits, with a dot on the leaf and on Errors until the user opens the list
+ *   have no title, since the user rejected a tooltip repeating them over the page. The Leaf menu holds the full status, and the Errors list, where an error
+ *   the field has passed or no box stands for waits, with a dot on the Leaf icon and on Errors until the user opens the list
  *   (`errorsList`), each copying with its context. The user asked for Errors to show
- *   in red that it is what the leaf's dot marks, which a count in the accent's ink
+ *   in red that it is what the Leaf icon's dot marks, which a count in the accent's ink
  *   leaves unclear.
  *   The keys that send are Send's hover name, where Return sends with
  *   Shift+Return's new line beside it (records/comment-field.js).
@@ -98,7 +98,7 @@
  *   this over a row of controls between a thread and its reply, where Resolve and
  *   Close stand with the way back as ‹ Threads
  *   among them. Rejected: Threads › before the name, which takes room from the name; a
- *   ‹ hanging off the box beside the leaf, far from the name it leads away from; and no
+ *   ‹ hanging off the box beside the Leaf icon, far from the name it leads away from; and no
  *   way back, which leaves a pointer two presses from Threads. The field below keeps
  *   its width while a view stands, at rest and widened alike, which the user chose over
  *   Close in the row, which takes room from the field at rest; only a search's or a
@@ -146,8 +146,8 @@
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
- * The leaf's menu is the On view's first tab, beside On Me, On <agent> and Threads,
- * and the leaf opens the view on it where its marks point at no list (`leafOpens`): the
+ * The Leaf menu is the On view's first tab, beside On Me, On <agent> and Threads,
+ * and the Leaf icon opens the view on it where its marks point at no list (`leafOpens`): the
  * full status over the rest of the page's
  * controls, each one line, with its key where it has one, and a chevron on a row that
  * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
@@ -155,10 +155,10 @@
  * field is its search (`menuFound`), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
- * own over the leaf, which reaches neither On Me nor Threads and, with
+ * own over the Leaf icon, which reaches neither On Me nor Threads and, with
  * its lists, keeps a second surface with its own opening, holding and fade beside the
  * views. Rejected with it: the On view's tabs at that menu's foot, a menu of rows for
- * On Me and Threads, and a leaf that folds the panel or opens On <agent>. A row that
+ * On Me and Threads, and a Leaf icon that folds the panel or opens On <agent>. A row that
  * copies a text is one press in the menu wherever the page can copy (`canCopy`), and
  * says which session or Leaf the page runs only in About this page (base/page-controls.js,
  * the `about` group). Navigation conveniences such as Page Map, Resume writing, Restore
@@ -184,7 +184,7 @@
  * use a picker. Features contribute to those surfaces rather than adding strips.
  *
  * A list's tabs stand at its foot, the presses on a thread's head line hold its view's
- * height as they act, the leaf's menu holds what it showed while it stands, and a
+ * height as they act, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
  * page holds still under the user's aim"). Resolving a thread opened from Threads moves the user on to the next
  * one (`resolveLanding`), a view of its own as tall as what it holds, so its head line
@@ -288,11 +288,11 @@ import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 import {
   drawnPanelLeaf,
-  hasPanelTrigger,
+  hasAuthoredLeafIcon,
   isPanelAnchored,
   panelAnchoredAtom,
   setLeafHandlers,
-} from "./panel-trigger.js";
+} from "./leaf-icon.js";
 import {
   commentSeat,
   anchoredCommentBoxOpen,
@@ -353,7 +353,7 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
 import { leavePageModes } from "../dom/page-modes.js";
 
-// What the leaf's marks count, as its label and tooltip say them: what waits on the user,
+// What the Leaf icon's marks count, as its label and tooltip say them: what waits on the user,
 // and the threads with news or, where none has news, the drafts put away.
 const leafMarks = (onUser: number, news: number, kept: number) =>
   [
@@ -368,7 +368,7 @@ const leafMarks = (onUser: number, news: number, kept: number) =>
     .join(", ");
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-// How long the leaf's green check confirmation stands once On Me empties.
+// How long the Leaf icon's green check confirmation stands once On Me empties.
 const CLEARED_MS = 1200;
 
 type OnListWalk = ReturnType<typeof createOnListWalk>;
@@ -423,9 +423,9 @@ export function createFloatingPanel({
   if (!drawnHost) throw new Error("The document's root has drawn no floating panel");
   const host: HTMLElement = drawnHost;
   const { registry } = documentRuntimeFor(host.ownerDocument);
-  // Page-local rest state when `<lf-panel-trigger>` seats the panel, keeping the shared
-  // `chromeRest` preference untouched while anchored. Pages without a trigger never write
-  // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a trigger,
+  // Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
+  // `chromeRest` preference untouched while anchored. Pages without a seat never write
+  // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
   // an open row carries across fallback (and `onCurrentLocation` below carries an active
   // editor back onto the seat and clears an empty blurred row).
   const anchoredRest = createStateAtom<ChromeRest>("mark", { registry });
@@ -435,11 +435,11 @@ export function createFloatingPanel({
         ? get(anchoredRest.atom)
         : get(chromeRest),
     (ctx, next) => {
-      if (hasPanelTrigger()) anchoredRest.set(next);
+      if (hasAuthoredLeafIcon()) anchoredRest.set(next);
       if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
     },
   );
-  // Whether CSS Anchor Positioning flipped an open anchored panel below its trigger
+  // Whether CSS Anchor Positioning flipped an open anchored panel below its seat
   // (`flip-block` resolves computed `align-self` from `"end"` to `"start"` across engines).
   const flippedAtom = createStateAtom(false, { registry });
   const clearedAtom = createStateAtom(false, { registry });
@@ -634,9 +634,9 @@ export function createFloatingPanel({
   }
   // The panel's props, which the document's root draws once the panel mounts
   // (panel-host.js, `drawPanel`): until then it draws the panel's starting shell, whose
-  // nodes the setup below wires. The peek must follow the leaf in the tree so it can
+  // nodes the setup below wires. The peek must follow the Leaf icon in the tree so it can
   // anchor to it.
-  // The leaf's count keeps its room even when empty; a count arriving moves nothing
+  // The Leaf icon's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
   function panelProps(get: AtomRead): FloatingPanelProps {
@@ -795,7 +795,7 @@ export function createFloatingPanel({
   let keeping: ReturnType<typeof holdFocus> = null;
   let drawing = false;
   // Whether `node` (or the user's current location) stands inside the panel host or its
-  // active `.lf-fp-leaf` button (which may live inside a page `<lf-panel-trigger>`).
+  // active `.lf-fp-leaf` button (which may live inside a page `<lf-leaf-icon>`).
   const underPanel = (node: Node | null) => {
     const button = drawnPanelLeaf();
     return Boolean(
@@ -824,11 +824,11 @@ export function createFloatingPanel({
   const stage = shell("stage");
   const head = shell("head");
   // The fold mark rides the box's bottom-left corner on both the row and open views,
-  // clear of an open view's head controls, the leaf's count badge, and draft pictures
+  // clear of an open view's head controls, the Leaf icon's count badge, and draft pictures
   // above the box (the module header records the maintainer's caveat on that placement).
   // The menu's row and `.` provide its keyboard and touch routes. It shows only while
   // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
-  // under a pointer passing over the field or the leaf, carries no control the user did
+  // under a pointer passing over the field or the Leaf icon, carries no control the user did
   // not reach for. Nearness is read again when the box changes size under a still pointer
   // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
   // stay shown after its corner moves away.
@@ -899,7 +899,7 @@ export function createFloatingPanel({
       throw new Error("Floating panel template is missing its search input");
     return input;
   })();
-  // While the menu stands the field is its search, so the leaf opens a list the user
+  // While the menu stands the field is its search, so the Leaf icon opens a list the user
   // narrows by typing (`menuFound`); Threads' search opens on `/` or its press. Both
   // take the same native input, each with its own words. The user chose the menu's
   // search, with the menu as the On view's first tab.
@@ -939,7 +939,7 @@ export function createFloatingPanel({
     if (!view) throw new Error("Closing thread search requires its mounted view");
     focusDestination(view, "return");
   }
-  // The beat of the moment the leaf last answered (`gestureLeaf`).
+  // The beat of the moment the Leaf icon last answered (`gestureLeaf`).
   let answered = registry.get(gestureAtom).beat;
 
   // ---------- one native editor per destination ----------
@@ -1000,7 +1000,7 @@ export function createFloatingPanel({
       reply: thread && drawn ? replyFieldProps(thread.key, drawn, get) : null,
     };
   }
-  // The way out between the field and the leaf: a search's, or a mode's while one
+  // The way out between the field and the Leaf icon: a search's, or a mode's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
   // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a mode
@@ -1028,7 +1028,7 @@ export function createFloatingPanel({
   // ---------- readings ----------
   // The threads the page draws, this tab's sends among them while the saved ones are
   // still on their way, so a thread the user just started opens and lists at once. A
-  // count is a reading of the saved inventory, so the leaf and tabs say one only once
+  // count is a reading of the saved inventory, so the Leaf icon and tabs say one only once
   // it has arrived (`inventoried`).
   const threads = (get: AtomRead = readAtom) => get(threadStateAtom).collection.threads;
   const inventoried = (get: AtomRead = readAtom) =>
@@ -1098,7 +1098,7 @@ export function createFloatingPanel({
     return Boolean(at && panelRouteKey(at) === panelRouteKey(route));
   };
   // Whether the On view stands on any of its tabs, itself or under a view it leads to,
-  // such as a thread opened from Threads or a list from the menu, so the leaf that opened
+  // such as a thread opened from Threads or a list from the menu, so the Leaf icon that opened
   // it closes it.
   const onViewStands = (state: PanelUiState = store.peek()) =>
     state.trail.some((level) => ON_VIEW.has(level.view));
@@ -1172,7 +1172,7 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
       if (reopen) return arrival(getOpening());
-      // A view the menu launches, such as Versions, hands the user back to the leaf,
+      // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
       // the menu's door, as the menu's own close does.
       if (viewOf(route).launcher) putAwayThen(() => {});
       else putAway();
@@ -1263,7 +1263,7 @@ export function createFloatingPanel({
     });
     return transition(before);
   }
-  // A press that puts the view away, the leaf's or a door's, takes a user standing in
+  // A press that puts the view away, the Leaf icon's or a door's, takes a user standing in
   // it back to the page, as Escape does (the `floating panel` rung), rather than
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putAway() {
@@ -1280,12 +1280,12 @@ export function createFloatingPanel({
     transition(before);
   }
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
-  // the command owns any navigation it causes. Hand back to the leaf, the menu's door,
+  // the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
   // before its command runs, so the pressed row going takes no one's focus to the body:
-  // a layer the command opens records the leaf as where its close returns (dom/focus-layers.js,
-  // `openLayer`), folding leaves the user on the leaf it folds to, and a command that
+  // a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
+  // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
   // places the user elsewhere still does. The hand-back comes before the state changes,
-  // since Effect UI commits what is pending before a handler hears the leaf's focus.
+  // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
   // After it, Effect UI commits once per microtask and `box-motion-controller.ts` reports
   // the closed row rect while `!getTop()`, so the command runs against the cleared page
   // immediately and the panel commits once at the final state.
@@ -1295,7 +1295,7 @@ export function createFloatingPanel({
     run();
   }
 
-  // ---------- motion: CSS container transitions and leaf gestures ----------
+  // ---------- motion: CSS container transitions and the Leaf icon's gestures ----------
   let deferHeightCount = 0;
   const {
     fadeMs,
@@ -1427,7 +1427,7 @@ export function createFloatingPanel({
     },
   });
 
-  // ---------- the leaf's menu ----------
+  // ---------- the Leaf menu ----------
   const {
     menuProps,
     groupProps,
@@ -1637,8 +1637,8 @@ export function createFloatingPanel({
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
   // in its place (`onTab`). The user chose the menu as the first tab,
-  // over a menu of its own standing over the leaf, which reaches neither list nor
-  // Threads; the leaf opens the view on it, or on the list its marks point at.
+  // over a menu of its own standing over the Leaf icon, which reaches neither list nor
+  // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function onTabsProps(current: PanelTabId, get: AtomRead): PanelControlsProps["tabs"] {
     const lists = panelLists(get);
@@ -1706,8 +1706,8 @@ export function createFloatingPanel({
   // ---------- reactive commit lifecycle ----------
   function setRest(rest: ChromeRest) {
     const before = getTrail().at(-1);
-    // Folding takes away whatever the user was on in the panel but the leaf, so it
-    // keeps them on the leaf it folds to; from the page they stay where they are.
+    // Folding takes away whatever the user was on in the panel but the Leaf icon, so it
+    // keeps them on the Leaf icon it folds to; from the page they stay where they are.
     const inside = inPanel(readAtom);
     Atom.batch(() => {
       registry.set(restAtom, rest);
@@ -1729,7 +1729,7 @@ export function createFloatingPanel({
   }
 
   // ---------- gestures ----------
-  // The leaf unfolds a folded panel (and opens On Me in the same step whenever
+  // The Leaf icon unfolds a folded panel (and opens On Me in the same step whenever
   // `leafOpens` points to On Me, whether clicked or pressed with `o`; `.` unfolds
   // only), and otherwise opens the On view on the tab its marks point at (`leafOpens`),
   // or puts the view away where it stands, a view it leads to included. Go-to's doors
@@ -1764,7 +1764,7 @@ export function createFloatingPanel({
     }
     openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
   }
-  // A door to one of the panel's views, as the leaf opens the one its marks point at and
+  // A door to one of the panel's views, as the Leaf icon opens the one its marks point at and
   // Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
   // search words standing, turns On to the list it names (`openOnList`), or puts the
   // view away where it already stands, so the press that opened it closes it.
@@ -1778,12 +1778,12 @@ export function createFloatingPanel({
       }
     });
   }
-  // What the leaf's marks count: what waits on the user, the threads with news, and the
-  // drafts put away. Where no thread has news, the leaf's unread dot turns grey for
+  // What the Leaf icon's marks count: what waits on the user, the threads with news, and the
+  // drafts put away. Where no thread has news, the Leaf icon's unread dot turns grey for
   // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
-  // pressing the leaf opens Threads, which lists them (`leafOpens`). The user asked for
+  // pressing the Leaf icon opens Threads, which lists them (`leafOpens`). The user asked for
   // both, so a put-away draft stays in sight without opening Threads. A draft whose box
-  // is open doesn't count, so typing in a box doesn't dot the leaf.
+  // is open doesn't count, so typing in a box doesn't dot the Leaf icon.
   function leafCounts(get: AtomRead = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
@@ -1798,7 +1798,7 @@ export function createFloatingPanel({
       kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
   }
-  // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
+  // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead
   // of opening Menu, unless unseen errors wait. Menu focuses its search input and clears
   // a desktop selection; on touch it hides the selection field — the finger's only route
   // to comment on selected words (`field-readings.ts`). On Me and Threads already keep
@@ -1812,10 +1812,10 @@ export function createFloatingPanel({
       door === "menu" && reading.says === "selection" && !errorsWaiting(reading, get)
     );
   }
-  // The tab a press on the leaf opens the On view on, read from what its marks say: the
-  // menu while a page mode stands (so the leaf acts as its launcher interrupt without
+  // The tab a press on the Leaf icon opens the On view on, read from what its marks say: the
+  // menu while a page mode stands (so the Leaf icon acts as its launcher interrupt without
   // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
-  // leaf opens to the dotted row; else On Me while anything waits on the user; else
+  // Leaf icon opens to the dotted row; else On Me while anything waits on the user; else
   // Threads while a thread holds a reply they have not read or a draft they put away;
   // else the menu.
   function leafOpens(
@@ -1826,7 +1826,7 @@ export function createFloatingPanel({
     if (get(onUserCountAtom)) return "user";
     return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
-  // Folded, the leaf's peek carries passing notices, since there is no field to show
+  // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.
   function peekProps(folded: boolean, get: AtomRead = readAtom): PanelPeekProps | null {
     if (!folded) return null;
@@ -1850,7 +1850,7 @@ export function createFloatingPanel({
     fromThePage.keep(event, true);
   };
   host.addEventListener("pointerdown", holdFromPointer, true);
-  // Keep keyboard focus on the leaf when it remounts into another seat or the corner tile
+  // Keep keyboard focus on the Leaf icon when it remounts into another seat or the corner tile
   // (including after `display: none` blurs the outgoing seat before `whenChanges` runs).
   let focusedLeaf: HTMLElement | null = null;
   setLeafHandlers({
@@ -1877,7 +1877,7 @@ export function createFloatingPanel({
       focusedLeaf = null;
     // Stepping in from the page holds where the user was, and from nowhere holds no
     // place. A row the panel just took away, as a pressed menu row hands the user to the
-    // leaf, is no longer under the panel but came from it, and holds nothing.
+    // Leaf icon, is no longer under the panel but came from it, and holds nothing.
     if (inside && !left && !fromThePage.kept()) heldCurrentLocation = null;
     else if (inside && left?.isConnected && !underPanel(left))
       heldCurrentLocation = readPlace(left);
@@ -1885,7 +1885,7 @@ export function createFloatingPanel({
     // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
     // any carried open state so it does not pop back open when the seat returns, while
     // leaving visible typed words untouched so scrolling never hides them.
-    if (hasPanelTrigger() && !isPanelAnchored() && !getTrail().length) {
+    if (hasAuthoredLeafIcon() && !isPanelAnchored() && !getTrail().length) {
       if (inside && node !== drawnPanelLeaf()) {
         const row = readRow();
         if (!row.folded && row.canClose) anchoredRest.set("row");
@@ -2010,8 +2010,8 @@ export function createFloatingPanel({
     keepPageSession();
     mountBoxMotion();
     mountThreadPresentation();
-    // Each moment the leaf answers has a beat of its own (transport/notifications.js), so
-    // it plays once per moment directly on the leaf mark without rebuilding the panel.
+    // Each moment the Leaf icon answers has a beat of its own (transport/notifications.js), so
+    // it plays once per moment directly on the Leaf icon's mark without rebuilding the panel.
     const playGesture = (next: {
       moment: Parameters<typeof gestureLeaf>[0] | null;
       beat: number;
@@ -2065,7 +2065,7 @@ export function createFloatingPanel({
     // and the controller holds where the user is in the panel across each of its draws:
     // where a draw takes their node away, they land on the node its key
     // (`data-lf-key`) marks now, else on the view the same opening still shows, else,
-    // where they left a thread's reply for no view, on the leaf (dom/focus-holds.js,
+    // where they left a thread's reply for no view, on the Leaf icon (dom/focus-holds.js,
     // `holdFocus`), unless a control a widget in a message contributes dropped them and
     // its contribution places them (features/contribution-controls.js,
     // `contributionTakesUserFrom`). Once a draw of new props has written, the panel's own
@@ -2144,7 +2144,7 @@ export function createFloatingPanel({
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
-    // leaf, and nothing while a search holds the field. Read from the dispatcher, as
+    // Leaf icon, and nothing while a search holds the field. Read from the dispatcher, as
     // `modeHolds` is, so it answers in the task that arms a mode, before the row
     // draws it. Go-to, itself a mode, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.

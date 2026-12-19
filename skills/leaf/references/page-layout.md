@@ -100,7 +100,7 @@ container is at least `44rem` wide and the viewport is at least `30rem` tall, so
 reader works in its regions rather than scrolling the page. Below either threshold the
 workspace flows with the document and its `header` sticks at `--lf-top`. Leaf's floating
 panel starts folded in the bottom-right corner and may sit over the regions' feet unless
-the page places an `<lf-panel-trigger>` seat. `header` and `footer` keep their content
+the page places an `<lf-leaf-icon>` seat. `header` and `footer` keep their content
 height and the single body fills the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 

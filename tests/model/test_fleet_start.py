@@ -57,7 +57,7 @@ def test_start_initializes_stub_and_forwards_port_and_host(tmp_path: Path) -> No
     assert json.loads(result.stdout)["url"] == "http://127.0.0.1:7777/?t=abc"
     stub_html = (page_dir / "index.html").read_text(encoding="utf-8")
     assert "<lf-fleet" in stub_html
-    assert "<lf-panel-trigger" in stub_html
+    assert "<lf-leaf-icon" in stub_html
 
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert calls == [

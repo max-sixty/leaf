@@ -1,5 +1,5 @@
-"""What the page says the agent is doing: the floating panel's leaf and field, the tab's
-mark, and each message's workflow, dated by the server's clock."""
+"""What the page says the agent is doing: the floating panel's Leaf icon and field,
+the tab's mark, and each message's workflow, dated by the server's clock."""
 
 import os
 import re
@@ -33,16 +33,17 @@ from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-# Where the folded leaf says the status's whole sentence: under its name in its tooltip.
+# Where the Leaf icon of the folded panel says the status's whole sentence: under its
+# name in its tooltip.
 PEEK = ".lf-preview .lf-preview-detail"
 LEAF = ".lf-fp-leaf"
 
 
 def expect_status_says(page, words):
-    """Fold the panel to its leaf, the one seat that says the status's whole sentence
-    when pointed at, read it in the leaf's tooltip, and unfold the panel again. Folding puts away what
-    stands open in the panel, and the pointer leaves, so the next reading is a new
-    one."""
+    """Fold the panel to its Leaf icon, the one seat that says the status's whole
+    sentence when pointed at, read it in the Leaf icon's tooltip, and unfold the
+    panel again. Folding puts away what stands open in the panel, and the pointer
+    leaves, so the next reading is a new one."""
     close = page.locator(".lf-fp-close")
     if close.is_visible():
         close.click()
@@ -77,14 +78,14 @@ def thread_row_says(page, thread, resolved=False):
 def test_the_leaf_perks_as_the_agent_takes_up_work_not_as_the_page_reconnects(
     browser, serve
 ):
-    """The panel's leaf perks once as the agent takes up work. A read that fails while
+    """The Leaf icon perks once as the agent takes up work. A read that fails while
     it works shows the page cut off, and the next shows the work again; the agent
-    never stopped, so the leaf doesn't perk again."""
+    never stopped, so the Leaf icon doesn't perk again."""
     page = open_page(browser, serve(LONG_PAGE))
     d = serve.page_dir
     record_claim(d, id="s", pid=os.getpid(), agent="Claude")
-    # The sequence of motions the leaf's mark starts, each by the turn it reaches first
-    # (panel/box-motion-controller.ts, `MOTIONS`).
+    # The sequence of motions the Leaf icon's mark starts, each by the turn it reaches
+    # first (panel/box-motion-controller.ts, `MOTIONS`).
     page.evaluate(
         """() => {
           window.__lfLeaf = [];
@@ -118,9 +119,10 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
     """The judgment's third seat, and the only one a user with six leaves open in a
     row of tabs can see without opening any. The mark is the vendored icon.svg and the
     runtime paints the element it declares in whatever colour the dot is wearing, so the
-    tab and the leaf are one fact read twice: a palette written out again for the tab
-    would be free to drift from the theme the day a project overrode a token, and drift
-    silently, since a tab nobody is watching closely is exactly the case this is for."""
+    tab and the Leaf icon are one fact read twice: a palette written out again for the
+    tab would be free to drift from the theme the day a project overrode a token, and
+    drift silently, since a tab nobody is watching closely is exactly the case this is
+    for."""
     page = open_page(browser, serve(LONG_PAGE))
     d = serve.page_dir
 
@@ -132,7 +134,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
             # no tone on it, and the reason it refused is the only thing that says why.
             found = page.evaluate(TAB_AND_DOT, want)
             pytest.fail(
-                f"the tab never said {why} as the leaf does: {found}\n"
+                f"the tab never said {why} as the Leaf icon does: {found}\n"
                 + shown(page.lf_errors)
             )
 
@@ -153,8 +155,9 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
         f"a page awaiting its user wears the same tab as one that is working ({awaits})"
     )
 
-    # The claimant is gone, so nothing is behind the page: grey on the leaf, and grey
-    # in the tab, which is the whole of what the user can see of it from a tab strip.
+    # The claimant is gone, so nothing is behind the page: grey on the Leaf icon, and
+    # grey in the tab, which is the whole of what the user can see of it from a tab
+    # strip.
     record_claim(d, id="s", pid=dead_pid)
     unheld = tone("", "unheld")
     assert unheld not in (
@@ -186,8 +189,8 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
 
 
 def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, serve):
-    """An unheld local page starts calm, then raises the leaf to amber with `asks` and
-    labels unpicked updates `No session holding page` once the user sends an update.
+    """An unheld local page starts calm, then raises the Leaf icon to amber with `asks`
+    and labels unpicked updates `No session holding page` once the user sends an update.
     Claiming the page switches the receipt to `Queued for Claude` and clears the unheld
     request."""
     page = open_page(browser, serve(LONG_PAGE))

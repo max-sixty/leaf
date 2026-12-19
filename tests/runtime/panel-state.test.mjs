@@ -205,7 +205,10 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
 });
 
 test("unfolded allocates a fresh Set on change and SelectOnListTab / OpenThreadsSearch behave cleanly", () => {
-  const s1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "ToggleFoldGroup", key: "resolved" });
+  const s1 = reducePanel(INITIAL_PANEL_STATE, {
+    _tag: "ToggleFoldGroup",
+    key: "resolved",
+  });
   assert.notEqual(s1.unfolded, INITIAL_PANEL_STATE.unfolded);
   assert.equal(s1.unfolded.has("resolved"), true);
 

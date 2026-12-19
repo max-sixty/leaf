@@ -303,9 +303,9 @@ export function createThreadsController({
   // The list drawn whole, the rows it held released, as the notice's press and a tab
   // press ask (panel-view.ts, `SettleThreads`). Where the notice's rows joined Resolved
   // alone, Resolved unfolds to show them (`unfold`), which draws the list whole as
-  // every fold does. Only a list that stands holds rows: one that doesn't captures its
-  // own as it opens, and a write to the baseline no reader follows would stand without
-  // following the threads.
+  // every fold does. A press settles only the list Threads shows. A list that opens
+  // later captures its own baseline as it opens, and a baseline written while nothing
+  // reads it would keep the written rows and stop following the threads.
   const settle = (unfold: boolean) => {
     if (!showingThreads()) return;
     if (unfold && !getState().unfolded.has("resolved")) toggleFoldGroup("resolved");
@@ -327,7 +327,10 @@ export function createThreadsController({
     return {
       text: newsCount(joined.length + drafts.length),
       label: facts.join(" · "),
-      keys: [...drafts.map(({ key }) => key), ...joined.map(({ thread }) => thread.key)],
+      keys: [
+        ...drafts.map(({ key }) => key),
+        ...joined.map(({ thread }) => thread.key),
+      ],
       unfolds:
         !drafts.length &&
         joined.every(({ now }) => now === "resolved") &&

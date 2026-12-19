@@ -1780,7 +1780,10 @@ test("each press of Threads' notice settles the list through the panel's host an
       held = [];
       props.set(propsOf());
     },
-    thread: { drawn: () => undefined, resolving: () => ({ node: null, landing: null }) },
+    thread: {
+      drawn: () => undefined,
+      resolving: () => ({ node: null, landing: null }),
+    },
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const root = mountChrome(FloatingPanel, host, Atom.make({}));

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
 import { loadFieldEditor } from "/runtime/annotations/composing/field-editor.js";
@@ -1330,8 +1331,10 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   assert.equal(under.type("⏎"), "Para\n\n- \n- [x] Foo");
 });
 
-test("a message's draft opens a block at the space after its mark", async () => {
-  // The quotes, items and headings drawn on the last line after each key.
+// Generate the line from the block the writer means. Comparing two readings of
+// the same Markdown would miss a mistake they share, and checking only the finished
+// word would miss a second bullet that flashes while typing `- *but*`.
+test("message line starts keep their promises through typing and Backspace", async () => {
   const drawn = ({ view: { state } }) => {
     const last = state.doc.line(state.doc.lines);
     const { boxes, lines } = previewInfo(state);
@@ -1340,34 +1343,62 @@ test("a message's draft opens a block at the space after its mark", async () => 
       Number(/lf-md-heading/.test(lines.get(last.from) ?? ""))
     );
   };
-  for (const [source, keys, blocks] of [
-    ["", "- *but*", [0, 1, 1, 1, 1, 1, 1]],
-    ["- a\n\n", "- - x", [0, 1, 1, 1, 1]],
-    ["- a\n", "Para", [0, 0, 0, 0]],
-    ["> a\n", "Para", [0, 0, 0, 0]],
-    ["", "+1", [0, 0]],
-    ["", "1.5", [0, 0, 0]],
-    ["", "# #1", [0, 1, 1, 1]],
-  ]) {
-    const field = await draftField(source);
-    assert.deepEqual(
-      [...keys].map((key) => (field.type(key), drawn(field))),
-      blocks,
-      keys,
-    );
+  const markers = ["- ", "* ", "+ ", "1. ", "1) ", "# ", "## "];
+  for (const before of ["", "Para\n", "Para\n  ", "- a\n", "- a\n\n", "> a\n"]) {
+    for (const marker of ["", ...markers]) {
+      const field = await draftField(before);
+      // Until the space, the marker itself is words.
+      for (const ch of marker) {
+        const source = field.type(ch);
+        assert.equal(drawn(field), Number(ch === " "), JSON.stringify(source));
+      }
+      const start = before + marker;
+      assert.equal(field.view.state.doc.toString(), start);
+      const opened = field.view.state;
+      const bodies = ["Para", "+1", "1.5", "#1", "*but*"];
+      if (marker && !marker.startsWith("#")) bodies.push("- again", "1. x");
+      for (const body of bodies) {
+        field.view.state = opened;
+        let was = start;
+        for (const ch of body) {
+          const source = field.type(ch);
+          assert.equal(source, was + ch);
+          assert.equal(drawn(field), Number(Boolean(marker)), JSON.stringify(source));
+          const typed = field.view.state;
+          assert.equal(field.type("⌫"), was, JSON.stringify(source));
+          field.view.state = typed;
+          was = source;
+        }
+      }
+      if (marker) {
+        field.view.state = opened;
+        // A marker carried from the preceding item goes with its line.
+        const left = before === "- a\n" && marker === "- " ? "- a" : before;
+        assert.equal(field.type("⌫"), left, JSON.stringify(start));
+      }
+    }
   }
-  // Backspace takes back the mark just typed, and the line where Shift+Enter carried it.
-  for (const [source, left] of [
-    ["- *", "- "],
-    ["- - ", "- -"],
-    ["- > ", "- "],
-    ["Para\n- ", "Para\n"],
-    ["Para\n  - ", "Para\n  "],
-    ["Para\n\n> ", "Para\n\n"],
-    ["- a\n\n- ", "- a\n\n"],
-    ["- a\n- ", "- a"],
-  ])
-    assert.equal((await draftField(source)).type("⌫"), left, source);
+  // Removing the marker from either side leaves the words on their own line.
+  for (const marker of [...markers, "> "]) {
+    const source = `First\n${marker}Middle\nLast`;
+    for (const [key, at, left] of [
+      ["Delete", 5, 5],
+      ["Backspace", 6 + marker.length, 6],
+    ]) {
+      const field = await draftField(source, at);
+      field.press(key);
+      assert.equal(field.view.state.doc.toString(), "First\nMiddle\nLast", source);
+      assert.equal(field.view.state.selection.main.head, left, source);
+    }
+  }
+  // Only the following item needs a gap. Without it "2." becomes prose.
+  const numbered = await draftField("First\n1. Middle\n2. Next", 9);
+  assert.equal(numbered.type("⌫"), "First\nMiddle\n\n2. Next");
+  const carried = await draftField("- a");
+  assert.equal(carried.type("⏎- again"), "- a\n- - again");
+  assert.equal(drawn(carried), 1);
+  assert.equal((await draftField("Para\n\n> ")).type("⌫"), "Para\n\n");
+  assert.equal((await draftField("- > ")).type("⌫"), "- ");
   // An item left for the next line of its own keeps the space that makes it one.
   assert.equal((await draftField("- > ")).type("⏎x"), "- \n  x");
 });
@@ -1540,7 +1571,8 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at th
 //   HTML/ref-defs, revealed inline marks, line-opening markers, or message-mode newlines),
 //   and `"shown"` when editing formatted prose as displayed.
 // - R1 (Undo): every edit that changes text is reversed in one `Mod-z` (doc + selection).
-// - R2 (Source typing): plain word typing in non-settling source positions edits raw text.
+// - R2 (Source typing): typing preserves unselected source and adds the typed character.
+//   Plain word typing in non-settling source positions edits raw text.
 // - R3 (Conservation): shown-regime edits preserve non-whitespace characters and inline
 //   formats (structural keys conserve all; word typing adds one char; Backspace/Delete
 //   never leaks markup or drops more than one word char; file edits never leak `\`).
@@ -1741,6 +1773,9 @@ const blockSignature = (/** @type {RenderedBlock} */ b) =>
 /** Flattened non-whitespace character+format stream across all leaf blocks. */
 const nonSpaceStream = (/** @type {RenderedBlock[]} */ blocks) =>
   blocks.flatMap((b) => b.chars.filter((c) => !/\s/.test(c.ch)));
+
+const wordsOnly = (/** @type {StyledChar[]} */ s) =>
+  s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
 
 const sameStream = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
   a.length === b.length && a.every((c, i) => c.ch === b[i].ch && c.fmt === b[i].fmt);
@@ -2091,6 +2126,24 @@ function checkStepInvariants({
     }
   }
 
+  // Typing can change the meaning of existing source. A second backslash
+  // can complete a link and hide its URL. Even then the source outside the
+  // selection survives in order, including spaces and half-typed marks.
+  const ch = key.slice(5);
+  const plain = was.slice(0, beforeSel.from) + ch + was.slice(beforeSel.to);
+  if (key.startsWith("type:") && now !== plain) {
+    // The field may add line breaks, prefixes or escapes, and can put the
+    // character before a hard break instead of after it.
+    const kept = was.slice(0, beforeSel.from) + was.slice(beforeSel.to);
+    let matched = 0;
+    for (let i = 0; i < now.length; i++) if (now[i] === kept[matched]) matched++;
+    if (matched !== kept.length || now.split(ch).length <= kept.split(ch).length)
+      recordFailure(
+        "R2 typing lost source",
+        `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
+      );
+  }
+
   // No-op checks on Backspace, Delete, Tab, Shift-Tab.
   if (now === was) {
     const edge = key === "Backspace" ? 0 : before.doc.length;
@@ -2142,8 +2195,6 @@ function checkStepInvariants({
   // hard breaks, and blank lines; `field-editor-settling.ts`).
   if (info.regime === "source") {
     if (keyGroup === "type-word" && !info.selected && !info.restBlank) {
-      const ch = key.slice(5);
-      const plain = was.slice(0, beforeSel.head) + ch + was.slice(beforeSel.head);
       const lineText = before.doc.lineAt(beforeSel.head).text;
       const maySettle =
         info.isCodeLine ||
@@ -2165,37 +2216,18 @@ function checkStepInvariants({
   // Reference definitions are undrawn source whose neighbours can merge or split (`field-editor-preview.ts`).
   if (/^ {0,3}(?:>[ \t]*)*\[[^\]]*\]:/m.test(`${was}\n${now}`)) return;
 
-  // Syntax typing: never drops a source character when collapsed, never loses a shown letter/digit.
   if (keyGroup === "type-syntax") {
-    if (!info.selected) {
-      if (now.length < was.length)
+    // Only count a loss if the words were visible before the key AND the
+    // literal keystroke would keep them visible. Escaping a typed ">" can
+    // preserve a link whose URL the literal ">" would expose.
+    if (!info.selected && now !== plain) {
+      const count = (blocks) => wordsOnly(nonSpaceStream(blocks)).length;
+      const shown = count(blocksAfter);
+      if (shown < count(blocksBefore) && shown < count(renderedBlocks(plain, message)))
         recordFailure(
-          "R3 syntax-type shrank source",
+          "R3 syntax-type lost word chars",
           `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
         );
-      const lettersBefore = nonSpaceStream(blocksBefore)
-        .map((c) => c.ch)
-        .join("")
-        .replace(/[^\p{L}\p{N}]/gu, "");
-      const lettersAfter = nonSpaceStream(blocksAfter)
-        .map((c) => c.ch)
-        .join("")
-        .replace(/[^\p{L}\p{N}]/gu, "");
-      if (lettersAfter.length < lettersBefore.length) {
-        // Typing `[`, `` ` ``, or `~` can form a link, code span around an entity, or fence info string.
-        const formedConstruct =
-          (key === "type:[" || key === "type:`" || key === "type:~") &&
-          (/(?:\]\([^)]+\)|&[a-z]+;)/i.test(now) ||
-            /^ {0,3}(?:>[ \t]*)*(?:`{3,}|~{3,})\S/m.test(now));
-        // An ordered list starting past 1 cannot interrupt a paragraph (CommonMark).
-        const orderedDigitsOnly =
-          lettersBefore.replace(/\d/g, "") === lettersAfter.replace(/\d/g, "");
-        if (!formedConstruct && !orderedDigitsOnly)
-          recordFailure(
-            "R3 syntax-type lost word chars",
-            `${label}: ${JSON.stringify(lettersBefore)} -> ${JSON.stringify(lettersAfter)}`,
-          );
-      }
     }
     return;
   }
@@ -2302,7 +2334,6 @@ function checkStepInvariants({
   // R3 & R5 for word typing (`type:x`, `type:Q`, `type: `).
   if (keyGroup === "type-word") {
     if (info.selected) return;
-    const ch = key.slice(5);
     const besidePunct = /[!-/:-@[-`{-~]/.test(
       was.slice(Math.max(0, beforeSel.head - 1), beforeSel.head + 1),
     );
@@ -2341,10 +2372,12 @@ function checkStepInvariants({
         ? sameChars(streamBefore, streamAfter)
         : sameStream(streamBefore, streamAfter))
     ) {
-      // Typing a space at a list marker can widen indent; beside raw punctuation can reparse.
-      const markerIndentShift =
-        info.caretPlace === "block-start" && sameChars(streamBefore, streamAfter);
-      if (!besidePunct && !markerIndentShift)
+      // A literal space can split a URL or turn one into a link. The
+      // characters must survive even where Markdown changes their format.
+      const reparsed =
+        (now === plain || info.caretPlace === "block-start") &&
+        sameChars(streamBefore, streamAfter);
+      if (!besidePunct && !reparsed)
         recordFailure(
           "R3 type-space conservation",
           `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
@@ -2357,8 +2390,6 @@ function checkStepInvariants({
   if (key === "Backspace" || key === "Delete") {
     if (info.selected) return;
     const diff = charDiff(streamBefore, streamAfter);
-    const wordsOnly = (/** @type {StyledChar[]} */ s) =>
-      s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
     const wBefore = wordsOnly(streamBefore);
     const wAfter = wordsOnly(streamAfter);
     let wPre = 0;
@@ -3050,8 +3081,12 @@ test("the field's keys keep their promises over generated drafts", async () => {
   };
 
   for (let n = 0; n < drafts; n++) {
-    if (n % 40 === 0)
+    if (n % 40 === 0) {
+      // Let the previous batch's DOM nodes be collected. WeakRef targets stay
+      // alive through a whole JavaScript job, including its promise callbacks.
+      await setImmediate();
       await checkGeneratedEdit(n / 40, nextStructured, `seed ${start} draft ${n}`);
+    }
     const message = next() < 0.35;
     // Include empty starts alongside multi-line drafts.
     const length = next() < 0.05 ? 0 : 1 + Math.floor(next() * 7);

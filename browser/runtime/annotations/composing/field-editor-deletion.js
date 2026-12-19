@@ -87,8 +87,8 @@ export function createFieldDeletion(
   // out a level), and a quote's `>` with those of each line of the paragraph it opens
   // and the blank quote lines directly beside it, so the paragraph leaves the quote
   // whole and stays parted from what stays quoted. A setext heading's underline goes
-  // with its line. A line the block above would otherwise take in as its own words
-  // (`keeps`) stands apart after a blank line, and a multi-line indented code block's
+  // with its line. In a file, a line the block above would take in as its own
+  // words stands apart after a blank line, and a multi-line indented code block's
   // first line parts from the remaining code lines below. Where none of these keeps the
   // draft, as for a heading's words that would read as a rule (`# ___`), the marker
   // stays.
@@ -185,12 +185,23 @@ export function createFieldDeletion(
           ? state.doc.line(lastLine(state, block)).to
           : line.to;
     const before = { from: line.from, insert: `${carry}\n` };
+    // A message shows every line break. Include the breaks on either side
+    // in the edit so `keeps` lets adjacent paragraphs join without a gap.
+    const keepBreak = (at        )         =>
+      state.facet(message) && at >= 0 && at < state.doc.length
+        ? [{ from: at, to: at + 1, insert: "\n" }]
+        : [];
+    const left = keepBreak(line.from - 1);
+    const right = keepBreak(afterEnd);
     // Order `before` ahead of marker removal at `line.from` so `mapPos(head, 1)` keeps
     // a caret at the line's start with the unwrapped words rather than on the blank line.
-    const candidates           = [changes, [before, ...changes]];
+    const candidates = [
+      [...left, ...changes, ...right],
+      [before, ...changes, ...right],
+    ];
     if (afterEnd < state.doc.length) {
       const after = { from: afterEnd, insert: `\n${carry}` };
-      candidates.push([...changes, after], [before, ...changes, after]);
+      candidates.push([...left, ...changes, after], [before, ...changes, after]);
     }
     return candidates;
   }

@@ -59,7 +59,6 @@ from leaf.agents import delivery as delivery_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
-from leaf.base import page_listings as listings_model
 from leaf.base import page_memory as page_memory_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
@@ -1075,30 +1074,6 @@ def write_record(path, value):
     if record is server_model.SERVICE:
         value = {"runtime": {}, "server_id": "gone", **value}
     record.write(path, value)
-
-
-def write_page_listing(path, page):
-    """Publish a page listing for `page` at `path` with every field a serving
-    page's producer writes, none of them saying anything."""
-    activity = dict.fromkeys(listings_model.ACTIVITY_FIELDS)
-    activity["counts"] = dict.fromkeys(listings_model.COUNT_FIELDS, 0)
-    listings_model.PAGE_LISTING.write(
-        path,
-        {
-            "page": str(page),
-            "page_key": cleanup_model.page_key(page),
-            "server_id": "fixture-server",
-            "listing": {
-                "title": page.name,
-                "session_cwd": None,
-                "agent": "Agent",
-                "activity": activity,
-                "on_user_items": [],
-                "threads": {"open": 0, "unread": 0},
-                "unread_threads": [],
-            },
-        },
-    )
 
 
 def record_claim(page, /, harness="claude-code", **fields):

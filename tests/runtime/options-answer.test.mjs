@@ -26,13 +26,13 @@ test("a choice names the picks its markup and its state hold, and none it can't 
     "Ship Friday, Wait a week",
   );
   assert.equal(answerWords([], group, {}, readAtom), "No options selected");
-  const typed = (text) => ({
+  const typed = (text, id = "ship-monday") => ({
     add: {
       units: {
-        "ship-monday": {
+        [id]: {
           action: "add",
           value: "add",
-          detail: { option: "ship-monday", text },
+          detail: { option: id, text },
         },
       },
     },
@@ -41,6 +41,11 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   assert.equal(
     answerWords(["ship-monday", "ship-friday"], group, added, readAtom),
     "Ship Friday, Ship Monday",
+  );
+  // When the author supplies the added row, the answer reads its current words.
+  assert.equal(
+    answerWords(["ship-friday"], group, typed("Old words", "ship-friday"), readAtom),
+    "Ship Friday",
   );
   // A pick neither names: no name rather than "No options selected" or a wrong one.
   assert.equal(answerWords(["ship-monday"], group, {}, readAtom), "");

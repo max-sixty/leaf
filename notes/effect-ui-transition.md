@@ -262,20 +262,21 @@ have landed. "Completed items" below lists the PRs.
        - **D2. Current location as a reading: done (#10312).** A host Layer stamps the
          question the user is in (`records/questions/view.ts`, `stampQuestionHere`):
          it follows the reading of that question (`questionNodeHere`) and stamps it in
-         the frame's pass as the reading moves and as the walk hears the page change.
+         the frame's pass as the reading moves, as the walk hears the page change and as
+         the window resizes.
          The margin's rows read their selection through `get`, and its trace follows
          where the user is, as drawn, from the margin's Layer
          (`annotations/annotation-overlay/margin-projection.ts`, `selections`,
          `follows`). The thread a press holds stays on the press record, and the
          press's end moves an invalidation its reading follows
-         (`records/thread/focus.ts`, `currentLocationThreadId`). The walk tells the
-         readings that follow an id of the elements that come or go with it inside
-         Leaf's surfaces too (`readings/passages.ts`, `elementByIdWith`), so a seat's
-         view switch in a thread card moves the stamp. It deleted the location and
-         margin-selection painters, the `selections` store with
-         `paintSelectedMarginEntries`, the press's repaint, `RepaintMarks`,
-         `answerAll`'s repaints, and the question view's `markHere` and
-         `currentLocationIn`.
+         (`records/thread/focus.ts`, `currentLocationThreadId`). A lookup by id within
+         a thread's view follows what the walk tells of the drawing there
+         (`readings/passages.ts`, `elementByIdWith`), so a seat's view switch in a
+         thread card moves the stamp. It deleted the location and margin-selection
+         painters, the `selections` store with `paintSelectedMarginEntries`, the
+         press's repaint, `RepaintMarks`, `answerAll`'s repaints, the question view's
+         `markHere` and `currentLocationIn`, the margin's leave-cluster refresh and
+         `createCommentTarget`.
        - **D3. The field's walk, Go-to and mode words as a reading.**
          `statusContextAtom` derives from `walkPosition(get)`, every walk's reader
          follows `get`, and PlaceWalk publishes its latest place as state, as WalkStop

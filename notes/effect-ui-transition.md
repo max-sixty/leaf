@@ -247,7 +247,7 @@ have landed. "Completed items" below lists the PRs.
        service follows, which deletes `mountRepaint`, `repaint` and the painter list. It
        lands before C1, since the list is one of `mountChrome`'s outputs, in four PRs,
        in this order:
-       - **D1. Key chips measure where they're drawn: done (#PR).** Each layer of chips
+       - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
          measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
          `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
          follows its routes or its map's state, and measures again, at most once a

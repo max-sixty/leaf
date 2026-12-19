@@ -28,7 +28,6 @@ from leaf.records.activity import (
     Turn,
     blocking_answers,
     claimant_turn,
-    declared_at,
     handover,
 )
 from leaf.records.transaction import (
@@ -440,9 +439,7 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
     reads them (`activity.claimant_turn`), for a writer that asks outside a state
     read."""
     present = presence(page_dir, events)
-    turn = claimant_turn(
-        present, declared_at(present, events), datetime.fromisoformat(now_iso())
-    )
+    turn = claimant_turn(present, events, datetime.fromisoformat(now_iso()))
     return present, turn
 
 

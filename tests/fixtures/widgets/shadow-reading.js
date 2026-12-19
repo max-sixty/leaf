@@ -1,5 +1,5 @@
-/* Compiled from shadow-reading.ts by build/typescript.mjs; edit that file. */ /* A widget that renders the text of its authored children as one paragraph in its
- * declared shadow tree. */
+/* Compiled from shadow-reading.ts by build/typescript.mjs; edit that file. */ /* `<lf-shadow-reading>`: draws its authored words as one paragraph staged in its own
+ * shadow root, where only a reading of the composed page finds them. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -10,12 +10,12 @@ import {
 import { shadowStage } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
-  "test/NavShadowReading",
+  "test/ShadowReadingStage",
   { args: { words: Schema.String } },
   (node             , initial) =>
     Effect.sync(() => {
       const host = node.closest("lf-shadow-reading");
-      if (!host) return Component.noop;
+      if (!(host instanceof HTMLElement)) return Component.noop;
       const paragraph = document.createElement("p");
       paragraph.textContent = initial.words;
       shadowStage(host, [paragraph]);
@@ -24,7 +24,7 @@ const StageReading = Mount.make(
 );
 
 const ShadowReading = Html.component({
-  name: "NavShadowReading",
+  name: "ShadowReading",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Schema.Never,

@@ -185,14 +185,18 @@ export function createFieldDeletion(
           ? state.doc.line(lastLine(state, block)).to
           : line.to;
     const before = { from: line.from, insert: `${carry}\n` };
-    // A message shows every line break. Include the breaks on either side
-    // in the edit so `keeps` lets adjacent paragraphs join without a gap.
-    const keepBreak = (at        )         =>
-      state.facet(message) && at >= 0 && at < state.doc.length
-        ? [{ from: at, to: at + 1, insert: "\n" }]
+    // A message shows every line break. Include a neighbouring paragraph's
+    // boundary in the edit so `keeps` lets it join. Other blocks must keep
+    // their extent, or a table above could take in the words as another row.
+    const keepBreak = (at        , edge               )         =>
+      state.facet(message) &&
+      state
+        .field(reading)
+        .placed.some((p) => p.token.type === "paragraph_open" && p[edge] === at)
+        ? [{ from: at - 1, to: at, insert: "\n" }]
         : [];
-    const left = keepBreak(line.from - 1);
-    const right = keepBreak(afterEnd);
+    const left = keepBreak(line.from, "to");
+    const right = keepBreak(afterEnd + 1, "from");
     // Order `before` ahead of marker removal at `line.from` so `mapPos(head, 1)` keeps
     // a caret at the line's start with the unwrapped words rather than on the blank line.
     const candidates = [

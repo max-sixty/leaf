@@ -1379,6 +1379,7 @@ test("message line starts keep their promises through typing and Backspace", asy
     }
   }
   // Removing the marker from either side leaves the words on their own line.
+  const table = "| a | b |\n| - | - |\n| c | d |";
   for (const marker of [...markers, "> "]) {
     const source = `First\n${marker}Middle\nLast`;
     for (const [key, at, left] of [
@@ -1390,6 +1391,10 @@ test("message line starts keep their promises through typing and Backspace", asy
       assert.equal(field.view.state.doc.toString(), "First\nMiddle\nLast", source);
       assert.equal(field.view.state.selection.main.head, left, source);
     }
+    // A table takes any continuation as another row, even without pipes.
+    const prefix = `${table}\n${marker}`;
+    const below = await draftField(prefix + "Middle\nLast", prefix.length);
+    assert.equal(below.type("⌫"), `${table}\n\nMiddle\nLast`, marker);
   }
   // Only the following item needs a gap. Without it "2." becomes prose.
   const numbered = await draftField("First\n1. Middle\n2. Next", 9);

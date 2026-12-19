@@ -12,15 +12,19 @@ that it has the item it names in hand, which stands until it says otherwise
 and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
 
-The page's reading is the agent's side of all of it, in the same words: `running`
-while its turn is at work (including while waiting on the user in its own window,
-`terminal`), `stalled` when what it had in hand has stopped or gone quiet or when
-nothing takes input and an update's task is stranded, which it says in that task's own
-reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
-`next_actor` is whose turn it is to change that: the user's for a dialog in the terminal
-and for an update only a nudge will move. `presence` says whether anyone is there to take
-input: `here`, `away` between turns, or `gone` when no session holds the page. Every
-reader, browser chrome, hooks and agent-facing state, takes this one answer.
+The page's reading is a lossy headline over the agent's side of all of it, in the same
+words: `running` while its turn is at work (including while held by a dialog in its own
+window), `stalled` when what it had in hand has stopped or gone quiet or when nothing
+takes input and an update's task is stranded (named in `reason`: `stopped`, `quiet`, or
+`undelivered`), `waiting` while current work (an update or non-deferred promise) is owed
+and unstarted, and `idle` when no current work is owed (including pages with only `later`
+promises). Its `intervention` says explicitly when the page asks an operational action of
+the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
+when no session holds the page while updates still await an answer, or None. `presence`
+says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
+no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
+state—takes this one answer.
 """
 
 from collections import Counter
@@ -770,7 +774,8 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if answers or promises else "done"
+    due_promises = [promise for promise in promises if promise["state"] != "later"]
+    state = "waiting" if answers or due_promises else "idle"
     reason = None
     detail = ""
     detail_source = None
@@ -805,9 +810,7 @@ def canonical_activity(
     elif presence == "here":
         dropped = False
     working = state == "running"
-    if working and terminal:
-        reason = "terminal"
-    elif not working:
+    if not working:
         # The stranded update the page is stalled on where nothing is in hand: the
         # page says why in that update's own reason, as its thread does.
         lead = None
@@ -828,15 +831,17 @@ def canonical_activity(
             # So is an update a turn left: by that turn's ending where it was seen,
             # else by the update's own last evidence.
             ts = turn.ended.isoformat() if turn.ended is not None else lead["ts"]
-    # Whose move changes the reading: the user's where a dialog in the agent's own
-    # window holds the turn, or where only their nudge will move a stranded update.
-    next_actor = (
-        None
-        if state == "done"
-        else "user"
-        if reason == "terminal"
-        or (state == "stalled" and stranded and presence != "here")
-        else "agent"
+    # Explicit operational intervention asked of the user, kept separate from On Me and
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
+    # update while away needs a nudge, and owed updates on an unheld page need a claim.
+    intervention = (
+        "terminal"
+        if working and terminal
+        else "nudge"
+        if not working and presence == "away" and stranded
+        else "reclaim"
+        if presence == "gone" and answers
+        else None
     )
 
     served_answers = [
@@ -859,7 +864,7 @@ def canonical_activity(
         "presence": presence,
         "state": state,
         "reason": reason,
-        "next_actor": next_actor,
+        "intervention": intervention,
         "detail": detail,
         "detail_source": detail_source,
         # The step behind a working reading, reported whether or not it is also the

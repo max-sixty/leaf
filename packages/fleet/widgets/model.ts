@@ -162,20 +162,20 @@ export function buildPageTargetUrl(
 }
 
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {
-  return page.activity.reason === "terminal";
+  return page.activity.intervention === "terminal";
 }
 
 function pageParkSignature(page: ServedLivePage): string {
   const act = page.activity;
   const onUserIds = page.on_user_items.map((item) => item.id).sort();
   const unreadIds = page.unread_threads.map((thread) => thread.id).sort();
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${onUserIds.join(",")}|${unreadIds.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${onUserIds.join(",")}|${unreadIds.join(",")}`;
 }
 
 export function describeStanding(page: ServedLivePage): Standing {
   const act = page.activity;
   const silence =
-    act.reason === "stopped"
+    act.state === "stalled" && act.reason === "stopped"
       ? "Stopped"
       : act.ts
         ? "Gone quiet"
@@ -202,11 +202,8 @@ export function describeStanding(page: ServedLivePage): Standing {
   if (act.presence === "here") {
     return {
       mark: "idle",
-      text: act.state === "done" && act.detail ? "Done" : "Nothing waiting on me",
+      text: "Nothing waiting on me",
     };
-  }
-  if (act.next_actor === "user") {
-    return { mark: "stalled", text: silence };
   }
   return { mark: "idle", text: "Away" };
 }
@@ -215,10 +212,10 @@ function urgencyRank(page: ServedLivePage): number {
   const act = page.activity;
   const onUser = page.on_user_items.length;
   const unread = page.threads.unread;
-  const strandedAway = act.presence === "away" && act.next_actor === "user";
+  const strandedAway = act.intervention === "nudge";
 
   if (act.presence === "gone") {
-    if (onUser > 0) return 8;
+    if (onUser > 0 || act.intervention === "reclaim") return 8;
     if (unread > 0) return 9;
     return 10;
   }

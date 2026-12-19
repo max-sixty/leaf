@@ -10,8 +10,8 @@ in the same fields, and no surface reads another vocabulary:
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
   it (including waiting on the user in its own window, `terminal`); `stalled` while it
   is owed and nothing is moving it; `later` when deferred; `on_hold` when waiting
-  externally; `ended` once it has ended. The page, which never ends, reads `done` while
-  it owes nothing (`activity`).
+  externally; `ended` once it has ended. The page, which never ends, reads `idle` while
+  no current work is owed (including pages with only `later` promises, `activity`).
 - `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
   turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
   gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it

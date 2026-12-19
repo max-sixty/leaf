@@ -50,15 +50,15 @@ import { agentSays, leafSays, wordsText } from "../base/voice.js";
 const toneOf = ({
   presence,
   state,
-  answers,
-}                                                  ) =>
+  intervention,
+}                                                       ) =>
   state === "running"
     ? "working"
     : presence === "here"
       ? state === "stalled"
         ? "away"
         : "ready"
-      : presence === "away" || answers.length
+      : presence === "away" || intervention === "reclaim"
         ? "away"
         : "";
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
@@ -80,13 +80,13 @@ const WORK_WORDS                                 = {
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
 function activityFacts(get          , { activity }                        ) {
   const { counts } = activity;
-  const waits = activity.reason === "terminal";
+  const waits = activity.intervention === "terminal";
   return Object.freeze({
     tone: toneOf(activity),
     working: activity.state === "running",
     waits,
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
-    left: activity.reason === "stopped",
+    left: activity.state === "stalled" && activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
       ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
@@ -327,7 +327,7 @@ export function pageStatus(
   const onCall = Boolean(publication) && !facts.working;
   const presence = onCall ? "here" : activity.presence;
   const stalled = !onCall && activity.state === "stalled";
-  const unheldWaiting = presence === "gone" && activity.answers.length > 0;
+  const unheldWaiting = presence === "gone" && activity.intervention === "reclaim";
   const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
   const detail = onCall ? "" : activity.detail;
@@ -350,7 +350,7 @@ export function pageStatus(
     invite: `${capitalized(agent)} awaits`,
     presence,
     blocked: stalled,
-    nudge: activity.next_actor === "user",
+    nudge: activity.intervention === "nudge",
     saved,
     working: facts.working,
     waits: facts.waits,

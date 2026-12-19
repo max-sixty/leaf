@@ -3919,7 +3919,7 @@ def fleet_row_marks(page: Page) -> None:
                 "presence": "here",
                 "state": "waiting",
                 "reason": None,
-                "next_actor": "user",
+                "intervention": None,
                 "detail": "",
                 "observed": "",
                 "observed_kind": None,
@@ -3944,10 +3944,17 @@ def fleet_row_marks(page: Page) -> None:
 
     pages = [
         listed(
-            "baffles", "Fit the squirrel baffles", "Claude", 0, 1, reason="terminal"
+            "baffles",
+            "Fit the squirrel baffles",
+            "Claude",
+            0,
+            1,
+            state="running",
+            intervention="terminal",
+            observed_kind="terminal",
         ),
         listed("importer", "Cut the importer over", "Claude", 2, 1),
-        listed("survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
+        listed("survey", "Feeder survey notes", "Codex", 0, 2, state="idle"),
     ]
 
     def news_names_listing(route):

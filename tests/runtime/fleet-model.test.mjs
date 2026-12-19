@@ -36,9 +36,9 @@ function livePage(overrides = {}) {
     ...rest,
     activity: {
       presence: "here",
-      state: "done",
+      state: "idle",
       reason: null,
-      next_actor: null,
+      intervention: null,
       detail: "",
       observed: "",
       observed_kind: null,
@@ -109,7 +109,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
       livePage({
         page_key: "term",
         title: "Terminal",
-        activity: { state: "running", reason: "terminal" },
+        activity: { state: "running", intervention: "terminal" },
       }),
       livePage({
         page_key: "run",
@@ -284,7 +284,11 @@ test("priorityCounter counts only what waits on the user, never unread threads",
     priorityCounter(normalizePages([livePage(overrides)], BASE)[0]);
 
   assert.deepEqual(
-    counter({ ...unread, on_user_items: onMe, activity: { reason: "terminal" } }),
+    counter({
+      ...unread,
+      on_user_items: onMe,
+      activity: { state: "running", intervention: "terminal" },
+    }),
     { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
   );
   assert.deepEqual(counter({ ...unread, on_user_items: onMe }), {
@@ -298,4 +302,50 @@ test("priorityCounter counts only what waits on the user, never unread threads",
   );
   // Answering the last question leaves no number, rather than one counting unread.
   assert.equal(counter(unread), null);
+});
+
+test("explicit interventions route nudge to needs_attention, reclaim to stranded, and unpark", () => {
+  const [nudge, reclaim] = normalizePages(
+    [
+      livePage({
+        page_key: "nudge",
+        title: "Nudge",
+        activity: {
+          presence: "away",
+          state: "stalled",
+          reason: "quiet",
+          intervention: "nudge",
+        },
+      }),
+      livePage({
+        page_key: "reclaim",
+        title: "Reclaim",
+        activity: {
+          presence: "gone",
+          state: "waiting",
+          intervention: "reclaim",
+        },
+      }),
+    ],
+    BASE,
+  );
+  assert.equal(nudge.band, "needs_attention");
+  assert.equal(reclaim.band, "stranded");
+  assert.equal(priorityCounter(reclaim), null);
+
+  const [idle] = normalizePages(
+    [livePage({ page_key: "p1", activity: { state: "running" } })],
+    BASE,
+  );
+  const { parked } = toggleParked([idle], {}, idle);
+  const [terminal] = normalizePages(
+    [
+      livePage({
+        page_key: "p1",
+        activity: { state: "running", intervention: "terminal" },
+      }),
+    ],
+    BASE,
+  );
+  assert.equal(isParked(terminal, parked), false);
 });

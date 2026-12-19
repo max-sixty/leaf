@@ -379,8 +379,16 @@
       ]
     },
     "WorkState": {
-      "description": "Where the page's work stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, or `done` while it owes nothing.",
-      "enum": ["waiting", "running", "stalled", "done"]
+      "description": "Where the page's agent work stands (`activity.py`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred promise) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` promises).",
+      "enum": ["waiting", "running", "stalled", "idle"]
+    },
+    "StallReason": {
+      "description": "Why a `stalled` page activity stopped moving (`activity.py`): `stopped`, `quiet`, or `undelivered`.",
+      "enum": ["stopped", "quiet", "undelivered"]
+    },
+    "Intervention": {
+      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "enum": ["terminal", "nudge", "reclaim", null]
     },
     "WorkflowState": {
       "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
@@ -398,38 +406,20 @@
       "description": "How an `ended` piece of work ended, or null while it is open.",
       "enum": ["done", "failed", "dropped", null]
     },
-    "Activity": {
-      "description": "The page's one reading of where the agent's side of its work stands (`activity.canonical_activity`), without its workflows and records, which the state serves on their own.",
+    "CompactActivity": {
+      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`LivePage.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of On Me and unread threads (`activity.canonical_activity`).",
       "type": "object",
       "properties": {
         "presence": {
           "description": "Whether anyone is there to take input: `here`, `away` between turns, or `gone` when no session holds the page.",
           "enum": ["here", "away", "gone"]
         },
-        "state": {
-          "description": "`running` while the agent's turn is at work (including waiting on the user in its own window, `terminal`), `stalled` when what it had in hand stopped, went quiet, or went undelivered, `waiting` while it owes something nobody is on, `done` when it owes nothing.",
-          "$ref": "#/$defs/WorkState"
+        "state": { "$ref": "#/$defs/WorkState" },
+        "reason": {
+          "anyOf": [{ "$ref": "#/$defs/StallReason" }, { "type": "null" }]
         },
-        "reason": { "$ref": "#/$defs/WorkReason" },
-        "next_actor": {
-          "description": "Whose move changes the reading: the user's for a dialog in the agent's own window and for an update only their nudge will move; null when the agent owes nothing.",
-          "enum": ["user", "agent", null]
-        },
+        "intervention": { "$ref": "#/$defs/Intervention" },
         "detail": { "type": "string" },
-        "detail_source": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "event_id": { "type": "string" },
-                "item": { "type": "string" }
-              },
-              "required": ["event_id", "item"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
-        },
         "observed": { "type": "string" },
         "observed_kind": {
           "anyOf": [{ "$ref": "#/$defs/WorkKind" }, { "type": "null" }]
@@ -447,28 +437,85 @@
           "additionalProperties": false
         },
         "ts": { "type": ["string", "null"] },
-        "next_transition_at": { "type": ["string", "null"] },
+        "next_transition_at": { "type": ["string", "null"] }
+      },
+      "required": [
+        "presence",
+        "state",
+        "reason",
+        "intervention",
+        "detail",
+        "observed",
+        "observed_kind",
+        "counts",
+        "ts",
+        "next_transition_at"
+      ],
+      "anyOf": [
+        {
+          "properties": {
+            "presence": { "enum": ["here", "away"] },
+            "state": { "const": "running" },
+            "reason": { "type": "null" },
+            "intervention": { "enum": ["terminal", null] }
+          }
+        },
+        {
+          "properties": {
+            "state": { "const": "stalled" },
+            "reason": { "$ref": "#/$defs/StallReason" },
+            "intervention": { "enum": ["nudge", "reclaim", null] },
+            "observed": { "const": "" },
+            "observed_kind": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "state": { "const": "waiting" },
+            "reason": { "type": "null" },
+            "intervention": { "enum": ["reclaim", null] },
+            "observed": { "const": "" },
+            "observed_kind": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "state": { "const": "idle" },
+            "reason": { "type": "null" },
+            "intervention": { "type": "null" },
+            "observed": { "const": "" },
+            "observed_kind": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "Activity": {
+      "description": "The page's one reading of where the agent's side of its work stands (`activity.canonical_activity`), extending `CompactActivity` with local `detail_source` and `answers`.",
+      "type": "object",
+      "$ref": "#/$defs/CompactActivity",
+      "properties": {
+        "detail_source": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "event_id": { "type": "string" },
+                "item": { "type": "string" }
+              },
+              "required": ["event_id", "item"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
         "answers": {
           "description": "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonical_activity`).",
           "type": "array",
           "items": { "type": "string" }
         }
       },
-      "required": [
-        "presence",
-        "state",
-        "reason",
-        "next_actor",
-        "detail",
-        "detail_source",
-        "observed",
-        "observed_kind",
-        "counts",
-        "ts",
-        "next_transition_at",
-        "answers"
-      ],
-      "additionalProperties": false
+      "required": ["detail_source", "answers"],
+      "unevaluatedProperties": false
     },
     "WorkKind": {
       "description": "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
@@ -1737,37 +1784,7 @@
         "title": { "type": "string" },
         "session_cwd": { "type": ["string", "null"] },
         "agent": { "type": "string" },
-        "activity": {
-          "type": "object",
-          "properties": {
-            "presence": { "$ref": "#/$defs/Activity/properties/presence" },
-            "state": { "$ref": "#/$defs/Activity/properties/state" },
-            "reason": { "$ref": "#/$defs/Activity/properties/reason" },
-            "next_actor": { "$ref": "#/$defs/Activity/properties/next_actor" },
-            "detail": { "$ref": "#/$defs/Activity/properties/detail" },
-            "observed": { "$ref": "#/$defs/Activity/properties/observed" },
-            "observed_kind": {
-              "$ref": "#/$defs/Activity/properties/observed_kind"
-            },
-            "counts": { "$ref": "#/$defs/Activity/properties/counts" },
-            "ts": { "$ref": "#/$defs/Activity/properties/ts" },
-            "next_transition_at": {
-              "$ref": "#/$defs/Activity/properties/next_transition_at"
-            }
-          },
-          "required": [
-            "presence",
-            "state",
-            "reason",
-            "next_actor",
-            "detail",
-            "observed",
-            "observed_kind",
-            "counts",
-            "ts",
-            "next_transition_at"
-          ]
-        },
+        "activity": { "$ref": "#/$defs/CompactActivity" },
         "on_user_items": {
           "type": "array",
           "items": {

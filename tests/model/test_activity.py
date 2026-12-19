@@ -185,7 +185,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
         },
     )
     settled = activity_reading(claimed)
-    assert (settled["presence"], settled["state"]) == ("here", "done")
+    assert (settled["presence"], settled["state"]) == ("here", "idle")
     assert settled["answers"] == []
     leases_model.release_lease(lease)
 
@@ -278,9 +278,9 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     assert (
         waiting["state"],
         waiting["reason"],
-        waiting["next_actor"],
+        waiting["intervention"],
         waiting["observed_kind"],
-    ) == ("running", "terminal", "user", "terminal")
+    ) == ("running", None, "terminal", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -327,8 +327,8 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         ended["presence"],
         ended["state"],
         ended["reason"],
-        ended["next_actor"],
-    ) == ("away", "running", None, "agent")
+        ended["intervention"],
+    ) == ("away", "running", None, None)
     assert _standing(ended["answers"][0]) == ("running", None)
 
     # A status the harness has no word on is no reading at all.
@@ -502,7 +502,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
 def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
     """With nothing taking input, a comment that has only just arrived is the
     session's next turn to take, and Leaf messages a Claude Code session as it
-    arrives. The page asks the user to nudge the agent (`next_actor` the user) only
+    arrives. The page asks the user to nudge the agent (`intervention` `"nudge"`) only
     once an owed move has stalled with the agent to act: one still unpicked past the
     pickup grace, or one a turn picked up and ended without answering."""
     serving(claimed, 1)
@@ -532,16 +532,16 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
         claimed, {"kind": "comment", "author": "user", "text": "Still there?"}
     )
     fresh, late = _activity_at(claimed), _activity_at(claimed, 3)
-    assert (fresh["presence"], _overdue(fresh), fresh["next_actor"]) == (
+    assert (fresh["presence"], _overdue(fresh), fresh["intervention"]) == (
         "away",
         0,
-        "agent",
+        None,
     )
-    assert (late["presence"], _overdue(late), late["state"], late["next_actor"]) == (
+    assert (late["presence"], _overdue(late), late["state"], late["intervention"]) == (
         "away",
         1,
         "stalled",
-        "user",
+        "nudge",
     )
 
     # Picked up by the next turn. A long, silent step past the working grace
@@ -556,10 +556,10 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
     assert _overdue(_activity_at(claimed, 16)) == 0
     turn_ends()
     stranded = _activity_at(claimed)
-    assert (stranded["presence"], _overdue(stranded), stranded["next_actor"]) == (
+    assert (stranded["presence"], _overdue(stranded), stranded["intervention"]) == (
         "away",
         1,
-        "user",
+        "nudge",
     )
 
 
@@ -610,8 +610,14 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         now.isoformat(),
         updates=standing_model.collection([]),
     )
-    assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
+    assert (
+        waiting["state"],
+        waiting["reason"],
+        waiting["intervention"],
+        waiting["observed_kind"],
+    ) == (
         "running",
+        None,
         "terminal",
         activity_model.TERMINAL,
     )
@@ -1141,10 +1147,10 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     # nobody listening and the turn over, an update that has only just arrived still
     # reads away, since the session's next turn takes it.
     _, activity = declare("open")
-    assert (activity["presence"], activity["state"], activity["next_actor"]) == (
+    assert (activity["presence"], activity["state"], activity["intervention"]) == (
         "away",
         "waiting",
-        "agent",
+        None,
     )
     # Between turns, the agent's word that it is at work stands.
     _, activity = declare(
@@ -1154,8 +1160,8 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["presence"],
         activity["state"],
         activity["reason"],
-        activity["next_actor"],
-    ) == ("away", "running", None, "agent")
+        activity["intervention"],
+    ) == ("away", "running", None, None)
 
     # Once an update has waited past the pickup grace with nothing to carry it and
     # nothing in hand, the remedy is the user's, dated since nobody has been there.
@@ -1175,9 +1181,9 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["presence"],
         activity["state"],
         activity["reason"],
-        activity["next_actor"],
+        activity["intervention"],
         minutes_old(activity),
-    ) == ("away", "stalled", "stopped", "user", 5)
+    ) == ("away", "stalled", "stopped", "nudge", 5)
     assert _overdue(activity_reading(d)) == 1
 
     # Claude's own status gets a far longer rope: with no turn closed, the same
@@ -1257,8 +1263,8 @@ def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):
     assert (
         activity["state"],
         activity["reason"],
-        activity["next_actor"],
-    ) == ("stalled", "stopped", "user")
+        activity["intervention"],
+    ) == ("stalled", "stopped", "nudge")
     assert datetime.fromisoformat(activity["ts"]) == datetime.fromisoformat(
         ended["turn_closed"]
     )
@@ -1330,3 +1336,99 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "turn_closed": "2026-10-28T12:00:00+00:00",
     }
     assert activity_model.answers_left(state) == [owed]
+
+
+def test_deferred_later_promises_read_idle_while_due_promises_read_waiting(claimed):
+    """Deferred `later` promises remain open on On Agent without making the page's
+    headline read `waiting`; a due promise switches the headline back to `waiting`."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "task",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Revisit later",
+            "state": "later",
+        },
+    )
+    idle = activity_reading(claimed)
+    assert (idle["state"], idle["reason"], idle["intervention"]) == ("idle", None, None)
+
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "task",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Follow up now",
+            "state": "waiting",
+        },
+    )
+    due = activity_reading(claimed)
+    assert (due["state"], due["reason"], due["intervention"]) == ("waiting", None, None)
+
+
+def test_stalled_promise_keeps_nudge_and_unheld_updates_expose_reclaim(
+    claimed, dead_pid
+):
+    """A quiet start on a promise cannot hide a separately stranded update's nudge
+    intervention behind `reason: "quiet"`, and owed updates on an unheld page expose
+    `intervention: "reclaim"` directly."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    old = (datetime.now().astimezone() - timedelta(minutes=25)).isoformat()
+    task = append_carried_log_record(
+        claimed,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Agent",
+            "session": "other-session",
+            "ts": old,
+            "subject": {"kind": "page"},
+            "title": "Other session work",
+        },
+    )
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "start",
+            "author": "agent",
+            "agent": "Agent",
+            "session": "other-session",
+            "ts": old,
+            "item": task["id"],
+            "text": "Working elsewhere",
+        },
+    )
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "comment",
+            "author": "user",
+            "ts": old,
+            "text": "Still waiting?",
+        },
+    )
+    sessions_model.close_session_turn(claim["id"])
+
+    away = activity_reading(claimed)
+    assert (away["presence"], away["state"], away["reason"], away["intervention"]) == (
+        "away",
+        "stalled",
+        "quiet",
+        "nudge",
+    )
+
+    record_claim(claimed, id=claim["id"], pid=dead_pid)
+    gone = activity_reading(claimed)
+    assert (gone["presence"], gone["state"], gone["reason"], gone["intervention"]) == (
+        "gone",
+        "stalled",
+        "undelivered",
+        "reclaim",
+    )

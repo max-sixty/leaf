@@ -18,7 +18,7 @@ import {
 import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
 import { placeThreads } from "./boot.mjs";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { servedState, servedThread } from "../served.mjs";
@@ -175,7 +175,7 @@ export function serveThreads(section, threads) {
       },
     }),
   );
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const held = readAtom(threadStateAtom).collection.threads;
   placeThreads({
     threads: held,

@@ -1,7 +1,6 @@
-/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
+/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading and dynamic widget imports. */
 import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
 
-import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
 import {
@@ -10,17 +9,9 @@ import {
   runtimeResource,
 } from "../state/context.js";
 import { adoptRegistry, registry } from "../state/registry.js";
-import {
-  applicationState,
-  readApplication,
-  whenApplicationPresented,
-} from "../state/semantic-state.js";
+import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
-import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { watchMediaImages } from "./media.js";
-import { runHeadScripts } from "./leaf-root.js";
-import { watchNativeContent } from "./native-content.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -110,27 +101,3 @@ export const prepareDocument = (captured               ) =>
     drawDescriptors(descriptors);
     return true;
   });
-
-/** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, and attach native watchers. A page script that writes code dresses it
- *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
-export async function upgradeWidgets({
-  initialDocument,
-  buildReactBox,
-  afterScripts,
-}
-
-
-
- ) {
-  getService(ServerClient).revealLayer();
-  buildReactBox();
-  await whenApplicationPresented();
-  if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
-  afterScripts?.();
-  watchNativeContent();
-  watchMediaImages();
-  watchRootHeaders();
-  await whenApplicationPresented();
-  return true;
-}

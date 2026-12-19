@@ -19,7 +19,9 @@
    Placement is the one record of where each passage stands, a service of the document
    (`AnchorPlacement`) built over the page's walk (readings/passages.js, `PageWalk`). It
    follows the application's state it places (`followed`): the threads, the anchor the
-   comment box is open on and the saved comment drafts. Each resolves against the page as it
+   comment box is open on and the saved comment drafts, and whether anchoring has opened
+   (readings/anchor-resolution.js, `anchoringIsReady`), so it first places as the page's
+   scripts have run. Each resolves against the page as it
    stands, so placement places every anchor (`read`) as one of them moves, in the task
    that moved it, and needs no draw first: a draft saved in another tab is placed before
    anything on this page draws it. What does need a draw first reaches placement from
@@ -211,7 +213,9 @@ const SAVED = "\u0000saved:";
 // a reading that moves none of them places nothing: the threads; the anchor the comment
 // box is open on (`pending`); and the saved comment drafts, each by its context and the
 // words it is about, for a reply's or a rewrite's draft is about no place on the page, so
-// one starting or ending, as a reply's first words do, moves nothing here.
+// one starting or ending, as a reply's first words do, moves nothing here. Nothing,
+// until anchoring opens (readings/anchor-resolution.js, `anchoringIsReady`), so
+// placement first places as it does.
 function followed(pending: (get: AtomRead) => Anchor | null) {
   const saved = Atom.make((get) =>
     get(draftsAtom).flatMap((each) => {
@@ -219,17 +223,17 @@ function followed(pending: (get: AtomRead) => Anchor | null) {
       return anchor ? [{ context: each.context, anchor }] : [];
     }),
   ).pipe(Atom.withEquality(alike));
-  return Atom.make((get) => ({
-    threads: threadList(get),
-    pending: pending(get),
-    saved: get(saved),
-  })).pipe(Atom.withEquality(sameFields));
+  return Atom.make((get) =>
+    anchoringIsReady(get)
+      ? { threads: threadList(get), pending: pending(get), saved: get(saved) }
+      : null,
+  ).pipe(Atom.withEquality(sameFields));
 }
-type PlacementInput = Atom.Type<ReturnType<typeof followed>>;
+type PlacementInput = NonNullable<Atom.Type<ReturnType<typeof followed>>>;
 
 function createAnchorPlacement(
   walk: PageWalkService,
-  following: () => PlacementInput,
+  following: () => PlacementInput | null,
   moves: () => void,
 ) {
   const placed = new Map<string, Placement>();
@@ -294,8 +298,9 @@ function createAnchorPlacement(
   // Every placement as the page stands now, which its readers take through `get`
   // (`placedThread`, `pendingPlacement`).
   // Says whether it placed anything again.
-  function read({ threads: all, pending, saved }: PlacementInput) {
-    if (!anchoringIsReady()) return false;
+  function read(input: PlacementInput | null) {
+    if (!input) return false;
+    const { threads: all, pending, saved } = input;
     // What the walk holds unheard is heard first, so `hear` places nothing this reading
     // goes on to place from the page as it stands.
     walk.drain();
@@ -385,7 +390,7 @@ function createAnchorPlacement(
     const touched = new Set(sectioned);
     for (const quote of quotes)
       for (const id of byQuote.get(quote) ?? []) touched.add(id);
-    if (!touched.size || !anchoringIsReady()) return;
+    if (!touched.size) return;
     const pass = readingPass();
     for (const id of touched) {
       if (id === DRAFT) {

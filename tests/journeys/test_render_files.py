@@ -206,7 +206,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     held[0].continue_()
     page.clock.run_for(100)
     expect(conflict).to_be_visible()
-    expect(status).to_have_text("Changed on disk", use_inner_text=True)
+    expect(conflict).to_have_text("Changed on disk", use_inner_text=True)
     assert editor_room() == resting_room
     expect(editor).to_be_focused()
     caret_visible()
@@ -321,7 +321,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(not_saved).to_have_accessible_description(
         "The page's server did not answer."
     )
-    expect(status).to_have_text("Not saved", use_inner_text=True)
+    expect(not_saved).to_have_text("Not saved", use_inner_text=True)
     assert editor_room()[0] == resting_room[0]
     expect(retry).to_be_hidden()
     expect(comparison).to_be_visible()

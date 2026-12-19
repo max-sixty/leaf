@@ -2,7 +2,7 @@
   "$data": {
     "contracts": {
       "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's rows, most worth the user's attention first: each row's `page_key` and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in the row when it read them (`waiting`: the ids of its On Me items and of its threads with unread messages). Fleet ranks the rows by it within the groups the listing settles, and shows a row's reason until what waits on the user there changes.",
+        "description": "The order the agent holding a Fleet page gives the sidebar's rows, most worth the user's attention first: each row's `page_key` and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in the row when it read them (`waiting`: the ids of its On Me items, and of the first unread message of each of its threads with messages the user hasn't read). Fleet ranks the rows by it within the groups the listing settles, and shows a row's reason until what waits on the user there changes.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the rows as `order.py rows` listed them and records what the agent read."
         },

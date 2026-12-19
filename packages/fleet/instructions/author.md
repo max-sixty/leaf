@@ -18,15 +18,15 @@ Start the watcher in the background, with the page's directory:
 leaf package run fleet order.py watch <page>
 ```
 
-It exits when what waits on the user changes in a row since your last order (a question asked or answered, or a thread gaining unread messages), naming the rows; before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
+It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
-- Where nothing else waited on what changed, such as a question answered that no other row depended on, the order stands: run `leaf package run fleet order.py keep <page>`.
+- Keep the order when the change can't move another row: a question answered that nothing else waited on, or new messages in a row whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed row shows Fleet's own second line until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:
 
   > You keep the order of the Fleet sidebar at `<page>` for the user: its rows are their live agent sessions, and the order says what their attention unblocks most. Its rows just changed.
   >
   > 1. Run `leaf package run fleet order.py rows <page>`. It prints how to order the rows, then the rows in your last order, with what each session's agent is doing, what waits on the user and your last reason, and marks what changed.
   > 2. If a marked row's listing doesn't tell you enough to place it, you may look closer (`leaf page list` gives each page's directory, and `leaf page state <directory>` its open questions), but most changes need no look.
-  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<at most 48 characters, to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page> -`, which writes the order to Fleet.
+  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<at most 48 characters, to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which rows moved and why.

@@ -1,10 +1,10 @@
 {
-  "description": "Cases of the rule that says whether what waits on the user in a Fleet row changed (`waitingChanged` in packages/fleet/widgets/model.ts, `waiting_changed` in packages/fleet/scripts/order.py), which both implementations must answer alike. A null reading is a row missing from the listing.",
+  "description": "Cases of the rule that says whether what waits on the user in a Fleet row changed (`waitingChanged` in packages/fleet/widgets/model.ts, `waiting_changed` in packages/fleet/scripts/order.py), which both implementations must answer alike. `on_user` holds the row's On Me item ids, and `unread` the id of the first unread message of each of its unread threads (`first_unread`). A null reading is a row missing from the listing.",
   "cases": [
     {
       "name": "nothing changed",
-      "before": { "on_user": ["widget:a"], "unread": ["t1"] },
-      "after": { "on_user": ["widget:a"], "unread": ["t1"] },
+      "before": { "on_user": ["widget:a"], "unread": ["m1"] },
+      "after": { "on_user": ["widget:a"], "unread": ["m1"] },
       "changed": false
     },
     {
@@ -26,15 +26,27 @@
       "changed": true
     },
     {
-      "name": "a thread gaining unread messages",
-      "before": { "on_user": [], "unread": ["t1"] },
-      "after": { "on_user": [], "unread": ["t1", "t2"] },
+      "name": "a second thread gaining unread messages",
+      "before": { "on_user": [], "unread": ["m1"] },
+      "after": { "on_user": [], "unread": ["m1", "m2"] },
       "changed": true
     },
     {
       "name": "the user reading a thread",
-      "before": { "on_user": [], "unread": ["t1", "t2"] },
-      "after": { "on_user": [], "unread": ["t2"] },
+      "before": { "on_user": [], "unread": ["m1", "m2"] },
+      "after": { "on_user": [], "unread": ["m2"] },
+      "changed": false
+    },
+    {
+      "name": "a reply after the user read the thread",
+      "before": { "on_user": [], "unread": ["m1"] },
+      "after": { "on_user": [], "unread": ["m3"] },
+      "changed": true
+    },
+    {
+      "name": "another reply while the thread stays unread",
+      "before": { "on_user": [], "unread": ["m1"] },
+      "after": { "on_user": [], "unread": ["m1"] },
       "changed": false
     },
     {
@@ -57,7 +69,7 @@
     },
     {
       "name": "a row with only unread threads leaving the listing",
-      "before": { "on_user": [], "unread": ["t1"] },
+      "before": { "on_user": [], "unread": ["m1"] },
       "after": null,
       "changed": false
     }

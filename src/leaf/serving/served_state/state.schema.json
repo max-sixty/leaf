@@ -1798,9 +1798,10 @@
             "type": "object",
             "properties": {
               "id": { "type": "string" },
-              "title": { "type": ["string", "null"] }
+              "title": { "type": ["string", "null"] },
+              "first_unread": { "type": "string" }
             },
-            "required": ["id", "title"],
+            "required": ["id", "title", "first_unread"],
             "additionalProperties": false
           }
         }

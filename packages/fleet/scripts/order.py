@@ -10,20 +10,21 @@ page's directory:
 - `rows PAGE` prints how to order Fleet's rows, then the rows: in the last order, each
   with its last reason, and new and changed rows marked. It keeps the listing it
   printed, by which `set` numbers an answer.
-- `set PAGE ANSWER` reads `{"order": [{"row": N, "why": "..."}]}` from the file ANSWER,
-  or `-` for standard input, numbered as `rows` listed the rows, and writes the order as
-  the page's `fleet-order` data, which `<lf-fleet source="fleet-order">` draws.
+- `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input,
+  numbered as `rows` listed the rows, and writes the order as the page's `fleet-order`
+  data, which `<lf-fleet source="fleet-order">` draws.
 - `watch PAGE` waits until what waits on the user changes in a row since the agent last
-  ordered or kept the order (`waiting_changed`), prints the rows that changed, and exits.
-  Rows of pages the session holding Fleet holds don't count, since it changed them.
+  ordered or kept the order (`waiting_changed`), prints what changed in each such row,
+  and exits. Rows of pages the session holding Fleet holds don't count, since it
+  changed them.
 - `keep PAGE` records that the agent read the change `watch` woke it for and the order
   stands, so `watch` waits for the next one.
 
-The rows are those Fleet's sidebar lists: the Fleet server's `/api/pages`. What the
-agent last read, the listing `set` numbers by and the order it wrote stay in the state
-home's `fleet-order/` (`state_file`), apart from the page Leaf keeps. A row whose
-waiting changed shows Fleet's own second line until the next order, since its reason
-was written for what waited before.
+The rows are those Fleet's sidebar lists, the Fleet server's `/api/pages`, and the last
+order is the one its `/api/state` publishes. The listing `set` numbers by and what the
+agent last read stay in the state home's `fleet-order/` (`state_file`), apart from the
+page Leaf keeps. A row whose waiting changed shows Fleet's own second line until the
+next order, since its reason was written for what waited before.
 """
 
 from __future__ import annotations
@@ -62,17 +63,18 @@ agent is working now, which the row shows and which changes without a new order.
 
 Return every row exactly once."""
 
-# How often `watch` reads the rows: Fleet's own tabs read them about as often.
+# How often `watch` reads the rows.
 POLL_SECONDS = 3
 MAX_LISTED = 4
 
 
 def waiting_on(row: dict) -> dict:
-    """What waits on the user in a row, by id and sorted: its On Me items and its
-    threads with messages they haven't read (`waitingOn` in `widgets/model.ts`)."""
+    """What waits on the user in a row, sorted: the ids of its On Me items, and of the
+    first unread message of each thread holding messages they haven't read
+    (`waitingOn` in `widgets/model.ts`)."""
     return {
         "on_user": sorted(item["id"] for item in row["on_user_items"]),
-        "unread": sorted(thread["id"] for thread in row["unread_threads"]),
+        "unread": sorted(thread["first_unread"] for thread in row["unread_threads"]),
     }
 
 
@@ -86,9 +88,8 @@ def waiting_changed(before: dict | None, after: dict | None) -> bool:
     `widgets/model.ts` keeps the same rule, which hides a row's reason."""
     before = before or NOTHING_WAITING
     after = after or NOTHING_WAITING
-    return before["on_user"] != after["on_user"] or not set(after["unread"]) <= set(
-        before["unread"]
-    )
+    new_unread = set(after["unread"]) - set(before["unread"])
+    return before["on_user"] != after["on_user"] or bool(new_unread)
 
 
 def state_file(page: Path) -> Path:
@@ -105,9 +106,7 @@ def read_state(page: Path) -> dict:
 def write_state(page: Path, state: dict) -> None:
     path = state_file(page)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state), encoding="utf-8")
-    temporary.replace(path)
+    path.write_text(json.dumps(state), encoding="utf-8")
 
 
 def leaf(*arguments: str, stdin: str | None = None) -> str:
@@ -123,33 +122,23 @@ def leaf(*arguments: str, stdin: str | None = None) -> str:
 
 
 def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
-    """The Fleet page's own entry in `leaf page list`, and every listed page."""
+    """The serving Fleet page's own entry in `leaf page list`, and every listed page."""
     pages = json.loads(leaf("page", "list"))["pages"]
     own = page.resolve()
-    for entry in pages:
-        if Path(entry["page"]).resolve() == own:
-            return entry, pages
-    sys.exit(
-        f"{page} is no page Leaf knows; start it with `leaf package run fleet start.py`"
-    )
-
-
-def fetch_rows(url: str) -> list[dict]:
-    """The rows Fleet's sidebar lists: its server's `/api/pages`, read with the key its
-    URL carries."""
-    parsed = urllib.parse.urlsplit(url)
-    api = urllib.parse.urlunsplit(parsed._replace(path="/api/pages", fragment=""))
-    with urllib.request.urlopen(api) as response:
-        return json.load(response)
-
-
-def live_rows(page: Path) -> list[dict]:
-    entry, _ = fleet_listing(page)
-    if not entry["url"]:
+    entry = next((e for e in pages if Path(e["page"]).resolve() == own), None)
+    if entry is None or not entry["url"]:
         sys.exit(
             f"{page} isn't serving; start it with `leaf package run fleet start.py`"
         )
-    return fetch_rows(entry["url"])
+    return entry, pages
+
+
+def fetch(url: str, path: str):
+    """`path` on the Fleet server at `url`, read with the key its URL carries."""
+    parsed = urllib.parse.urlsplit(url)
+    address = urllib.parse.urlunsplit(parsed._replace(path=path, fragment=""))
+    with urllib.request.urlopen(address) as response:
+        return json.load(response)
 
 
 def clip(text: str | None, limit: int = 120) -> str:
@@ -261,12 +250,15 @@ def order_request(
 
 
 def cmd_rows(page: Path) -> None:
-    state = read_state(page)
-    previous = state.get("order")
+    url = fleet_listing(page)[0]["url"]
+    source = fetch(url, "/api/state")["data"]["sources"].get("fleet-order", {})
+    previous = source.get("value", {}).get("order")
     rank = {entry["page_key"]: index for index, entry in enumerate(previous or [])}
-    rows = sorted(live_rows(page), key=lambda row: rank.get(row["page_key"], len(rank)))
-    now = datetime.datetime.now(datetime.UTC)
-    print(order_request(rows, previous, now))
+    rows = sorted(
+        fetch(url, "/api/pages"), key=lambda row: rank.get(row["page_key"], len(rank))
+    )
+    print(order_request(rows, previous, datetime.datetime.now(datetime.UTC)))
+    state = read_state(page)
     state["listed"] = [
         {"page_key": row["page_key"], "title": row["title"], "waiting": waiting_on(row)}
         for row in rows
@@ -274,17 +266,16 @@ def cmd_rows(page: Path) -> None:
     write_state(page, state)
 
 
-def cmd_set(page: Path, answer_path: str) -> None:
+def cmd_set(page: Path) -> None:
     state = read_state(page)
     rows = state.get("listed")
     if rows is None:
         sys.exit(
             "No rows listed yet: run `order.py rows` first and number the answer by it"
         )
-    text = sys.stdin.read() if answer_path == "-" else Path(answer_path).read_text()
     order: list[dict] = []
     placed: set[str] = set()
-    for item in json.loads(text)["order"]:
+    for item in json.load(sys.stdin)["order"]:
         number = item.get("row")
         if not isinstance(number, int) or not 1 <= number <= len(rows):
             continue
@@ -293,18 +284,7 @@ def cmd_set(page: Path, answer_path: str) -> None:
             continue
         placed.add(row["page_key"])
         order.append({**row, "why": " ".join(str(item.get("why", "")).split())})
-    leaf(
-        "data",
-        "set",
-        str(page),
-        "fleet-order",
-        "--contract",
-        "fleet-order",
-        "--file",
-        "-",
-        stdin=json.dumps({"order": order}),
-    )
-    state["order"] = order
+    leaf("data", "set", str(page), "fleet-order", stdin=json.dumps({"order": order}))
     state["read"] = {row["page_key"]: row["waiting"] for row in rows}
     state.pop("woke", None)
     write_state(page, state)
@@ -327,31 +307,49 @@ def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     ]
 
 
+def what_changed(before: dict | None, row: dict | None) -> str:
+    """What changed in a row since `before`, what the agent last read there, in words
+    that let it judge whether the order still stands."""
+    if row is None:
+        return "gone from Fleet"
+    before = before or NOTHING_WAITING
+    after = waiting_on(row)
+    changes = [
+        f'a question asked, "{clip(item["title"] or "untitled", 90)}"'
+        for item in row["on_user_items"]
+        if item["id"] not in before["on_user"]
+    ]
+    if answered := len(set(before["on_user"]) - set(after["on_user"])):
+        changes.append(f"{answered} question{'s' if answered > 1 else ''} answered")
+    changes += [
+        f'new messages in "{clip(thread["title"] or "an untitled thread", 90)}"'
+        for thread in row["unread_threads"]
+        if thread["first_unread"] not in before["unread"]
+    ]
+    return "; ".join(changes)
+
+
 def cmd_watch(page: Path) -> None:
     entry, pages = fleet_listing(page)
-    if not entry["url"]:
-        sys.exit(
-            f"{page} isn't serving; start it with `leaf package run fleet start.py`"
-        )
     holder = entry["claim_session"]
     own_urls = {
         p["url"] for p in pages if holder and p["claim_session"] == holder and p["url"]
     }
     read = read_state(page).get("read", {})
     while True:
-        rows = fetch_rows(entry["url"])
+        rows = fetch(entry["url"], "/api/pages")
         own = {row["page_key"] for row in rows if row["url"] in own_urls}
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
             state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}
             write_state(page, state)
-            titles = {row["page_key"]: row["title"] for row in rows}
-            gone = {e["page_key"]: e["title"] for e in state.get("order", [])}
-            named = [
-                titles.get(key) or gone.get(key) or "a row gone since"
-                for key in changed
-            ]
-            print(f"What waits on the user changed in: {'; '.join(named)}")
+            by_key = {row["page_key"]: row for row in rows}
+            titles = {row["page_key"]: row["title"] for row in state.get("listed", [])}
+            print("What waits on the user changed since your last order:")
+            for key in changed:
+                row = by_key.get(key)
+                title = row["title"] if row else titles.get(key, "a row gone since")
+                print(f"- {title}: {what_changed(read.get(key), row)}")
             return
         time.sleep(POLL_SECONDS)
 
@@ -369,22 +367,11 @@ def main(argv: list[str] | None = None) -> None:
         prog="leaf package run fleet order.py",
         description="Keep a Fleet page's sidebar in order, for the agent holding it.",
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("rows", "watch", "keep"):
-        commands.add_parser(name).add_argument("page", type=Path)
-    set_parser = commands.add_parser("set")
-    set_parser.add_argument("page", type=Path)
-    set_parser.add_argument("answer", help="the answer's JSON file, or - for stdin")
+    parser.add_argument("command", choices=["rows", "set", "watch", "keep"])
+    parser.add_argument("page", type=Path, help="the Fleet page's directory")
     args = parser.parse_args(argv)
-    page = args.page.expanduser()
-    if args.command == "rows":
-        cmd_rows(page)
-    elif args.command == "set":
-        cmd_set(page, args.answer)
-    elif args.command == "watch":
-        cmd_watch(page)
-    else:
-        cmd_keep(page)
+    command = {"rows": cmd_rows, "set": cmd_set, "watch": cmd_watch, "keep": cmd_keep}
+    command[args.command](args.page.expanduser())
 
 
 if __name__ == "__main__":

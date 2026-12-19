@@ -34,7 +34,7 @@
         "why": "FYI only; nothing to decide",
         "waiting": {
           "on_user": [],
-          "unread": ["t0", "t1"]
+          "unread": ["m0", "m1"]
         }
       },
       {

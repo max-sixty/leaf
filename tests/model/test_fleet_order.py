@@ -4,21 +4,32 @@ user changes in a row."""
 
 from __future__ import annotations
 
+import datetime
 import importlib.util
+import io
 import json
 from pathlib import Path
 
 import pytest
-from interact_support import leaf
+from interact_support import (
+    TOKEN,
+    append_carried_log_record,
+    leaf,
+    neighbour_page,
+    publisher_model,
+)
 from model_folds import leaf_page
 
+from leaf.base import state as state_model
 from leaf.base.state import PLUGIN_ROOT
-from leaf.source import data as data_model
+from leaf.pages import hosting as hosting_model
+from leaf_dev.states import fleet_row
 
 SCRIPT = PLUGIN_ROOT / "packages" / "fleet" / "scripts" / "order.py"
 CASES = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "fleet-waiting.json").read_text()
 )["cases"]
+ORIGIN = "http://leaf.test:4000"
 
 
 @pytest.fixture
@@ -30,54 +41,6 @@ def order():
     return module
 
 
-def row(key: str, *, asks=(), unread=(), **activity) -> dict:
-    """A row as the Fleet server's `/api/pages` serves it."""
-    return {
-        "page_key": key,
-        "url": f"http://leaf.test:4100{len(key)}/{key}?t=key",
-        "title": key.upper(),
-        "session_cwd": f"/work/{key}",
-        "agent": "Claude",
-        "activity": {
-            "presence": "here",
-            "state": "done",
-            "reason": None,
-            "next_actor": None,
-            "detail": "",
-            "ts": None,
-            **activity,
-        },
-        "on_user_items": [
-            {
-                "id": id,
-                "kind": "widget",
-                "title": f"Q {id}",
-                "target": None,
-                "thread": None,
-            }
-            for id in asks
-        ],
-        "threads": {"open": len(unread), "unread": len(unread)},
-        "unread_threads": [{"id": id, "title": f"T {id}"} for id in unread],
-    }
-
-
-def serve(monkeypatch, order, page: Path, rows: list[dict], own=()) -> None:
-    """Fleet at `page`, held by session `holder`, which also holds the pages of `own`."""
-    entry = {
-        "page": str(page),
-        "url": "http://leaf.test:4000/?t=key",
-        "claim_session": "holder",
-    }
-    held = [
-        {"page": f"/pages/{r['page_key']}", "url": r["url"], "claim_session": "holder"}
-        for r in rows
-        if r["page_key"] in own
-    ]
-    monkeypatch.setattr(order, "fleet_listing", lambda _page: (entry, [entry, *held]))
-    monkeypatch.setattr(order, "fetch_rows", lambda _url: rows)
-
-
 def test_waiting_changed_answers_the_cases_the_widget_answers_too(order):
     for case in CASES:
         assert (
@@ -85,15 +48,56 @@ def test_waiting_changed_answers_the_cases_the_widget_answers_too(order):
         ), case["name"]
 
 
-def test_rows_and_set_write_the_order_as_page_data_and_mark_what_changed_since(
+def test_the_listing_follows_the_last_order_and_marks_what_changed_since(order):
+    rows = [
+        fleet_row(ORIGIN, "asks", "Asks", "Claude", 2, 0),
+        fleet_row(ORIGIN, "arrived", "Arrived", "Codex", 0, 1),
+    ]
+    waiting = order.waiting_on(fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0))
+    previous = [
+        {
+            "page_key": "asks",
+            "title": "Asks",
+            "why": "Unblocks the push",
+            "waiting": waiting,
+        },
+        {"page_key": "gone", "title": "Gone", "why": "One click", "waiting": waiting},
+    ]
+    now = datetime.datetime.now(datetime.UTC)
+    listing = order.order_request(rows, previous, now)
+    assert (
+        'Gone since your last order (answered, quiet or closed): "Gone" '
+        "(your last reason: One click)." in listing
+    )
+    assert (
+        "[1] (changed) Asks\n    Claude · /Users/max/workspace/aviary.asks" in listing
+    )
+    assert "    your last reason: Unblocks the push" in listing
+    assert "[2] (new) Arrived" in listing
+    assert "Order them from scratch" in order.order_request(rows, None, now)
+
+
+def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
     order, tmp_path, monkeypatch, capsys
 ):
+    """The case an existing thread meets every day: the agent reports, the user reads
+    it, and the agent replies in the same thread. The thread's id is unread, read, then
+    unread again, so only its first unread message tells the reply from the report."""
     monkeypatch.chdir(tmp_path)
-    page = tmp_path / "fleet"
-    initialized = leaf("page", "init", "--package", "ui", "--package", "fleet", page)
+    fleet = tmp_path / "fleet"
+    initialized = leaf("page", "init", "--package", "ui", "--package", "fleet", fleet)
     assert initialized.exit_code == 0, initialized.output
     body = '<lf-fleet id="fleet" source="fleet-order"></lf-fleet>'
-    (page / "index.html").write_text(leaf_page("Fleet", body, layout="workspace"))
+    (fleet / "index.html").write_text(leaf_page("Fleet", body, layout="workspace"))
+    server = hosting_model.TemporaryPageServer(fleet, token=TOKEN).start()
+    monkeypatch.setattr(
+        order,
+        "fleet_listing",
+        lambda _page: (
+            {"url": f"{server.origin}/?t={TOKEN}", "claim_session": None},
+            [],
+        ),
+    )
 
     def run_leaf(*arguments, stdin=None):
         result = leaf(*arguments, input=stdin)
@@ -101,103 +105,99 @@ def test_rows_and_set_write_the_order_as_page_data_and_mark_what_changed_since(
         return result.output
 
     monkeypatch.setattr(order, "leaf", run_leaf)
-    serve(
-        monkeypatch,
-        order,
-        page,
-        [row("a", asks=["w:1"]), row("b", unread=["t1"]), row("c")],
-    )
-    order.cmd_rows(page)
-    listing = capsys.readouterr().out
-    assert "Order them from scratch" in listing
-    assert (
-        '[1] A\n    Claude · /work/a\n    agent: idle\n    waiting on the user: "Q w:1"'
-        in listing
-    )
+    neighbor = state_model.state_home() / "pages" / "neighbor"
+    neighbour_page(neighbor, title="Neighbor")
 
-    # A repeated row keeps its first place, and a number outside the listing is skipped.
-    answer = tmp_path / "answer.json"
-    answer.write_text(
-        json.dumps(
+    def say(event):
+        append_carried_log_record(neighbor, event)
+        publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
+
+    agent = {"author": "agent", "agent": "Claude", "session": "s1"}
+    try:
+        say({"kind": "comment", "id": "t", "text": "Green, nothing to do", **agent})
+        order.cmd_rows(fleet)
+        capsys.readouterr()
+        # The answer goes in on stdin; a repeated row and one past the listing drop out.
+        answer = [{"row": 1, "why": "FYI only"}, {"row": 1, "why": "again"}, {"row": 2}]
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"order": answer})))
+        order.main(["set", str(fleet)])
+        assert capsys.readouterr().out == "1. Neighbor | FYI only\n"
+        # The next listing reads the order the page publishes.
+        order.cmd_rows(fleet)
+        listing = capsys.readouterr().out
+        assert "[1] Neighbor\n" in listing
+        assert "    your last reason: FYI only" in listing
+
+        say(
             {
-                "order": [
-                    {"row": 2, "why": "B first"},
-                    {"row": 1, "why": "A next"},
-                    {"row": 2, "why": "again"},
-                    {"row": 9, "why": "no such row"},
-                ]
+                "kind": "read",
+                "author": "user",
+                "messages": [{"message": "t", "version": "t"}],
             }
         )
-    )
-    order.cmd_set(page, str(answer))
-    assert capsys.readouterr().out.splitlines() == [
-        "1. B | B first",
-        "2. A | A next",
-        "Left out, so Fleet puts them after the ranked rows: C",
-    ]
-    stored = json.loads(
-        data_model.PUBLICATION.file(
-            data_model.source_file(page, "fleet-order")
-        ).read_text()
-    )
-    assert stored["value"] == {
-        "order": [
+        say(
             {
-                "page_key": "b",
-                "title": "B",
-                "waiting": {"on_user": [], "unread": ["t1"]},
-                "why": "B first",
-            },
+                "kind": "reply",
+                "id": "r",
+                "parent": "t",
+                "text": "Blocked on you",
+                **agent,
+            }
+        )
+        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
+        read = order.read_state(fleet)["read"]
+        assert order.changed_rows(read, rows, set()) == [rows[0]["page_key"]]
+        order.cmd_watch(fleet)
+        assert capsys.readouterr().out == (
+            "What waits on the user changed since your last order:\n"
+            '- Neighbor: new messages in "an untitled thread"\n'
+        )
+
+        # Once kept, another reply while the thread stays unread wakes no one.
+        order.cmd_keep(fleet)
+        say(
             {
-                "page_key": "a",
-                "title": "A",
-                "waiting": {"on_user": ["w:1"], "unread": []},
-                "why": "A next",
-            },
-        ]
-    }
-
-    # `a` gains a question, `b` leaves, `d` arrives; the listing follows the last order.
-    serve(monkeypatch, order, page, [row("a", asks=["w:1", "w:2"]), row("c"), row("d")])
-    order.cmd_rows(page)
-    listing = capsys.readouterr().out
-    assert (
-        'Gone since your last order (answered, quiet or closed): "B" (your last reason: B first).'
-        in listing
-    )
-    assert "[1] (changed) A" in listing
-    assert "    your last reason: A next" in listing
-    assert "[2] (new) C" in listing
-    assert "[3] (new) D" in listing
+                "kind": "reply",
+                "id": "r2",
+                "parent": "t",
+                "text": "Still blocked",
+                **agent,
+            }
+        )
+        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
+        assert order.changed_rows(order.read_state(fleet)["read"], rows, set()) == []
+    finally:
+        server.close()
 
 
-def test_watch_wakes_on_what_waits_on_the_user_and_keep_acknowledges_it(
+def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     order, tmp_path, monkeypatch, capsys
 ):
     page = tmp_path / "fleet"
-    order.write_state(
-        page,
-        {
-            "read": {
-                "mine": {"on_user": [], "unread": []},
-                "read-thread": {"on_user": [], "unread": ["t1"]},
-                "asks": {"on_user": ["w:1"], "unread": []},
-            }
-        },
-    )
     rows = [
-        # The holder's own page gaining a question, and the user reading a thread, wake
-        # no one; a question asked in another row does.
-        row("mine", asks=["w:9"]),
-        row("read-thread"),
-        row("asks", asks=["w:1", "w:2"]),
+        fleet_row(ORIGIN, "mine", "Mine", "Claude", 1, 0),
+        fleet_row(ORIGIN, "read", "Read", "Claude", 0, 0),
+        fleet_row(ORIGIN, "asks", "Asks", "Claude", 2, 0),
     ]
-    serve(monkeypatch, order, page, rows, own={"mine"})
+    rows[2]["on_user_items"][1]["title"] = "Which column?"
+    before = [
+        fleet_row(ORIGIN, "mine", "Mine", "Claude", 0, 0),
+        fleet_row(ORIGIN, "read", "Read", "Claude", 0, 1),
+        fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0),
+    ]
+    order.write_state(
+        page, {"read": {r["page_key"]: order.waiting_on(r) for r in before}}
+    )
+    entry = {"page": str(page), "url": f"{ORIGIN}/?t=key", "claim_session": "holder"}
+    mine = {"page": "/pages/mine", "url": rows[0]["url"], "claim_session": "holder"}
+    monkeypatch.setattr(order, "fleet_listing", lambda _page: (entry, [entry, mine]))
+    monkeypatch.setattr(order, "fetch", lambda _url, _path: rows)
     order.cmd_watch(page)
-    assert capsys.readouterr().out == "What waits on the user changed in: ASKS\n"
-
+    assert capsys.readouterr().out == (
+        "What waits on the user changed since your last order:\n"
+        '- Asks: a question asked, "Which column?"\n'
+    )
     order.cmd_keep(page)
-    read = order.read_state(page)["read"]
-    assert order.changed_rows(read, rows, own=set()) == []
+    assert order.read_state(page)["read"]["asks"] == order.waiting_on(rows[2])
     with pytest.raises(SystemExit, match="Nothing to keep"):
         order.cmd_keep(page)

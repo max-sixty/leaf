@@ -4,20 +4,25 @@
  * Kept free of DOM globals so runtime tests can exercise every rule directly.
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
- * 18 Dec 2026): the listing settles a row's tier, which is its band and, within Needs
- * attention, whether its session sits idle until the user answers (`railTier`), and
- * the agent holding Fleet ranks the rows within each tier (`agentOrder`, from the
- * `fleet-order` data that `scripts/order.py` writes). One move rule covers both: a new
- * row places at once, at the end of its tier until the agent ranks it, and a change of
- * an existing row's tier, like a new order, applies whenever the reader's pointer and
- * focus are outside the sidebar. While either is in it, the move is held
- * (`syncRailOrder`'s `held`) and applies when they leave (`lf-fleet.ts`).
+ * 18 Dec 2026): the listing settles a row's band and, within Needs attention, whether
+ * its session sits idle until the user answers (`idle`), which puts it before the rows
+ * whose agent has work. The agent holding Fleet ranks the rows within each of those
+ * groups (`agentOrder`, from the `fleet-order` data that `scripts/order.py` writes).
+ * One move rule covers both: a change of an existing row's band or `idle`, like a new
+ * order, applies whenever the reader's pointer and focus are outside the sidebar, and
+ * while either is in it the move is held (`syncRailOrder`'s `held`) until they leave
+ * (`lf-fleet.ts`). A new row is the exception: it places at once, at the end of its
+ * group until the agent ranks it, since holding it would hide it. A filter shows the
+ * rows it matches in that same order.
  *
  * A row in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
- * (`waitingChanged`). Reading a thread is no change, since the order stands.
- * `scripts/order.py` wakes the agent by the same rule.
+ * (`waitingChanged`, which reads a thread's first unread message, so a reply after the
+ * user read the thread counts). Reading a thread is no change, since the order stands.
+ * `scripts/order.py` wakes the agent by the same rule. A question in the terminal or a
+ * stall takes the second line over a reason (`rowSubtitle`), since it says what the
+ * session needs now.
  *
  * A row ends in the same marks as the page's own Leaf icon (maintainer choice): a
  * number that counts only what waits on the user (`priorityCounter`), and a blue dot
@@ -65,15 +70,15 @@
 
 
 
-/** What waits on the user in a row, by id and sorted: its On Me items and its
- *  threads with messages they haven't read. */
 
 
 
 
 
-/** The `fleet-order` data the agent holding Fleet writes (`registry.json`). */
 
+
+/** What waits on the user in a row, sorted: the ids of its On Me items, and of the
+ *  first unread message of each thread holding messages they haven't read. */
 
 
 
@@ -116,13 +121,6 @@
 
 
 const UNATTACHED_REPO = "Persistent / unattached";
-
-const BAND_PRIORITY                                     = {
-  needs_attention: 0,
-  working: 1,
-  stranded: 2,
-  quiet: 3,
-};
 
 export function parseRepoWorktree(cwd               )
 
@@ -199,12 +197,10 @@ export function isTerminalBlocked(page                                  )       
   return page.activity.reason === "terminal";
 }
 
-export function waitingOn(
-  page                                                          ,
-)          {
+function waitingOn(page                )          {
   return {
     on_user: page.on_user_items.map((item) => item.id).sort(),
-    unread: page.unread_threads.map((thread) => thread.id).sort(),
+    unread: page.unread_threads.map((thread) => thread.first_unread).sort(),
   };
 }
 
@@ -227,16 +223,13 @@ export function waitingChanged(
 
 /** Whether a session sits idle until the user answers: something waits on them and
  *  nothing is the agent's move. */
-function waitsOnlyOnReader(
-  page                                                    ,
-)          {
+function waitsOnlyOnReader(page                )          {
   return page.on_user_items.length > 0 && page.activity.next_actor !== "agent";
 }
 
-function pageParkSignature(page                )         {
+function pageParkSignature(page                , waiting         )         {
   const act = page.activity;
-  const { on_user, unread } = waitingOn(page);
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${on_user.join(",")}|${unread.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${waiting.on_user.join(",")}|${waiting.unread.join(",")}`;
 }
 
 export function describeStanding(page                )           {
@@ -306,15 +299,8 @@ function bandForRank(rank        )           {
   return "quiet";
 }
 
-/** A row's place before the agent's rank: its band, and within Needs attention
- *  whether its session sits idle until the user answers (first) or its agent has work. */
-export function railTier(page           )         {
-  const working = page.band === "needs_attention" && !waitsOnlyOnReader(page);
-  return BAND_PRIORITY[page.band] * 2 + (working ? 1 : 0);
-}
-
 /** The agent's order as ranks by page key, from the `fleet-order` data. */
-export function agentOrder(value                                    )             {
+export function agentOrder(value                                   )             {
   const order                             = {};
   for (const [rank, { page_key, why, waiting }] of (value?.order ?? []).entries()) {
     order[page_key] ??= { rank, why, waiting };
@@ -352,6 +338,8 @@ export function normalizePages(
     .map((raw)            => {
       const { repo, worktree } = parseRepoWorktree(raw.session_cwd);
       const rank = urgencyRank(raw);
+      const band = bandForRank(rank);
+      const waiting = waitingOn(raw);
       return {
         ...raw,
         title: raw.title || "Untitled page",
@@ -359,9 +347,11 @@ export function normalizePages(
         repo,
         worktree,
         standing: describeStanding(raw),
-        band: bandForRank(rank),
+        band,
         rank,
-        parkSignature: pageParkSignature(raw),
+        idle: band === "needs_attention" && waitsOnlyOnReader(raw),
+        waiting,
+        parkSignature: pageParkSignature(raw, waiting),
       };
     })
     .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : compareTitleThenKey(a, b)));
@@ -409,9 +399,9 @@ function filterPages(pages                      , query        )                
   );
 }
 
-/** Each unparked row's slot: a new row joins the end of its tier, and an existing row
- *  whose tier changed moves to the end of its new one unless `held`, when it keeps its
- *  slot until a later sync. */
+/** Each unparked row's slot: a new row joins the end of its group, and an existing row
+ *  whose band or `idle` changed moves to the end of its new group unless `held`, when it
+ *  keeps its slot until a later sync. */
 export function syncRailOrder(
   pages                      ,
   parked           ,
@@ -424,10 +414,10 @@ export function syncRailOrder(
   for (const page of pages) {
     if (isParked(page, parked)) continue;
     const slot = current[page.page_key];
-    const tier = railTier(page);
-    if (!slot || (slot.tier !== tier && !held)) {
+    const moved = slot && (slot.band !== page.band || slot.idle !== page.idle);
+    if (!slot || (moved && !held)) {
       nextSeq += 1;
-      next[page.page_key] = { band: page.band, tier, seq: nextSeq };
+      next[page.page_key] = { band: page.band, idle: page.idle, seq: nextSeq };
     } else {
       next[page.page_key] = slot;
     }
@@ -488,25 +478,17 @@ export function buildRailSections(
       stranded: [],
       quiet: [],
     };
-    for (const page of unparked) {
-      const band = searching
-        ? page.band
-        : (options.railOrder[page.page_key]?.band ?? page.band);
-      buckets[band].push(page);
-    }
-    if (!searching) {
-      const last = Number.MAX_SAFE_INTEGER;
-      const tier = (page           ) =>
-        options.railOrder[page.page_key]?.tier ?? railTier(page);
-      const rank = (page           ) => options.agentOrder[page.page_key]?.rank ?? last;
-      const seq = (page           ) => options.railOrder[page.page_key]?.seq ?? last;
-      const byPlace = (a           , b           ) =>
-        tier(a) - tier(b) ||
-        rank(a) - rank(b) ||
-        seq(a) - seq(b) ||
-        compareTitleThenKey(a, b);
-      for (const list of Object.values(buckets)) list.sort(byPlace);
-    }
+    const slot = (page           )           =>
+      options.railOrder[page.page_key] ?? { band: page.band, idle: page.idle, seq: 0 };
+    for (const page of unparked) buckets[slot(page).band].push(page);
+    const rank = (page           ) =>
+      options.agentOrder[page.page_key]?.rank ?? Number.MAX_SAFE_INTEGER;
+    const byPlace = (a           , b           ) =>
+      Number(slot(b).idle) - Number(slot(a).idle) ||
+      rank(a) - rank(b) ||
+      slot(a).seq - slot(b).seq ||
+      compareTitleThenKey(a, b);
+    for (const list of Object.values(buckets)) list.sort(byPlace);
     const trueCount = (list                      , band          ) =>
       list.filter((page) => page.band === band).length;
 

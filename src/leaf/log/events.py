@@ -197,6 +197,9 @@ class ThreadStructure(NamedTuple):
     ids: set
     by_id: dict
     fragments: dict
+    # Current widget id → the message declaring it.
+    message_by_widget: dict
+    withdrawn: set
     # Every id any wording of an agent's message held → that message.
     holders: dict
     # Each agent message → the logged events that worded it, in force and in log
@@ -265,13 +268,16 @@ def thread_structure(events: list) -> ThreadStructure:
             wordings[message].append(e)
             latest.pop(message, None)
             latest[message] = fragment
-    ids, by_id, fragments = set(), {}, {}
+    ids, by_id, fragments, message_by_widget = set(), {}, {}, {}
     for message, fragment in latest.items():
         if fragment:
             fragments[message] = fragment
             ids.update(fragment.ids)
             by_id.update(fragment.by_id)
-    return ThreadStructure(ids, by_id, fragments, holders, wordings)
+            message_by_widget.update(dict.fromkeys(fragment.by_id, message))
+    return ThreadStructure(
+        ids, by_id, fragments, message_by_widget, withdrawn, holders, wordings
+    )
 
 
 def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
@@ -282,16 +288,9 @@ def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
     return [e for e in structure.wordings[message] if e["seq"] <= seq][-1]
 
 
-def widget_messages(structure: ThreadStructure) -> dict:
-    """Widget id → the message whose current markup declares it."""
-    return {
-        widget: message
-        for message, fragment in structure.fragments.items()
-        for widget in fragment.by_id
-    }
-
-
-def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -> dict:
+def build_threads(
+    events: list, within: dict, *, structure: ThreadStructure | None = None
+) -> dict:
     """Fold threads using the admitted answer coordinate.
 
     Answer effects survive retirement of their source widget. An unrelated action
@@ -342,8 +341,8 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     deleted message's ``edited`` does. It is no turn (`spoken_messages`), so nothing is
     owed it, and it names, reopens and moves nothing, and its rewrites change nothing.
     """
-    if withdrawn is None:
-        withdrawn = withdrawn_ids(events)
+    structure = structure or thread_structure(events)
+    withdrawn = structure.withdrawn
     message_kinds = kinds_declaring("message")
     standing = standing_withdrawn(events, withdrawn)
     undos = {e["undoes"]: e for e in events if e.get("undoes") in standing}
@@ -360,8 +359,6 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     # the message is withdrawn; and what has been withdrawn so far.
     rewrites: dict[str, list[str]] = {}
     withdrawn_so_far: set[str] = set()
-    # Each widget an agent's message sends → that message.
-    sent_by = widget_messages(thread_structure(events))
 
     for e in events:
         # Every turn said in a thread stays in its history, and so does the user
@@ -391,7 +388,9 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
             if answered := threads.get(action["meaning"].get("answer")):
                 put.append((answered, action, True))
             # An undo can bring back a previous action on a message's widget.
-            if thread := thread_for.get(sent_by.get(action["widget"])):
+            if thread := thread_for.get(
+                structure.message_by_widget.get(action["widget"])
+            ):
                 thread["turns"].append(
                     action if action is e else {**action, "seq": e["seq"]}
                 )

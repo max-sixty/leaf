@@ -11,7 +11,6 @@ from leaf.log.events import (
     event_coordinate,
     report_settlements,
     retractions,
-    thread_structure,
 )
 from leaf.log.thread_context import thread_names, thread_widgets
 from leaf.source.passages import EMPTY, Passages, enclosing_of, page_passages
@@ -373,9 +372,10 @@ def state_projection(
     )
 
 
-def thread_markup_reading(events: list, registry: dict) -> ThreadMarkupReading:
+def thread_markup_reading(
+    events: list, registry: dict, structure: ThreadStructure
+) -> ThreadMarkupReading:
     """Project every message fragment through one shared reading."""
-    structure = thread_structure(events)
     by_name = thread_names(events)
     spk = {}
     for fragment in structure.fragments.values():

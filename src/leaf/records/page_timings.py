@@ -88,8 +88,8 @@ from leaf.log.events import (
     build_threads,
     is_answer,
     settle,
+    thread_structure,
     updates_to_answer,
-    withdrawn_ids,
 )
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
@@ -260,8 +260,8 @@ def page_timings(
     messages = kinds_declaring("message")
     events = [observation["event"] for observation in semantic]
     threads = thread_names(events)
-    withdrawn = withdrawn_ids(events)
-    folded = build_threads(events, {}, withdrawn=withdrawn)
+    structure = thread_structure(events)
+    folded = build_threads(events, {}, structure=structure)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
     # answer settles every waiting input at or before its `responds` in the thread,
     # and `events.updates_to_answer` gives the inputs still owed an answer at `until`.
@@ -284,7 +284,11 @@ def page_timings(
         in_cohort = since is None or stamp >= since
         identity, kind = event["id"], event["kind"]
         if event["author"] == "user" and kind in messages | {"edit"}:
-            if kind == "edit" and event["base"] in rows and identity not in withdrawn:
+            if (
+                kind == "edit"
+                and event["base"] in rows
+                and identity not in structure.withdrawn
+            ):
                 rows[event["base"]]["superseded_by_edit"] = identity
             if not event.get("attention") or not in_cohort:
                 continue

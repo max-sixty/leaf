@@ -23,7 +23,7 @@ from typing import NamedTuple
 
 from leaf.base.page_memory import memo
 from leaf.base.standing import collection
-from leaf.log.events import build_threads
+from leaf.log.events import build_threads, thread_structure
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.log.questions import apply_task_gates, thread_question_readings
 from leaf.records.document_reading import read_document
@@ -39,15 +39,18 @@ class WorkReading:
         events: list,
         registry: dict,
         read_page: Callable[[], PageReading] | None = None,
-        *,
-        within=None,
-        log=None,
     ):
         self.events = events
         self.registry = registry
         self._read_page = read_page
-        self._within = within
-        self.log = log or TaskReading(events)
+
+    @cached_property
+    def log(self):
+        return TaskReading(self.events)
+
+    @cached_property
+    def structure(self):
+        return thread_structure(self.events)
 
     @cached_property
     def page(self) -> PageReading | None:
@@ -59,8 +62,6 @@ class WorkReading:
     def within(self) -> dict:
         """The active revision's containment, which every fold of the threads takes,
         whichever revision's document this reading reads them beside."""
-        if self._within is not None:
-            return self._within
         return self.page.within if self.page is not None else {}
 
     def viewing(self, page) -> "WorkReading":
@@ -72,21 +73,20 @@ class WorkReading:
         containment (`events.build_threads`)."""
         if page is self.page:
             return self
-        return WorkReading(
-            self.events,
-            page.registry,
-            lambda: page,
-            within=self.within,
-            log=self.log,
-        )
+        view = WorkReading(self.events, page.registry, lambda: page)
+        view.log = self.log
+        view.within = self.within
+        view.structure = self.structure
+        view.threads = self.threads
+        return view
 
     @cached_property
     def threads(self) -> dict:
-        return build_threads(self.events, self.within, withdrawn=self.log.withdrawn)
+        return build_threads(self.events, self.within, structure=self.structure)
 
     @cached_property
     def thread(self):
-        return thread_markup_reading(self.events, self.registry)
+        return thread_markup_reading(self.events, self.registry, self.structure)
 
     @cached_property
     def thread_questions(self) -> list[dict]:
@@ -156,7 +156,7 @@ class WorkReading:
         """The plan in force, its steps reading this reading's questions and the page's
         `tasks`, the updates' and the promises, standing as `activity` reads them."""
         return plan_reading(
-            self.events, self.log.withdrawn, [*self.questions["all"], *tasks]
+            self.events, self.structure.withdrawn, [*self.questions["all"], *tasks]
         )
 
 

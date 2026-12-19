@@ -220,6 +220,9 @@ class _FoldedPage(LivePage):
     def other_pages(self) -> list[dict]:
         return []
 
+    def layer(self, revision: int | None) -> dict:
+        return self.context.registry["$layer"]
+
     @contextmanager
     def state_read(self):
         yield self.context, f"fold-{len(self.context.events)}", None

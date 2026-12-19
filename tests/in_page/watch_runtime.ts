@@ -113,9 +113,16 @@ type Listen = (
 
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
-// its address on the page, which the page's import map answers with its own instance.
+// its address beside the page's runtime entry, which the page's import map answers with
+// its own instance. A served page's entry shares the page's origin; an export's is
+// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
 const checkApi = (): Promise<typeof Checks> =>
-  import(new URL("/runtime/check-api.js", document.baseURI).href);
+  import(
+    new URL(
+      "/runtime/check-api.js",
+      new URL(entry()?.dataset.lfEntry ?? "", location.href),
+    ).href
+  );
 
 // A script that imports only types holds each name it spells to the runtime's own.
 const COMMAND_RAN: typeof Checks.COMMAND_INVOKED = "lf-command-invoked";

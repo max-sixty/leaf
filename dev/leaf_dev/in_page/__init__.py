@@ -21,9 +21,11 @@ imports only types and exports nothing, which compiles to a script with no impor
 export, so it gets no Python module and a fixture installs its `.js` itself
 (`watch_runtime`, which the health watches read the runtime through; `painted`;
 `website`). It reaches a runtime module through a loader that imports the module's
-address on the page, `new URL(path, document.baseURI).href`, since WebKit resolves a
-rooted path in such a script against the script's own address; the page's import map
-answers the address with the page's own instance. The loader's return type names the
+full address, `new URL(path, document.baseURI).href`, since WebKit resolves a rooted
+path in such a script against the script's own address; the page's import map answers
+the address with the page's own instance. A script that also runs on an export resolves
+the path against the page's runtime entry instead, since an export's import map names
+the runtime under the entry's `leaf:/` address rather than the page's. The loader's return type names the
 module through a type-only namespace import of the same path
 (`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
 script reads of it and lets knip see those reads.

@@ -114,7 +114,7 @@ import {
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createOnListWalk, walkOnMeLayer } from "./panel/on-list-walk.js";
-import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
+import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
@@ -884,7 +884,6 @@ function createApplication({
     ),
     undo.layer,
     navigation.layer,
-    changeWalkLayer,
     walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),

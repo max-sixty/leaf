@@ -9,6 +9,7 @@ export type WalkId = "thread" | "on-list" | "change";
 
 export type PlacedPark<TNode, TPlace> = {
   readonly kind: "placed";
+  readonly question: string | null;
   readonly node: TNode;
   readonly place: TPlace;
   readonly thread: string | null;
@@ -16,19 +17,24 @@ export type PlacedPark<TNode, TPlace> = {
 
 export type PlacelessPark = {
   readonly kind: "placeless";
+  readonly question: string | null;
   readonly thread: string;
   readonly scrollChoice: number;
 };
 
 export type ParkedTarget<TNode, TPlace> = PlacedPark<TNode, TPlace> | PlacelessPark;
 
+// A repeat takes its origin from the pending arrival, but even a repeat to the
+// same stop needs its own arrival. The keydown supersedes the old focus intent.
+type Arrival<TKey> = { readonly kind: "arrive"; readonly target: TKey };
+
 export type WalkCursor<TKey = unknown, TNode = unknown, TPlace = unknown> =
   | { readonly tag: "idle" }
   | {
       readonly tag: "stepping";
-      readonly token: number;
+      readonly arrival: Arrival<TKey>;
       readonly walk: WalkId;
-      readonly target: TKey;
+      readonly keys: readonly string[];
       readonly chaining: boolean;
       readonly leftStops: readonly TKey[];
       readonly fallback: ParkedTarget<TNode, TPlace> | null;
@@ -40,11 +46,10 @@ export type WalkCursor<TKey = unknown, TNode = unknown, TPlace = unknown> =
 
 export const IDLE: WalkCursor<never, never, never> = Object.freeze({ tag: "idle" });
 
-export type StepOutcome<TKey = unknown> =
+type StepOutcome<TKey> =
   | { readonly kind: "empty" }
   | { readonly kind: "stay"; readonly target: TKey }
-  | { readonly kind: "reuse"; readonly token: number; readonly target: TKey }
-  | { readonly kind: "arrive"; readonly token: number; readonly target: TKey };
+  | Arrival<TKey>;
 
 export type LetGoInput<TNode, TPlace> =
   | PlacedPark<TNode, TPlace>
@@ -77,7 +82,7 @@ export function beginStep<TKey, TNode, TPlace>(
     target,
     stops,
     resolveSettled,
-    nextToken,
+    keys,
     trackLeft = () => false,
   }: {
     walk: WalkId;
@@ -89,101 +94,76 @@ export function beginStep<TKey, TNode, TPlace>(
       next: TKey | null;
       stay?: boolean;
     };
-    nextToken: () => number;
+    keys: readonly string[];
     trackLeft?: (key: TKey) => boolean;
   },
 ): { state: WalkCursor<TKey, TNode, TPlace>; outcome: StepOutcome<TKey> } {
-  if (!stops.length || (target !== undefined && !stops.includes(target))) {
-    return {
-      state:
-        state.tag === "stepping" && state.chaining
-          ? { ...state, chaining: false }
-          : state,
-      outcome: { kind: "empty" },
-    };
-  }
-  const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
-  if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
-    const next =
-      target !== undefined
-        ? target
-        : stops[ListNavigation.step(at, stops.length - 1, dir)]!;
-    if (next === state.target) {
-      return {
-        state,
-        outcome: { kind: "reuse", token: state.token, target: next },
-      };
-    }
-    const leftStops =
-      trackLeft(state.target) && !state.leftStops.includes(state.target)
-        ? [...state.leftStops, state.target]
-        : state.leftStops;
-    const token = nextToken();
-    return {
-      state: {
-        tag: "stepping",
-        token,
-        walk,
-        target: next,
-        chaining: true,
-        leftStops,
-        fallback: state.fallback,
-      },
-      outcome: { kind: "arrive", token, target: next },
-    };
+  const empty = () => ({
+    state:
+      state.tag === "stepping" && state.chaining
+        ? { ...state, chaining: false }
+        : state,
+    outcome: { kind: "empty" } as const,
+  });
+  if (!stops.length || (target !== undefined && !stops.includes(target)))
+    return empty();
+  const pending = state.tag === "stepping" && state.walk === walk ? state : null;
+  const at = pending?.chaining ? stops.indexOf(pending.arrival.target) : -1;
+  const {
+    current,
+    next: neighbour,
+    stay = true,
+  } = at >= 0
+    ? {
+        current: stops[at]!,
+        next: stops[ListNavigation.step(at, stops.length - 1, dir)]!,
+        stay: false,
+      }
+    : resolveSettled();
+  const next = target !== undefined ? target : neighbour;
+  if (next === null) return empty();
+  if (current !== null && next === current && stay) {
+    return { state: IDLE, outcome: { kind: "stay", target: next } };
   }
   const fallback =
     state.tag === "parked"
       ? state.parked
-      : state.tag === "stepping" && !state.chaining
+      : state.tag === "stepping" && (at >= 0 || !state.chaining)
         ? state.fallback
         : null;
-  const settled = resolveSettled();
-  const { current, stay = true } = settled;
-  const next = target !== undefined ? target : settled.next;
-  if (next === null) {
-    return {
-      state:
-        state.tag === "stepping" && state.chaining
-          ? { ...state, chaining: false }
-          : state,
-      outcome: { kind: "empty" },
-    };
-  }
-  if (current !== null && next === current && stay) {
-    return { state: IDLE, outcome: { kind: "stay", target: next } };
-  }
-  const priorLeft =
-    state.tag === "stepping" && state.walk === walk ? state.leftStops : [];
+  const priorLeft = pending?.leftStops ?? [];
   const leftStops =
-    current !== null && trackLeft(current) && !priorLeft.includes(current)
+    current !== null &&
+    current !== next &&
+    trackLeft(current) &&
+    !priorLeft.includes(current)
       ? [...priorLeft, current]
       : priorLeft;
-  const token = nextToken();
+  const arrival: Arrival<TKey> = { kind: "arrive", target: next };
   return {
     state: {
       tag: "stepping",
-      token,
+      arrival,
       walk,
-      target: next,
+      keys,
       chaining: true,
       leftStops,
       fallback,
     },
-    outcome: { kind: "arrive", token, target: next },
+    outcome: arrival,
   };
 }
 
 export function settleStep<TKey, TNode, TPlace>(
   state: WalkCursor<TKey, TNode, TPlace>,
-  token: number,
+  arrival: Arrival<TKey>,
   arrived: boolean,
 ): {
   state: WalkCursor<TKey, TNode, TPlace>;
   active: boolean;
   closeLeft: readonly TKey[];
 } {
-  if (state.tag !== "stepping" || state.token !== token) {
+  if (state.tag !== "stepping" || state.arrival !== arrival) {
     return { state, active: false, closeLeft: [] };
   }
   if (!arrived) {
@@ -193,7 +173,7 @@ export function settleStep<TKey, TNode, TPlace>(
       closeLeft: [],
     };
   }
-  const closeLeft = state.leftStops.filter((stop) => stop !== state.target);
+  const closeLeft = state.leftStops.filter((stop) => stop !== arrival.target);
   return { state: IDLE, active: true, closeLeft };
 }
 

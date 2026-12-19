@@ -428,7 +428,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   PressedCover: {},
   PressedDictate: {},
   PressedRest: {},
-  PressedStop: { index: Schema.Number },
+  PressedStop: { destination: Schema.String },
   RemovedMedia: { index: Schema.Number },
   UndidStroke: {},
   RemovedDrawing: {},
@@ -446,7 +446,7 @@ const CommentFieldEvents = UiSchema.TaggedEnum({
   // A key of the owner's rows, or the press at the field's end.
   PressedKey: { command: Schema.String },
   PressedRest: {},
-  PressedStop: { index: Schema.Number },
+  PressedStop: { destination: Schema.String },
   // The drawing's own presses in the shelf.
   RequestedUndoStroke: {},
   RequestedRemoveDrawing: {},
@@ -1198,7 +1198,8 @@ const CommentFieldNoDeps = Html.component({
     // The frame asks for a dictation only of a microphone that would act.
     PressedDictate: ($) => $.run(acting("dictate", $.props)),
     PressedRest: ($) => $.emit(CommentFieldEvents.PressedRest()),
-    PressedStop: ($, { index }) => $.emit(CommentFieldEvents.PressedStop({ index })),
+    PressedStop: ($, { destination }) =>
+      $.emit(CommentFieldEvents.PressedStop({ destination })),
     RemovedMedia: ($, { index }) => {
       const { text, paths: before } = shownDraft($.props, $.reads.draft);
       const after = before.filter((_path, at) => at !== index);
@@ -1365,8 +1366,8 @@ const CommentFieldNoDeps = Html.component({
       )
       .children(
         startPips
-          ? StopPips(h, startPips, (index) =>
-              FieldMessage.PressedStop({ index }),
+          ? StopPips(h, startPips, (destination) =>
+              FieldMessage.PressedStop({ destination }),
             ).onMount(StandsWhereTheUserIs({}))
           : null,
         BoxHint(h, { key: "hint", props: hint }),

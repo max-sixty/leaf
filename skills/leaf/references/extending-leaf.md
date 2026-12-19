@@ -368,18 +368,20 @@ container.
 
 ### Focus, step landings, and popovers
 
-A redraw keeps focus on each node it preserves: a keyed row, or a node moving between
-parents via a bound child (`Component.childMany`). For explicit focus moves, use
-`HtmlCommand.focus` or `focusDestination(el, cause)` (`"move"`, `"return"`, `"step"`,
-`"press"`), using `"step"` when keyboard stepping moves to the next tab or question. For
-a widget's own walk (such as stepping to the next diff hunk), attach
-`WalkStop({ noun, position, total, step, list })` to the current stop while the reader is
-on it, so Leaf's panel shows the position ("Hunk 2 of 5") on arrival: `step` counts steps so re-landing shows it
-again, and `list` holds the first and last stop ids (when both are visible, the panel
-skips the visible notice). Apply `WalkStop` via `onMount`, a headless component on an
-already-mounted element, or `Mount.run` inside a `Mount` wrapping third-party DOM. Use
-native `<dialog>` or `[popover]` (`lf-popover`), returning focus via
-`focusDestination(opener, "return")` on scripted close.
+Preserved nodes keep focus across redraws, including keyed rows and children moved
+between parents via `Component.childMany`. Move focus with `HtmlCommand.focus` or
+`focusDestination(el, cause)` (`"move"`, `"return"`, `"step"`, `"press"`). Use `"step"`
+for keyboard steps between tabs or questions.
+
+Keep `WalkStop({ noun, position, total, step, list })` on the current stop.
+Increment `step` on every landing, even a repeat. Give `list` the first and last
+stop ids. Unless both are already visible, the panel shows read-only pips for up
+to four seconds. The strip’s accessible name gives the position ("Hunk 2 of 5").
+Apply `WalkStop` via `onMount`, a headless component on a mounted element, or
+`Mount.run` in a `Mount` wrapping third-party DOM.
+
+Use native `<dialog>` or `[popover]` (`lf-popover`). On scripted close, call
+`focusDestination(opener, "return")`.
 
 ## Scrolling, sizing, and motion
 

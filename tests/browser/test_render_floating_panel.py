@@ -4055,11 +4055,13 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     before = shown_window.bounds(page, 0)
     assert before["bottom"] == pytest.approx(foot, abs=1)
 
-    page.locator("body").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("o")
+    page.locator(".lf-fp-on-item").first.locator(".lf-fp-show").click()
+    expect(page.locator("#schema-decision")).to_be_focused()
     pips = page.locator(".lf-fp-field .lf-stops")
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     expect(pips.locator(".lf-stop")).to_have_count(2)
+    panel_settled(page, open=False)
     assert shown_window.bounds(page, 0) == before
 
     # Once the landing's scroll has stopped, the question is the block being read.
@@ -4313,6 +4315,33 @@ def test_thread_walk_pips_stay_through_resolving_and_switching(browser, serve):
     with sending(page, "resolve final"):
         page.keyboard.press("r")
     expect(pips).to_have_count(0)
+
+
+def test_pressing_a_pip_never_opens_the_stop_that_takes_its_place(browser, serve):
+    questions = "".join(
+        f'<lf-group id="g{i}" label="Day {i}?"><h3 id="h{i}">Day {i}?</h3>'
+        f'<lf-options id="day{i}"><lf-option id="yes{i}">Yes</lf-option>'
+        f'<lf-option id="no{i}">No</lf-option></lf-options></lf-group>'
+        for i in range(1, 4)
+    )
+    page = floating(browser, serve(leaf_page("Days", questions)))
+    buttons = page.locator(".lf-stop-press")
+    page.keyboard.press("m")
+    expect(buttons).to_have_count(3)
+    # As the first question leaves, the pointer stays over the second slot.
+    buttons.nth(1).hover(position={"x": 4, "y": 10})
+    page.mouse.down()
+    with sending(page, "answer Day 1"):
+        page.keyboard.press("1")
+    expect(buttons).to_have_count(2)
+    page.mouse.up()
+    rendered(page)
+    expect(page.locator(".lf-stop-press:hover")).to_have_attribute(
+        "aria-label", "2 of 2 · Day 3?"
+    )
+    expect(page.locator("#g1")).to_be_focused()
+    buttons.first.click()
+    expect(page.locator("#g2")).to_be_focused()
 
 
 def test_on_me_walk_pips_stay_between_answered_questions_until_leaving(browser, serve):

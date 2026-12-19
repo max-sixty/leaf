@@ -39,6 +39,7 @@ from render_harness import (
     write,
 )
 
+from browser.navigation import expect_walk_position
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame
@@ -616,6 +617,24 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
     expect(done).to_have_attribute("aria-pressed", "false")
     assert actions(serve.page_dir) == []
     consume_browser_errors(page, http_error_console(400))
+
+
+def test_escape_parks_on_the_question_when_its_thread_disappears(browser, serve):
+    url = serve(REPLY_HOST_PAGE)
+    for event in THREAD_QUESTIONS:
+        append_carried_log_record(serve.page_dir, event)
+    page = open_page(browser, url)
+    page.keyboard.press("m")
+    expect(page.locator("#tq-one-decision")).to_be_focused()
+    page.keyboard.press("m")
+    question = page.locator("#tq-set-decision")
+    expect(question).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(question).to_have_count(0)
+    expect_walk_position(page, "2 waiting on me")
+    page.keyboard.press("m")
+    expect(question).to_be_focused()
+    expect_walk_position(page, "2 of 2 waiting on me")
 
 
 def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face(

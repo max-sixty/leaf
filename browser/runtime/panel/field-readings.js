@@ -9,10 +9,8 @@
  * place only while it answers or directs what the user is doing now, for as long as its
  * owner says it stands, which each reading's comment names. Where the user stands by a
  * choice that lasts until they undo it, an older revision, a comparison or hidden
- * annotations, leads the status instead (`lead`). The user asked for this for a walk's
- * position, so the agent's updates show while they read at its stop. Rejected: a walk's
- * position leading the status as a revision does, which grows stale as the user reads
- * on from its stop and costs the status the end of its words. A mode such as Draw
+ * annotations, leads the status instead (`lead`). Walk pips sit before these
+ * words and leave the status readable (records/walk-position.ts). A mode such as Draw
  * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
  * not in these words.
  *
@@ -20,21 +18,12 @@
  * field-controller.ts, `standing`), or nothing. A notice takes nothing, since news often
  * announces a change to where the user stands ("Annotations hidden"),
  * which would otherwise be said twice; where the user stands comes back with the status
- * a moment later. The Go-to word and a walk's position take all of where the user
- * stands, which a walk over a list one of those facts is about counts on: it says its
- * place alone after them, "5 changes since v2 · 1 of 5" (records/walk-position.js, `walkWords`).
+ * a moment later. The Go-to word follows the standing facts.
  *
- * While a mode stands the field takes no words (`still`): the user asked that a mode
- * stop writing in the field, and that its Reply… and microphone go, so the row reads the
- * field's words, then Close and esc at its end, then the mode's name and its ✕. Its
- * end offers the mode's Close (`close`) in place of a press that enters the field and
- * of the page's own; a press that acts elsewhere, a notice's after the user's gesture,
- * a live walk begun in the mode (such as `h` stepping through a comparison's changes),
- * or commenting on selected words in a box of their own, stays.
- * The user chose Close and esc at rest in a mode (Changes included) over Next
- * On Me or change-walk keys before stepping, since at rest the way out matters most; `m`
- * still walks On Me. A draft the field holds stays in it, unwritable, until the mode
- * ends.
+ * In a mode the field keeps its draft but takes no words (`still`). Close
+ * replaces the page's usual action unless the user can act on a notice,
+ * a walk in this mode or a selection. A comparison offers Next change from
+ * the start when it has more than one change.
  *
  * The field's end offers one press, the one that matters most at that moment (`end`).
  * Where a reading's words come with a press of their own (`press`), the end offers
@@ -49,9 +38,7 @@
  * - "comment": Comment… and that key, as the field says at rest;
  * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
  *   Next match and n, Next thread and t, Next change and h, or Next On Me and m) stands
- *   while the walk stays live over more than one stop, past the four-second step readout
- *   until the user leaves the stop (and in a mode only for a walk begun in that
- *   mode). The user chose the forward key alone—relying on Shift reversing every
+ *   while the walk applies in this mode and has more than one stop. The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
  *   else the page's own press, Open latest on an older revision, or Next On Me while its
@@ -176,8 +163,6 @@ import { noticeWords } from "../transport/notifications.js";
 
 
 
-
-
 /** The readings in the order they claim the field; each names how long it stands. */
 export const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (field-controller.js,
@@ -208,7 +193,7 @@ export const FIELD_READINGS                          = Object.freeze([
     end: "key",
   },
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
-  // word or a walk's position where one passes. A press on the field comments on them
+  // word while its sequence waits. A press on the field comments on them
   // (field-controller.ts, `selectedWords`), the one route a finger has to them; the user
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
@@ -220,13 +205,13 @@ export const FIELD_READINGS                          = Object.freeze([
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays([navigation(f), `“${f.selected}”`].filter(Boolean).join(" · ")),
+        : leafSays([f.goTo, `“${f.selected}”`].filter(Boolean).join(" · ")),
     lead: "standing",
     end: "comment",
     offers: true,
   },
   // What passes in the panel's one seat for passing words (`passingWords`), a notice
-  // alone and the Go-to word or a walk's position after where the user stands (`lead`,
+  // alone and the Go-to word after where the user stands (`lead`,
   // above). A notice with a press of its own (`owned`) offers nothing else at the end
   // (the header).
   {
@@ -239,9 +224,8 @@ export const FIELD_READINGS                          = Object.freeze([
     press: (f) => f.notice?.press ?? null,
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
-  // An open thread's reply box, while the thread stands open, says whose turn it is and
-  // a walk's position beside the Leaf icon (field-controller.ts, `replyTurn`), since the field
-  // there says no status they would hide, and its end says Reply with the key that
+  // An open thread's reply box shows whose turn it is beside the Leaf icon
+  // (field-controller.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
   // thread's view stays open. The user chose this so the next action reads apart from
@@ -273,24 +257,10 @@ export const FIELD_READINGS                          = Object.freeze([
   },
 ]);
 
-/** What passes in the panel's one seat for words that pass, which the field says
- * (`notice`) and the folded Leaf icon's peek, where no field shows (field-controller.js,
- * `passing`): a notice for its moment, and past it until the user's next input
- * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
- * waits for a key; else on the page a walk's position for a notice's moment from each
- * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply
- * instead (field-controller.ts, `replyTurn`): the user asked for that, since "Thread 11 of
- * 11" in Reply's place leaves nothing saying how to reply to the thread they are
- * reading. */
+/** A notice takes precedence over the Go-to word in both the field and the folded icon. */
 export const passingWords = (
-  f
-
-   ,
-)               => f.notice?.message ?? navigation(f);
-
-/** The Go-to word or a walk's position, which selected words say before their quote. */
-const navigation = (f                                              ) =>
-  f.goTo ?? (f.thread ? null : f.step);
+  f                                                                  ,
+)               => f.notice?.message ?? f.goTo;
 
 /** What the field says: which reading (`says`), its words with what leads them
  * (`lead`), what its end offers (`end`: a press, the word its key enters with, the key

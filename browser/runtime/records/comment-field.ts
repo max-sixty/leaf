@@ -294,11 +294,10 @@ export const DrawingPicture = Schema.Struct({
 });
 export type DrawingPicture = typeof DrawingPicture.Type;
 
-/** A drawing's thumbnail in the shelf: how many strokes it has, the picture its owner
- *  makes of it once per drawing (drawing-context.js, `drawingPicture`), how far that has
- *  got with the page behind its ink, and what it says of that, which the press follows. */
+/** A drawing's thumbnail in the shelf: the picture its owner makes of it once per
+ *  drawing (drawing-context.js, `drawingPicture`), how far that has got with the page
+ *  behind its ink, and what it says of that, which the press follows. */
 export const ShelfDrawing = Schema.Struct({
-  strokes: Schema.Number,
   picture: DrawingPicture,
   context: Schema.Literals(["pending", "ready", "unavailable"]),
   detail: Schema.optional(Schema.String),
@@ -992,11 +991,18 @@ const PaintDrawing = Mount.make(
       };
       const listening = new AbortController();
       yield* Effect.addFinalizer(() => Effect.sync(() => listening.abort()));
-      crop.addEventListener("load", paint, { signal: listening.signal });
       yield* Stream.runForEach(changes, ({ picture: next }) =>
         Effect.sync(() => {
           picture = next;
-          if (next.crop && crop.getAttribute("src") !== next.crop) crop.src = next.crop;
+          if (next.crop && crop.getAttribute("src") !== next.crop) {
+            crop.src = next.crop;
+            // An image the page has let go of loads again, and paints once it has.
+            if (!crop.complete)
+              crop.addEventListener("load", paint, {
+                once: true,
+                signal: listening.signal,
+              });
+          }
           paint();
         }),
       );
@@ -1006,7 +1012,7 @@ const PaintDrawing = Mount.make(
 
 // A drawing's press opens it in the media viewer (records/media.js), which reads what
 // the press says of the page behind the ink and the picture its canvas holds.
-const drawingItem = (h: H, { strokes, picture, context, detail }: ShelfDrawing) =>
+const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
   h.span
     .key("drawing")
     .class("lf-compose-media-item lf-compose-drawing")
@@ -1023,7 +1029,7 @@ const drawingItem = (h: H, { strokes, picture, context, detail }: ShelfDrawing) 
             .attr("data-lf-media-canvas", "")
             .attr(
               "aria-label",
-              `Inspect drawing, ${counted(strokes, "stroke")}${
+              `Inspect drawing, ${counted(picture.strokes.length, "stroke")}${
                 context === "unavailable" ? "; page preview unavailable" : ""
               }`,
             )

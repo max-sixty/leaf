@@ -554,7 +554,6 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
     writeAttachedMedia("Two pictures", ["/media/first.png", "/media/second.png"]),
     {
       drawing: {
-        strokes: 2,
         picture: {
           strokes: [
             [

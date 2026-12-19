@@ -457,27 +457,16 @@ const boxAtom = Atom.make(readBox).pipe(Atom.withEquality(Equal.equals));
 
 // The comment's drawing as its field's shelf draws it: a picture of the ink over the
 // page behind it, made once for each drawing and target (drawing-context.js,
-// `drawingPicture`), which says how far it has got with the page as it settles. The
-// picture's crop lasts as long as this reading of it.
+// `drawingPicture`), which says how far it has got with the page as it settles.
 const drawingShelf = Atom.make((get)                      => {
   const drawing = get(pendingDrawing.atom);
   if (!drawing) return null;
   const anchor = get(pendingAnchor.atom);
-  const target = anchor ? exactTarget(resolveAnchor(anchor)) : null;
-  const making = new AbortController();
-  get.addFinalizer(() => making.abort());
-  const strokes = drawing.strokes.length;
-  return {
-    strokes,
-    context: "pending",
-    picture: drawingPicture(
-      drawing,
-      target,
-      making.signal,
-      (context, picture, detail) =>
-        get.setSelf({ strokes, picture, context, ...(detail && { detail }) }),
-    ),
-  };
+  return drawingPicture(
+    get,
+    drawing,
+    anchor ? exactTarget(resolveAnchor(anchor)) : null,
+  );
 });
 const DrawingShelf = UiAtom.share(drawingShelf, { name: "AnchoredCommentBox.drawing" });
 const AnchoredCommentBoxReading = UiAtom.share(boxAtom, {

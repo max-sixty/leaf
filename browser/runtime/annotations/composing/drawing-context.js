@@ -11,15 +11,16 @@
  * The picture is data (`DrawingPicture`, records/comment-field.js): the ink's geometry
  * and the crop as the URL of its image, frozen together once the renderer arrives,
  * which the shelf's canvas paints (`PaintDrawing`), so each box that draws the drawing
- * shows the same crop. `drawingPicture` gives back the picture of the ink alone at once,
- * and tells its maker how far it got with the page behind the ink (`settled`), with the
- * frozen picture and any warning or failure reason; what the press holding it says of
- * that is its maker's to draw (records/field-frame.js). The crop's URL lasts until the
- * maker's `signal` aborts.
+ * shows the same crop. `drawingPicture` reads it for the atom it is given: the ink
+ * alone at once, then the frozen picture as it settles, with how far it got with the
+ * page behind the ink and any warning or failure reason; what the press holding it says
+ * of that is its maker's to draw (records/field-frame.js). The crop's URL lasts as long
+ * as that reading.
  */
 import { describeFailure } from "../../lib/exception.js";
 import { capitalized } from "../../lib/words.js";
 import { LEAF_SURFACE } from "../../readings/passages.js";
+
 
 import { drawingGeometry } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";
@@ -53,16 +54,14 @@ function readPicture(drawing         , target                ) {
 }
 
 export function drawingPicture(
+  get                  ,
   drawing         ,
   target                ,
-  signal             ,
-  settled
-
-
-
-           ,
-)                 {
+)               {
   let { picture } = readPicture(drawing, target);
+  // The reading's end, which takes back the crop's URL and the image decoded from it.
+  const making = new AbortController();
+  get.addFinalizer(() => making.abort());
 
   // Freeze geometry and crop together once the renderer arrives. A transform during
   // its download changes the ink's projection as well as its origin.
@@ -78,25 +77,31 @@ export function drawingPicture(
         { x: scrollX + box.left + left, y: scrollY + box.top + top, width, height },
         { exclude: [LEAF_SURFACE] },
       );
-      if (signal.aborted) return;
+      if (making.signal.aborted) return;
       const crop = URL.createObjectURL(blob);
-      signal.addEventListener("abort", () => URL.revokeObjectURL(crop));
-      // Decoded once here, so the canvas of each box that paints it finds it ready.
+      // Decoded once here and held while the URL lasts, so the canvas of each box that
+      // paints it finds it ready.
       const image = document.createElement("img");
+      making.signal.addEventListener("abort", () => {
+        image.removeAttribute("src");
+        URL.revokeObjectURL(crop);
+      });
       image.src = crop;
       await image.decode();
-      if (signal.aborted) return;
-      settled(
-        "ready",
-        { ...picture, crop },
-        warnings.length ? warnings.join(" ") : undefined,
-      );
+      get.setSelf({
+        picture: { ...picture, crop },
+        context: "ready",
+        ...(warnings.length ? { detail: warnings.join(" ") } : {}),
+      }                       );
     })
     .catch((error) => {
       // Remote page assets can refuse embedding. The ink remains visible, and the
       // preview holds why the local picture could not be produced.
-      if (!signal.aborted)
-        settled("unavailable", picture, capitalized(describeFailure(error)));
+      get.setSelf({
+        picture,
+        context: "unavailable",
+        detail: capitalized(describeFailure(error)),
+      }                       );
     });
-  return picture;
+  return { picture, context: "pending" };
 }

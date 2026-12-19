@@ -128,8 +128,6 @@ export type RowSubtitle = Readonly<{
   voice: "agent" | "leaf" | "interface";
   tone: "default" | "warn" | "danger";
   dated: boolean;
-  // Set where the line is the agent's reason for the row's place (`agentReason`).
-  reason?: true;
 }>;
 
 /** One stop of a Sweep: an open question on the user, or a question waiting in an
@@ -663,13 +661,7 @@ export function rowSubtitle(
     return { text: standing.text, voice: "leaf", tone: "warn", dated: standing.dated };
   }
   if (reason !== null) {
-    return {
-      text: reason,
-      voice: "agent",
-      tone: "default",
-      dated: false,
-      reason: true,
-    };
+    return { text: reason, voice: "agent", tone: "default", dated: false };
   }
   if (running && page.activity.detail) {
     return {

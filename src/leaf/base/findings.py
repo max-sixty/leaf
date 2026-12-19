@@ -2354,7 +2354,7 @@ _TEXT = {
             f" {', '.join(v['undoable'])})"
         ),
     ),
-    # A task, a start and an ending (`tasks.task_error`, `work.widget_seat_error`).
+    # A task, a start and an ending (`work.task_error`).
     "not-a-widget": _refuses(
         _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
     ),

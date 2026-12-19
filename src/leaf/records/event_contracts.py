@@ -44,13 +44,8 @@ from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
 from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
-from leaf.records.tasks import start_reading, task_error
-from leaf.records.work import widget_seat_error
-from leaf.records.workflows import (
-    agent_inputs,
-    attention_reading,
-    page_action_batches,
-)
+from leaf.records.work import task_error
+from leaf.records.workflows import attention_reading
 from leaf.source.registry.contract import (
     created_child,
     detail_schema,
@@ -788,7 +783,7 @@ def admission_error(
         or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
-        or _task_error(view, event, readings)
+        or task_error(event, readings)
         or _plan_error(event, readings)
     )
 
@@ -799,53 +794,6 @@ def _plan_error(event: dict, readings) -> Finding | None:
     if event["kind"] != "plan":
         return None
     return plan_error(event, readings.log.promises, readings.work.plan_ids)
-
-
-def _task_error(view, event: dict, readings) -> Finding | None:
-    """A `task` event stands on a thread, a declared widget, an element, or the page;
-    `gates` on a `task`, `task_status`, or `reply` names widget questions;
-    `task_status` names an open promise or — with `done` — a press on a page widget the
-    agent owes; and a start names an open task (`tasks.task_error`)."""
-    if start := start_reading(event):
-        event = start
-    elif event["kind"] not in {"task", "task_status"} and not (
-        event["kind"] == "reply" and "gates" in (event.get("task") or {})
-    ):
-        return None
-
-    def seat_error(widget: str) -> Finding | None:
-        if not view.revisions:
-            return Finding("not-a-widget", values={"widget": widget})
-        return widget_seat_error(readings.page(view.revisions[-1]), widget)
-
-    def element_error(element: str) -> Finding | None:
-        if (
-            not view.revisions
-            or element not in readings.page(view.revisions[-1]).document.ids
-        ):
-            return Finding("not-an-element", values={"element": element})
-        return None
-
-    open_updates = (
-        agent_inputs(readings.work) if event["kind"] not in {"task", "reply"} else set()
-    )
-    page_batches = (
-        page_action_batches(
-            readings.work,
-            done_item=event["item"] if event["state"] == "done" else None,
-        )
-        if event["kind"] == "task_status"
-        else {}
-    )
-    return task_error(
-        event,
-        readings.log,
-        seat_error=seat_error,
-        element_error=element_error,
-        open_updates=open_updates,
-        page_batches=page_batches,
-        items=lambda: readings.work.questions["all"],
-    )
 
 
 def _activation_error(view, event: dict) -> Finding | None:

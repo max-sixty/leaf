@@ -15,12 +15,12 @@
    list walk, and across Versions' columns, is a Command that lands on the stop it
    names (`LandOnStop`, `HtmlCommand.focus`), so a step onto the stop the user stands on
    lands them again.
-   A press of Threads' notice is the view's own: it settles the list through
-   `SettleThreads`, which the panel's host provides, from what the notice names, and
-   once the draw that shows those rows has committed (`Settled`) it lands the user on
-   the first of them. Focus goes there where the press carried them into the list, and
-   otherwise only the walk's stop does (`walkTo`), so each press lands, however many
-   come.
+   The view handles a press of Threads' notice itself. It settles the list through
+   `SettleThreads`, which the panel's host provides, and once the draw that shows the
+   rows the notice named has committed (`Settled`), it lands the user on the first of
+   them. Focus moves to that row where the press carried the user into the list;
+   otherwise only the walk's stop moves there (`walkTo`). Each press lands this way,
+   however many joins come.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words

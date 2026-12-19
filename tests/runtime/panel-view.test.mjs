@@ -31,6 +31,7 @@ import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
 import { PanelSeat } from "/runtime/panel/panel-trigger.js";
+import { settled } from "./keyboard-host.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -711,7 +712,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
         text: "1 new",
         label: "1 thread resolved",
         keys: ["t-1"],
-        unfolds: true,
+        inResolved: true,
       },
       stage: {
         openingKey: "4",
@@ -730,7 +731,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
   const root = mountChrome(
     Component.provide(
       FloatingPanelView,
-      SettleThreads.toLayer(({ unfold }) => Effect.sync(() => settles.push(unfold))),
+      SettleThreads.toLayer(({ inResolved }) =>
+        Effect.sync(() => settles.push(inResolved)),
+      ),
     ),
     host,
     props.atom,
@@ -1720,24 +1723,23 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
       }),
     ),
   );
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   let root = mountChrome(view, host, props.atom);
   try {
-    await settle();
+    await settled();
     const search = () => host.querySelector("input.lf-fp-search");
     tell(PanelAct.PageSearchAsked());
-    await settle();
+    await settled();
     assert.equal(document.activeElement, search());
     search()?.blur();
     root.close();
     root = mountChrome(view, host, props.atom);
-    await settle();
+    await settled();
     assert.notEqual(document.activeElement, search());
     // Told as one view goes and another draws, it reaches neither.
     tell(PanelAct.PageSearchAsked());
     root.close();
     root = mountChrome(view, host, props.atom);
-    await settle();
+    await settled();
     assert.notEqual(document.activeElement, search());
   } finally {
     root.close();
@@ -1757,7 +1759,7 @@ test("each press of Threads' notice settles the list through the panel's host an
     text: `${names.length} new`,
     label: `${names.length} new thread`,
     keys: names.map(([key]) => key),
-    unfolds: false,
+    inResolved: false,
   });
   // The list as the controller reads it: the rows it draws, and those its notice holds.
   let listed = [["t-1", "First"]];
@@ -1774,8 +1776,8 @@ test("each press of Threads' notice settles the list through the panel's host an
     before: () => {},
     after: () => {},
     heard: () => {},
-    settleThreads: (unfold) => {
-      settles.push(unfold);
+    settleThreads: (inResolved) => {
+      settles.push(inResolved);
       listed = [...held, ...listed];
       held = [];
       props.set(propsOf());
@@ -1785,25 +1787,24 @@ test("each press of Threads' notice settles the list through the panel's host an
       resolving: () => ({ node: null, landing: null }),
     },
   });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const root = mountChrome(FloatingPanel, host, Atom.make({}));
   const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
   try {
-    await settle();
+    await settled();
     notice().focus();
-    await settle();
+    await settled();
     notice().click();
-    await settle();
+    await settled();
     assert.deepEqual(settles, [false]);
     assert.equal(notice(), null);
     assert.equal(document.activeElement, row("t-2"));
 
     held = [["t-3", "Third"]];
     props.set(propsOf());
-    await settle();
+    await settled();
     notice().click();
-    await settle();
+    await settled();
     assert.deepEqual(settles, [false, false]);
     assert.equal(document.activeElement, row("t-3"));
     assert.equal(row("t-3")?.getAttribute("tabindex"), "0");

@@ -201,8 +201,8 @@ const panelThread = Layer.succeed(PanelThread, {
     drawing?.thread.resolving(key, reopen) ?? { node: null, landing: null },
 });
 // The view settles Threads' list through the controller drawing it.
-const settleThreads = SettleThreads.toLayer(({ unfold }) =>
-  Effect.sync(() => drawing?.settleThreads(unfold)),
+const settleThreads = SettleThreads.toLayer(({ inResolved }) =>
+  Effect.sync(() => drawing?.settleThreads(inResolved)),
 );
 const PanelView = Component.provide(
   FloatingPanelView,

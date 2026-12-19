@@ -16,11 +16,12 @@
    names (`LandOnStop`, `HtmlCommand.focus`), so a step onto the stop the user stands on
    lands them again.
    The view handles a press of Threads' notice itself. It settles the list through
-   `SettleThreads`, which the panel's host provides, and once the draw that shows the
-   rows the notice named has committed (`Settled`), it lands the user on the first of
-   them. Focus moves to that row where the press carried the user into the list;
-   otherwise only the walk's stop moves there (`walkTo`). Each press lands this way,
-   however many joins come.
+   `SettleThreads`, which the panel's host provides. The view hears the settle's end
+   (`Settled`) once the props that show the rows the notice named have reached it, and
+   its Commands land the user on the first of those rows once that draw has committed.
+   Focus moves to that row where the press carried the user into the list; otherwise
+   only the walk's stop moves there (`walkTo`). Each press lands this way, however many
+   joins come.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
@@ -156,13 +157,13 @@ const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
 // Threads' notice of the rows its list holds back (panel/threads-controller.js,
-// `joinedNoticeProps`): what it says, the rows it holds (`keys`), and whether its press
-// unfolds Resolved to show them (`unfolds`).
+// `joinedNoticeProps`): what it says, the rows it holds (`keys`), and whether every one
+// of them joined Resolved (`inResolved`).
 const JoinedNoticeProps = Schema.Struct({
   text: Schema.String,
   label: Schema.String,
   keys: Schema.Array(Schema.String),
-  unfolds: Schema.Boolean,
+  inResolved: Schema.Boolean,
 });
 type JoinedNoticeProps = typeof JoinedNoticeProps.Type;
 
@@ -854,6 +855,11 @@ const comparedRow = (versions: VersionsListProps, { row }: PanelFocusFacts) => {
   );
 };
 
+// Whether the user stands in the open view's walk, on a row of it or on the view itself.
+// A list search walks its matches from its field, so its view has no stops.
+const standsInList = (stops: readonly string[], focus: PanelFocusFacts) =>
+  stops.length > 0 && (focus.row !== null || focus.view);
+
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
 // views' own `/`, the walk through the open view's rows, the On tabs from the open view,
 // a row of it or a tab, and Versions' column and keys. Versions is a list for choosing,
@@ -866,7 +872,7 @@ const panelScope = (
 ): KeyScope => {
   const { stage, controls } = props;
   const { stops, compareFor, versionFor } = panelWalkModel(stage, props.searchMode);
-  const inList = stops.length > 0 && (focus.row !== null || focus.view);
+  const inList = standsInList(stops, focus);
   const tabs = controls?.tabs ?? [];
   const column =
     focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
@@ -1780,12 +1786,12 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 );
 
 /** Settles Threads' list at a press of its notice: the rows it holds come into the list,
- *  and Resolved unfolds to show them where they joined it alone (`unfold`;
- *  panel/threads-controller.js, `settle`). The panel's host provides it beside the
+ *  and where every one of them joined Resolved (`inResolved`), Resolved unfolds to show
+ *  them (panel/threads-controller.js, `settle`). The panel's host provides it beside the
  *  view's other services (panel/panel-host.js). */
 export class SettleThreads extends Command.Service<SettleThreads>()(
   "FloatingPanel.settleThreads",
-  { args: { unfold: Schema.Boolean } },
+  { args: { inResolved: Schema.Boolean } },
 ) {}
 
 // A press of Threads' notice that carries the user into the list while a search holds
@@ -2003,36 +2009,33 @@ export const FloatingPanelView = Html.component({
     Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
     // A press of Threads' notice settles the list, which then draws the rows it held
     // (`SettleThreads`). The press carries the user into the list where they stood on
-    // the notice, or on a row of the list or the view itself outside a search, since the
-    // arrows walk from focus there; a press from elsewhere, as a pointer's while the
-    // caret is in the field, leaves focus where it is. The view hears the settled list
-    // once the draw that shows those rows has committed (`Settled`).
+    // the notice, or in the list's walk, since the arrows walk from focus there; a press
+    // from elsewhere, as a pointer's while the caret is in the field, leaves focus where
+    // it is. The view hears the settle's end (`Settled`) once the props that show those
+    // rows have reached it.
     PressedJoined: ($) => {
       const notice = $.props.joinedNotice;
       if (!notice) return $.model;
       const { focus } = $.model;
-      const { searchMode } = $.props;
-      const { stops } = panelWalkModel($.props.stage, searchMode);
-      const carried =
-        focus.notice ||
-        (!isListSearch(searchMode) &&
-          stops.length > 0 &&
-          (focus.row !== null || focus.view));
-      const { keys } = notice;
+      const { stops } = panelWalkModel($.props.stage, $.props.searchMode);
+      const carried = focus.notice || standsInList(stops, focus);
+      const { keys, inResolved } = notice;
       return $.run(
-        SettleThreads.make({ unfold: notice.unfolds }).pipe(
-          Command.map(() => FloatingPanelMessage.Settled({ keys, carried })),
+        SettleThreads.make({ inResolved }).pipe(
+          Command.as(FloatingPanelMessage.Settled({ keys, carried })),
         ),
       );
     },
-    // The first row the notice named, in the list's order, comes into sight, and the user
-    // lands on it where the press carried them into the list, or on the search's field
-    // while a search holds the list; otherwise the walk stands on it and focus stays.
+    // The first row the notice named, in the list's order, comes into sight once the
+    // draw that shows it has committed, and the user lands on it where the press carried
+    // them into the list, or on the search's field while a search holds the list;
+    // otherwise the walk stands on it and focus stays.
     Settled: ($, { keys, carried }) => {
       const stage = $.props.stage;
       if (stage?.body.kind !== "threads") return $.model;
+      const named = new Set(keys);
       const { stops } = threadsWalkStops(stage.body.props);
-      const first = stops.find((key) => keys.includes(key));
+      const first = stops.find((key) => named.has(key));
       if (first === undefined) return $.model;
       const seen = HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, {
         block: "nearest",

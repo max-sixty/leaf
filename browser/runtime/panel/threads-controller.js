@@ -301,20 +301,21 @@ export function createThreadsController({
   }
 
   // The list drawn whole, the rows it held released, as the notice's press and a tab
-  // press ask (panel-view.ts, `SettleThreads`). Where the notice's rows joined Resolved
-  // alone, Resolved unfolds to show them (`unfold`), which draws the list whole as
-  // every fold does. A press settles only the list Threads shows. A list that opens
-  // later captures its own baseline as it opens, and a baseline written while nothing
-  // reads it would keep the written rows and stop following the threads.
-  const settle = (unfold         ) => {
+  // press ask (panel-view.ts, `SettleThreads`). Where every row the notice held joined
+  // Resolved (`inResolved`) while Resolved stands folded, Resolved unfolds to show them,
+  // which draws the list whole as every fold does. A press settles only the list Threads
+  // shows. A list that opens later captures its own baseline as it opens, and a baseline
+  // written while nothing reads it would keep the written rows and stop following the
+  // threads.
+  const settle = (inResolved         ) => {
     if (!showingThreads()) return;
-    if (unfold && !getState().unfolded.has("resolved")) toggleFoldGroup("resolved");
+    if (inResolved && !getState().unfolded.has("resolved")) toggleFoldGroup("resolved");
     else documentRuntime.registry.set(baselineAtom, undefined);
   };
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts):
-  // what it says, the rows it holds (`keys`), and whether they all joined Resolved while
-  // it stands folded, so its press unfolds Resolved to show them (`unfolds`).
+  // what it says, the rows it holds (`keys`), and whether every one of them joined
+  // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
   function joinedNoticeProps(get           = readAtom)                           {
     if (!showingThreads(get)) return null;
     const { joined } = threadsListing(get);
@@ -331,10 +332,7 @@ export function createThreadsController({
         ...drafts.map(({ key }) => key),
         ...joined.map(({ thread }) => thread.key),
       ],
-      unfolds:
-        !drafts.length &&
-        joined.every(({ now }) => now === "resolved") &&
-        !getState(get).unfolded.has("resolved"),
+      inResolved: !drafts.length && joined.every(({ now }) => now === "resolved"),
     };
   }
 

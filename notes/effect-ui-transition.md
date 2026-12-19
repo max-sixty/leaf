@@ -619,21 +619,20 @@ The following corrections to completed ports can proceed independently of the
 thread stage. Finish them before replacing the boot runners in 2a.
 
 - **Threads notice (1c): done (#10255).** The panel's view handles a press of Threads'
-  notice itself (`panel/panel-view.ts`, the header is the contract). It settles the
-  list through `SettleThreads`, a `Command.Service` the panel's host provides beside
-  the view's other services, from the rows the notice names and whether they joined
-  Resolved alone. Once the draw that shows those rows has committed (`Settled`), it
-  lands the user on the first of them. Focus moves to that row where the press carried
-  the user into the list; otherwise only the walk's stop moves there, a target
-  `PanelWalk` reads from the Model (`walkTo`). The baseline stays with the listing, and
-  a press captures it again (`panel/threads-controller.ts`, `settle`). Successive joins settle and land with no
-  floating-panel controller behind the host (`tests/runtime/panel-view.test.mjs`); on
-  the base the press reached only the controller's event case, and its landing waited
-  on the controller's counter. It deleted `showJoined` with its read of focus, the
-  `PressedJoined` event and its case in the controller, the store's `threadsSettle`
-  counter with the `SettleThreads` action, the stage's `landingGen`, `landingKeys`,
-  `landingCarried` and `landingCoarse`, `Joined`'s prop comparison, `PanelWalk`'s
-  `landedJoin`, and `isInPanelList`.
+  notice itself (`panel/panel-view.ts`, the header is the contract). It settles the list
+  through `SettleThreads`, a `Command.Service` the panel's host provides beside the
+  view's other services, from the rows the notice names and whether they all joined
+  Resolved. It hears the settle's end (`Settled`) once the props that show those rows
+  have reached it, and its Commands land the user on the first of them once that draw
+  has committed. Focus moves to that row where the press carried the user into the list;
+  otherwise only the walk's stop moves there, a target `PanelWalk` reads from the Model
+  (`walkTo`). The baseline stays with the listing, and a press captures it again
+  (`panel/threads-controller.ts`, `settle`). Successive joins settle and land with no
+  floating-panel controller behind the host (`tests/runtime/panel-view.test.mjs`). It
+  deleted `showJoined` with its read of focus, the `PressedJoined` event and its case in
+  the controller, the store's `threadsSettle` counter with the `SettleThreads` action,
+  the stage's `landingGen`, `landingKeys`, `landingCarried` and `landingCoarse`,
+  `Joined`'s prop comparison, `PanelWalk`'s `landedJoin`, and `isInPanelList`.
 - **Command dependencies (1d C and E).** Start with Escape in margin reactions.
   Supply the Command's host in `app.layer` (`Command.Service` and `toLayer`,
   `node_modules/effect/src/ui/Command.ts`). Withhold the host and confirm that

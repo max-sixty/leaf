@@ -108,7 +108,7 @@ have landed. "Completed items" below lists the PRs.
   once that draw has committed. A landing on what the draw puts up is
   `HtmlCommand.focus`. Host code that closes a layer uses `leaveCommand`.
 - **Where the user is** (`dom/focus.ts`, `onCurrentLocation`, `blurred`): readers hear
-  only a script's last move, once the script ends.
+  only a script's last move, once the script ends (#10114).
 - **The chrome slot** (`document-root.ts`): `ChromeRoot`'s child order is the contract.
 - **Thread opening and where it is drawn** (`records/thread/destination.ts`): the
   opening is state; `drawnAtom` derives where each open thread is drawn; `carry`
@@ -133,6 +133,12 @@ have landed. "Completed items" below lists the PRs.
   panel reads from the reference, which changes `records/walk-position.ts` for every
   walk, or `PlaceWalk` takes the chosen command as its target and ↑ or ↓ pressed at an
   end no longer says the place again.
+- About's Show on page carries the element to show and the press's intent through a
+  message, an event, a message of the root's and a Command's args (`elementRef`,
+  `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
+  `document-root.ts`, `ShowRequested`, `ShowOnPage`). Gate 2 weighs keeping both in a
+  host record of the opening, as a `Leaving` is kept, so the messages name only the
+  opening and `ShowOnPage` reads the record.
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
   observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps its
   root.
@@ -154,7 +160,9 @@ have landed. "Completed items" below lists the PRs.
   surfaces.
   1. **Each wait moves onto the committed element or reading it needs: done
      (#10227).** Each surface lands its own send once it has drawn the sent turn
-     (`records/thread/card.ts`, `CardWork`; `records/thread/reply-landing.ts`).
+     (`records/thread/card.ts`, `CardWork`; `records/thread/reply-landing.ts`). The
+     count of changes since the version the user last saw waits only for the page's
+     first showing (`host/since-seen.ts`, #10250).
   2. **The thread stage goes with every consumer on it: done (#10246, #10266,
      #10267).** Placement follows the state it places and places again from the draws
      that can move an anchor (`records/thread/anchor-placement.ts`, `placeAgain`). A
@@ -349,7 +357,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   asks the document pass for nothing (#9916); Threads' notice lands from its view
   (#10255).
 - **11 (Chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
+  margin bars (#9986), page modes (#10033), every margin entry's face (#10076), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
   closers (#10113, #10121, #10132), the key chips (#10144), the chrome slot (#10152), the

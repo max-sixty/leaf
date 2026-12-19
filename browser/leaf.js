@@ -1,5 +1,5 @@
 /* Compiled from leaf.ts by build/typescript.mjs; edit that file. */ /* Leaf runtime boot: document arrival, validation seams, optional overlay loading,
-   owner mounts, and page startup.
+   the document's root, and page startup.
 
    Owner construction and application wiring live in runtime/application.ts. The
    maintainer approved keeping the `data-annotations="page"` opt-out allocation
@@ -16,7 +16,6 @@ import {
   annotationMode,
 } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
-import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
 import {
   acquireEnvironment,
@@ -95,14 +94,11 @@ import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
-import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
-import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
-import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import {
   openDocumentLayout,
   readDocumentHeaders,
 } from "./runtime/readings/content-layout.js";
-import { declareReading, releaseFocus } from "./runtime/dom/focus-layers.js";
+import { releaseFocus } from "./runtime/dom/focus-layers.js";
 import { focusDestination, focused } from "./runtime/dom/focus.js";
 import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
@@ -263,22 +259,14 @@ async function boot() {
     );
     const {
       version,
-      aim,
-      pageGeometry,
       designMode,
       anchorTravel,
       floatingPanel,
       responseSurface,
       reactions,
-      targets,
       items,
       writingResume,
-      goToSequence,
     } = app;
-
-    // Where a landing in the document goes, which is version continuity's reading of what is
-    // on screen: the owner stands by now and nothing has landed yet.
-    declareReading(landingPlace);
 
     // The sample host binds to this child's owners, rather than importing another
     // window's runtime. This capability is ready before the child presents.
@@ -335,31 +323,11 @@ async function boot() {
       authored: deliveredRoot,
       connection: await window.lfSampleConnection,
     };
-    if (!offlineInteractive) {
-      defineLeafIcon();
-      // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
-      await mountDocument(rootLayer, start, entryScope, memoMap);
-      version.mount();
-      responseSurface.mount();
-      targets.mount();
-      aim.mount();
-      pageGeometry.mount();
-      app.overlay?.mount();
-      app.mountRead();
-      goToSequence.mountGoToSequence();
-      declarePageMap();
-      declareCommandReference({
-        beforeOpening: () => {
-          goToSequence.setGoToSequence(false);
-          reactions.setReact(false);
-        },
-      });
-    } else {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      await mountDocument(rootLayer, start, entryScope, memoMap);
-    }
-
-    mountCapturedKeys();
+    if (!offlineInteractive) defineLeafIcon();
+    else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
+    // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
+    // within the scope that holds what the application's owners hear.
+    await mountDocument(rootLayer, start, entryScope, memoMap);
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

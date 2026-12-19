@@ -44,7 +44,8 @@ import { readAtom } from "../base/state-atom.js";
 import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../lib/effect-helpers.js";
 
 
 
@@ -142,6 +143,7 @@ export function createWritingResume({
 
 
  )
+
 
 
   {
@@ -242,31 +244,36 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  declareKeys(
-    Atom.make((get)                      => [
-      {
-        scope: "page",
-        stands: "page",
-        title: null,
-        rows: [
+  // Resume writing's row, for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(
+        Atom.make((get)                      => [
           {
-            command: "writing.resume",
-            title: "Resume writing",
-            keys: [],
-            through: { command: GO_TO_OPEN, binding: "i" },
-            does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
-            travels: true,
-            touch: { words: "Resume writing", group: "navigate" },
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "writing.resume",
+                title: "Resume writing",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "i" },
+                does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+                travels: true,
+                touch: { words: "Resume writing", group: "navigate" },
+              },
+            ],
           },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      sayRan(row, binding);
-      leavePageModes();
-      void resume();
-    },
+        ]).pipe(Atom.withEquality(Equal.equals)),
+        (row, _scope, binding) => {
+          if (row.does !== "runs") return;
+          sayRan(row, binding);
+          leavePageModes();
+          void resume();
+        },
+      ),
+    ),
   );
-  return { resumeDraft, showDraft };
+  return { resumeDraft, showDraft, layer };
 }

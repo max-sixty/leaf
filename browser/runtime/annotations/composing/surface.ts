@@ -78,8 +78,9 @@
 
    Boot supplies travel, delivery and mode commands to one surface owner, which builds
    the anchored comment box (annotations/composing/selection.js) from them and its own box commands.
-   Its constructor binds no document listeners; mount installs the selection gesture
-   lifecycle and field-focus tracking after all capabilities have been composed. */
+   Its constructor binds no document listeners. Its Layers hold them in the document's
+   scope: `layer` the keys of `c` and of the box, which every page offers, and
+   `selecting` the selection gesture, which a live page hears. */
 import { kindWord } from "../../readings/addressable-names.js";
 import {
   clearSelection,
@@ -129,7 +130,6 @@ import {
   commentSeatAtom,
   anchoredCommentBoxAbout,
   anchoredCommentBoxOpen,
-  anchoredCommentBoxStands,
   responseOffer,
   restingOn,
   commentKeys,
@@ -169,7 +169,15 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { outletOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
-import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Equal,
+  Layer,
+} from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type {
@@ -921,7 +929,6 @@ export function createResponseSurface({
     press.selecting = selecting;
     selectingPress.set(selecting);
   };
-  onPress(() => () => () => void selectingPress.set(null));
   let targetActivation = false;
   // Whether the comment box is taking focus, from the handoff that marks it until focus
   // lands or the handoff lets go, and while focus stands in it: state that where `c`
@@ -1190,138 +1197,161 @@ export function createResponseSurface({
     if (!sameAnchor(selectedWords(), passage)) putAwayBox();
   }
 
-  function mount() {
-    anchoredCommentBoxStands.set(true);
-    coarsePointer.addEventListener("change", observeSelection);
-    document.addEventListener(
-      "pointerdown",
-      (ev) => {
-        if (drawModeActive()) return;
-        // Read here, ahead of the browser's own collapse, so what the press took is told
-        // from what it merely landed in.
-        const stood = pageSelection();
-        // A second contact is no part of the press under way.
-        if (!ev.isPrimary) return;
-        // Admission reads the press's origin across widget shadow roots. The host
-        // also contains runtime editors and controls, which are not page prose.
-        const target = eventSource(ev);
-        const selecting = ev.button === 0 && pageWords(target);
-        const press = pagePresses.keep(ev, {
-          selecting: selecting ? retainUserIntent({ source: target }) : null,
-          point: { x: ev.clientX, y: ev.clientY },
-          dragged: false,
-          range: null,
-          backward: false,
-          away: false,
-          claimed: false,
-          words: stood ? stood.toString() : "",
-          action:
-            (offeredSelection.peek() && inChrome(target)) ||
-            Boolean(
-              target instanceof Element &&
-              target.closest(".lf-react-surface, .lf-anchored-comment-box-draft"),
-            ),
-        });
-        if (pagePresses.kept() === press) selectingPress.set(press.selecting);
-        if (selecting && stood && target && pageRange(stood).intersectsNode(target))
-          rememberPointerSelection(press);
-      },
-      true,
-    );
-    onPress(() => rereadAfterAction);
-    document.addEventListener("pointermove", (ev) => {
-      if (drawModeActive()) return;
-      const press = pagePresses.kept();
-      if (!press?.selecting) return;
-      if (ev.defaultPrevented) {
-        press.claimed = true;
-        return;
-      }
-      press.dragged ||=
-        Math.hypot(ev.clientX - press.point.x, ev.clientY - press.point.y) > 3;
-      press.away = !pageWords(eventSource(ev));
-    });
-    document.addEventListener("touchstart", (ev) => {
-      // The native touch event follows pointerdown and is the same selecting press.
-      // Capture its input generation at that producer, before handles can adjust it.
-      const press = pagePresses.kept();
-      if (press?.selecting)
-        selectWith(press, retainUserIntent({ source: eventSource(ev) }));
-    });
-    document.addEventListener("pointerup", finishPointerSelection);
-    document.addEventListener("pointercancel", finishPointerSelection);
-    document.addEventListener("selectionchange", selectionChanged);
-    document.addEventListener("mouseup", (ev) => {
-      if (drawModeActive()) return;
-      const press = pagePresses.kept();
-      // Only a gesture begun in page words owns their selection. A release from
-      // chrome (such as resizing a panel) must not snap an existing passage.
-      if (!press?.selecting) return;
-      const selectedOnPage = press.selecting();
-      selectWith(press, null);
-      if (press.claimed || press.action || !selectedOnPage) return;
-      const selection = pageSelection();
-      const selected = selection ? selectionAnchor(selection) : null;
-      // A drag whose far end left the document is the same release as one that ended holding
-      // nothing: what the user meant is what the drag had before the pointer crossed out,
-      // and the range this press remembered is that. Without it, a hand a few words along a
-      // paragraph overshooting the layer would capture and mark far more than it held, and
-      // name the whole document in the field — because past the page's last words the
-      // browser extends through everything between (leftThePage, annotations/composing/capture.js).
-      // A release with the hand over the layer (`away`) has left it too, wherever the
-      // browser put the selection's far end.
-      //
-      // Asked here and nowhere shared, because the gesture is what tells this from ⌘A: select
-      // all means the document and lands its far end past the page by definition, and it
-      // arrives through the keyboard's route, which never comes past this line.
-      const escaped = press.dragged && (press.away || leftThePage());
-      const completed =
-        press.dragged && (escaped || !hasQuote(selected)) ? press.range : null;
-      const selectedByGesture =
-        press.dragged || ev.detail > 1 || selection?.toString() !== press.words;
-      // Put the drag's words back and keep the user's completed selection now, before
-      // its deferred snap. Escape or a next gesture, such as the key that opens a
-      // comment, can legitimately arrive before that frame; it must still find the
-      // passage the drag selected, even where the browser's far end landed on a widget's
-      // drawing that stands before its words. The snap below refines that same gesture.
-      if (completed) {
-        const head: SelectionEnd = [completed.startContainer, completed.startOffset];
-        const tail: SelectionEnd = [completed.endContainer, completed.endOffset];
-        selectEnds(press.backward ? tail : head, press.backward ? head : tail);
-      }
-      if (selectedByGesture && (completed || (hasQuote(selected) && !escaped)))
-        rememberSelection();
-      deferSelectionUpdate(() => {
-        if (escaped && !completed) {
-          // A drag that crossed out before it covered anything has no passage to offer and
-          // no words to put back. The browser's own selection stays where it is — the user
-          // can still copy it — and the response surface says nothing about it.
-          putAwayBox();
-          return;
-        }
-        if (ev.button === 0) snapSelection();
-        if (selectedByGesture) rememberSelection();
-        updateBox();
-      });
-    });
-    // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same comment box.
-    // Typing in a box never does, whatever is selected elsewhere.
-    document.addEventListener("keyup", (ev) => {
-      if (dismissedSelectionKeyup) {
-        dismissedSelectionKeyup = false;
-        if (ev.key === "Escape") return;
-      }
-      if (isReactArmed()) return;
-      const target = eventSource(ev);
-      if (takesLetters(target) || inChrome(target)) return;
-      if (!pageWords(target) && !pageSelection()) return;
-      if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
-        rememberSelection();
-        scheduleSelectionUpdate();
-      } else observeSelection();
-    });
-    onPressAway(pressedAway, standDown);
-  }
+  // The selection gesture's listeners, by pointer and by keyboard, for as long as a live
+  // page's root stands.
+  const selecting = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      coarsePointer.addEventListener("change", observeSelection, { signal });
+      document.addEventListener(
+        "pointerdown",
+        (ev) => {
+          if (drawModeActive()) return;
+          // Read here, ahead of the browser's own collapse, so what the press took is told
+          // from what it merely landed in.
+          const stood = pageSelection();
+          // A second contact is no part of the press under way.
+          if (!ev.isPrimary) return;
+          // Admission reads the press's origin across widget shadow roots. The host
+          // also contains runtime editors and controls, which are not page prose.
+          const target = eventSource(ev);
+          const selecting = ev.button === 0 && pageWords(target);
+          const press = pagePresses.keep(ev, {
+            selecting: selecting ? retainUserIntent({ source: target }) : null,
+            point: { x: ev.clientX, y: ev.clientY },
+            dragged: false,
+            range: null,
+            backward: false,
+            away: false,
+            claimed: false,
+            words: stood ? stood.toString() : "",
+            action:
+              (offeredSelection.peek() && inChrome(target)) ||
+              Boolean(
+                target instanceof Element &&
+                target.closest(".lf-react-surface, .lf-anchored-comment-box-draft"),
+              ),
+          });
+          if (pagePresses.kept() === press) selectingPress.set(press.selecting);
+          if (selecting && stood && target && pageRange(stood).intersectsNode(target))
+            rememberPointerSelection(press);
+        },
+        { capture: true, signal },
+      );
+      yield* registered(() => onPress(() => rereadAfterAction));
+      document.addEventListener(
+        "pointermove",
+        (ev) => {
+          if (drawModeActive()) return;
+          const press = pagePresses.kept();
+          if (!press?.selecting) return;
+          if (ev.defaultPrevented) {
+            press.claimed = true;
+            return;
+          }
+          press.dragged ||=
+            Math.hypot(ev.clientX - press.point.x, ev.clientY - press.point.y) > 3;
+          press.away = !pageWords(eventSource(ev));
+        },
+        { signal },
+      );
+      document.addEventListener(
+        "touchstart",
+        (ev) => {
+          // The native touch event follows pointerdown and is the same selecting press.
+          // Capture its input generation at that producer, before handles can adjust it.
+          const press = pagePresses.kept();
+          if (press?.selecting)
+            selectWith(press, retainUserIntent({ source: eventSource(ev) }));
+        },
+        { signal },
+      );
+      document.addEventListener("pointerup", finishPointerSelection, { signal });
+      document.addEventListener("pointercancel", finishPointerSelection, { signal });
+      document.addEventListener("selectionchange", selectionChanged, { signal });
+      document.addEventListener(
+        "mouseup",
+        (ev) => {
+          if (drawModeActive()) return;
+          const press = pagePresses.kept();
+          // Only a gesture begun in page words owns their selection. A release from
+          // chrome (such as resizing a panel) must not snap an existing passage.
+          if (!press?.selecting) return;
+          const selectedOnPage = press.selecting();
+          selectWith(press, null);
+          if (press.claimed || press.action || !selectedOnPage) return;
+          const selection = pageSelection();
+          const selected = selection ? selectionAnchor(selection) : null;
+          // A drag whose far end left the document is the same release as one that ended holding
+          // nothing: what the user meant is what the drag had before the pointer crossed out,
+          // and the range this press remembered is that. Without it, a hand a few words along a
+          // paragraph overshooting the layer would capture and mark far more than it held, and
+          // name the whole document in the field — because past the page's last words the
+          // browser extends through everything between (leftThePage, annotations/composing/capture.js).
+          // A release with the hand over the layer (`away`) has left it too, wherever the
+          // browser put the selection's far end.
+          //
+          // Asked here and nowhere shared, because the gesture is what tells this from ⌘A: select
+          // all means the document and lands its far end past the page by definition, and it
+          // arrives through the keyboard's route, which never comes past this line.
+          const escaped = press.dragged && (press.away || leftThePage());
+          const completed =
+            press.dragged && (escaped || !hasQuote(selected)) ? press.range : null;
+          const selectedByGesture =
+            press.dragged || ev.detail > 1 || selection?.toString() !== press.words;
+          // Put the drag's words back and keep the user's completed selection now, before
+          // its deferred snap. Escape or a next gesture, such as the key that opens a
+          // comment, can legitimately arrive before that frame; it must still find the
+          // passage the drag selected, even where the browser's far end landed on a widget's
+          // drawing that stands before its words. The snap below refines that same gesture.
+          if (completed) {
+            const head: SelectionEnd = [
+              completed.startContainer,
+              completed.startOffset,
+            ];
+            const tail: SelectionEnd = [completed.endContainer, completed.endOffset];
+            selectEnds(press.backward ? tail : head, press.backward ? head : tail);
+          }
+          if (selectedByGesture && (completed || (hasQuote(selected) && !escaped)))
+            rememberSelection();
+          deferSelectionUpdate(() => {
+            if (escaped && !completed) {
+              // A drag that crossed out before it covered anything has no passage to offer and
+              // no words to put back. The browser's own selection stays where it is — the user
+              // can still copy it — and the response surface says nothing about it.
+              putAwayBox();
+              return;
+            }
+            if (ev.button === 0) snapSelection();
+            if (selectedByGesture) rememberSelection();
+            updateBox();
+          });
+        },
+        { signal },
+      );
+      // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same comment box.
+      // Typing in a box never does, whatever is selected elsewhere.
+      document.addEventListener(
+        "keyup",
+        (ev) => {
+          if (dismissedSelectionKeyup) {
+            dismissedSelectionKeyup = false;
+            if (ev.key === "Escape") return;
+          }
+          if (isReactArmed()) return;
+          const target = eventSource(ev);
+          if (takesLetters(target) || inChrome(target)) return;
+          if (!pageWords(target) && !pageSelection()) return;
+          if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
+            rememberSelection();
+            scheduleSelectionUpdate();
+          } else observeSelection();
+        },
+        { signal },
+      );
+      yield* registered(() => onPressAway(pressedAway, standDown));
+    }),
+  );
 
   // What a plain click on the page means, decided once, for the one listener that hears
   // it (annotations/comment-marks.js, `CommentMarkSurface`): whether the click is left
@@ -1653,40 +1683,41 @@ export function createResponseSurface({
   // whatever the box is standing in.
   //
   // Current location outranks the page; a live selection or a newly captured target outranks
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => {
-      const { title, does } = get(commentReading);
-      return [
-        {
-          scope: "page",
-          title: null,
-          stands: "page",
-          rows: [
-            // The surfaces name the destination in front of the user rather than the
-            // capability: "Comment" covered all four and so promised none of them. It
-            // goes to the destination it names, revealing a box off screen.
-            { command: "comment.create", title, keys: ["c"], travels: true, does },
-            // `g C` opens the panel's page comment field (`pageComment.open`), which
-            // exits any active page mode and stands down any floating comment box (keeping
-            // drafts) before focusing the field.
-            {
-              command: "comment.page",
-              title: "Comment field",
-              keys: [],
-              through: { command: GO_TO_OPEN, binding: "Shift+c" },
-              travels: true,
-              does: "runs",
-            },
-          ],
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.command === "comment.page") pageComment.open();
-      else void commentDestination(readAtom, true).go();
-      sayRan(row, binding);
-    },
-  );
+  const declarePageCommentKeys = () =>
+    declareKeys(
+      Atom.make((get): readonly KeyScope[] => {
+        const { title, does } = get(commentReading);
+        return [
+          {
+            scope: "page",
+            title: null,
+            stands: "page",
+            rows: [
+              // The surfaces name the destination in front of the user rather than the
+              // capability: "Comment" covered all four and so promised none of them. It
+              // goes to the destination it names, revealing a box off screen.
+              { command: "comment.create", title, keys: ["c"], travels: true, does },
+              // `g C` opens the panel's page comment field (`pageComment.open`), which
+              // exits any active page mode and stands down any floating comment box (keeping
+              // drafts) before focusing the field.
+              {
+                command: "comment.page",
+                title: "Comment field",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "Shift+c" },
+                travels: true,
+                does: "runs",
+              },
+            ],
+          },
+        ];
+      }).pipe(Atom.withEquality(Equal.equals)),
+      (row, _scope, binding) => {
+        if (row.command === "comment.page") pageComment.open();
+        else void commentDestination(readAtom, true).go();
+        sayRan(row, binding);
+      },
+    );
 
   // Tab opens responses from the editor, outside a list item, where the editor takes
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
@@ -1757,11 +1788,22 @@ export function createResponseSurface({
         : []),
     ];
   }).pipe(Atom.withEquality(Equal.equals));
-  declareKeys(anchoredCommentBoxKeys, (row, _scope, binding) => {
-    if (row.command === "comment.options") toggleBoxOptions();
-    else dismissBox();
-    sayRan(row, binding);
-  });
+  const declareBoxKeys = () =>
+    declareKeys(anchoredCommentBoxKeys, (row, _scope, binding) => {
+      if (row.command === "comment.options") toggleBoxOptions();
+      else dismissBox();
+      sayRan(row, binding);
+    });
+
+  // What every page's surface keeps for as long as the document's root stands: the
+  // press's end letting go of the words it selected, and the keys of `c` and of the box.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* registered(() => onPress(() => () => () => void selectingPress.set(null)));
+      yield* registered(declarePageCommentKeys);
+      yield* registered(declareBoxKeys);
+    }),
+  );
 
   return {
     standDown,
@@ -1803,9 +1845,17 @@ export function createResponseSurface({
       undoStroke: anchoredCommentBox.undoStroke,
       removeDrawing: anchoredCommentBox.removeDrawing,
     },
-    mount,
+    layer,
+    selecting,
   };
 }
+
+/** The response surface the application makes with the chrome's other controllers,
+ *  which the Layers that reach it require. */
+export class ResponseSurface extends Context.Service<
+  ResponseSurface,
+  ReturnType<typeof createResponseSurface>
+>()("leaf/ResponseSurface") {}
 
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it
  *  enters, which that box's placeholder says (records/comment-field.js,
@@ -1815,72 +1865,58 @@ export function createResponseSurface({
  *  after the reading moves, reads it afresh and publishes it then. A reading reads some
  *  facts where they stand, such as the page's selection and a thread's reply box, and
  *  one can move before the event that invalidates it; and one gesture can move where the
- *  user is in several steps, as a resolve's state moves and then the landing its draw
- *  issues, so what shows is where the gesture left the user. A command reads where `c`
- *  goes as it runs (`commentDestination`).
+ *  user is in several steps before the frame, as a resolve's state moves and then the
+ *  landing its draw issues, so what shows is where the gesture left the user. The pass
+ *  can run more than one round in a frame (lib/frame-pass.js), so a step taken in a
+ *  later round of it publishes again in that frame, after what the earlier round read.
+ *  A command reads where `c` goes as it runs (`commentDestination`).
  *
  *  The target the box would rest beside is watched for as long as the reading names it
  *  (dom/geometry.js, `whenChanges`), so a scroll, a resize or a change of the page's
- *  layout that takes it out of the user's sight or brings it back publishes again.
- *
- *  The Layer reaches the surface the application makes through `surface`, and reads
- *  nothing of it until the surface has mounted its listeners
- *  (`anchoredCommentBoxStands`). That is a bridge: the surface becomes a service this
- *  Layer requires (notes/effect-ui-transition.md, 2a step 3, C1b). */
-export const showWhereCommentGoes = (
-  surface: () => ReturnType<typeof createResponseSurface>["shows"] | undefined,
-) =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const reading = Atom.make((get) => {
-        const shows = get(anchoredCommentBoxStands.atom) ? surface() : undefined;
-        return shows ? get(shows.shown) : null;
-      });
-      let frame = 0;
-      let watched: Element | null = null;
-      let unwatch: (() => void) | null = null;
-      const publishSoon = () => {
-        frame ||= nextRender(publish);
-      };
-      const watch = (element: Element | null) => {
-        if (element === watched) return;
-        unwatch?.();
-        unwatch = null;
-        watched = element;
-        if (element)
-          unwatch = whenChanges((clips) => seenRect(element, clips), publishSoon, [
-            element,
-          ]);
-      };
-      function publish() {
-        try {
-          const shows = surface();
-          if (shows) {
-            registry.refresh(shows.reach);
-            registry.refresh(shows.shown);
-          }
-          const now = registry.get(reading);
-          publishInputHint(now?.hint ?? null);
-          watch(now?.rest?.element ?? null);
-          shows?.rest(now?.rest ?? null);
-        } finally {
-          frame = 0;
-        }
+ *  layout that takes it out of the user's sight or brings it back publishes again. */
+export const showWhereCommentGoes = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const { reach, shown, rest } = (yield* ResponseSurface).shows;
+    let frame = 0;
+    let watched: Element | null = null;
+    let unwatch: (() => void) | null = null;
+    const publishSoon = () => {
+      frame ||= nextRender(publish);
+    };
+    const watch = (element: Element | null) => {
+      if (element === watched) return;
+      unwatch?.();
+      unwatch = null;
+      watched = element;
+      if (element)
+        unwatch = whenChanges((clips) => seenRect(element, clips), publishSoon, [
+          element,
+        ]);
+    };
+    function publish() {
+      try {
+        registry.refresh(reach);
+        registry.refresh(shown);
+        const now = registry.get(shown);
+        publishInputHint(now?.hint ?? null);
+        watch(now?.rest?.element ?? null);
+        rest(now?.rest ?? null);
+      } finally {
+        frame = 0;
       }
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          registry.subscribe(reading, publishSoon, { immediate: true }),
-        ),
-        (stop) =>
-          Effect.sync(() => {
-            stop();
-            cancelRender(frame);
-            frame = 0;
-            watch(null);
-            publishInputHint(null);
-            surface()?.rest(null);
-          }),
-      );
-    }),
-  );
+    }
+    yield* Effect.acquireRelease(
+      Effect.sync(() => registry.subscribe(shown, publishSoon, { immediate: true })),
+      (stop) =>
+        Effect.sync(() => {
+          stop();
+          cancelRender(frame);
+          frame = 0;
+          watch(null);
+          publishInputHint(null);
+          rest(null);
+        }),
+    );
+  }),
+);

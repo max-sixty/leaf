@@ -17,7 +17,8 @@
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
  * that pressed the row, as Enter in the menu's search does, or null. A row that is a
- * view of the panel's own, such as Threads, has no press: the panel opens the view.
+ * view of the panel's own, such as Threads, has no press: the panel opens the view. A
+ * row stands until what its registration returns withdraws it.
  *
  * An `exit` row is the way out of the mode the user is in, such as page search or
  * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
@@ -114,15 +115,21 @@ const read =                                                (
 
 
 
-/** Register one row of the page's controls. */
+/** Register one row of the page's controls, until what this returns withdraws it. */
 export function registerPageControl(row             ) {
   if (!row.key || !Number.isFinite(row.rank) || !row.label)
     throw new TypeError(
       `Page control ${row.key} needs a key, a numeric rank and a label`,
     );
   if (rows.has(row.key)) throw new TypeError(`Page control ${row.key} is registered`);
-  rows.set(row.key, Object.freeze({ ...row, sequence: sequence++ }));
+  const registered = Object.freeze({ ...row, sequence: sequence++ });
+  rows.set(row.key, registered);
   pageControlsChanged();
+  return () => {
+    if (rows.get(row.key) !== registered) return;
+    rows.delete(row.key);
+    pageControlsChanged();
+  };
 }
 
 /** The rows offered now, in rank order, each read through `get`. A row's group is read

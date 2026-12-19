@@ -36,8 +36,11 @@
    message of the page's reading is still unread. It and a thread's Next unread
    (thread-card.js), which goes to that thread's first, share the same exact-message
    arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
-   in. */
-import { documentRuntime } from "../../base/effect-runtime.js";
+   in.
+
+   Its Layers hold what it hears in the document's scope: `layer` the first unread's
+   row, which every page offers, and `watching` the passes' watches, which a live page
+   keeps. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
@@ -65,7 +68,8 @@ import type { createThreadDestinations } from "./destination.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 import type { SampleVisibility } from "../../base/frame-visibility.js";
 
 type Interval = [number, number];
@@ -168,7 +172,6 @@ export function createReadTracking({
   const crossings = new IntersectionObserver(() => scheduleScan(), {
     threshold: [0, 1],
   });
-  const frameWatches: (() => void)[] = [];
   let visitGeneration = 0;
   let scheduled = false;
   // What waits for the next pass over the bodies drawn (`afterPass`).
@@ -206,37 +209,42 @@ export function createReadTracking({
       : Promise.resolve();
   }
 
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => [
-      {
-        scope: "page",
-        stands: "page",
-        title: null,
-        rows: [
+  // The first unread's row, for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(
+        Atom.make((get): readonly KeyScope[] => [
           {
-            command: "thread.unread.first",
-            title: "first unread",
-            keys: [],
-            through: { command: GO_TO_OPEN, binding: "u" },
-            does: !savedReadingSettled(get)
-              ? "pending"
-              : actionableUnread(get).length > 0
-                ? "runs"
-                : "unavailable",
-            travels: true,
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "thread.unread.first",
+                title: "first unread",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "u" },
+                does: !savedReadingSettled(get)
+                  ? "pending"
+                  : actionableUnread(get).length > 0
+                    ? "runs"
+                    : "unavailable",
+                travels: true,
+              },
+            ],
           },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      sayRan(row, binding);
-      leavePageModes();
-      void firstUnread();
-    },
+        ]).pipe(Atom.withEquality(Equal.equals)),
+        (row, _scope, binding) => {
+          if (row.does !== "runs") return;
+          sayRan(row, binding);
+          leavePageModes();
+          void firstUnread();
+        },
+      ),
+    ),
   );
 
-  // What a pass reads of the page's reading (`mount`).
+  // What a pass reads of the page's reading (`watching`).
   const readingAtom = Atom.make((get) => ({
     threads: get(threadCollectionAtom).threads,
     reached: get(reachAtom).reach === "reached",
@@ -384,47 +392,66 @@ export function createReadTracking({
     });
   }
 
-  function mount() {
-    frameWatches.push(watchRoom(scheduleScan));
-    addEventListener("focus", scheduleScan);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState !== "visible") resetExposure();
-      else scheduleScan();
-    });
-    addEventListener("blur", resetExposure);
-    addEventListener("load", scheduleScan, true);
-    frameWatches.push(getService(ServerClient).onSessionActive(scheduleScan));
-    frameWatches.push(
-      onFrameVisibility((visibility) => {
-        if (!visibility || visibility.visible) scheduleScan();
-        else resetExposure();
-      }),
-    );
-    // A pass runs as the reading moves what one reads, the threads and their unread
-    // versions or whether the server is reached. A version refused this visit and no
-    // longer unread is let go, and the server coming back within reach lets a version it
-    // couldn't take be sent again.
-    let reached = false;
-    frameWatches.push(
-      documentRuntime.registry.subscribe(readingAtom, (now) => {
-        const current = new Set(unreadIn(now.threads).map(({ item }) => keyOf(item)));
-        for (const key of refusedThisVisit)
-          if (!current.has(key)) refusedThisVisit.delete(key);
-        if (now.reached && !reached) unreached.clear();
-        reached = now.reached;
-        scheduleScan();
-      }),
-    );
-    // A page kept for back and forward comes back with its watches.
-    addEventListener("pagehide", (event) => {
-      exposureGeneration++;
-      if (event.persisted) return;
-      sizes.disconnect();
-      crossings.disconnect();
-      for (const unwatch of frameWatches) unwatch();
-      frameWatches.length = 0;
-    });
-  }
+  // The passes' watches, for as long as a live page's root stands.
+  const watching = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const server = yield* ServerClient;
+      const signal = yield* Effect.abortSignal;
+      const frameWatches: (() => void)[] = [];
+      const unwatchAll = () => {
+        for (const unwatch of frameWatches) unwatch();
+        frameWatches.length = 0;
+      };
+      yield* Effect.addFinalizer(() => Effect.sync(unwatchAll));
+      frameWatches.push(watchRoom(scheduleScan));
+      addEventListener("focus", scheduleScan, { signal });
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState !== "visible") resetExposure();
+          else scheduleScan();
+        },
+        { signal },
+      );
+      addEventListener("blur", resetExposure, { signal });
+      addEventListener("load", scheduleScan, { capture: true, signal });
+      frameWatches.push(server.onSessionActive(scheduleScan));
+      frameWatches.push(
+        onFrameVisibility((visibility) => {
+          if (!visibility || visibility.visible) scheduleScan();
+          else resetExposure();
+        }),
+      );
+      // A pass runs as the reading moves what one reads, the threads and their unread
+      // versions or whether the server is reached. A version refused this visit and no
+      // longer unread is let go, and the server coming back within reach lets a version
+      // it couldn't take be sent again.
+      let reached = false;
+      frameWatches.push(
+        registry.subscribe(readingAtom, (now) => {
+          const current = new Set(unreadIn(now.threads).map(({ item }) => keyOf(item)));
+          for (const key of refusedThisVisit)
+            if (!current.has(key)) refusedThisVisit.delete(key);
+          if (now.reached && !reached) unreached.clear();
+          reached = now.reached;
+          scheduleScan();
+        }),
+      );
+      // A page kept for back and forward comes back with its watches.
+      addEventListener(
+        "pagehide",
+        (event) => {
+          exposureGeneration++;
+          if (event.persisted) return;
+          sizes.disconnect();
+          crossings.disconnect();
+          unwatchAll();
+        },
+        { signal },
+      );
+    }),
+  );
 
   function observeBody(body: Element, reading: BodyReading) {
     if (!renderedBodies.has(body)) {
@@ -480,7 +507,8 @@ export function createReadTracking({
   }
 
   return {
-    mount,
+    layer,
+    watching,
     observeMessage,
     observeFeedback,
     observeSummary,

@@ -35,7 +35,8 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 
 
 // Selection and control-context capture use the same durable passage producer.
@@ -93,31 +94,37 @@ export function createPassageSelection({
         "That selected passage is unavailable on this version",
       );
   }
-  declareKeys(
-    Atom.make((get)                      => [
-      {
-        scope: "page",
-        stands: "page",
-        title: null,
-        rows: [
+  // Restore selection's row, for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(
+        Atom.make((get)                      => [
           {
-            command: "selection.restore",
-            title: "Restore selection",
-            keys: [],
-            through: { command: GO_TO_OPEN, binding: "v" },
-            does: get(previous.atom) !== null ? "runs" : "unavailable",
-            touch: { words: "Restore selection", group: "navigate" },
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "selection.restore",
+                title: "Restore selection",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "v" },
+                does: get(previous.atom) !== null ? "runs" : "unavailable",
+                touch: { words: "Restore selection", group: "navigate" },
+              },
+            ],
           },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      sayRan(row, binding);
-      void restoreSelection();
-    },
+        ]).pipe(Atom.withEquality(Equal.equals)),
+        (row, _scope, binding) => {
+          if (row.does !== "runs") return;
+          sayRan(row, binding);
+          void restoreSelection();
+        },
+      ),
+    ),
   );
   return {
+    layer,
     remember(selection = pageSelection()) {
       if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
       const anchor = selectionAnchor(selection);

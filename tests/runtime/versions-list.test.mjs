@@ -114,16 +114,10 @@ test("versionsAtom tracks bound comparison selection updates in documentRuntime"
   });
   t.after(() => {
     stop();
-    bindComparisonSelection({
-      read: () => ({ base: null, on: false }),
-      atom: Atom.make({ base: null, on: false }),
-    });
+    bindComparisonSelection(Atom.make({ base: null, on: false }));
   });
 
-  bindComparisonSelection({
-    read: () => documentRuntime.registry.get(selection),
-    atom: selection,
-  });
+  bindComparisonSelection(selection);
   documentRuntime.registry.set(selection, {
     base: { revision: 2, url: "/versions/v2.html", name: "v2" },
     on: true,

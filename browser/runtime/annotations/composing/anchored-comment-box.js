@@ -204,9 +204,6 @@ export const optionsOpen = createStateAtom                    (null);
 // which the reactions hold (reactions.js, `buildReactBox`): the box offers reactions
 // while they stand.
 export const reactionCommands = createStateAtom                         (null);
-// Whether the anchored comment box stands, once the response surface that acts for the box has
-// mounted (surface.js), so a surface draws no box before something can act on it.
-export const anchoredCommentBoxStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, which the anchored comment box keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
@@ -494,10 +491,8 @@ const home = offlineInteractive
 /** Where the comment box stands: in the outlet whose element wears this id
  *  (`commentSeatAtom`), which draws the box (threads.ts, `ThreadCards`), else at its
  *  home, `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"`
- *  (panel/panel-view.ts), or nowhere, before the anchored comment box stands. */
-export const commentSeat = Atom.make((get) =>
-  get(anchoredCommentBoxStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
-);
+ *  (panel/panel-view.ts), or nowhere, on a page offline. */
+export const commentSeat = Atom.make((get) => get(commentSeatAtom)?.outlet ?? home);
 export const CommentSeat = UiAtom.share(commentSeat, {
   name: "CommentSeat",
   schema: Schema.NullOr(Schema.String),

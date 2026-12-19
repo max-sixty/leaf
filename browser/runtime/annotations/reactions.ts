@@ -94,7 +94,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import { contents, listenEvents } from "../lib/effect-helpers.js";
+import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
 import { handOn } from "../records/dialog-opening.js";
 
 import {
@@ -148,55 +148,62 @@ export class MarginReactionsHost extends Context.Service<
 // Their contribution, which `marginReactionsLayer` alone holds while they stand.
 let offered: ReturnType<typeof registerContribution> | null = null;
 
+/** The reactions, as the application makes them with the chrome's other controllers,
+ *  which the Layers that reach them require. */
+export class Reactions extends Context.Service<
+  Reactions,
+  ReturnType<typeof createReactionController>
+>()("leaf/Reactions") {}
+
 /** Holds the reactions' contribution for as long as they stand (`standingReactions`):
  *  their choices on their target, each pressed where a reaction stands there now, as a
  *  reaction put on or taken back in this tab or another changes the threads; a press of
- *  one reacts on their anchor (`react`). Supplies `MarginReactionsHost` from `host`. */
-export const marginReactionsLayer = ({
-  react,
-  ...host
-}: MarginReactionsHost["Service"] & {
-  react: (emoji: string, anchor: Anchor) => unknown;
-}) =>
-  Layer.effect(
-    MarginReactionsHost,
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const stand = (raised: Raised | null) => {
-        offered?.unregister();
-        offered =
-          raised &&
-          registerContribution({
-            key: MARGIN_REACTIONS,
-            target: raised.target,
-            read: () => ({
-              side: "after",
-              entries: anchorChoices(raised.anchor).map((choice, ordinal) => ({
-                key: choiceKey(choice.emoji, ordinal),
-                activation: choice.emoji,
-                glyph: choice.emoji,
-                label: choice.emoji,
-                rank: "secondary",
-                pressed: Boolean(choice.inForce),
-              })),
-              readings: [],
-            }),
-            activate: (emoji) => react(emoji, raised.anchor),
-          });
-      };
-      const stops = [
-        registry.subscribe(standingReactions, stand, { immediate: true }),
-        registry.subscribe(threadStateAtom, () => offered?.update()),
-      ];
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const stop of stops) stop();
-          stand(null);
-        }),
-      );
-      return host;
-    }),
-  );
+ *  one reacts on their anchor. Supplies `MarginReactionsHost` from the reactions
+ *  (`Reactions`). */
+export const marginReactionsLayer = Layer.effect(
+  MarginReactionsHost,
+  Effect.gen(function* () {
+    const reactions = yield* Reactions;
+    const react = reactions.reactInMargin;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const stand = (raised: Raised | null) => {
+      offered?.unregister();
+      offered =
+        raised &&
+        registerContribution({
+          key: MARGIN_REACTIONS,
+          target: raised.target,
+          read: () => ({
+            side: "after",
+            entries: anchorChoices(raised.anchor).map((choice, ordinal) => ({
+              key: choiceKey(choice.emoji, ordinal),
+              activation: choice.emoji,
+              glyph: choice.emoji,
+              label: choice.emoji,
+              rank: "secondary",
+              pressed: Boolean(choice.inForce),
+            })),
+            readings: [],
+          }),
+          activate: (emoji) => react(emoji, raised.anchor),
+        });
+    };
+    const stops = [
+      registry.subscribe(standingReactions, stand, { immediate: true }),
+      registry.subscribe(threadStateAtom, () => offered?.update()),
+    ];
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const stop of stops) stop();
+        stand(null);
+      }),
+    );
+    return MarginReactionsHost.of({
+      putAway: reactions.putAway,
+      choices: reactions.choices,
+    });
+  }),
+);
 
 // The reactions' keys while they stand: digits choose, arrows and Tab move, Enter or
 // Space press the choice focus is on, and Escape and any key no row binds put them away.
@@ -631,20 +638,26 @@ export function createReactionController({
     ];
   }).pipe(Atom.withEquality(Equal.equals));
   // The press opens on the target as it stands then, which a key that lets go of a
-  // control the user scrolled away from moves (panel/page-keys/controller.ts).
-  declareKeys(openKeys, (row, _scope, binding) => {
-    // Selection capture normally follows the pointer gesture in its queued turn. A fast
-    // `e` may arrive before that turn even though the native Selection is already
-    // complete. Capture it now so the command cannot advertise reaction digits while
-    // opening no corresponding choices.
-    if (pageSelection() && !boxAnchorAt(readAtom)) updateBox();
-    if (readAtom(anchoredCommentBoxOpen.atom) && boxAnchorAt(readAtom))
-      showBoxOptions({ reaction: true });
-    else setReact(true);
-    sayRan(row, binding);
-  });
+  // control the user scrolled away from moves (panel/page-keys/controller.ts). `e` is
+  // offered for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(openKeys, (row, _scope, binding) => {
+        // Selection capture normally follows the pointer gesture in its queued turn. A
+        // fast `e` may arrive before that turn even though the native Selection is
+        // already complete. Capture it now so the command cannot advertise reaction
+        // digits while opening no corresponding choices.
+        if (pageSelection() && !boxAnchorAt(readAtom)) updateBox();
+        if (readAtom(anchoredCommentBoxOpen.atom) && boxAnchorAt(readAtom))
+          showBoxOptions({ reaction: true });
+        else setReact(true);
+        sayRan(row, binding);
+      }),
+    ),
+  );
 
   return {
+    layer,
     buildReactBox,
     reactOnBox,
     reactInMargin,

@@ -38,7 +38,8 @@ import { objectIds } from "../base/ids.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
-import { Atom, Equal, ListNavigation } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer, ListNavigation } from "/vendor/effect-ui.js";
+import { registered } from "../lib/effect-helpers.js";
 
 
 import { sayRan } from "../dom/keyboard/key-scopes.js";
@@ -59,7 +60,6 @@ import {
 
 
 } from "../records/walk-position.js";
-import { getService } from "../base/document-context.js";
 
 // Where a change stands in the page's order.
 const start = (change        ) => change.at;
@@ -205,16 +205,22 @@ const comparisonKeys = Atom.make((get)                      => {
   ];
 }).pipe(Atom.withEquality(Equal.equals));
 
-export function createChangeWalk() {
-  declareKeys(comparisonKeys, (row, _scope, binding) => {
-    sayRan(row, binding);
-    if (row.command === changeWalk.mode) return void endComparison();
-    const dir = CHANGE_WALK.find(({ command }) => command === row.command)?.dir;
-    if (dir === undefined) return;
-    if (comparisonChanges(readAtom).length) step(dir);
-    else
-      getService(Notifications).notice("No changes marked", {
-        stands: (get) => !get(comparisonChangesAtom).length,
-      });
-  });
-}
+/** The comparison's keys, for as long as the document's root stands. */
+export const changeWalkLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const notifications = yield* Notifications;
+    yield* registered(() =>
+      declareKeys(comparisonKeys, (row, _scope, binding) => {
+        sayRan(row, binding);
+        if (row.command === changeWalk.mode) return void endComparison();
+        const dir = CHANGE_WALK.find(({ command }) => command === row.command)?.dir;
+        if (dir === undefined) return;
+        if (comparisonChanges(readAtom).length) step(dir);
+        else
+          notifications.notice("No changes marked", {
+            stands: (get) => !get(comparisonChangesAtom).length,
+          });
+      }),
+    );
+  }),
+);

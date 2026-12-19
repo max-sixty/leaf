@@ -143,10 +143,10 @@ have landed. "Completed items" below lists the PRs.
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
 - **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits and D have landed, and the document pass and the repaint frame are gone. What
-  remains, in step 3's entries below: the `afterDraw`/`afterScript` callers outside
-  `partView` that stand in for a draw's commit, and `browser/leaf.ts`'s imperative boot
-  runners. Keep
+  waits, D and C1 have landed, and the document pass, the repaint frame and the
+  chrome's setup after the draw are gone. What remains, in step 3's entries below: the
+  `afterDraw`/`afterScript` callers outside `partView` that stand in for a draw's
+  commit, and `browser/leaf.ts`'s startup sequence (C2). Keep
   end-of-script coalescing for browser observers and delivery, as a refused gesture's
   error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
@@ -229,14 +229,15 @@ have landed. "Completed items" below lists the PRs.
        interaction that waited on whole-app presentation, and travel's two `afterDraw`
        hops. A widget with no `id` is waited on only for its draw, since no reveal can
        name its seat's region.
-     - **F. The panel's head-press hold: done (#10308).** A press on the thread view's
-       head line other than Expand, which refits the view at its new width, holds the
-       view's height as it comes, as every hold of the view does:
-       `holdThread` writes it at once, before the draw the press causes, and `syncRoom`
-       stays the one writer of the view's height (`panel/box-motion-controller.ts`,
-       header and `headPress`). It deleted the `afterScript` hop, which for every
-       click the browser dispatches ran before the views' handlers, and `holdThread`'s
-       `immediate` mode.
+     - **F. The panel's head-press hold: done (#10308, C1).** A head-line control that
+       grows the thread view holds the view's height in its own command, as every hold
+       of the view does: `holdThread` writes it at once, before the draw the press
+       causes, and `syncRoom` stays the one writer of the view's height
+       (`panel/box-motion-controller.ts`, header; `panel/panel-thread-controller.ts`,
+       `showNews`, `resolving`). It deleted the `afterScript` hop, which for every
+       click the browser dispatches ran before the views' handlers, `holdThread`'s
+       `immediate` mode and, in C1, the press's own hold, which those commands' holds
+       repeated.
      - **D. `dom/repaint.ts`: done.** Each painter that boot handed `mountRepaint`
        became a reading that its view or host service follows, which deleted
        `mountRepaint`, `repaint` and the painter lists, before C1, in five PRs, D3 in
@@ -315,58 +316,38 @@ have landed. "Completed items" below lists the PRs.
          reading names it (`dom/geometry.ts`, `whenChanges`). The floating box's
          placement is state the reading follows, and a thread's reply box is read with
          what is drawn in the thread (`records/thread/landing.ts`, `threadInput`). An
-         export publishes nothing, since its keys leave `c` unbound. The Layer reaches
-         the surface through a function and reads it once the surface has mounted
-         (`anchoredCommentBoxStands`), a bridge C1b replaces with a service the Layer
-         requires. It deleted `dom/repaint.ts` with `mountRepaint`, `repaint`, both
+         export publishes nothing, since its keys leave `c` unbound. It deleted
+         `dom/repaint.ts` with `mountRepaint`, `repaint`, both
          painter lists and the 27 `repaint()` calls, `commentHint`, the question view's
          pump (`items.mount()`), `repaintAsPageChanges` and the selection's repaint
          guard (`reflectSelection`).
-     - **C1. The chrome's controllers join the root's Layer.** A Layer built before the
-       root mounts hears no flush (`effect/src/ui/internal/flushes.ts`, no current
-       tree), so the document's scope holds the controllers' state and typed
-       operations, and work that needs an element or a draw binds where its view
-       mounts. C1 deletes the setup after the draw. The controllers' build-time cycles
-       stay as closures in `application.ts`, whose header names each with the fact a
-       redesign would turn into state both read.
-       - **C1a. The floating panel's controller: done (#10364).** The application makes the
-         chrome's controllers before the root draws, and the panel reaches its
-         controller as a service the application provides (`panel/panel-host.ts`,
-         `PanelController`, `panelControllerLayer`). The view draws the controller's
-         props from its first draw; the panel's flush runs the controller's work around
-         each draw and judges a press in the view as the draw it causes commits, a press
-         whose task draws nothing going in the task after it
-         (`panel/box-motion-controller.ts`, `judgePress`); and the view hears what
-         happened outside it through the controller (`PanelActs`). The controller's work
-         on the box (its listeners, observers and motion, the panel's keys and thread
-         presentation, the page draft's editing session) binds as the box mounts and
-         goes with it (`floating-panel.ts`, `bind`; `PanelHost`), and an export's hidden
-         box binds none. The props reach the view through a share of an atom the
-         controller's Layer sets as it builds, since `UiAtom.share` keys are
-         module-level and the panel's readings close over the controller's own parts;
-         it goes once those readings move to module scope. The page search's steps are
-         the view's presses of the picker's rows (`panel-view.ts`, `PageMatchSteps`). It
-         deleted `mountChrome`, the substitute props (`INITIAL`), `drawPanel` and its
-         `drawing`, the host published for a controller made after the draw
-         (`drawnPanelHost`), the acts' publisher assigned from outside and `HearActs`'
-         fallback, `judgePress`'s microtask, the panel's listeners nothing released,
-         and select mode's listeners and writes on the panel's search steps.
-       - **C1b. The rest of the chrome's controllers.** Boot's `.mount()` and
-         `declare*` calls (`browser/leaf.ts`), most of which add document listeners
-         nothing releases, become Layers built and released in the root's scope, as do
-         the listeners other controllers add as they're made, such as the On Me walk's.
-         The Layers that reach a controller through a function (`showWhereCommentGoes`
-         with `anchoredCommentBoxStands`, `CommentBox`, `commentMarks`,
-         `visualActionsLayer`, `walkOnMeLayer`, `goToLayer`, `pickerLayer`,
-         `searchLayer`, `CommandHintsHost`, `PageModeSurfaces`, `pointerClaimLayer`,
-         `marginReactionsLayer`, `CapturePage`, `PageNavigation`) require it as a
-         service. _Cases:_ Tab to a question, or a selection, then `c`; opening the
-         search again and again; closing the document's scope and building it again, in
-         a runtime test, since a revision that replaces the document reloads the page;
-         resolving onto the next thread, and a widget's walk stop let go before the next
-         stands, keep the walk when a null is read before its replacement, since
-         `walkPublication` and `showWhereCommentGoes` publish in the frame's pass, which
-         can run more than once a frame (`lib/frame-pass.ts`).
+     - **C1. The chrome's controllers join the root's Layer: done (#10364, #NNNN).**
+       The application makes the chrome's controllers before the root draws, and its
+       Layer holds what each hears in the root's scope (`application.ts`, `layer`): the
+       document's and window's listeners, the keys it offers and its rows of the page's
+       controls, which the root lets go of as its scope closes
+       (`tests/runtime/application-scope.test.mjs`). A controller a Layer reaches is a
+       service the application provides from the controller it made: the panel's
+       (`panel/panel-host.ts`, `PanelController`), the response surface's, Select
+       mode's, the On Me walk's, Go-to's and the reactions'. A port a lower module
+       names, such as `CommandHintsHost`, the application fills from the controllers
+       themselves. A Layer built before the root mounts hears no flush
+       (`effect/src/ui/internal/flushes.ts`), so work on what a view draws binds where
+       the view mounts: the panel's box (`floating-panel.ts`, `bind`; `PanelHost`) and
+       the margin's layout (`margin-rail.ts`, `RailMount`). The keys Leaf hears in
+       capture are the root's own, after the readers of the user's inputs
+       (`document-root.ts`, `rootLayers`). The controllers' build-time cycles stay as
+       closures in `application.ts`, whose header names each with the fact a redesign
+       would turn into state both read. `walkPublication` and `showWhereCommentGoes`
+       publish the reading as the round of the frame's pass that runs them finds it:
+       resolving onto the next thread and a widget's walk stop let go before the next
+       stands each show their end. It deleted `mountChrome`, the panel's substitute
+       props, `drawPanel` with the host it published, the acts' publisher assigned from
+       outside, boot's setup after the draw (its `.mount()` and `declare*` calls and
+       the export's second `mountDocument`), the comment box's readiness flag
+       (`anchoredCommentBoxStands`), the Layers' thunks, the picker's second paint
+       (`paintPicker`), the panel's head-press hold and the listeners the controllers
+       added that nothing released.
      - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
        host service the root starts, which presents the page once its first answer is
        applied and drawn, following the application's phase and whole-app presentation,

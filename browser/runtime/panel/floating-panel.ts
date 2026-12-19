@@ -1314,7 +1314,6 @@ export function createFloatingPanel({
       restBox: at.restBox,
       host: at.host,
       card: at.card,
-      head: at.head,
       getTop: () => getTrail().at(-1),
       getOpening,
       listed: (top) => VIEWS[top.view].listed?.(readAtom) ?? true,

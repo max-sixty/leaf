@@ -25,7 +25,9 @@
  * targets too.
  */
 
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { watchScrolls } from "../dom/arrivals.js";
+import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
@@ -49,7 +51,6 @@ export function createPageGeometry({
  ) {
   let actionFrame = 0;
   let widthFrame = 0;
-  let mounted                                         = null;
 
   // Floating controls live in the viewport plane; when the usable reading boundary changes
   // shape (resize, body width change, or revision swap), place them against their durable
@@ -117,32 +118,30 @@ export function createPageGeometry({
     }
   });
 
-  function mount() {
-    if (mounted) return;
-    // Scroll does not bubble: one door hears the root, nested page scrollers such as
-    // boards and code blocks, and scrollers inside a widget's shadow stage.
-    mounted = watchScrolls(() => pageScrolled());
-    document.addEventListener(LAYOUT, pageShifted);
-    addEventListener("resize", refreshLayout, { passive: true });
-    layoutSizes.observe(document.body);
-  }
-
-  function destroy() {
-    if (!mounted) return;
-    mounted();
-    mounted = null;
-    document.removeEventListener(LAYOUT, pageShifted);
-    globalThis.removeEventListener("resize", refreshLayout);
-    layoutSizes.disconnect();
-    if (actionFrame) cancelRender(actionFrame);
-    actionFrame = 0;
-    if (widthFrame) cancelRender(widthFrame);
-    widthFrame = 0;
-  }
+  // The doors, for as long as a live page's root stands.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      // Scroll does not bubble: one door hears the root, nested page scrollers such as
+      // boards and code blocks, and scrollers inside a widget's shadow stage.
+      yield* registered(() => watchScrolls(() => pageScrolled()));
+      const signal = yield* Effect.abortSignal;
+      document.addEventListener(LAYOUT, pageShifted, { signal });
+      addEventListener("resize", refreshLayout, { passive: true, signal });
+      yield* registered(() => {
+        layoutSizes.observe(document.body);
+        return () => {
+          layoutSizes.disconnect();
+          cancelRender(actionFrame);
+          actionFrame = 0;
+          cancelRender(widthFrame);
+          widthFrame = 0;
+        };
+      });
+    }),
+  );
 
   return {
-    mount,
-    destroy,
+    layer,
     pageShifted,
     refreshLayout,
   };

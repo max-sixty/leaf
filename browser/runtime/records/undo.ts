@@ -174,7 +174,7 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
-import { contents } from "../lib/effect-helpers.js";
+import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -1129,23 +1129,24 @@ export function createUndo({
   // Its row among the page's controls says how long ago the gesture it takes was made,
   // read where the menu paints, so it follows the clock; the menu's row cuts long words,
   // so the age stands at its end rather than after them.
-  registerPageControl({
-    key: `command:${UNDO.command}`,
-    rank: PAGE_CONTROL_RANK.commands,
-    command: UNDO.command,
-    label: (get) => {
-      const event = next(get);
-      return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
-    },
-    value: (get) => {
-      const event = next(get);
-      return event ? ago(get, event.ts) : "";
-    },
-    group: "page",
-    offered: () => true,
-    disabled: (get) => !savedReadingSettled(get) || !available(get),
-    press: () => askKey(UNDO),
-  });
+  const registerRow = () =>
+    registerPageControl({
+      key: `command:${UNDO.command}`,
+      rank: PAGE_CONTROL_RANK.commands,
+      command: UNDO.command,
+      label: (get) => {
+        const event = next(get);
+        return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
+      },
+      value: (get) => {
+        const event = next(get);
+        return event ? ago(get, event.ts) : "";
+      },
+      group: "page",
+      offered: () => true,
+      disabled: (get) => !savedReadingSettled(get) || !available(get),
+      press: () => askKey(UNDO),
+    });
 
   const takeBackInRegion = (get: AtomRead, region: string) => {
     const entry = regionUndoEntry(get, region);
@@ -1153,8 +1154,9 @@ export function createUndo({
   };
 
   return {
-    // ⌘Z's Commands, which the application provides.
+    // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
+      Layer.effectDiscard(registered(registerRow)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

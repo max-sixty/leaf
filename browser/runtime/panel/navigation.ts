@@ -8,6 +8,7 @@ import {
   Effect,
   Equal,
   Html,
+  Layer,
   ListNavigation,
   Schema,
   UiAtom,
@@ -682,11 +683,21 @@ export function createNavigation({
   // user is still in that frame: one that lands after they have left was not theirs to
   // finish. The child's scripts are the page author's, like the page's own, so the
   // frame's word is trusted as a page script's would be.
-  document.addEventListener("lf-sample-step", (event) => {
-    const frame = event.composedPath()[0];
-    if (frame instanceof Element && focused(readAtom) === frame)
-      stepAlong(frame, event.detail.amount, event.detail.unit);
-  });
+  // The step is heard for as long as the document's root stands.
+  const hearSampleSteps = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      document.addEventListener(
+        "lf-sample-step",
+        (event) => {
+          const frame = event.composedPath()[0];
+          if (frame instanceof Element && focused(readAtom) === frame)
+            stepAlong(frame, event.detail.amount, event.detail.unit);
+        },
+        { signal },
+      );
+    }),
+  );
 
   // The m/M walk's way onto one thread it names by id: the t/T walk's own arrival,
   // whatever list the thread is in.
@@ -702,7 +713,10 @@ export function createNavigation({
 
   return {
     arriveAtThread: arriveAtThreadById,
-    // The walks' Command, which the application provides.
-    layer: Walk.toLayer(({ command }) => Effect.sync(() => walk(command))),
+    // The walks' Command, which the application provides, and a sample's spent steps.
+    layer: Layer.merge(
+      hearSampleSteps,
+      Walk.toLayer(({ command }) => Effect.sync(() => walk(command))),
+    ),
   };
 }

@@ -4,7 +4,8 @@
  * authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 import {
   coarsePointer,
   pointerAt,
@@ -309,37 +310,47 @@ export function createAim({
     else if (claimedPress.aim) commentOnTarget(claimedPress.aim);
     else if (claimedPress.designMode) designMode.open(claimedPress.designMode);
   }
-  function mount() {
-    watchModifier(
-      (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming),
-      (on) => {
-        if (on !== aiming) setAiming(on);
-      },
-    );
-    document.addEventListener("pointermove", pointerMove);
-    document.addEventListener("pointerout", pointerOut);
-    for (const type of PRESS_EVENTS) document.addEventListener(type, claimPress, true);
-    declareKeys(
-      Atom.make((get) => [
-        {
-          scope: "page"         ,
-          stands: "page"         ,
-          title: null,
-          rows: [
+  // The aim's modifier, pointer and presses, and its row of the keys, for as long as a
+  // live page's root stands.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* registered(() =>
+        watchModifier(
+          (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming),
+          (on) => {
+            if (on !== aiming) setAiming(on);
+          },
+        ),
+      );
+      const signal = yield* Effect.abortSignal;
+      document.addEventListener("pointermove", pointerMove, { signal });
+      document.addEventListener("pointerout", pointerOut, { signal });
+      for (const type of PRESS_EVENTS)
+        document.addEventListener(type, claimPress, { capture: true, signal });
+      yield* registered(() =>
+        declareKeys(
+          Atom.make((get) => [
             {
-              command: "aim.comment",
-              title: "Comment under the pointer",
-              keys: [],
-              label: `${spell(AIM_MODIFIER)} click`,
-              does: aimIsAvailable(get)
-                ? ("browser"         )
-                : ("unavailable"         ),
+              scope: "page"         ,
+              stands: "page"         ,
+              title: null,
+              rows: [
+                {
+                  command: "aim.comment",
+                  title: "Comment under the pointer",
+                  keys: [],
+                  label: `${spell(AIM_MODIFIER)} click`,
+                  does: aimIsAvailable(get)
+                    ? ("browser"         )
+                    : ("unavailable"         ),
+                },
+              ],
             },
-          ],
-        },
-      ]).pipe(Atom.withEquality(Equal.equals)),
-      () => {},
-    );
-  }
-  return { mount, refreshAim, refreshCrosshair };
+          ]).pipe(Atom.withEquality(Equal.equals)),
+          () => {},
+        ),
+      );
+    }),
+  );
+  return { layer, refreshAim, refreshCrosshair };
 }

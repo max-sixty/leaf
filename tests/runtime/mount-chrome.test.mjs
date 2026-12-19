@@ -1539,9 +1539,6 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   const publishedEntry = captureDocumentEntry(document);
   assert.ok(publishedEntry);
   assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
-
-  app.overlay?.mount();
-
   assert.equal(captureDocumentEntry(document), publishedEntry);
   assert.ok(
     mountedPaths.some(

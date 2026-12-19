@@ -4,6 +4,7 @@ import test from "node:test";
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
 const { createPageGeometry } = await import("/runtime/panel/page-geometry.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
+const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
 
 const frame = () => new Promise((resolve) => nextRender(resolve));
 
@@ -21,8 +22,10 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
     scheduleMarginCardPosition: () => counts.preview++,
     reactArmed: () => reactActive,
   });
-  geometry.mount();
-  t.after(() => geometry.destroy());
+  // Its doors, for as long as the test holds the scope a page's root would.
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(Layer.buildWithScope(geometry.layer, scope));
+  t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
   // LAYOUT queues the box's placement without double-running when resize runs before the frame.
   document.dispatchEvent(new Event(LAYOUT));

@@ -590,38 +590,45 @@ export function syncMarginContentLayout(changed         ) {
 
 // The layer's root lane, where rows whose targets scroll with the document stand, and one
 // lane per bounded reading region or plain vertical scroll box, keyed by the box that
-// scrolls it.
+// scrolls it. It stands until what this returns takes it down.
 export function mountMarginLayer(root             , projection             ) {
-  layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
+  const mounted        = {
+    root,
+    projection,
+    lanes: new Map(),
+    sizes: sizeObserver(layoutMovedPage),
+  };
+  layer = mounted;
   seatings.clear();
   // Rows the rail registered as it drew them, before the layer stood, start the body's
   // and the column's watch with the page's first paint, as the first row's registration
   // would (`registerMarginRow`).
-  if (rows.size) watchFirstGeometry(layer);
+  if (rows.size) watchFirstGeometry(mounted);
   // A window resize can change the posture, target positions and bounds of every row.
-  window.addEventListener("resize", () => {
+  const resized = () => {
     seatings.clear();
     pushes.clear();
     scheduleMarginLayout();
-  });
+  };
+  window.addEventListener("resize", resized);
   faces.observe(projection, {
     childList: true,
     subtree: true,
     attributes: true,
     characterData: true,
   });
-  onCurrentLocation((node) => {
+  const stopFollowing = onCurrentLocation((node) => {
     const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
   });
   hearTargetChanges(document);
-  watchScrolls((source) => {
+  const stopScrolls = watchScrolls((source) => {
     if (!source) return;
     if (source === pageScroller) {
       if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
     } else if (!inChrome(source)) pageMoved = pass;
   });
-  watchScrollEnds((box) => {
+  const stopScrollEnds = watchScrollEnds((box) => {
     if (inChrome(box)) return;
     if (box === pageScroller) {
       if (scrollX !== laidOutScrollX && hasVerticalCarriers()) scheduleMarginLayout();
@@ -634,6 +641,15 @@ export function mountMarginLayer(root             , projection             ) {
     if (layer?.lanes.has(box) ? scrollMisplacesAnchors(box) : hasRowIn(box))
       scheduleMarginLayout();
   });
+  return () => {
+    window.removeEventListener("resize", resized);
+    faces.disconnect();
+    stopFollowing();
+    stopScrolls();
+    stopScrollEnds();
+    mounted.sizes.disconnect();
+    if (layer === mounted) layer = null;
+  };
 }
 
 // A row's face redrawn. The rail draws a row whenever what it shows changes, and a

@@ -447,18 +447,23 @@ export function createMarginRail            (host                      ) {
     },
   );
 
-  // The rail's lanes and the margin's layout, once the rail's nav and toolbar stand.
-  const RailMount = Mount.make(
+  // The rail's lanes and the margin's layout, from when the rail's nav and toolbar stand
+  // until they go.
+  const RailMount = Mount.makeStream(
     "MarginRail.nav",
     { args: {}, beforeCommit: true },
     (nav             ) =>
-      Effect.sync(() => {
-        host.mountRail(
-          nav.querySelector             (":scope > .lf-margin-toolbar") ,
-          nav,
-        );
-        return Component.noop;
-      }),
+      Stream.callback       (() =>
+        Effect.acquireRelease(
+          Effect.sync(() =>
+            host.mountRail(
+              nav.querySelector             (":scope > .lf-margin-toolbar") ,
+              nav,
+            ),
+          ),
+          (release) => Effect.sync(release),
+        ),
+      ),
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks

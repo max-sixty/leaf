@@ -3180,9 +3180,27 @@ def test_undo_takes_back_the_applied_head_while_a_thread_widget_still_prepares(
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, preparations, 1, "thread preparation")
-    expect(page.locator("body")).to_have_attribute(
-        "data-lf-reading", candidate["reading"]
-    )
+    try:
+        expect(page.locator("body")).to_have_attribute(
+            "data-lf-reading", candidate["reading"], timeout=10000
+        )
+    except AssertionError:
+        # DEBUG: what holds the application on CI.
+        info = page.evaluate(
+            """() => import('/runtime/check-api.js').then((m) => {
+              const app = m.readApplication();
+              return {
+                pending: [...m.readApplicationPresentation().pending],
+                unresolved: app.unresolved.length,
+                phase: app.phase,
+                busy: [...document.querySelectorAll('[aria-busy=true]')].map((n) => n.tagName + '#' + n.id),
+                card: [...document.querySelector('#card-heater')?.attributes ?? []].map((a) => a.name + '=' + a.value),
+                unrendered: [...document.querySelectorAll('[data-lf-widget], lf-card, lf-board, lf-column, lf-suggestion, lf-preparation')].filter((n) => !n.hasAttribute('data-lf-rendered')).map((n) => n.tagName + '#' + n.id),
+                body: [...document.body.attributes].map((a) => a.name + '=' + a.value),
+              };
+            })"""
+        )
+        raise AssertionError(f"DEBUG application held: {info}") from None
     focus.release_focus(page)
     undo(page)
     expect(page.locator("#sug-thistle")).not_to_have_attribute(

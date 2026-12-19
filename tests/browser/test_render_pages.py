@@ -3611,13 +3611,21 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
 def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
-    the address bar on arrival. Three things only a real browser can say have to hold:
-    the arrival sets the cookie used by the page's relative polling requests, the tab
-    is left on the bare address, and a reload of that bare address is admitted. The
-    link is followed from another site, as it is from a chat or an issue, since a
-    `SameSite=Strict` cookie is withheld from requests another site starts: one
-    withheld from the reload would land the user on a refusal."""
-    url = serve(INLINE_PAGE)
+    the address bar on arrival. The user's arrival runs the page once and leaves one
+    history entry at the bare address. The cookie admits both the page's relative
+    polling requests and a reload of that bare address. Follow the link from another
+    site, as from a chat or an issue, since a browser can withhold a Strict cookie
+    from a reload of a page another site opened."""
+    url = serve(
+        leaf_page(
+            "Handover",
+            "<h1>Handover</h1>",
+            head=(
+                "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1"
+                "</script>"
+            ),
+        )
+    )
     bare = url.rsplit("/versions/", 1)[0] + "/"
     handover = f"{bare}?t={TOKEN}"
 
@@ -3633,15 +3641,20 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.click("a")
     page.wait_for_url(bare)
     wait_until_ready(page)
+    assert TOKEN not in page.evaluate("document.referrer")
+    assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     # The poll is the page's own fetch, relative and query-less: it answers only if the
     # cookie rode along.
     assert page.evaluate("() => fetch('/api/state').then(r => r.status)") == 200
 
-    page.reload()
+    reloaded = page.reload()
+    assert reloaded and reloaded.status == 200
     wait_until_ready(page)
     expect(page).to_have_url(bare)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url("https://elsewhere.test/")
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

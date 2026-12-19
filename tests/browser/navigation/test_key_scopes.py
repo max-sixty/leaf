@@ -2243,6 +2243,34 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     expect(control).to_be_focused()
 
 
+def test_a_label_press_takes_the_ring_off_a_text_box(browser, serve):
+    """A text box shows its focus however the user arrived, but only while it holds
+    focus. A press on a label takes the browser's focus off it until the label's click,
+    so its ring goes for the press, as a radio's does."""
+    html = leaf_page(
+        "label from a text box",
+        """
+<h1 id="notes">Notes</h1>
+<p><textarea id="note">Words</textarea></p>
+<div id="pick-box" tabindex="-1"><label><input id="pick" type="checkbox">
+  <span>Pick this</span></label></div>
+""",
+    )
+    page = open_page(browser, serve(html))
+    page.locator("#note").click()
+    assert current_location_ring(page)
+    bounds = page.locator("#pick-box span").bounding_box()
+    assert bounds is not None
+    page.mouse.move(
+        bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2
+    )
+    page.mouse.down()
+    expect(page.locator("#pick-box")).to_be_focused()
+    assert current_location_ring(page) is None
+    page.mouse.up()
+    expect(page.locator("#pick")).to_be_checked()
+
+
 def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve):
     """One press is one action: the rung is the innermost scope in reach that binds
     Escape, and the dispatcher runs that one and no other. Otherwise the draft editor's

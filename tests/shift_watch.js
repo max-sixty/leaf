@@ -4638,7 +4638,14 @@ export function watchShifts({
             !drawnRect.height
           )
             continue;
-          const shift = permitted?.get(node)?.[i] ?? { left: 0, top: 0 };
+          // Inner reflow proves the node's whole layout move on its axis. A step
+          // already in that move (such as the last fraction of an unfolding reply)
+          // cannot be taken away a second time by the run's append permission.
+          const permission = permitted?.get(node)?.[i];
+          const shift = { left: 0, top: 0, ...permission };
+          if (permission)
+            for (const { branch, axis } of motion.terms)
+              if (branch === "animation_inner_reflow") shift[axis] = 0;
           const currentRect = unmoved(drawnRect, shift);
           const permit = (step) => {
             if (!permits || reported(node)) return;

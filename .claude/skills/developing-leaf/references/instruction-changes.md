@@ -30,6 +30,23 @@ may name any widget. When a feature changes what an agent can do or how, update
 `SKILL.md` or the one owning reference and point others there; set goals for the user's
 experience and leave format and phrasing to the agent.
 
+## Tell a fault, a default and one user's preference apart
+
+Every user's agent reads the shipped instructions, so a rule added there changes pages
+and conversations for people who never asked for it. Where the maintainer corrects one
+of their own pages, what was wrong with it decides where the correction goes:
+
+- **The page failed them**: it misled them, hid something they needed, or lost or
+  mishandled what they did. Fix Leaf's code, or the instructions on how to use it.
+- **The page worked, and they would rather have it another way**, such as another order,
+  format, tone or widget. Ship it as a default, worded as one and beside the defaults it
+  joins or replaces, since another user can ask for the opposite in their own
+  `instructions` or install a package that does it their way.
+- **The correction rests on something particular to them**, such as the time they have,
+  how they see, what they already know or the tools they use. Offer to add it to their
+  own `instructions` (`skills/leaf/SKILL.md`, "Follow the user's preferences"), and leave
+  the shipped text as it is.
+
 ## Score an instruction change
 
 Score both versions of a change to agent instructions that an agent could read more

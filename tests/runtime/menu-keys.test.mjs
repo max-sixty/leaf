@@ -64,13 +64,10 @@ test("a menu row shows only a key that runs its command from where focus stands"
     keysOf: "test.menu.lent",
     group: "page",
   });
+  const closed = { copyRefused: false, trail: [], openingId: null, query: "" };
+  const panel = createStateAtom(closed);
   const menu = createMenuController({
-    stateAtom: Atom.make({
-      copyRefused: false,
-      trail: [{ view: "menu" }],
-      openingId: 1,
-      query: "",
-    }),
+    stateAtom: panel.atom,
     refuseCopy: none,
     getStatus: () => ({ summaryParts: [], adds: "", addsParts: [] }),
     observeFeedback: () => none,
@@ -97,6 +94,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
     withdraw();
     lends.dispose();
     offered.dispose();
+    panel.dispose();
     input.remove();
   });
   const keys = () =>
@@ -106,6 +104,9 @@ test("a menu row shows only a key that runs its command from where focus stands"
       ),
     );
 
+  // The menu opens once the keyboard's reading stands, so its seats hold the keys then.
+  await settled();
+  panel.set({ ...closed, trail: [{ view: "menu" }], openingId: 1 });
   await settled();
   assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["l"] });
 

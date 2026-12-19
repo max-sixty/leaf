@@ -251,7 +251,8 @@ type PrimaryRequest = {
   signal: AbortSignal;
 };
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
- *  when its layout has committed. */
+ *  when the primary has drawn it: a package's reader once its parts of the thread have
+ *  drawn in the layout its view committed for it (threads.js, `PrimaryReader`). */
 export type OpenPrimary = (
   key: string,
   request: PrimaryRequest,
@@ -673,8 +674,6 @@ export function createThreadDestinations({
       // The reader takes the thread: its layout, then its drawing of it.
       async function taken(ready: PromiseLike<void> | null) {
         if (ready) await whileCurrent(ready);
-        if (!mayPresent()) return null;
-        await whileCurrent(selected.reader.update());
         if (!mayPresent()) return null;
         const destination = selected.reader.destination(thread.key, request);
         if (destination === null) return null;

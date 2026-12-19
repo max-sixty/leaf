@@ -136,11 +136,7 @@ import {
   upgrades,
   type InputDeclaration,
 } from "../state/registry.js";
-import {
-  presentDocument,
-  whenApplicationPresented,
-  widgetRegion,
-} from "../state/semantic-state.js";
+import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
   outputProducer,
@@ -170,6 +166,7 @@ import {
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
 import { SeatOutlets } from "../records/thread/outlets.js";
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   presentationClaims,
   type Claim,
@@ -658,11 +655,12 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// Presents the document once a widget stands rendered, since a widget held at the page's
-// first draw stands placed while it still shows placeholders.
-const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
+// Has placement place every anchor again once a widget stands rendered, since a widget
+// held at the page's first draw stands placed while it still shows placeholders
+// (records/thread/anchor-placement.js, `placeAgain`).
+const PlaceAgain = Command.make("leaf/SeatPlaceAgain", {}, () =>
   Effect.sync(() => {
-    void presentDocument();
+    placeAgain();
     return Component.noop;
   }),
 );
@@ -1172,7 +1170,7 @@ const settle = ($: SeatUpdate) => {
   );
   if (before === phase.status) return drawn;
   const switched = drawn.run(RepaintMarks.make());
-  return phase.status === "rendered" ? switched.run(PresentDocument.make()) : switched;
+  return phase.status === "rendered" ? switched.run(PlaceAgain.make()) : switched;
 };
 
 // The seat draws no element: its widget's place draws the widget's `<tag>` from what

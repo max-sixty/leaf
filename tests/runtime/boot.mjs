@@ -22,7 +22,7 @@ import { coreServicesLayer, pageInputsLayer } from "/runtime/document-root.js";
 provideDocumentLayer(
   document,
   Layer.mergeAll(
-    createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
+    createDataProjection({ placeAgain: () => {}, refuse: refuseData }),
     // A comment box that stays shut, as no test drawing a widget opens one.
     AnchorPlacement.layer({
       pending: () => null,

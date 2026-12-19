@@ -78,20 +78,20 @@
    task that drew it first, so one in that task finds it as it now stands, as travel to
    a datum a widget has just revealed does. The page's walk tells where an item changed (readings/passages.js,
    `PageWalk`, `changes`): one of its marks, or an item coming or going, in the light
-   tree or a declared shadow stage. Each such change asks for the page to be presented
-   again once it has presented, batched until the next microtask. A draw whose items
+   tree or a declared shadow stage. Each such change, once the page has presented, has
+   placement place every anchor again (records/thread/anchor-placement.js,
+   `placeAgain`, which the application hands this owner), batched until the next
+   microtask. A draw whose items
    can't each anchor a comment to one datum, as placement groups them (`dataRefusal`),
    fails its widget softly for as long as its data stands that way: the seat that drew
    it is told why, or that each item can be named, as each change is read (`refuse`),
-   and it shows the failure and tells the agent. The application constructs this owner with its semantic
-   invalidation command; the renderer never imports application coordination to
-   discover how a changed datum is presented.
+   and it shows the failure and tells the agent.
 
-   A change inside a closed box (`closedOver`), such as a tab nobody opened, is presented
+   A change inside a closed box (`closedOver`), such as a tab nobody opened, is placed
    once the page's arrivals have landed (`afterArrival`), together with every other such
-   change made meanwhile; any other change is presented at once. Each presentation reads
+   change made meanwhile; any other change is placed at once. Each placement reads
    the whole page, and the documents in a page's closed tabs each draw in a task of
-   their own after the page presents, so presenting each of their draws made the
+   their own after the page presents, so placing after each of their draws made the
    page's arrival grow with the number of documents times the page's size. Until the
    arrivals land, a comment on a closed tab's words stands on its widget, also in a tab
    the user opens meanwhile, and the page's other arrivals, such as an image
@@ -151,7 +151,7 @@ const ownerAt = (node      ) =>
 /** The data projection's hearing of the page's walk (readings/passages.js,
  *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed. */
 export function createDataProjection({
-  invalidateDom,
+  placeAgain,
   refuse,
 }
 
@@ -159,7 +159,7 @@ export function createDataProjection({
  ) {
   let dataPaintQueued = false;
   const changedRoots = new Set         ();
-  // Whether a presentation waits for the page's arrivals (the header's last paragraph).
+  // Whether a placement waits for the page's arrivals (the header's last paragraph).
   let closedPaintOwed = false;
   function present(root         ) {
     changedRoots.add(root);
@@ -175,12 +175,12 @@ export function createDataProjection({
       }
       // The page's first presentation reads every widget's data as it then stands.
       if (!pagePresented()) return;
-      if (roots.some((changed) => !closedOver(changed))) void invalidateDom();
+      if (roots.some((changed) => !closedOver(changed))) placeAgain();
       else if (!closedPaintOwed) {
         closedPaintOwed = true;
         afterArrival(() => {
           closedPaintOwed = false;
-          return invalidateDom();
+          return placeAgain();
         });
       }
     });

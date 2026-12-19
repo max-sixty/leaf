@@ -7,7 +7,6 @@ import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   applicationState,
-  presentDocument,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -126,7 +125,6 @@ test("a seated widget draws and clears restated, user-override, and reported mar
   const tree = mountTree(document.body, walkSource(template.content));
   try {
     applicationState.adopt(reading(log, ["choice"]));
-    await presentDocument();
     await whenApplicationPresented();
     await afterDraw(() => {});
     const choice = document.getElementById("choice");

@@ -33,8 +33,6 @@ import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications, type NoticePress } from "../../transport/notifications.js";
-import { bindQueuedWork } from "../../lib/queued-work.js";
-import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
@@ -106,11 +104,7 @@ export async function changeResolution({
       pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt),
     // The landing has moved focus, so the return is the user's while no input has
     // come since the gesture, wherever focus now stands.
-    refused: async () => {
-      const mayReturn = retainUserIntent({ since });
-      await whenDocumentPresented();
-      return undo.returnToThread(parent(), mayReturn);
-    },
+    refused: () => undo.returnToThread(parent(), retainUserIntent({ since })),
   });
 }
 
@@ -137,17 +131,8 @@ async function landGesture({
       return false;
     } // The thread ticket reports presentation failures.
   };
-  // These are the command's two deferred invocations, rather than the native async
-  // tail that waits for them. Capture both before presentation yields the gesture.
-  const startLanding = bindQueuedWork(() => (pending() ? step(land) : false));
-  const finishLanding = bindQueuedWork(
-    (accepted: Event | null, landed: boolean | undefined) => {
-      if (!accepted) return land && step(refused);
-      if (!landed) return step(land);
-    },
-  );
-  await whenDocumentPresented();
-  const landed = await startLanding();
+  const landed = pending() ? await step(land) : false;
   const accepted = await answer;
-  await finishLanding(accepted, landed);
+  if (!accepted) return land && step(refused);
+  if (!landed) return step(land);
 }

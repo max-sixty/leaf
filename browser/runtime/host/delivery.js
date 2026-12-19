@@ -100,12 +100,10 @@ const applyAnswerState = (
 
 
 
-
 function createDelivery({
   ledger,
   applyAcceptedState,
   settleRejected,
-  settlementChanged,
   serverClient,
   errors,
   runDrain,
@@ -218,29 +216,19 @@ function createDelivery({
     state                   ,
     cover                           ,
   )                                              =>
-    Effect.suspend(() => {
-      let dependents                               = [];
-      return Effect.gen(function* () {
-        if (!accepted) {
-          dependents = yield* Effect.tryPromise({
-            try: () => settleRejected(entry, state, cover),
-            catch: (error) => error,
-          });
-        }
-        yield* Effect.try({
-          try: () => settlementChanged(entry, accepted),
+    accepted
+      ? Effect.succeed([])
+      : Effect.tryPromise({
+          try: () => settleRejected(entry, state, cover),
           catch: (error) => error,
-        });
-        return dependents;
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            serverClient.reportCarried(error, "event settlement");
-            return dependents;
-          }),
-        ),
-      );
-    });
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              serverClient.reportCarried(error, "event settlement");
+              return [];
+            }),
+          ),
+        );
 
   const drainEffect                      = Effect.gen(function* () {
     for (;;) {

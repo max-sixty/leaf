@@ -10,11 +10,11 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
-   `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
+   `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
-import { applicationState, presentDocument } from "./state/semantic-state.js";
+import { applicationState } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
@@ -33,7 +33,7 @@ import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
-import { AnchorPlacement } from "./records/thread/anchor-placement.js";
+import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
@@ -202,46 +202,14 @@ function createApplication({
   let pageGeometry: ReturnType<typeof createPageGeometry>;
   let writingResume: ReturnType<typeof createWritingResume>;
 
-  let queuedInvalidation = false;
-  const stateApplication = () => getService(StateApplication);
-
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
   const openPageThread: ReturnType<
     typeof createThreadDestinations
   >["openPageThread"] = (...args) => threadDestinations.openPageThread(...args);
 
-  // The document-wide pass. Every presenter claims its region now and paints the current
-  // semantic root on the pass that follows, in the order state/semantic-state.js declares, so
-  // a caller that changes what the page shows only has to say so — it names no renderer
-  // and cannot leave one out. What comes back is the whole pass.
-  //
-  // A state application holds the pass until its reading's own pass is on the page:
-  // that reading owns the retained surfaces, and a second pass arriving mid-recovery
-  // would supersede the one restoring them and leave the fault unaccounted.
-  // `flushQueuedInvalidation` runs the one it collected once the application ends.
-  const holdsPasses = () => stateApplication().holdsPasses();
-  const invalidateDom = () => {
-    if (holdsPasses()) {
-      queuedInvalidation = true;
-      return Promise.resolve();
-    }
-    return presentDocument();
-  };
-
   createProjectionPresentation();
-  const dataProjectionLayer = createDataProjection({
-    invalidateDom,
-    refuse: refuseData,
-  });
-
-  const presentThread = () => threadPresenter.present();
-  // A paint a caller waits for before it places a thread, or one for a change no state
-  // the threads read carries, such as a widget's layout, owes only the threads.
-  // The presentation coordinator has already reported any paint that failed, once, for
-  // the region that owns it; this observes the rejection rather than accounting for the
-  // same fault a second time.
-  const refreshThread = () => presentThread().catch(() => undefined);
+  const dataProjectionLayer = createDataProjection({ placeAgain, refuse: refuseData });
 
   // A draft's drawing put in place, null taking it off.
   const replaceDrawing: Parameters<
@@ -310,7 +278,6 @@ function createApplication({
       ? overlay.focusForNavigation(node, cause, options)
       : focusDestination(node, cause, options);
   const anchorTravel = createAnchorTravel({
-    refreshThread,
     focusForNavigation,
     threadFocusTarget: (id, options) =>
       threadDestinations.threadFocusTarget(id, options),
@@ -345,7 +312,6 @@ function createApplication({
         ...options,
         travel: false,
       }),
-    refreshThread,
     midComposition: (...args) => engagement.midComposition(...args),
     hasPending,
     readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
@@ -443,19 +409,17 @@ function createApplication({
   });
   // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the user on the thread it
   // starts as a send from Leaf's own comment box does
-  // (annotations/composing/selection.js): once the thread presentation draws it, with
-  // the page left where it stands, and only while the user hasn't moved on.
+  // (annotations/composing/selection.js), with the page left where it stands, and only
+  // while the user hasn't moved on.
   const startThread = (command: CreateComment) => {
     const intent = retainUserIntent();
     const started = threadActions.create(command);
     if (started)
-      void refreshThread().then(() =>
-        threadActions.open(started.key, {
-          part: "thread",
-          travel: false,
-          intent,
-        }),
-      );
+      void threadActions.open(started.key, {
+        part: "thread",
+        travel: false,
+        intent,
+      });
     return started;
   };
   const onListActions = createOnListActions({
@@ -542,7 +506,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    pageGeometry,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
@@ -550,17 +513,8 @@ function createApplication({
     accountPending: ledger.present,
   });
 
-  const flushQueuedInvalidation = () => {
-    if (!queuedInvalidation || holdsPasses()) return Promise.resolve();
-    queuedInvalidation = false;
-    return invalidateDom();
-  };
   const receiveState = (state: CompletedState) =>
-    getService(StateApplication)
-      .receiveState(state)
-      // External wakes read the latest semantic root, including local gestures made
-      // while an accepted reading was still preparing its views.
-      .finally(() => flushQueuedInvalidation().catch(() => undefined));
+    getService(StateApplication).receiveState(state);
 
   const deliveryLayer = Delivery.layer({
     ledger,
@@ -575,26 +529,14 @@ function createApplication({
         );
       return getService(StateApplication).runSerialized(async () => {
         const dependents = ledger.refuse(entry, cover);
-        await invalidateDom().finally(() =>
-          applicationState.markDrawn([
-            entry.event.attempt,
-            ...dependents.map(({ attempt }) => attempt),
-          ]),
-        );
+        ledger.drawn([entry.event.attempt, ...dependents.map(({ attempt }) => attempt)]);
         return dependents;
       });
-    },
-    settlementChanged: (entry, accepted) => {
-      // A reading can log the attempt before its POST answers. In that ordering the
-      // gesture leaves on accept rather than with the reading that logged it, so this
-      // edge claims the document pass that draws the page without it.
-      if (accepted && !applicationState.entry(entry.event.attempt)) invalidateDom();
     },
   });
 
   const stateFeedLayer = StateFeed.layer({
     prepareActivation: (state) => version.prepareActivation(state),
-    invalidateDom,
     receiveState,
   }).pipe(Layer.provideMerge(stateApplicationLayer));
 
@@ -825,7 +767,6 @@ function createApplication({
       openPageThread,
       drawModeActive: () => drawing.drawModeActive(),
       captureActive: () => captureStands(),
-      refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: pageCommentBox,
       revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
@@ -920,10 +861,8 @@ function createApplication({
     dataProjectionLayer,
     repaintAsPageChanges,
     ...(offlineInteractive ? [] : [touchControlsLayer]),
-    Layer.mergeAll(
-      commentMarks.pipe(Layer.provide(threadActionsLayer)),
-      threadPresenter.layer,
-    ).pipe(
+    commentMarks.pipe(
+      Layer.provide(threadActionsLayer),
       Layer.provideMerge(
         AnchorPlacement.layer({
           pending: (get) =>
@@ -1011,7 +950,6 @@ function createApplication({
     overlay,
     threadDestinations,
     mountRead: read.mount,
-    presentThread,
     version,
     aim,
     pageGeometry,

@@ -204,7 +204,6 @@ type ResponseOptions = Pick<
   | "designModeActive"
   | "openPageThread"
   | "createComment"
-  | "refreshThread"
   | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
@@ -248,7 +247,6 @@ export function createResponseSurface({
   openPageThread,
   drawModeActive,
   captureActive,
-  refreshThread,
   dismissThreadView,
   pageComment,
   revealResponseHome = null,
@@ -1146,8 +1144,7 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-    refreshThread,
-    drawingEdits,
+      drawingEdits,
   });
 
   // Touch handles and browser selection commands do not owe the page a mouseup or keyup.

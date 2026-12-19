@@ -2,15 +2,15 @@
 import {
   agentLayout,
   documentRuntime,
-  presentDocument,
   whenApplicationPresented,
 } from "/runtime/check-api.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 
-/** Present the page's document again, as a change to it asks (state/semantic-state.ts,
- *  `presentDocument`), and wait until every region of the current reading has
- *  presented. */
+/** Say the page's layout changed, as a page script that moves its DOM does
+ *  (lib/widget-events.ts, `layoutChanged`), and wait until every region of the current
+ *  reading has presented. */
 export async function present()                {
-  await presentDocument();
+  layoutChanged(document.body);
   await whenApplicationPresented();
 }
 

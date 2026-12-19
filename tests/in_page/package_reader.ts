@@ -49,9 +49,12 @@ export function exposeReader(): void {
   );
 }
 
-/** Draw the reader again (`update`), giving up what it held back where `release`. */
+/** Draw the reader again, taking its place back where it gave it up (`update`), and
+ *  giving up what it held back where `release`. */
 export function redraw(release: boolean): Promise<void> {
-  return exposed().presentation.update({ release });
+  const { spec, presentation } = exposed();
+  presentation.update({ release });
+  return Promise.resolve(spec.paint?.()).then(() => {});
 }
 
 /** Whether the reader holds the page's primary place, as `holds` asks. */
@@ -69,7 +72,8 @@ export function failNextDrawing(message: string): Promise<boolean> {
     else delete spec.held;
     throw new Error(message);
   };
-  return presentation.update().then(
+  presentation.update();
+  return Promise.resolve(spec.paint?.()).then(
     () => false,
     () => true,
   );

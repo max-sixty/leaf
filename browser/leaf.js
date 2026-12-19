@@ -82,6 +82,7 @@ import {
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
+import { placeAgain } from "./runtime/records/thread/anchor-placement.js";
 
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
@@ -540,7 +541,7 @@ async function boot() {
       // opening keyboard capture, so malformed coordinates never become controls.
       setAnchoringReady(true);
       try {
-        await app.presentThread();
+        placeAgain();
         await whenApplicationPresented();
       } catch (error) {
         setAnchoringReady(false);
@@ -555,10 +556,7 @@ async function boot() {
         recoverAnchoredCommentBox() &&
         responseSurface.openDraft(savedAnchoredCommentBox),
       );
-      if (draftOpened) {
-        await app.presentThread();
-        await responseSurface.boxPositioned();
-      }
+      if (draftOpened) await responseSurface.boxPositioned();
       responseSurface.updateBox();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }

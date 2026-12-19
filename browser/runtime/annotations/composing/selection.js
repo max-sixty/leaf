@@ -167,7 +167,6 @@ import {
 
 
 
-
 /** A box as it stands (anchored-comment-box.js, `StandBox`): its element, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 
@@ -208,7 +207,6 @@ export function createAnchoredCommentBox({
   letGoOfBox,
   takeDownBox,
   createComment,
-  refreshThread,
   drawingEdits,
 }                           ) {
   const closeReactions = () => setReact(false);
@@ -812,11 +810,6 @@ export function createAnchoredCommentBox({
     const revealSent = bindQueuedWork((options                                      ) =>
       openPageThread(sent.id, options),
     );
-    // The semantic publication is synchronous, while the retained thread list
-    // commits its keyed DOM asynchronously. Wait for that presentation before
-    // choosing the destination: otherwise an already-open panel can be asked to
-    // focus a pending thread before the thread exists.
-    await refreshThread();
     // A later draft or selection keeps its focus. The accepted comment still belongs
     // in an open panel, including when revealing it must widen the panel's filter.
     const revealAvailable = () =>

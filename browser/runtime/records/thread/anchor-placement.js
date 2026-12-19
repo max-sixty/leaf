@@ -23,12 +23,15 @@
    stands, so placement places every anchor (`read`) as one of them moves, in the task
    that moved it, and needs no draw first: a draft saved in another tab is placed before
    anything on this page draws it. What does need a draw first reaches placement from
-   the draw that owns it, which asks it to place every anchor again (`placeAgain`): the
-   thread pass, once a primary reader has drawn (records/thread/presentation.js), since
-   what a reader draws can hold an element an anchor names, as the floating panel's card
-   of a thread holds its messages' elements, and the claims of that pass a revision's
-   draw, a widget's draw and a shadow root joining make. And placement hears each change
-   the walk tells (`hear`), and places again at once the threads that change touched:
+   the draw that owns it, which asks it to place every anchor again (`placeAgain`): a
+   package's reader once it has drawn its parts (records/thread/presentation.js), since
+   what a reader draws can hold an element an anchor names; a revision's draw
+   (features/version.js); a widget's seat turning rendered (host/widget-seat.js); a
+   widget's data changing (records/projection/data.js); a travel that has a widget draw
+   the part a thread is on (features/anchor-travel.js); and authored content saying its
+   layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
+   anchor names. And placement hears each change the walk tells (`hear`), and places
+   again at once the threads that change touched:
    those filed under a quote whose copies, or the words beside them, the change moved, or
    that stands under an element whose own id changed (readings/quote-search.js, `told`),
    and those naming a section whose id came or went. A reader only reads it. One in the
@@ -41,9 +44,8 @@
    reading makes as it places, and a change to the page's words after the script, so a
    draw changes nothing another draw has read. Each move it finds itself, from what it
    follows or from the walk, also tells the page's geometry (`placed`, the Layer's), whose
-   paint and aim stand where placement puts their targets; a caller asking it to place
-   again (`placeAgain`) tells the geometry itself, since the draw it follows moved the
-   page too.
+   paint and aim stand where placement puts their targets, and so does every call to
+   place again (`placeAgain`), since the draw that asks for it moved the page too.
 
    What a quote's resolution reads, and how a change to each reaches placement:
    - the page's reading, its words, the edges and fences between them, the order its
@@ -66,8 +68,8 @@
    - for a quote in a datum, the datum's source, identity and revision attributes and
      whether its widget reported a draw, and for a passage across data its words as
      well, since the index keeps a quote's copies within one piece of the reading and
-     such a passage stands across several: those reach placement only through the
-     thread pass a widget's draw claims, which places every anchor again
+     such a passage stands across several: those reach placement only as the widget's
+     seat turns rendered or its data changes, which places every anchor again
      (`placeAgain`);
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
@@ -96,7 +98,9 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import {
+  authoredScope,
   PageWalk,
+  pageDocument,
 
 
 } from "../../readings/passages.js";
@@ -112,6 +116,7 @@ import { sameFields } from "../../base/snapshot.js";
 import { syncScheduler } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { LAYOUT } from "../../lib/widget-events.js";
 
 
 
@@ -357,10 +362,12 @@ function createAnchorPlacement(
     if (pendingChanged) again.add(DRAFT);
     return told(again);
   }
-  // Every anchor placed again as the page stands now, from what placement follows, for a
-  // caller that tells the page's geometry itself, as the draw that asks for it moved the
-  // page.
-  const placeAgain = () => void read(following());
+  // Every anchor placed again as the page stands now, from what placement follows, which
+  // tells the page's geometry, as the draw that asks for it moved the page.
+  const placeAgain = () => {
+    read(following());
+    moves();
+  };
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came
   // or went are each placed again, kept where they stand as they stood, or no longer
@@ -495,10 +502,30 @@ export class AnchorPlacement extends Context.Service
             Effect.ignoreCause({ log: "Unhandled", message: "anchor placement" }),
           ),
         ).pipe(Effect.forkScoped({ startImmediately: true }));
+        const layoutChanged = (event       ) => {
+          if (asksToPlaceAgain(event)) placement.placeAgain();
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),
+          () => Effect.sync(() => document.removeEventListener(LAYOUT, layoutChanged)),
+        );
         return AnchorPlacement.of(placement);
       }),
     );
 }
+
+/** Whether authored content saying its layout changed (`lf-layout`) can have moved what
+ *  an anchor names, or the outlets a reader draws in: the page's, and a message's
+ *  markup, whose authored document is its body (`authoredScope`) though it stands in the
+ *  runtime's chrome. The chrome's own scaffolding holds neither, so a Threads card
+ *  opening or closing asks for nothing. */
+export const asksToPlaceAgain = (event       ) => {
+  const target = event.target;
+  return (
+    target instanceof Node &&
+    !(inChrome(target) && authoredScope(target) === pageDocument())
+  );
+};
 
 // The document's placement, for code outside Effect: the one lookup of it in the
 // document's context. A Layer or Mount takes it with `yield* AnchorPlacement`.

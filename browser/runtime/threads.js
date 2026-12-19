@@ -43,6 +43,7 @@ import {
   Mount,
   Queue,
   Renderer,
+  Scheduler,
   Schema,
 
   Stream,
@@ -85,11 +86,20 @@ import {
 } from "./features/margin-model.js";
 import { actionPress } from "./lib/controls.js";
 import { contents } from "./lib/effect-helpers.js";
-import { documentRuntime } from "./base/effect-runtime.js";
+import { documentRuntime, reportFault, syncScheduler } from "./base/effect-runtime.js";
+import { sameFields } from "./base/snapshot.js";
 import { progressFace } from "./records/thread/workflow.js";
+import { asksToPlaceAgain } from "./records/thread/anchor-placement.js";
+import { holdUserPlace } from "./readings/user-place.js";
+import { applicationState } from "./state/semantic-state.js";
+import { presentationClaims } from "./host/presentation-claims.js";
+import { LAYOUT } from "./lib/widget-events.js";
 
 
+import {
+  readerReading,
 
+} from "./records/thread/presentation.js";
 
 export { ComposeThread, OpenThread, ThreadAction };
 
@@ -457,6 +467,17 @@ const sameCollection = (previous                          , next                
   previous.threads.length === next.threads.length &&
   previous.threads.every((thread, index) => thread === next.threads[index]);
 
+// The reader's paint (records/thread/presentation.js), which this Mount owns: it paints
+// the reader from its reading after the task that changed it, and in the outlets the
+// view draws after the flush that drew them, where the view has drawn the layout its
+// last `Threads` asked for (`ready`). Its region of the page's presentation stands
+// unfinished from the publication that changes its reading, as that publication's
+// task, until its paint of the reading has drawn and its widgets have presented, so
+// the page isn't presented before the reader's parts are. Around a paint of a reading
+// from outside the tab it keeps the user's place (readings/user-place.js,
+// `holdUserPlace`), since its parts draw in roots of their own, outside the document
+// root's hold (`ReadingPlace`). A paint that fails is reported here, and the reader
+// gives its place back to the floating panel's (presentation.js, `fallBack`).
 const PrimaryReaderMount = Mount.makeStream(
   "PrimaryReader",
   {
@@ -475,27 +496,108 @@ const PrimaryReaderMount = Mount.makeStream(
 
 
       ,
-  )                                                  =>
+  )                                                                              =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const owner = drawingWidget(node);
         if (!owner) return;
         const threads = getService(ThreadActions, owner.ownerDocument);
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const claims = yield* presentationClaims(`reader:${owner.id}`);
         let presentation                                      ;
         let emittedCollection                           = null;
         let lastRelease = args.release;
         let latestReady = args.ready;
+        let paintedReady = args.ready;
         let nextToken = 0;
+        // The token of the threads the view was last given (`held`), which it has laid
+        // out once it echoes it in `ready`.
+        let toldToken = 0;
+        const laidOut = () => latestReady >= toldToken;
         const commitWaiters = new Set                                        ();
 
-        const settleReadyWaiters = () => {
-          for (const waiter of commitWaiters) {
-            if (waiter.token <= latestReady) waiter.resolve();
-          }
+        // The reader's reading, which the view's outlets are part of.
+        const reading = Atom.make((get) =>
+          readerReading(get, partsOf(get, owner.id)),
+        ).pipe(Atom.withEquality(sameFields));
+        // A paint the reader owes: its claims on the region, and the place held where a
+        // reading from outside the tab owes it, one the page hadn't drawn by its last
+        // flush (`authoritative`). A paint drawn before the view had laid out the threads
+        // it gave it hands both to the paint after it has (`carried`), as its parts of
+        // those threads draw only then.
+
+
+
+
+        let owed              = null;
+        let carried              = null;
+        const readingNow = () => registry.get(applicationState.atom).authoritative;
+        let authoritative = readingNow();
+        const owe = (fromReading = false) => {
+          owed ??= { ends: [claims.hold({ region: true })], keep: null };
+          if (fromReading && readingNow() !== authoritative && !carried?.keep)
+            owed.keep ??= holdUserPlace();
+        };
+        const settleOwed = ({ ends, keep }      ) => {
+          keep?.();
+          for (const end of ends) end("settle");
+        };
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            for (const left of [owed, carried]) if (left) settleOwed(left);
+          }),
+        );
+        let painted                = Promise.resolve();
+        const paint = () => {
+          if (!owed) return painted;
+          // The place held longest is the one to keep; a newer hold taken before anything
+          // drew lets go where it stands.
+          if (carried?.keep && owed.keep) owed.keep();
+          const run       = carried
+            ? { ends: [...carried.ends, ...owed.ends], keep: carried.keep ?? owed.keep }
+            : owed;
+          owed = null;
+          carried = null;
+          painted = (
+            presentation?.paint(registry.get(reading)) ?? Promise.resolve()
+          ).then(
+            () => {
+              if (laidOut() || !presentation?.primary) settleOwed(run);
+              else carried = run;
+            },
+            (error         ) => {
+              settleOwed(run);
+              throw error;
+            },
+          );
+          void painted.catch((error         ) => reportFault("Presentation failed", error));
+          return painted;
+        };
+        const paintAgain = () => {
+          owe();
+          return paint();
         };
 
-        // Run after the flush commits and starts newly drawn child `ThreadPart`s.
-        yield* Renderer.onFlush({ after: settleReadyWaiters });
+        const settleReadyWaiters = (ready        ) => {
+          for (const waiter of commitWaiters) {
+            if (waiter.token <= ready) waiter.resolve();
+          }
+        };
+        // After the flush that committed the layout the view's last `Threads` asked for,
+        // the reader paints in the outlets it now draws, and a route waiting for that
+        // layout lands once the reader has drawn in it.
+        yield* Renderer.onFlush({
+          after: () => {
+            authoritative = readingNow();
+            const ready = latestReady;
+            if (ready > paintedReady) {
+              paintedReady = ready;
+              owe();
+            }
+            const settle = () => settleReadyWaiters(ready);
+            void paint().then(settle, settle);
+          },
+        });
 
         const awaitCommit = (token        , signal              )                => {
           if (signal?.aborted || latestReady >= token) return Promise.resolve();
@@ -546,13 +648,16 @@ const PrimaryReaderMount = Mount.makeStream(
           held(collection                   ) {
             if (sameCollection(emittedCollection, collection)) return;
             emittedCollection = collection;
+            toldToken = ++nextToken;
             Queue.offerUnsafe(queue, {
               _tag: "Threads",
-              token: ++nextToken,
+              token: toldToken,
               phase: collection.phase,
               threads: collection.threads,
             });
           },
+          laidOut,
+          paint: paintAgain,
         };
 
         // Own `whileConnected` so a replaced primary reader releases in the connection
@@ -563,6 +668,7 @@ const PrimaryReaderMount = Mount.makeStream(
               emittedCollection = null;
               const registration = threads.registerThreadPresentation(owner, spec);
               presentation = registration;
+              void paintAgain().catch(() => {});
               return () => {
                 presentation = undefined;
                 registration.unregister();
@@ -571,13 +677,35 @@ const PrimaryReaderMount = Mount.makeStream(
           ),
           (stop) => Effect.sync(stop),
         );
+        // The region stands from the publication that changes the reading, in its task.
+        yield* Effect.acquireRelease(
+          Effect.sync(() => registry.subscribe(reading, () => owe(true))),
+          (stop) => Effect.sync(stop),
+        );
+        // The reader paints its reading once the task that changed it ends.
+        yield* Stream.runForEach(Atom.toStream(reading), () =>
+          Effect.sync(() => void paint()),
+        ).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+          Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        );
+        // Authored content that says its layout changed can move or replace the outlets
+        // the view draws without a publication (anchor-placement.js, `asksToPlaceAgain`).
+        const layoutChanged = (event       ) => {
+          if (asksToPlaceAgain(event)) void paintAgain().catch(() => {});
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),
+          () => Effect.sync(() => document.removeEventListener(LAYOUT, layoutChanged)),
+        );
 
         yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
           Effect.sync(() => {
             if (ready > latestReady) latestReady = ready;
             if (release !== lastRelease) {
               lastRelease = release;
-              void presentation?.update({ release: true });
+              presentation?.update({ release: true });
+              void paintAgain().catch(() => {});
             }
           }),
         );

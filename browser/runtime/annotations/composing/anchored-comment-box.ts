@@ -84,7 +84,6 @@ import { sameSegments, targetSegments } from "../../readings/resolved-target.js"
 import { reactionEmoji } from "../../state/registry.js";
 import { emojiChoices, reactionsAt } from "../../state/thread/model.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
-import type { ThreadDraft } from "../../records/thread/anchor-placement.js";
 import type { Thread } from "../../records/thread/placement.js";
 import type { AnchoredCommentBoxParts } from "./selection.js";
 import type { createCommentTarget } from "./comment-target.js";
@@ -130,8 +129,8 @@ const ANCHORED_COMMENT_BOX_QUOTE = "lf-anchored-comment-box-quote";
 
 // What the page's threads draw of the comment box (`anchoredCommentBoxDraft`): whether it is
 // open, where it stands, what it is about and its drawing. Each is a state atom, which
-// its readers follow: the box, the threads' presenter and the keys whose rows it
-// decides. The anchored comment box alone sets them (selection.js). A stored draft read again, as
+// its readers follow: the box, placement (records/thread/anchor-placement.js) and the
+// keys whose rows it decides. The anchored comment box alone sets them (selection.js). A stored draft read again, as
 // another tab's write is, holds new objects for the same anchor and drawing, so those
 // two compare by content (`alike`), and words alone change none of them.
 export const anchoredCommentBoxOpen = createStateAtom(false);
@@ -146,7 +145,7 @@ export const pendingDrawing = createStateAtom<DraftDrawing | null>(null, {
   equals: alike,
 });
 export const anchoredCommentBoxAbout = (get: AtomRead) => get(pendingAbout.atom);
-export const anchoredCommentBoxDraft = (get: AtomRead): ThreadDraft => ({
+export const anchoredCommentBoxDraft = (get: AtomRead) => ({
   open: get(anchoredCommentBoxOpen.atom),
   anchor: get(pendingAnchor.atom),
   about: get(pendingAbout.atom),

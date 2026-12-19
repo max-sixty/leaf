@@ -79,6 +79,7 @@ import {
   commentSeatAtom,
   anchoredCommentBoxDraft,
   anchoredCommentBoxOpen,
+  pendingAnchor,
 } from "./annotations/composing/anchored-comment-box.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
@@ -925,9 +926,10 @@ function createApplication({
     ).pipe(
       Layer.provideMerge(
         AnchorPlacement.layer({
-          boxDraft: anchoredCommentBoxDraft,
+          pending: (get) =>
+            get(anchoredCommentBoxOpen.atom) ? get(pendingAnchor.atom) : null,
           // The paint and aim that stand on the targets placement moves.
-          placed: () => pageGeometry.pageShifted(),
+          placed: pageGeometry.pageShifted,
         }),
       ),
     ),

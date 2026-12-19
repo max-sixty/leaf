@@ -691,12 +691,14 @@ consumers left on `whenDocumentPresented`:
      1. **Placement and read tracking leave the stage.** _Done (#10246):_ placement
         follows the application's state it places itself
         (`records/thread/anchor-placement.ts`, the header is the contract): the threads,
-        the comment box's draft and the saved comment drafts, as a stream of the atom
-        on Effect UI's sync Scheduler, placing against the page as it stands in the
-        task that moved one, as `carry` and `PageWalk` follow theirs. So a draft saved in
-        another tab, which nothing on the page draws before placement places it, gets
-        its margin row (`tests/browser/drafts/test_shared_drafts.py`). Each move tells
-        the page's geometry directly (`placed`, the Layer's; `pageShifted`). Read
+        the anchor the comment box is open on and the saved comment drafts, as a stream
+        of the atom on Effect UI's sync Scheduler, placing against the page as it stands
+        in the task that moved one, as `carry` and `PageWalk` follow theirs. So a draft
+        saved in another tab, which nothing on the page draws before placement places
+        it, gets its margin row (`tests/browser/drafts/test_shared_drafts.py`). Each
+        move placement finds itself tells the page's geometry directly (`placed`, the
+        Layer's; `pageShifted`), and a caller asking it to place again tells it once,
+        itself. Read
         tracking reads the live collection, each body read in the version its view drew
         (`records/thread/read.ts`). Until step 2 below, the stage still has placement
         place every anchor again after it paints the reader, whether or not a reader
@@ -774,43 +776,6 @@ consumers left on `whenDocumentPresented`:
           `framework-presentation.test.mjs` and `mount-chrome.test.mjs`,
           `tests/in_page/render_words_watch.ts` (`test_render_words_watch.py`), and the
           stage cases of `thread-presentation.test.mjs` and `effect-runtime.test.mjs`.
-||||||| fe7f183804
-     scrolls in. The since-seen count waits for whole-app presentation
-     (`whenApplicationPresented`), as a load does before it marks the page presented
-     (`browser/leaf.ts`, `presentPage`). It deleted the reply box's own landing with
-     its `lands` mode, the card and seat sends' wait for the document pass, and the
-     panel's queued room release.
-  2. **The thread stage goes with every consumer still on it.** The stage is
-     placement (`placeThreads`), the primary reader's prepare and paint, and read
-     tracking; no 1d step owns them. These consumers move with it, onto what replaces
-     it:
-     - `host/state-application.ts`'s two waits. Seats and margin entries draw from
-       placement, which only the stage hands the application's state
-       (`records/thread/anchor-placement.ts`, header; `records/thread/outlets.ts`,
-       `seatedIn`), and a package's reader paints in the stage. They also carry the
-       pass's failure: `passed()` rejects with the first paint failure, which
-       `applyState` reports before it accounts the reading. A coordinator region wait
-       never rejects, so on it a failed paint would leave `applyState` waiting inside
-       its admission semaphore.
-     - `records/undo.ts`. What ⌘Z shows and tints is drawn by whichever surface draws
-       its place (a widget, a seat, a margin card, the panel, a package's reader), none
-       of them the issuer (`UndoKeys`), so the issuer holds no Ref to land on; a
-       package's reader draws in a root of its own, and a card draws a changed reading
-       a flush after the commit that changed it, once its update has shown it
-       (`records/thread/card.ts`, `Measured`).
-     - `records/thread/folding.ts`'s two waits. Three surfaces hand in their landings
-       as closures taken at the press: a card, the panel's head line, and the field
-       end's Reopen, pressed outside any view. So no one view's update issues them, and
-       the refusal's way back waits for the pass `settleRejected` claims. Once the
-       views draw the gesture with no stage after them, that draw runs before any
-       answer can arrive, so the landing can follow the surface's draw and then the
-       answer, without `landGesture`'s two queued continuations.
-     - A package reader's reply part (`records/thread/primary-reader.ts`,
-       `landPartSend`). The part holds only the box; its sent turn is a message part
-       the reader paints inside the stage, so its landing waits for the pass.
-     - `records/thread/read.ts` with `presentation.ts`, `check-api.ts` with its test
-       users, the scheduler's double microtask (`createDocumentPass`, `enqueue`), and
-       the document-stage place hold (`holdsPasses`, `invalidateDom`).
 
         Preserve the reader's order: prepare and paint the reader, have placement place
         again, then complete reader widgets. Preserve cancellation, current-generation

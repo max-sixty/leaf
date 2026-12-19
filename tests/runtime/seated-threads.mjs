@@ -179,7 +179,7 @@ export function serveThreads(section, threads) {
   const held = readAtom(threadStateAtom).collection.threads;
   placeThreads({
     threads: held,
-    draft: { open: false, anchor: null },
+    pending: null,
     saved: [],
   });
   return held;

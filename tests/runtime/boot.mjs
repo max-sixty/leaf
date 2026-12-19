@@ -25,7 +25,7 @@ provideDocumentLayer(
     createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
     // A comment box that stays shut, as no test drawing a widget opens one.
     AnchorPlacement.layer({
-      boxDraft: () => ({ open: false, anchor: null }),
+      pending: () => null,
       placed: () => {},
     }),
     AgeElement,

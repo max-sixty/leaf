@@ -259,7 +259,7 @@ have landed. "Completed items" below lists the PRs.
          `pickerLayer`). It deleted the Go-to, Select-mode and command painters, the
          hint sessions' boot listeners (`mount`) and the repaints the chips asked for
          their own measuring.
-       - **D2. Current location as a reading: done (#PR).** A host Layer stamps the
+       - **D2. Current location as a reading: done (#10312).** A host Layer stamps the
          question the user is in (`records/questions/view.ts`, `stampQuestionHere`):
          it follows the reading of that question (`questionNodeHere`) and stamps it in
          the frame's pass as the reading moves and as the walk hears the page change.

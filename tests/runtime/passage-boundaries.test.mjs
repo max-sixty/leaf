@@ -347,7 +347,7 @@ test("a declared shadow tree's words are read, and its changes are seen", () => 
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-doors" },
+    $layer: { identity: "passage-doors" },
   });
   document.body.innerHTML = "<main><p>Alpha</p><lf-staged></lf-staged></main>";
   // Staging the root and filling it reaches no node the document observes.
@@ -365,7 +365,7 @@ test("a reply's changes leave the page's reading as it was", () => {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-documents" },
+    $layer: { identity: "passage-documents" },
   });
   document.body.innerHTML = "<main><p>Alpha</p></main>";
   const chrome = document.createElement("div");
@@ -415,7 +415,7 @@ test("startup refuses bare text staged inside another widget's root", () => {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-nested-bare" },
+    $layer: { identity: "passage-nested-bare" },
   });
   document.body.innerHTML = "<main><lf-staged id=outer></lf-staged></main>";
   const inner = Object.assign(document.createElement("lf-staged"), {
@@ -447,7 +447,7 @@ test("startup's refusal sweep asks each of many sibling stages once", () => {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-flat-sweep" },
+    $layer: { identity: "passage-flat-sweep" },
   });
   const count = 200;
   document.body.innerHTML = `<main>${"<lf-staged></lf-staged>".repeat(count)}</main>`;
@@ -473,7 +473,7 @@ test("startup's refusal sweep asks each of many sibling stages once", () => {
 // and reads the host by its light children, slotted or not, exactly as the file does.
 test("an undeclared shadow tree is opaque, and its host reads by its children", () => {
   Object.assign(registry, {
-    $layer: { generation: "passage-undeclared-root" },
+    $layer: { identity: "passage-undeclared-root" },
   });
   document.body.innerHTML =
     '<main><p>Before</p><author-card><span slot="lead">Lead</span>Loose</author-card>' +
@@ -492,7 +492,7 @@ test("chrome over a declared tree stops at its root, and not for what it slots",
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-contexts" },
+    $layer: { identity: "passage-contexts" },
   });
   document.body.innerHTML =
     '<main><p>Page</p></main><div class="lf-ui"><lf-staged></lf-staged></div>';
@@ -517,7 +517,7 @@ test("a line break assigned to a shadow slot separates its words", () => {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-slotted-break" },
+    $layer: { identity: "passage-slotted-break" },
   });
   document.body.innerHTML = "<main><lf-staged></lf-staged></main>";
   const host = document.querySelector("lf-staged");
@@ -537,7 +537,7 @@ test("words a slot draws run into the words around the slot", () => {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-slotted-words" },
+    $layer: { identity: "passage-slotted-words" },
   });
   document.body.innerHTML = "<main><p>Before<lf-staged></lf-staged>after</p></main>";
   const host = document.querySelector("lf-staged");
@@ -554,7 +554,7 @@ test("a selection in nested slots keeps exactly the rendered words it covers", (
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-nested-slots" },
+    $layer: { identity: "passage-nested-slots" },
   });
   document.body.innerHTML =
     '<main><p id="before">Before</p><lf-staged id="outer"></lf-staged>' +
@@ -625,7 +625,7 @@ test("a selection in nested slots keeps exactly the rendered words it covers", (
 // in light order, so a selection is compared in that order rather than the one on screen.
 test("a selection in an undeclared host that reorders its children keeps its words", () => {
   Object.assign(registry, {
-    $layer: { generation: "passage-undeclared-order" },
+    $layer: { identity: "passage-undeclared-order" },
   });
   document.body.innerHTML =
     '<main><p id="before">Before</p><u-card><p slot="body" id="body">Body</p>' +
@@ -666,7 +666,7 @@ test("the reading's words stand in the order a selection is compared in", () => 
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "passage-reading-order" },
+    $layer: { identity: "passage-reading-order" },
   });
   const nodes = (html) => {
     const template = document.createElement("template");
@@ -828,7 +828,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "quote-index" },
+    $layer: { identity: "quote-index" },
   });
   document.body.innerHTML =
     '<main><p id="a">Alpha beta gamma.</p><p id="b">Delta <span id="s">epsilon ' +

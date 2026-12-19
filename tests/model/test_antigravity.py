@@ -869,7 +869,6 @@ def test_framed_loopback_cookie_headers(page_dir):
             server,
             page_dir=page_dir,
             token="page-secret",
-            layer_identity={"generation": "layer-1"},
         )
         endpoint.set_cookie = True
         return endpoint

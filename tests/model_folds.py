@@ -253,7 +253,7 @@ def _fold(
     # the same packages the page would install, without writing an installation.
     registry = {
         **(registry or model_layer()),
-        "$layer": {"generation": "0" * 32, "packages": []},
+        "$layer": {"packages": [], "identity": "0" * 16},
     }
     data = data or {"version": "0" * 16, "sources": {}}
     door = ModelPage(documents=parsed, registry=registry, data=data)
@@ -328,7 +328,7 @@ def _fold(
         revisions=frozenset(parsed),
         revision=readings.__getitem__,
         registry=registry,
-        stored_layer=lambda: registry["$layer"],
+        layer_of=lambda _revision: registry["$layer"],
         stored_data=lambda: data,
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),

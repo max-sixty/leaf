@@ -409,7 +409,7 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
   ]);
 
   adoptRegistry({
-    $layer: { generation: "inline-opening-line" },
+    $layer: { identity: "inline-opening-line" },
     "lf-options": {},
     "lf-option": {},
   });

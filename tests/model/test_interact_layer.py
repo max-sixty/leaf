@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import tomllib
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -354,7 +355,7 @@ def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claime
         "format": "leaf-layer/36",
         "packages": record["packages"],
         "theme": {"name": "reading", "source": "default"},
-        "generation": record["generation"],
+        "generation": "an older Leaf's token",
         "protocol": 53,
     }
     cleanup_model.write_json(path, older)
@@ -365,10 +366,8 @@ def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claime
     renewed = leaf("page", "init", claimed)
     assert renewed.exit_code == 0, renewed.output
     assert write_refusal(claimed) is None
-    layer = registry_storage.layer_record(claimed)
-    assert layer is not None
-    assert layer["packages"] == record["packages"]
-    assert layer["generation"] != record["generation"]
+    # This Leaf's record, holding the packages and nothing else of the older one.
+    assert registry_storage.layer_record(claimed) == record
 
 
 def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
@@ -389,7 +388,6 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
     newer = {
         "format": f"leaf-layer/{registry_storage.LAYER.since + 1}",
         "selection": {"packages": record["packages"]},
-        "generation": record["generation"],
     }
     cleanup_model.write_json(path, newer)
     recorded = path.read_bytes()
@@ -1131,11 +1129,11 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
 
     initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
-    generation = registry_storage.layer_metadata(page)["generation"]
+    identity = vocabulary_model.page_layer(page, None)["identity"]
     revendored = leaf("page", "init", page)
 
     assert revendored.exit_code == 0, revendored.output
-    assert registry_storage.layer_metadata(page)["generation"] == generation
+    assert vocabulary_model.page_layer(page, None)["identity"] == identity
     assert {name: (authored / name).read_text() for name in files} == files
     assert "lf-local" not in vocabulary_model.load_registry(page)
     composed = vocabulary_model.read_page_registry(page)
@@ -3272,9 +3270,7 @@ def test_a_reinit_names_what_its_own_write_dropped(tmp_path, monkeypatch):
     with page_locked(page):
         init.start()
         assert waiting.wait(STATED_TIMEOUT), "the init never waited on the page lock"
-        registry_storage.write_layer(
-            page, {"packages": ["diagram", "diff"], "generation": "other"}
-        )
+        registry_storage.write_layer(page, {"packages": ["diagram", "diff"]})
     init.join(timeout=STATED_TIMEOUT)
     assert not init.is_alive(), "the init never finished"
     [result] = printed
@@ -3628,6 +3624,61 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
     assert result.exit_code != 0
     assert "syntax error" in result.output
     assert layer_model.named_package(source.name) is None
+
+
+def test_a_package_installed_under_a_running_server_reloads_its_tabs(
+    tmp_path, monkeypatch
+):
+    """`package install` points a name a served page selects at a new snapshot, and
+    the server already running answers in a new layer identity, which reloads the
+    page's open tabs onto the new bytes (`layer-registry.md`, "Layer identity"):
+    every reading a tab compares, the answer's `Leaf-Layer`, the state's layer, the
+    registry its probe reads and the document it reloads into, names the new one.
+    A name Leaf ships counts its bytes once the user installs over it, and an
+    install of the same bytes leaves the identity, and the tabs, alone."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "ui"
+    packages_model.cmd_package_init(source)
+    (source / "overrides.css").write_text(":root { --installed: 1; }\n")
+    page = tmp_path / "page"
+    assert leaf("page", "init", "--package", "ui", page).exit_code == 0
+    (page / "index.html").write_text(leaf_page("Installed", "<p>Words.</p>"))
+    assert activate_source(page).error is None
+    server = hosting_model.TemporaryPageServer(page, token="layer-key").start()
+
+    def read(path):
+        url = f"{server.origin}{path}?t=layer-key"
+        with urllib.request.urlopen(url) as response:
+            return response.headers["Leaf-Layer"], response.read().decode()
+
+    def identity():
+        """The one identity every reading a tab compares names."""
+        state_layer, state = read("/api/state")
+        probe_layer, registry = read("/registry.json")
+        document = re.search(r'data-lf-layer="([^"]+)"', read("/")[1])
+        assert document is not None
+        readings = {
+            state_layer,
+            json.loads(state)["layer"]["identity"],
+            probe_layer,
+            json.loads(registry)["$layer"]["identity"],
+            document[1],
+        }
+        assert len(readings) == 1, readings
+        return readings.pop()
+
+    try:
+        bundled = identity()
+        assert leaf("package", "install", source).exit_code == 0
+        installed = identity()
+        assert installed != bundled
+        assert leaf("package", "install", source).exit_code == 0
+        assert identity() == installed
+        (source / "overrides.css").write_text(":root { --installed: 2; }\n")
+        assert leaf("package", "install", source).exit_code == 0
+        assert identity() not in (installed, bundled)
+    finally:
+        server.close()
 
 
 def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypatch):

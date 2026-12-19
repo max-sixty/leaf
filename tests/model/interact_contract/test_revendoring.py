@@ -30,7 +30,7 @@ from leaf.records import reports as reports_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry import storage as registry_storage
+from leaf.source.vocabulary import page_layer
 from leaf_dev.page_fixtures import package_selection_args
 from model.interact_contract import _stateful_page_declaration, vocabulary
 
@@ -205,7 +205,7 @@ def test_init_allows_to_orphan_a_logged_visual_anchor(page_dir):
 
 
 def test_a_preview_keeps_its_contract_while_revendoring_completes(page_dir):
-    before = registry_storage.layer_metadata(page_dir)["generation"]
+    before = page_layer(page_dir, None)["identity"]
     snapshot = capture_page_snapshot(
         page_dir,
         structure_model.SourceDocument((page_dir / "index.html").read_text()),
@@ -216,10 +216,10 @@ def test_a_preview_keeps_its_contract_while_revendoring_completes(page_dir):
         status, captured = fetch(url, token=None)
         assert status == 200
         vendoring_model.cmd_init(page_dir, page_packages()[:-1])
-        assert registry_storage.layer_metadata(page_dir)["generation"] != before
+        assert page_layer(page_dir, None)["identity"] != before
         assert fetch(url, token=None) == (200, captured)
     assert snapshot.context.registry is not None
-    assert snapshot.context.registry["$layer"]["generation"] == before
+    assert snapshot.context.registry["$layer"]["identity"] == before
 
 
 def test_revendoring_serializes_with_a_worker_report_entering_the_log(

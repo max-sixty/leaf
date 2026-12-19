@@ -35,7 +35,6 @@ from leaf.source.structure import SourceDocument
 @dataclass
 class Sample:
     temporary: TemporaryDirectory
-    layer: dict
     asset_root: str | None
     # Held for the sample's life, so the sample keeps its readings however many
     # sibling samples push it out of the process's recent pages (`page_memory`).
@@ -134,7 +133,6 @@ class Samples:
         with self.lock:
             self.pages[identity] = Sample(
                 temporary,
-                artifact.registry["$layer"],
                 asset_root,
                 memory,
                 memory_of(parent),

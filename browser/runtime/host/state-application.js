@@ -141,7 +141,7 @@ function buildStateApplication({
   }
 
   async function applyState(state                ) {
-    if (!serverClient.sameLayer(state.layer.generation)) return;
+    if (!serverClient.sameLayer(state.layer.identity)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
     const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);

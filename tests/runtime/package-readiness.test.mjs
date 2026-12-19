@@ -14,7 +14,7 @@ import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import "../../packages/default/widgets/lf-tabs.js";
 
 adoptRegistry({
-  $layer: { generation: "package-readiness" },
+  $layer: { identity: "package-readiness" },
   $modules: { "lf-tabs": "widgets/lf-tabs.js" },
   "lf-tabs": {
     views: { members: "lf-tab" },

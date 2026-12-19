@@ -45,6 +45,7 @@ from leaf.source.revision_artifact import (
     read_revision,
     revision_written,
 )
+from leaf.source.vocabulary import page_layer
 
 
 class PageSource(Protocol):
@@ -64,6 +65,12 @@ class PageSource(Protocol):
     def active_revision(self) -> int | None: ...
     def artifact(self, revision: int) -> RevisionArtifact: ...
     def revision(self, revision: int) -> SourceReading: ...
+
+    def layer(self, revision: int | None) -> dict:
+        """The `$layer` a document of `revision` is delivered with, or the page's own
+        before it has a revision, as this server composes it for the answer at hand
+        (`vocabulary.page_layer`)."""
+
     def events(self) -> list[dict]: ...
     def stamped_versions(self, events: list[dict]) -> set[int]: ...
 
@@ -103,9 +110,8 @@ class LivePage:
     writable = True
     data_resources: Mapping[str, Resource] = MappingProxyType({})
 
-    def __init__(self, page_dir: Path, layer_identity: dict | None = None) -> None:
+    def __init__(self, page_dir: Path) -> None:
         self.page_dir = page_dir
-        self.layer_identity = layer_identity
 
     @property
     def revision_names(self) -> dict[int, str]:
@@ -119,6 +125,9 @@ class LivePage:
 
     def revision(self, revision: int) -> SourceReading:
         return read_revision(self.page_dir, revision)
+
+    def layer(self, revision: int | None) -> dict:
+        return page_layer(self.page_dir, revision)
 
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
@@ -178,9 +187,7 @@ class LivePage:
             # order `PageEndpoint.page_state` explains.
             activation = activate_source(self.page_dir, transaction=page)
             reading = page_inputs.unleased_page_reading(self.page_dir)
-            context = read_page(
-                self.page_dir, page.events, layer_identity=self.layer_identity
-            )
+            context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last
             # valid revision live and surfaces `source_error` only once handed over
             # (`activity.source_handed_over`), the same boundary `HandoverPass` waits
@@ -274,7 +281,7 @@ class PageStateService:
                 include_history=True,
             ).state
             state = {
-                "layer": served_page.served_layer_identity(context, view_revision),
+                "layer": served_page.served_layer(context, view_revision),
                 **served,
             }
         state["reading"] = self.source.state_reading(reading, state)

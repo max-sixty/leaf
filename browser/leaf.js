@@ -146,7 +146,7 @@ async function boot() {
   try {
     const initialStateRead = beginRead(coreContext);
     const initialDocument = takeInitialDocument();
-    // Keep `entryScope` open if the registry names another generation: `sameLayer`
+    // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
       return;

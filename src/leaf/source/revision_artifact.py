@@ -575,7 +575,11 @@ def _capture_artifact(
         # each problem is reported once.
         raise ArtifactError(list(dict.fromkeys(refused)))
 
+    # The selection the revision was captured under, which the Leaf delivering it
+    # composes (`runtime_selection.executing`), without the identity the capturing
+    # Leaf composed it to.
     layer = registry.get("$layer", {})
+    selection = {"packages": layer["packages"]} if "packages" in layer else {}
     # Which of this capture's inputs the current document cannot take on in place. A
     # module graph is evaluated once per document and a custom element is defined
     # once, so new bytes behind either need a new document. Stylesheets, media,
@@ -587,16 +591,18 @@ def _capture_artifact(
     # once, as a server keeps the Leaf it started with while the agent's commands
     # run a newer one, and each composes its own vocabulary: digesting that
     # vocabulary would have each activate the other's capture again and reload the
-    # tab every time. What an open document runs under comes from the serving Leaf
-    # instead: a change to its runtime or a bundled package reaches the tab as a
-    # server that refuses it (`runtime_selection`), and a new selection or a
-    # changed package copy as a new generation (`vendoring`), which a tab speaks
-    # to the server (`runtime/transport/server-client.js`).
+    # tab every time. So the selection goes in, which reloads into a revision that
+    # selects other packages, and the layer's identity stays out. What an open
+    # document runs under comes from the serving Leaf instead: a change to its
+    # runtime or a bundled package reaches the tab as a server that refuses it
+    # (`runtime_selection`), and a package installed or copied anew as a server
+    # that answers in another layer identity (`layer.layer_identity`), which a tab
+    # speaks to the server (`runtime/transport/server-client.js`).
     declarations = resources.get(PAGE_DECLARATIONS)
     executable = _digest(
         _canonical_json(
             {
-                "generation": layer.get("generation"),
+                "packages": selection.get("packages"),
                 "annotations": annotation_mode(document),
                 "page_declarations": declarations.digest if declarations else None,
                 "modules": {
@@ -638,7 +644,7 @@ def _capture_artifact(
             "html": document.digest,
             "entries": sorted(set(entries)),
             "executable": executable,
-            "layer": layer,
+            "layer": selection,
             "resources": {
                 path: {
                     "digest": resource.digest,
@@ -1002,10 +1008,8 @@ class _Revisions(Stamped):
     composed again once another replaces that.
 
     They are kept with the page rather than with the layer's vocabulary, which many
-    pages may share (`layer._held`). Each names its page's generation under
-    `$layer`, so only the page's samples, which read its revisions under that
-    generation, could share one, and each sample composes its own instead. Kept with
-    a shared vocabulary, they would outlast every page that read them."""
+    pages may share (`layer._held`): kept with a shared vocabulary, they would
+    outlast every page that read them."""
 
 
 def revision_vocabulary(

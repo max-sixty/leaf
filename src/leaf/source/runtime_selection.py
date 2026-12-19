@@ -62,6 +62,7 @@ from leaf.source.layer import (
     files_identity,
     forget_layers,
     layer_inputs,
+    layer_metadata,
     package_files,
     selected_layer,
     stylesheet,
@@ -300,12 +301,16 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     # The original artifact may have cached a vocabulary from an earlier package
     # copy. Read this execution's vocabulary against the selected composition.
     declarations = artifact.resources.get(PAGE_DECLARATIONS)
-    registry = revision_vocabulary(
-        manifest,
-        declarations.data if declarations is not None else None,
-        artifact.page_dir,
-        layer=composition.vocabulary,
-    )
+    registry = {
+        **revision_vocabulary(
+            manifest,
+            declarations.data if declarations is not None else None,
+            artifact.page_dir,
+            layer=composition.vocabulary,
+        ),
+        # The identity the document speaks to its server (`layer.layer_identity`).
+        "$layer": layer_metadata(record, composition.vocabulary),
+    }
     layer["/registry.json"] = Resource(json_bytes(registry), "application/json")
     # Only the browser's bytes belong to its immutable resource address, so the
     # packages' agent instructions are left out: the layer's files, digested once for

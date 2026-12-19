@@ -1,9 +1,9 @@
-/* The one traversal of `verbs`, and the generation it belongs to.
+/* The one traversal of `verbs`, and the layer it belongs to.
 
-   Derived state declarations belong to one complete registry generation. Warming the
-   index must not make a later generation inherit the declarations of the one before it,
-   and verbs of both writers contribute while only recorded declarations contribute owner
-   selectors.
+   Derived state declarations belong to one complete registry, named by its layer's
+   identity. Warming the index must not make a later layer inherit the declarations of
+   the one before it, and verbs of both writers contribute while only recorded
+   declarations contribute owner selectors.
 
    The vocabulary is stated here rather than loaded, so what the index returns is caused
    by these declarations and by nothing else a page might have vendored. */
@@ -20,15 +20,15 @@ import {
   stateSpecs,
 } from "/runtime/state/registry.js";
 
-const load = (generation, declarations) => {
+const load = (identity, declarations) => {
   for (const tag of Object.keys(registry)) delete registry[tag];
-  adoptRegistry({ ...declarations, $layer: { generation } });
+  adoptRegistry({ ...declarations, $layer: { identity } });
 };
 
 test("a vocabulary that has not loaded has no state index to give", () => {
   for (const tag of Object.keys(registry)) delete registry[tag];
   assert.throws(stateSpecs, /state vocabulary requested before registry loaded/);
-  // The generation is what says a vocabulary arrived, so an unstamped one is refused
+  // The identity is what says a vocabulary arrived, so an unstamped one is refused
   // rather than indexed as the empty vocabulary it would otherwise look like.
   load("", {});
   assert.throws(stateSpecs, /state vocabulary requested before registry loaded/);
@@ -60,7 +60,7 @@ test("authoring selectors and shared facts never enter widget state", () => {
   );
 });
 
-// The generation is the index's cache key, and in the product it is a content
+// The identity is the index's cache key, and in the product it is a content
 // fingerprint, so no two vocabularies here share one either.
 test("both writers contribute, and only recorded declarations own a selector", () => {
   load("writers", {
@@ -91,7 +91,7 @@ test("both writers contribute, and only recorded declarations own a selector", (
   );
 });
 
-test("a later generation inherits nothing from the index warmed before it", () => {
+test("a later layer inherits nothing from the index warmed before it", () => {
   load("warmed", {
     "lf-index-gone": {
       verbs: { set: { record: {} } },

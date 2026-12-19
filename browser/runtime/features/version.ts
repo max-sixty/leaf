@@ -23,8 +23,8 @@
  * the marked DOM and comparison selection have changed together; a pending picker
  * choice stays separate from that committed reading.
  *
- * Executable identity (`revision_artifact.py`) selects the install. An unchanged layer
- * generation, page declarations, module graph and script elements permit an in-place
+ * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
+ * selection, page declarations, module graph and script elements permit an in-place
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
@@ -895,11 +895,12 @@ export function createVersionController({
   // The move a state asks of the live root, prepared ahead of the commit that makes it.
   // Null where there is nothing to follow — no newer revision, or a document that failed
   // to load, which is reported; the commit's own render then lights the chip as the way
-  // to try again. A new layer generation arrives here as a revision whose executable
+  // to try again. A new package selection arrives here as a revision whose executable
   // changed, since the server answers this tab in its revision's layer (http.py,
   // `_named_layer`); only one this Leaf can no longer admit input against is refused
-  // instead, and the refusal's probe of the document source reloads it at once
-  // (transport/server-client.js, `sourceMovedOn`).
+  // instead, as one whose packages were installed or copied anew is, and the refusal's
+  // probe of the document source reloads it at once (transport/server-client.js,
+  // `sourceMovedOn`).
   // Whether the move happens now is asked at the commit: an unresolved delivery or
   // `midComposition` defers it, unless the chip was pressed (goActive)
   // — the one override, spent by the install it forced or by a load that failed, after

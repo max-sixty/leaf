@@ -452,7 +452,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
     throw, and the beat carries the clock, the deferred corrections, and this retry, so a
     refusal stopped all three and reported a page failure on the way out of a document
     nobody had complained about. A re-vendor rewrites the whole page directory, so the
-    registry the page probes names the new generation as well; that is what tells the
+    registry the page probes answers in the new layer as well; that is what tells the
     page a reload has a different document to land on.
     """
     first = leaf_page(
@@ -481,7 +481,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
 
     # The page probes its own source before reloading, because only a source that has
     # moved has another document to give. A re-vendor moves the whole page directory, so
-    # that one probe answers for the new generation; the document it brings back is the
+    # that one probe answers for the new layer; the document it brings back is the
     # re-vendored page, which this fixture leaves as the directory it really is.
     probes = []
 

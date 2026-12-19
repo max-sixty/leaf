@@ -49,7 +49,7 @@ from leaf.source.file_bindings import (
     save_file,
 )
 from leaf.source.revision_artifact import Resource, RevisionArtifact
-from leaf.source.runtime_selection import serving_runtime
+from leaf.source.runtime_selection import executing, serving_runtime
 
 
 class EventServer(Protocol):
@@ -77,9 +77,6 @@ class RouteEndpoint(Protocol):
 
     @property
     def headers(self) -> Mapping[str, str]: ...
-
-    @property
-    def layer(self) -> str: ...
 
     @property
     def source(self) -> PageSource: ...
@@ -169,21 +166,20 @@ def named_revision(
     return revision
 
 
-def revision_layer(
-    source: PageSource, fallback_layer: str, revision: int | None
-) -> str:
-    """The generation a tab reading `revision` speaks: that revision's layer, or
-    `fallback_layer` when there is no revision.
+def revision_layer(source: PageSource, revision: int | None) -> str:
+    """The layer identity a tab reading `revision` speaks: that revision's layer's
+    as this server composes it now, or the page's own layer's when there is no
+    revision (`PageSource.layer`).
 
-    A tab whose page was re-initialized under it still holds a revision of the older
-    layer, and can read an answer that carries nothing newer, such as a freshness
-    token, in that layer. The newer layer reaches it as a revision whose executable
-    changed, which the tab installs once the user is not in the middle of
-    something (`features/version.js`). Named in the page's newer layer, the same answer
-    would be refused and reload the tab at once (`transport/server-client.js`)."""
-    if revision is None:
-        return fallback_layer
-    return source.revision(revision).registry["$layer"]["generation"]
+    A tab whose page was re-initialized with another selection under it still holds
+    a revision of the older layer, and can read an answer that carries nothing
+    newer, such as a freshness token, in that layer. The newer layer reaches it as a
+    revision whose executable changed, which the tab installs once the user is not
+    in the middle of something (`features/version.js`). Named in the page's newer
+    layer, the same answer would be refused and reload the tab at once
+    (`transport/server-client.js`), as an answer is once a package the tab's
+    revision selects is installed anew."""
+    return source.layer(revision)["identity"]
 
 
 def _requested_view_sequence(query: Mapping[str, list[str]]) -> int:
@@ -289,8 +285,11 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         revision = endpoint.source.active_revision()
         if revision is None:
             return None
-        registry = endpoint.source.revision(revision).registry
-        endpoint.response_layer = registry["$layer"]["generation"]
+        # The registry the active revision's documents load beside its resources
+        # (`runtime_selection.executing`), which follows a package installed since,
+        # as the identity a tab's probe reads here does.
+        registry = executing(endpoint.source.artifact(revision)).registry
+        endpoint.response_layer = registry["$layer"]["identity"]
         return endpoint.json(registry)
     if (resource := endpoint.source.data_resources.get(path)) is not None:
         endpoint.housekeeping = True
@@ -365,9 +364,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         # revision active than the one `_answer` resolved before the read.
         if revision is None and state["active"] is not None:
             revision = state["active"]["revision"]
-        endpoint.response_layer = revision_layer(
-            endpoint.source, endpoint.layer, revision
-        )
+        endpoint.response_layer = revision_layer(endpoint.source, revision)
         answer = endpoint.json_body(endpoint.sent(state))
         # What the answer holds turns on the reading, data and revision the tab
         # names (`CACHE_CONTROL`).
@@ -398,9 +395,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         artifact = endpoint.source.artifact(revision)
         report = inspect_artifact(artifact, revision)
-        endpoint.response_layer = revision_layer(
-            endpoint.source, endpoint.layer, revision
-        )
+        endpoint.response_layer = revision_layer(endpoint.source, revision)
         return endpoint.json(report)
     # Browsers ask for this unprompted, and go on asking where nothing in the
     # markup names an icon — the runtime's link is written as the chrome is built,
@@ -425,21 +420,19 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
     The tab names the revision it reads (`named_revision`) and sends the layer
-    generation it was built from. A stale runtime gets the generation it should
+    identity it was built from. A stale runtime gets the identity it should
     speak (`revision_layer`) instead of a verdict in a vocabulary it no longer
     speaks; the body was already read, so the connection stays reusable. The
     revision it held the write to is `layer_revision`, which a handler reads
     rather than resolving the active revision again after an activation may have
-    moved it, and the generation is resolved from that same reading."""
+    moved it, and the identity is resolved from that same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
         )
     except ValueError as error:
         return endpoint.refuse(str(error))
-    endpoint.response_layer = revision_layer(
-        endpoint.source, endpoint.layer, endpoint.layer_revision
-    )
+    endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
     if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
         return endpoint.json({"layer": endpoint.response_layer})
     return None

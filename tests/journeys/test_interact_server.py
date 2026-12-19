@@ -1603,7 +1603,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.context.layer["generation"],
+            layer=snapshot.context.layer["identity"],
         )
         assert status == 200, raw
         child = preview.origin + json.loads(raw)["url"]
@@ -1655,15 +1655,15 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
         allocation_pages = {}
 
         def create(parent, name, token):
-            generation = json.loads(fetch(parent + "/api/state", token=token)[1])[
+            identity = json.loads(fetch(parent + "/api/state", token=token)[1])[
                 "layer"
-            ]["generation"]
+            ]["identity"]
             status, raw = fetch(
                 parent + "/api/samples",
                 data=json.dumps({"template": name}).encode(),
                 token=token,
-                layer=generation,
-                headers={"Leaf-Layer": generation},
+                layer=identity,
+                headers={"Leaf-Layer": identity},
             )
             assert status == 200, raw
             url = origin + json.loads(raw)["url"].rstrip("/")

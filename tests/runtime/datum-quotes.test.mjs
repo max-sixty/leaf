@@ -44,7 +44,7 @@ const selecting = (node) => {
 // one side within the document. Read against the page's whole reading, that empty side
 // met the prose around the document, so no copy confirmed it and the comment detached.
 test("a line a datum holds twice is found at the copy the user selected", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-edges" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-edges" } });
   const datum = page("<p>Repeated line</p><p>Middle line</p><p>Repeated line</p>");
   const [top, , foot] = [...datum.querySelectorAll("p")].map((p) => p.firstChild);
   for (const [copy, line] of [
@@ -68,7 +68,7 @@ test("a line a datum holds twice is found at the copy the user selected", () => 
 // The same line in the prose beside the datum, with the same neighbours, is no
 // candidate: a datum's quote stands in its datum.
 test("a datum's quote is never found outside its datum", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-within" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-within" } });
   const datum = page("<p>Shared line</p>", "<p>Shared line</p>");
   const resolved = resolveAnchor({
     element: "w",
@@ -84,7 +84,7 @@ test("a datum's quote is never found outside its datum", () => {
 // document's preview over its Source tab, and two open copies leave it on its section.
 // A selection's quote, which keeps its neighbours, stands in the words around the data.
 test("a quote naming no datum stands in the one datum its section shows", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-unnamed" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-unnamed" } });
   document.body.innerHTML =
     '<main><p>Words before the data</p><lf-w id="w"><details><summary>Source</summary>' +
     '<div data-lf-projection data-lf-datum="source"><p>Shared line</p></div>' +
@@ -126,7 +126,7 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
 // is open, falls back to the section for text only Source shows, and leaves an explicit
 // `datum: "source"` anchor intact.
 test("a quote naming no datum in a generated view holder stays on its first view", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-generated-views" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-generated-views" } });
   document.body.innerHTML =
     '<main><lf-tabs id="parts" data-lf-views="">' +
     '<lf-tab id="part-essay" data-lf-view="" hidden="">' +
@@ -212,7 +212,7 @@ const readsOutside = (datum, read) => {
 // Resolution reads the datum's words and none of the page's others: four thousand
 // paragraphs beside the datum leave their text unread.
 test("finding a datum's quote reads no words outside the datum", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-reads" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-reads" } });
   const prose = Array.from({ length: 4096 }, (_, i) => `<p>Paragraph ${i}</p>`);
   const datum = page("<p>Alpha</p><p>Beta</p>", prose.join(""));
   const outside = readsOutside(datum, () => {
@@ -229,7 +229,7 @@ test("finding a datum's quote reads no words outside the datum", () => {
 // Capturing a selection inside the datum, as a triple click on one of its lines makes,
 // reads the datum's words alone too.
 test("capturing a selection inside a datum reads no words outside the datum", () => {
-  Object.assign(registry, { $layer: { generation: "datum-capture-reads" } });
+  Object.assign(registry, { $layer: { identity: "datum-capture-reads" } });
   const prose = Array.from({ length: 4096 }, (_, i) => `<p>Paragraph ${i}</p>`);
   const datum = page("<p>Alpha</p><p>Beta</p>", prose.join(""));
   const line = datum.querySelectorAll("p")[1].firstChild;
@@ -242,7 +242,7 @@ test("capturing a selection inside a datum reads no words outside the datum", ()
 // A drag from the end of the paragraph before a datum into its first line also holds the
 // newline between them, which is neither's word: the passage is the line, on the datum.
 test("a selection from the space before a datum into its line is captured on the datum", () => {
-  Object.assign(registry, { $layer: { generation: "datum-capture-space" } });
+  Object.assign(registry, { $layer: { identity: "datum-capture-space" } });
   const datum = page(
     "<p>Alpha line</p><p>Beta line</p>",
     "<p>Words before the data</p>\n",
@@ -291,7 +291,7 @@ const words = (segments) =>
 // starts on and the line it ends on, which the thread stands beside, and is found again
 // over the words between.
 test("a selection across two of a widget's data names both and is found again", () => {
-  Object.assign(registry, { $layer: { generation: "datum-run" } });
+  Object.assign(registry, { $layer: { identity: "datum-run" } });
   const [first, second] = linesPage([
     "Text must reach a reader who has only",
     "that text and the files it points to.",
@@ -319,7 +319,7 @@ test("a selection across two of a widget's data names both and is found again", 
 // Words a line says once more after a copy of them that ends on the next line are told
 // apart by the words around each copy, read across both lines.
 test("a passage across data whose words repeat is found where it was selected", () => {
-  Object.assign(registry, { $layer: { generation: "datum-run-repeats" } });
+  Object.assign(registry, { $layer: { identity: "datum-run-repeats" } });
   const [first, second] = linesPage(["one two. one", "two. end"]);
   const anchor = anchorForRange(spanning(first, 9, second, 4));
   assert.equal(anchor?.detached, undefined);
@@ -342,7 +342,7 @@ test("a passage across data whose words repeat is found where it was selected", 
 // than at its first cell. A marked picture, which has no words, leaves the pointer on
 // the datum.
 test("pointing in a datum names the passage its widget marks there, by its words", () => {
-  Object.assign(registry, { $layer: { generation: "datum-passage-aim" } });
+  Object.assign(registry, { $layer: { identity: "datum-passage-aim" } });
   const datum = page(
     "<p data-lf-passage>Repeated <b>line</b></p>" +
       "<table data-lf-passage><tr><td><b>Full</b> <i>name</i></td><td>Value</td></tr></table>" +
@@ -372,7 +372,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
 
 // Words on both sides of a datum's edge name no one passage anything finds again.
 test("a selection across a datum's edge is captured detached", () => {
-  Object.assign(registry, { $layer: { generation: "datum-capture-across" } });
+  Object.assign(registry, { $layer: { identity: "datum-capture-across" } });
   const datum = page("<p>Alpha line</p>");
   const range = document.createRange();
   range.setStart(document.querySelector("main > p").firstChild, 6);
@@ -390,7 +390,7 @@ test("a selection across a datum's edge is captured detached", () => {
 // word, the 2,000 copies read every line of the datum. Reading the datum itself walks
 // each of its lines once, as any reading of it does.
 test("telling a word's copies in a datum apart reads the words beside only the copies that could match", () => {
-  Object.assign(registry, { $layer: { generation: "datum-capture-copies" } });
+  Object.assign(registry, { $layer: { identity: "datum-capture-copies" } });
   const lines = Array.from({ length: 2000 }, (_, i) => `<p>x${i} needle y${i}</p>`);
   const datum = page(lines.join(""));
   const line = datum.querySelectorAll("p")[1000].firstChild;
@@ -417,7 +417,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
     "lf-slotted-datum": {
       shadow: true,
     },
-    $layer: { generation: "datum-quote-slot" },
+    $layer: { identity: "datum-quote-slot" },
   });
   document.body.innerHTML =
     '<main><lf-w id="w"><lf-slotted-datum><p>MARK two</p></lf-slotted-datum></lf-w></main>';
@@ -440,7 +440,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
 // A selection across data names its ends by their keys, so where one end's row has an
 // empty key there is no range to name, and the words stand detached, whichever end it is.
 test("a selection between a row with no key and a keyed row stands detached", () => {
-  Object.assign(registry, { $layer: { generation: "datum-quote-unkeyed" } });
+  Object.assign(registry, { $layer: { identity: "datum-quote-unkeyed" } });
   const rows = {
     unkeyed: '<div data-lf-projection data-lf-datum="">Unkeyed row</div>',
     keyed: '<div data-lf-projection data-lf-datum="b">Keyed row</div>',

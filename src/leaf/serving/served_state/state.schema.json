@@ -6,14 +6,14 @@
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
-      "description": "The identity of the layer the shown revision was read under, or the page's before a revision exists (`layer-registry.md`): its generation and selection, and the serving Leaf that composes it, its producer (`served_state.page.served_layer_identity`).",
+      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity the tab speaks, and the serving Leaf that composes it, its producer (`served_state.page.served_layer`).",
       "type": "object",
       "properties": {
-        "generation": { "type": "string" },
+        "identity": { "type": "string" },
         "packages": { "type": "array", "items": { "type": "string" } },
         "producer": { "$ref": "#/$defs/Provenance" }
       },
-      "required": ["generation"]
+      "required": ["identity"]
     },
     "reading": {
       "description": "The token of the page's own facts this answer read (`page_inputs.join_reading`), which the `reading` a news answer names is compared with. No other page moves it.",
@@ -1895,7 +1895,7 @@
       "additionalProperties": false
     },
     "LayerResponse": {
-      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the generation it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
+      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the layer identity it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
       "type": "object",
       "properties": { "layer": { "type": "string" } },
       "required": ["layer"],

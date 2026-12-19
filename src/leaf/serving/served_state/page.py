@@ -123,15 +123,15 @@ def tab_events(events: list[dict]) -> list[dict]:
     ]
 
 
-def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
-    """The identity of the layer the shown revision was read under, or the page's
-    before a revision exists, and the Leaf that composes it to serve the page. The
-    serving route adds it to the page's reading (`read_served_page`), which a process
-    that serves nothing, such as `leaf page state`, reads too."""
+def served_layer(context: PageRead, view_revision: int | None) -> dict:
+    """The layer the shown revision runs under, or the page's before a revision
+    exists (`PageRead.layer_of`), and the Leaf that composes it to serve the page.
+    The serving route adds it to the page's reading (`read_served_page`), which a
+    process that serves nothing, such as `leaf page state`, reads too."""
     active = context.active
     layer = (
         context.layer
         if active is None or view_revision in (None, active["revision"])
-        else context.revision(view_revision).registry["$layer"]
+        else context.layer_of(view_revision)
     )
     return {**layer, "producer": running_leaf()}

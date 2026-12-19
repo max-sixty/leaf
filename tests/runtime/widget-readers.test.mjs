@@ -49,7 +49,7 @@ function showing(read) {
   });
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
-    $layer: { generation: `widget-readers-${tags}` },
+    $layer: { identity: `widget-readers-${tags}` },
     $modules: { ...modules },
     [tag]: {},
   });

@@ -43,7 +43,7 @@ from leaf.source.layer import selected_layer
 from leaf.source.registry import storage as registry_storage
 from leaf.source.registry.contract import stamp_grammars
 from leaf.source.registry.storage import layer_record
-from leaf.source.vocabulary import load_registry
+from leaf.source.vocabulary import load_registry, page_layer
 
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
@@ -728,7 +728,7 @@ def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
     """A saved version keeps the package it was written with: dropping the package
     from the selection leaves its copy for the revisions that name it, and an edit to
     the package reaches them at a new address, never under one a browser cached, and
-    as a new generation, which an open document reloads on."""
+    in a new layer identity, which an open document reloads on."""
     from leaf.source.revision_artifact import read_artifact
     from leaf.source.runtime_selection import execution_identity
 
@@ -742,16 +742,12 @@ def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     first = execution_identity(read_artifact(page, 1))
-    layer_5 = registry_storage.layer_record(page)
-    assert layer_5 is not None
-    generation = layer_5["generation"]
+    identity = page_layer(page, 1)["identity"]
 
     (custom / "widgets" / "helper.js").write_text("export const value = 2;\n")
     assert CliRunner().invoke(cli_model.cli, init).exit_code == 0
     assert execution_identity(read_artifact(page, 1)) != first
-    layer_6 = registry_storage.layer_record(page)
-    assert layer_6 is not None
-    assert layer_6["generation"] != generation
+    assert page_layer(page, 1)["identity"] != identity
 
     cleared = CliRunner().invoke(
         cli_model.cli, ["page", "init", "--no-packages", str(page)]
@@ -885,8 +881,8 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
     tmp_path, monkeypatch
 ):
     """Pages that select the same packages read one layer vocabulary, held for the
-    process (`layer._held`). The vocabulary a page's revision is read in names the
-    page's generation, so it is the page's reading, kept in the page's memory
+    process (`layer._held`). The vocabulary a page's revision is read in is the
+    page's reading, kept in the page's memory
     (`revision_artifact._Revisions`): the page's revisions that declare the same share
     one, a vocabulary composed over a replaced layer replaces the one before it, and
     the shared layer keeps none of them once their pages' memories go."""

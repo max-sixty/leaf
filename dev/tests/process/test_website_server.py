@@ -358,7 +358,7 @@ class _DeployedContainer:
         return _Read(
             {
                 "active": {"revision": 1, "url": "revisions/1.html"},
-                "layer": {"generation": "generation-1"},
+                "layer": {"identity": "layer-1"},
                 "release": self.release,
                 "browser": {"basis": {"through_seq": TURN_LOG[-1]["seq"]}},
                 "events": tab_events(TURN_LOG),
@@ -402,7 +402,7 @@ class _PreviousImageContainer:
             return _Read(
                 {
                     "active": {"revision": 1, "url": "revisions/1.html"},
-                    "layer": {"generation": "generation-1"},
+                    "layer": {"identity": "layer-1"},
                     "release": self.release,
                     "browser": {"basis": {"through_seq": 0}},
                     "events": [],

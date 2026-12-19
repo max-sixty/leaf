@@ -256,9 +256,9 @@ page shows the page's in one block and Leaf's in another.
 | **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `through_seq` | `page events --after` | | |
 | **Data version** | A digest of what the page's data sources hold, which spares a tab the data it has (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
 | **Source revision** | A digest of one data source's value, which says whether a comment was made on the value it holds now (`data.value_revision`) | an anchor's `source_revision` | a source's `revision` | `data set` | | |
-| **Layer generation** | A random token that `page init` replaces when it changes the page's packages or protocol; a tab whose own differs reloads (`vendoring.py`) | | `layer.generation`, `Leaf-Layer` | | | |
+| **Layer identity** | A digest of the packages a page's layer composes: each one's name, and the files of each Leaf doesn't ship, an installed or copied package; a tab whose own differs reloads (`layer.layer_identity`) | | `layer.identity`, `$layer.identity`, `Leaf-Layer`, `data-lf-layer` | | | *layer generation* |
 | **Execution identity** | A digest of the runtime, layer and captured files a revision's document can load, which their address names (`runtime_selection.executing`) | | `/revisions/<identity>/` | | | |
-| **Executable digest** | A digest of what an open tab can't take in place, such as a revision's scripts and its layer generation (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
+| **Executable digest** | A digest of what an open tab can't take in place, such as a revision's scripts and its package selection (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
 | **Server incarnation** | One run of a page's server (`server.SERVICE`) | | `server_id`, `Leaf-Server` | | | |
 | **Release** | One build of leaf.page | | `release`, `Leaf-Release` | | | |
 

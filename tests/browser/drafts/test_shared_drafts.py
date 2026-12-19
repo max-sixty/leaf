@@ -1165,18 +1165,21 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     write(box, "Fit the south bracket.")
     assert stored_draft_text(page, "general") == "Fit the south bracket."
 
+    # News of the accepted write can start an ordinary retry before pagehide.
+    # Leave the tab unaware of that write until it resends the latest words.
+    deafen(page)
     held = []
-    page.route("**/api/draft", lambda route: held.append(route))
-    write(box, "Fit the south bracket. O")
+    page.route("**/api/draft", held.append)
+    page.keyboard.insert_text(" O")
     holding(page, held, 1, "the write still out")
-    write(box, "Fit the south bracket. Or the east.")
+    page.keyboard.type("r the east.")
     # The server takes the write, and the page hears it fail, as leaving does.
     out = held[0]
-    out.fetch()
+    assert out.fetch().json()["record"]["text"] == "Fit the south bracket. O"
     refuse(out)
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
     holding(page, held, 2, "the resend as the page goes away")
-    held[1].fulfill(response=held[1].fetch())
+    _land(held[1])
 
     assert drafts_on_server(page)["general"]["text"] == (
         "Fit the south bracket. Or the east."

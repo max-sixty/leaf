@@ -16,6 +16,7 @@ import type {
     history.replaceState(history.state, "", url);
     if (state !== undefined) window.navigation.updateCurrentEntry({ state });
   };
+  const root = document.documentElement;
   const arrived = new URL(location.href);
   // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
   // document that comes back on the same dead release, or fails to load again from the
@@ -28,6 +29,14 @@ import type {
   const marks = ["_leaf-revision", "_leaf-recovered", "t"];
   if (marks.some((mark) => arrived.searchParams.has(mark))) {
     for (const mark of marks) arrived.searchParams.delete(mark);
+    // A toolbar reload inherits a cross-site arrival even after replaceState,
+    // so Firefox withholds the Strict cookie. Open the clean address from this
+    // site instead, before the parser reaches Leaf's entry or the page's scripts.
+    if (window === window.top && root.hasAttribute("data-lf-handover")) {
+      window.stop();
+      location.replace(arrived);
+      return;
+    }
     rename(arrived);
   }
   const script = (() => {
@@ -36,7 +45,6 @@ import type {
       throw new Error("The Leaf bootstrap needs its HTML script entry");
     return entry;
   })();
-  const root = document.documentElement;
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.

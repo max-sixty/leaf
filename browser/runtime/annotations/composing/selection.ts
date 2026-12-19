@@ -295,7 +295,7 @@ export function createAnchoredCommentBox({
       const before = pendingDrawing.peek();
       pendingDrawing.set(drawing);
       saveAnchoredCommentBoxDraft();
-      syncSuggestMode();
+      syncResponseOptions();
       if (!replayingDrawing && !alike(before, drawing))
         recordDrawing(anchor, before, drawing);
       return;
@@ -359,18 +359,11 @@ export function createAnchoredCommentBox({
   const anchoredCommentBoxHolds = (get: AtomRead = readAtom) =>
     !syncAnchoredCommentBox.empty(get) || Boolean(get(pendingDrawing.atom));
 
-  // The anchored comment box's suggest mode as the box says it: the offer of it and the button label
-  // the box draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
-  // from its hint, which `syncSuggestMode` asks for, so the four paths that set that state
-  // (toggle, open, close, another tab's keystroke) can't each restate half of it.
-  function syncSuggestMode() {
-    syncResponseOptions();
-  }
   function setSuggestionMode(suggest: boolean) {
     suggesting.set(Boolean(suggest));
     if (suggesting.peek() && syncAnchoredCommentBox.hasMedia()) {
       suggesting.set(false);
-      syncSuggestMode();
+      syncResponseOptions();
       getService(Errors).raiseError(
         "Remove attached images before suggesting replacement text",
       );
@@ -380,7 +373,7 @@ export function createAnchoredCommentBox({
     const quote = pendingAnchor.peek()?.quote;
     const seeds = suggesting.peek() && !syncAnchoredCommentBox.value() && quote;
     if (seeds) seededQuote = quote;
-    syncSuggestMode();
+    syncResponseOptions();
     saveAnchoredCommentBoxDraft(seeds ? quote : syncAnchoredCommentBox.value());
   }
 
@@ -560,7 +553,7 @@ export function createAnchoredCommentBox({
     // The suggest mode renders against the box once it stands on this anchor with the box
     // open: rendered before, its response choices would follow the box's previous
     // anchor and flip as the box arrived.
-    syncSuggestMode();
+    syncResponseOptions();
     // The landing waits on the placement this open is about to ask for, so it is set up
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
@@ -623,7 +616,7 @@ export function createAnchoredCommentBox({
         // its words start the history afresh as the box shows them (records/comment-field.js).
         if (redrawn) syncAnchoredCommentBox.arrive();
         if (retargeted && anchoredCommentBoxOpen.peek()) showBox(pendingAnchor.peek());
-        syncSuggestMode();
+        syncResponseOptions();
       },
       { resume: () => anchoredCommentBoxDestination(ctx) },
     );
@@ -645,7 +638,7 @@ export function createAnchoredCommentBox({
     pendingAbout.set(null);
     pendingDrawing.set(null);
     syncAnchoredCommentBox.arrive();
-    syncSuggestMode(); // after the state it renders, which is now all of it
+    syncResponseOptions(); // after the state it renders, which is now all of it
     closeBox();
   }
   // `c` taking the user into a thread's reply leaves the anchored comment box's passage. Its draft

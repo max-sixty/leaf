@@ -135,7 +135,7 @@ import {
   commentKeys,
 } from "./anchored-comment-box.js";
 
-import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
+import { threadInput } from "../../records/thread/landing.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
@@ -1402,14 +1402,13 @@ export function createResponseSurface({
     const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
     if (at && at !== document.body && away)
       return { here: null, threadId: null, said: null };
-    const inline = threadHere(get);
-    const inlineBox = inline && threadInput(inline, get);
+    // The reply box of the thread the user is at: the one they hold, else the one drawn
+    // with their place (`threadHere`).
+    const box = threadInput(get, threadHere(get));
     return {
       here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
-      said:
-        currentLocationThread(get) ??
-        (inlineBox ? { held: inline, box: inlineBox } : null),
+      said: box ? { box } : null,
     };
   }
   // `onWords` marks a destination where c puts the caret in the words its box holds now.
@@ -1587,31 +1586,31 @@ export function createResponseSurface({
 
   // The target the box rests beside, read through `get`: the one `c` would open it on,
   // while no box stands on a target, the floating box has its placement, no words stand
-  // selected, no change is opened and a key makes `c`. A finger, an unfocused document,
-  // or a frame holding focus (such as a live sample) is shown no keys, so it is shown no
-  // box waiting for one. Whether the user can see the target is judged where the box is
-  // placed (`letBoxRest`).
+  // selected and no change is opened. Whether the user can see the target is judged
+  // where the box is placed (`letBoxRest`).
   const restingTarget = (get          ) => {
     get(selectionAtom);
     if (
       boxAnchor(get) ||
       !get(floatPlacement.atom) ||
       pageSelection() ||
-      get(openedChangeAtom) ||
-      !commentKeys(get).length
+      get(openedChangeAtom)
     )
       return null;
     return get(reach).rest;
   };
   // What shows where `c` goes (`showWhereCommentGoes`): the box it enters and the keys
   // that make the press, which that box's placeholder says, and the target the box rests
-  // beside.
-  const shown = Atom.make(
-    (get)        => ({
-      hint: { box: get(reach).box, label: commentKeys(get).join(" ") },
-      rest: restingTarget(get),
-    }),
-  ).pipe(
+  // beside while a key makes the press. A finger, an unfocused document, or a frame
+  // holding focus (such as a live sample) is shown no keys, so it is shown no box
+  // waiting for one.
+  const shown = Atom.make((get)        => {
+    const label = commentKeys(get).join(" ");
+    return {
+      hint: { box: get(reach).box, label },
+      rest: label ? restingTarget(get) : null,
+    };
+  }).pipe(
     Atom.withEquality(
       (a       , b       ) =>
         a.hint.box === b.hint.box &&

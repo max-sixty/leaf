@@ -108,8 +108,7 @@ export function createPageGeometry({
           widthFrame = nextRender(() => {
             widthFrame = 0;
             scheduleDocumentLayout();
-            refreshFloatingChrome();
-            shiftPage(true);
+            refreshLayout();
           });
         }
       } else if (moved) {
@@ -118,10 +117,6 @@ export function createPageGeometry({
     }
   });
 
-  const onResize = () => {
-    refreshFloatingChrome();
-    shiftPage(true);
-  };
 
   function mount() {
     if (mounted) return;
@@ -129,7 +124,7 @@ export function createPageGeometry({
     // boards and code blocks, and scrollers inside a widget's shadow stage.
     mounted = watchScrolls(() => pageScrolled());
     document.addEventListener(LAYOUT, pageShifted);
-    addEventListener("resize", onResize, { passive: true });
+    addEventListener("resize", refreshLayout, { passive: true });
     layoutSizes.observe(document.body);
   }
 
@@ -138,7 +133,7 @@ export function createPageGeometry({
     mounted();
     mounted = null;
     document.removeEventListener(LAYOUT, pageShifted);
-    globalThis.removeEventListener("resize", onResize);
+    globalThis.removeEventListener("resize", refreshLayout);
     layoutSizes.disconnect();
     if (actionFrame) cancelRender(actionFrame);
     actionFrame = 0;

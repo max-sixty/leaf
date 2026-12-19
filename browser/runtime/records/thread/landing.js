@@ -1,7 +1,7 @@
 /* Compiled from landing.ts by build/typescript.mjs; edit that file. */ /* Landing the user in a thread: which box a reply lands in, and where focus goes
    coming back out of one.
 
-   `backFrom` and `currentLocationThread` climb the same thread relation, so
+   `backFrom` and `threadInput` climb the same thread relation, so
    “comment on the thread” going in and “back to thread” coming out name one element. It
    answers for every arrival — a keyboard command, a Tab, a pointer — because a box's way
    out is the thread it belongs to whichever of them put the user in it. A box standing
@@ -30,28 +30,20 @@ import { beginReplyAt, dismissReplyAt } from "./replies.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadNamed, threadStateAtom } from "./state.js";
-import { focusThread, heldThread, threadIn, threadReplyInput } from "./focus.js";
+import { focusThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { messageScopes } from "./thread-keys.js";
 import { followDrawn } from "../../readings/passages.js";
 
 
 
-// The reply box of the thread drawn at `node`. Read through `get`, it follows what is
+// The reply box of the thread drawn at `node`, read through `get`, which follows what is
 // drawn in the thread (readings/passages.js, `followDrawn`), since a thread can hold
 // focus before its reply box stands, as the next one a resolve moves the user onto does.
-export const threadInput = (node                , get           ) => {
+export const threadInput = (get          , node                            ) => {
   const thread = threadIn(node);
-  if (thread && get) followDrawn(get, thread);
+  if (thread) followDrawn(get, thread);
   return threadReplyInput(thread);
-};
-
-// The thread the user writes in from where they are, whole where it is drawn in
-// pieces (selectors.js, `wholeThread`), and its box.
-export const currentLocationThread = (get          ) => {
-  const held = heldThread(get);
-  const box = threadInput(held, get);
-  return held && box ? { held: wholeThread(held), box } : null;
 };
 
 // Where a box hands the user back, however they reached it: its thread, whole. The

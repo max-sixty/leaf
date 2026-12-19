@@ -179,7 +179,6 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         assert drafts["drafts"] == {"general": {**draft, "version": 1}}
         assert json.loads(body("api/news")) == {
             "reading": state["reading"],
-            "pages": None,
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
         assert b"Revised plan" in body("")

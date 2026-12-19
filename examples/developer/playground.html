@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Playground: choices, preview states, and presets</title>
+    <title>Playground controls</title>
     <meta
       name="description"
-      content="Compare keyboard focus-indicator options across live scenes and palettes using presets, submitted choices, local preview controls, and a non-submitting explore playground."
+      content="Compare focus styles across controls and palettes, then explore outline layouts at different widths."
     />
     <style>
       #focus-playground {
@@ -36,7 +36,6 @@
         --demo-offset: 4px;
       }
 
-      /* Side-by-side Today vs Candidate stage */
       .fi-stage {
         display: grid;
         gap: var(--lf-sp-3);
@@ -51,7 +50,7 @@
         --p-muted: #706b62;
         --p-border: #d6d2c7;
         --p-rule: #e6e3da;
-        --p-today: #2563eb;
+        --p-existing: #2563eb;
         border: 1px solid var(--p-rule);
         border-radius: var(--lf-r);
         background: var(--p-surface);
@@ -72,7 +71,7 @@
         --p-muted: #8e897e;
         --p-border: #434039;
         --p-rule: #312f2a;
-        --p-today: #60a5fa;
+        --p-existing: #60a5fa;
       }
 
       #focus-playground[data-lf-playground-field-palette="dark"][data-lf-playground-field-accent="blue"] {
@@ -220,14 +219,12 @@
         color: var(--p-ink-2);
       }
 
-      /* Baseline ("Today"): standard 2px solid outline */
-      .fi-today .fi-focused {
-        outline: 2px solid var(--p-today);
+      .fi-existing .fi-focused {
+        outline: 2px solid var(--p-existing);
         outline-offset: 2px;
       }
 
-      /* Live Candidate indicator styles */
-      .fi-candidate .fi-focused {
+      .fi-proposed .fi-focused {
         transition:
           outline-color var(--lf-motion-mark) var(--lf-motion-ease),
           outline-offset var(--lf-motion-mark) var(--lf-motion-ease),
@@ -237,7 +234,7 @@
       }
 
       #focus-playground[data-lf-playground-field-model="soft-ring"]
-        .fi-candidate
+        .fi-proposed
         .fi-focused {
         border-color: var(--demo-accent);
         outline: 3px solid var(--demo-accent-soft);
@@ -245,7 +242,7 @@
       }
 
       #focus-playground[data-lf-playground-field-model="solid-ink"]
-        .fi-candidate
+        .fi-proposed
         .fi-focused {
         outline: 2px solid var(--demo-accent);
         outline-offset: var(--demo-offset);
@@ -253,14 +250,14 @@
       }
 
       #focus-playground[data-lf-playground-field-model="brackets"]
-        .fi-candidate
+        .fi-proposed
         .fi-focused {
         border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--p-border));
         background: var(--demo-accent-wash);
       }
 
       #focus-playground[data-lf-playground-field-model="brackets"]
-        .fi-candidate
+        .fi-proposed
         .fi-focused::before {
         content: "";
         position: absolute;
@@ -286,7 +283,7 @@
       }
 
       #focus-playground[data-lf-playground-field-model="underline"]
-        .fi-candidate
+        .fi-proposed
         .fi-focused {
         background: var(--demo-accent-wash);
         border-color: color-mix(in srgb, var(--demo-accent) 40%, var(--p-border));
@@ -443,7 +440,7 @@
 
       @media (prefers-reduced-motion: reduce) {
         .fi-pane,
-        .fi-candidate .fi-focused,
+        .fi-proposed .fi-focused,
         .ex-window {
           transition: none;
         }
@@ -454,9 +451,8 @@
     <main id="playground-example" class="layout-column">
       <h1>Compare UI options across live states</h1>
       <p>
-        Switch presets or individual choices to compare focus-indicator designs against
-        today's outline, and switch preview scenes and palettes without changing your
-        submitted choice.
+        Try a preset or adjust the proposed focus style under Choices. Under Scene,
+        change the control or palette to update both previews.
       </p>
 
       <lf-group id="focus-question" label="Focus indicator design">
@@ -466,7 +462,7 @@
           data-width="available"
           submit-label="Use this focus style"
         >
-          <lf-playground-preset id="preset-soft" label="Soft outline">
+          <lf-playground-preset id="preset-soft" label="Blue ring">
             <lf-playground-setting
               for="model"
               value="soft-ring"
@@ -474,12 +470,12 @@
             <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
             <lf-playground-setting for="accent" value="blue"></lf-playground-setting>
           </lf-playground-preset>
-          <lf-playground-preset id="preset-brackets" label="Corner brackets">
+          <lf-playground-preset id="preset-brackets" label="Teal brackets">
             <lf-playground-setting for="model" value="brackets"></lf-playground-setting>
             <lf-playground-setting for="offset" value="airy"></lf-playground-setting>
             <lf-playground-setting for="accent" value="teal"></lf-playground-setting>
           </lf-playground-preset>
-          <lf-playground-preset id="preset-contrast" label="High-contrast ink">
+          <lf-playground-preset id="preset-contrast" label="Amber outline">
             <lf-playground-setting
               for="model"
               value="solid-ink"
@@ -544,7 +540,7 @@
 
           <form method="dialog" id="focus-scene">
             <fieldset id="scene-axis">
-              <legend>Scene</legend>
+              <legend>Control</legend>
               <label id="scene-button"
                 ><input type="radio" name="scene" value="button" checked />
                 Button</label
@@ -570,9 +566,9 @@
 
           <div class="fi-stage" id="focus-stage">
             <div class="lf-compare">
-              <div class="fi-pane fi-today">
+              <div class="fi-pane fi-existing">
                 <div class="fi-pane-head">
-                  <strong>Today</strong>
+                  <strong>Existing</strong>
                   <span>2px solid outline</span>
                 </div>
                 <div class="fi-scene-stack" aria-hidden="true">
@@ -601,10 +597,9 @@
                 </div>
               </div>
 
-              <div class="fi-pane fi-candidate">
+              <div class="fi-pane fi-proposed">
                 <div class="fi-pane-head">
-                  <strong>Candidate</strong>
-                  <span>Live from Choice</span>
+                  <strong>Proposed</strong>
                 </div>
                 <div class="fi-scene-stack" aria-hidden="true">
                   <div class="fi-scene" data-scene="button">
@@ -673,7 +668,7 @@
         </p>
 
         <lf-playground id="explore-layout" explore data-width="available">
-          <form method="dialog" id="explore-controls">
+          <aside>
             <fieldset id="explore-outline">
               <legend>Outline style</legend>
               <label id="explore-outline-inflow"
@@ -686,7 +681,8 @@
                 ><input type="radio" name="outline" value="ticks" /> Gutter ticks</label
               >
             </fieldset>
-
+          </aside>
+          <form method="dialog" id="explore-controls">
             <fieldset id="explore-viewport">
               <legend>Viewport</legend>
               <label id="explore-viewport-desktop"

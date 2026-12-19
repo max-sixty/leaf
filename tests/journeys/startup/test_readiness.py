@@ -7,7 +7,6 @@ from browser.startup.test_readiness import (
     NAME_AND_TOWN,
     answer_as_another_runtime,
     reload_before_leaf_starts,
-    reload_in_a_row,
     reload_with_its_answers_held,
     scroll_away,
     writing_a_reply,
@@ -45,7 +44,7 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
     release = reload_with_its_answers_held(page, serve)
     scroll_away(page)
     who.fill("Grace")
-    release(False, lambda: page.reload(wait_until="commit"))
+    release(again=False, then=lambda: page.reload(wait_until="commit"))
     # A carried value lands as the arrival begins, long before readiness, so it would
     # stand by now. The browser keeps no value of its own on this reload.
     expect(who).not_to_have_value("Ada")
@@ -140,33 +139,28 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
 
 
 def test_a_value_typed_into_the_page_rides_a_reload_after_a_scroll(browser, serve):
-    """A value the user typed into the page's own form comes back after two reloads
-    Leaf asks for in a row though they scrolled in the document between, which ended
-    its arrival before it had put them back where they were, while something slow to
-    upgrade still held back that document's anchoring: an input ends the reload's claim
-    on where the user was, never on what they typed."""
+    """Scrolling while the first reload waits on a page script cancels the return
+    to the old scroll position. The next reload still brings back the typed value."""
     url = serve(
         leaf_page(
             "Restarted",
             '<h1>Form</h1><p><label>Name <input id="who" autocomplete="off">'
-            "</label></p>",
-        )
+            '</label></p><script src="page/held.js"></script>',
+        ),
+        page_files={"held.js": ""},
     )
     page = open_page(browser, live_url(url))
     page.locator("#who").fill("Ada")
     page.evaluate("document.activeElement.blur()")
-    release = reload_with_its_answers_held(page, serve, anchored=False)
+    release = reload_with_its_answers_held(page, serve, hold_script=True)
     scroll_away(page)
-    release(True)
+    release(again=True)
     expect(page.locator("#who")).to_have_value("Ada")
 
 
 def test_a_value_typed_into_the_page_rides_two_reloads_in_a_row(browser, serve):
-    """A value the user typed into the page's own form, and an option they chose before
-    the one its author chose, come back after two reloads Leaf asks for in a row, the
-    second before the first's arrival has put them back, while something slow to
-    upgrade still holds back that document's anchoring. The form asks the browser to
-    keep no value of its own, so only Leaf's carry can."""
+    """A second reload while the first waits on a page script carries both the
+    typed value and the chosen option. The form turns off browser autocomplete."""
     url = serve(
         leaf_page(
             "Restarted",
@@ -175,13 +169,15 @@ def test_a_value_typed_into_the_page_rides_two_reloads_in_a_row(browser, serve):
             '<label><input type="radio" name="pace" id="slow"> slow</label>'
             '<label><input type="radio" name="pace" checked> steady</label>'
             '<label><input type="radio" name="pace" id="fast"> fast</label>'
-            "</form>",
-        )
+            '</form><script src="page/held.js"></script>',
+        ),
+        page_files={"held.js": ""},
     )
     page = open_page(browser, live_url(url))
     page.locator("#who").fill("Ada")
     page.locator("#slow").check()
-    reload_in_a_row(page, serve, [lambda: None], slow={1})
+    release = reload_with_its_answers_held(page, serve, hold_script=True)
+    release(again=True)
     expect(page.locator("#who")).to_have_value("Ada")
     expect(page.locator("#slow")).to_be_checked()
 

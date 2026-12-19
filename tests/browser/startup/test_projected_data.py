@@ -814,7 +814,6 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
         route.fulfill(
             json={
                 "reading": stale["reading"] if asked else "crossed-state-reading",
-                "pages": None,
                 "drafts": route.fetch().json()["drafts"],
             }
         )

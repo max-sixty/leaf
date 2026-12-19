@@ -6399,18 +6399,19 @@ flowchart TD
           <section id="browser-freshness">
             <h2>Freshness checks and state reads</h2>
             <figure id="runtime-freshness-flow" class="diagram-figure">
-              <lf-diagram id="runtime-freshness-flow-diagram" data-height="234">
+              <lf-diagram id="runtime-freshness-flow-diagram" data-height="222">
                 <pre>
 flowchart TD
-  accTitle: Each changed freshness token triggers a read of what it names
-  accDescr: A finite news request names two readings. A changed page reading triggers a state request; a changed pages reading triggers a request for the list of other live pages while a widget reads it. An unchanged reading asks for nothing.
+  accTitle: What brings each reading to the tab
+  accDescr: A finite news request names the page's reading, and a changed reading triggers a state request. A widget that reads other live pages keeps one request for their list out, which the server answers once the list changes.
   News["Check freshness&lt;br/&gt;GET /api/news"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
-  News --&gt;|pages reading changed&lt;br/&gt;while a widget reads it| Pages["Read other live pages&lt;br/&gt;GET /api/pages"]
+  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|held until the list changes| Pages["Read other live pages&lt;br/&gt;GET /api/pages?after="]
 </pre>
               </lf-diagram>
               <figcaption>
-                An unchanged reading asks for nothing. These are finite requests, with
-                no long-lived connection.
+                An unchanged page reading asks for nothing. The list's request waits on
+                the server until the list changes, and is answered within 25 s either
+                way.
               </figcaption>
             </figure>
             <table class="runtime-table site-compact" id="runtime-read-policy">
@@ -6424,15 +6425,17 @@ flowchart TD
                 <tr id="browser-news">
                   <th scope="row">Visible tab</th>
                   <td>
-                    Polls ~4×/s for page and live-pages changes; hidden tabs pause and
+                    Polls ~4×/s for page changes, and keeps one request for the
+                    live-pages list out while a widget reads it; hidden tabs pause and
                     catch up when shown
                     <lf-gloss class="note-cue"
                       >Tokens<span popover
                         >Page freshness covers file stamps plus session and watcher
-                        presence; the live-pages list moves on its own token so another
-                        page’s change re-reads only that list, and only while a reader
-                        subscribes to <code>readLivePages</code>. The request also
-                        records active viewing.</span
+                        presence. The live-pages list travels on a request of its own,
+                        out only while a reader subscribes to
+                        <code>readLivePages</code>, so another page’s change re-reads
+                        only that list. The news request also records active
+                        viewing.</span
                       ></lf-gloss
                     >
                   </td>

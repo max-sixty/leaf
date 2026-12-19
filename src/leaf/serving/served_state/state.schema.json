@@ -1818,11 +1818,10 @@
       ]
     },
     "NewsResponse": {
-      "description": "The response `GET /api/news` gives (`http_routes.news_route`): three readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `pages` names the list `/api/pages` responds with (`presence.pages_reading`), or is null while no other page is live, and moves on its own, so another page's change never asks the tab to read this page's state again; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
+      "description": "The response `GET /api/news` gives (`http_routes.news_route`): two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.py`), which a keystroke moves without moving the page's reading.",
       "type": "object",
       "properties": {
         "reading": { "type": "string" },
-        "pages": { "type": ["string", "null"] },
         "drafts": {
           "type": "object",
           "properties": {
@@ -1833,7 +1832,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["reading", "pages", "drafts"],
+      "required": ["reading", "drafts"],
       "additionalProperties": false
     },
     "Draft": {
@@ -1883,9 +1882,14 @@
       "items": { "$ref": "#/$defs/Event" }
     },
     "PagesResponse": {
-      "description": "The response `GET /api/pages` gives: the machine's other live pages, in title order (`presence.neighbor_reading`). It holds no consistency with the page's own reading. A capture, such as an export or a render check's, lists none.",
-      "type": "array",
-      "items": { "$ref": "#/$defs/LivePage" }
+      "description": "The response `GET /api/pages?after=<reading>` gives once the machine's other live pages read otherwise than `after`, or as they stand when the wait ends (`http_routes.pages_route`): `pages` in title order (`presence.neighbor_reading`), and `reading`, the token naming them, which the tab sends back as its next `after`. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, lists none.",
+      "type": "object",
+      "properties": {
+        "reading": { "type": "string" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/LivePage" } }
+      },
+      "required": ["reading", "pages"],
+      "additionalProperties": false
     },
     "Refusal": {
       "description": "Any route's refusal of a request (`http.PageEndpoint.refuse`): the words the page shows.",

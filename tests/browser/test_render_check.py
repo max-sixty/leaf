@@ -96,7 +96,6 @@ from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
-    asked_again,
     one_frame,
     rendered,
     wait_until_ready,
@@ -1069,18 +1068,8 @@ def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, se
     )
     assert completed is False
     [failure] = failures
-    assert failure.code == "probe-failed"
-    assert {
-        "code": "console-error",
-        "severity": "error",
-        "values": {
-            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
-            # The gate asks for the document startup recovery would not replace.
-            "url": asked_again(refused),
-        },
-    } in failure.values["console"], failure
-
-    assert "401 (Unauthorized)" in str(failure)
+    assert failure.unread
+    assert "HTTP 401" in str(failure), failure
 
 
 RECURSIVE_ROWS_PAGE = leaf_page(

@@ -247,7 +247,7 @@ const ShadowWorkshop = Html.component({
               .attr("role", "group")
               .attr("aria-labelledby", "ws-presets-label")
               .children(
-                h.span.attr("id", "ws-presets-label").children("Start from"),
+                h.span.attr("id", "ws-presets-label").children("Scale presets"),
                 PRESETS.map((preset) =>
                   h.button
                     .key(preset.name)

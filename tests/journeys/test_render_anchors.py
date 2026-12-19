@@ -695,16 +695,27 @@ diff --git a/README.md b/README.md
     ).to_be_visible()
     input_.focus()
     write(input_, "Review the whole added line.")
+
+    def expect_selection():
+        expect(input_).to_be_focused()
+        expect(input_).to_have_js_property("selectionStart", 7)
+        expect(input_).to_have_js_property("selectionEnd", 16)
+
     input_.evaluate("input => input.setSelectionRange(7, 16)")
     layout_passes.layout_changed(page.locator("#patch"))
-    expect(input_).to_be_focused()
-    assert input_.evaluate("input => [input.selectionStart, input.selectionEnd]") == [
-        7,
-        16,
-    ]
-    # Folding the file away removes the inline outlet and withholds its seated
-    # editor. The native draft and its words return when the file opens again.
-    details.evaluate("element => { element.open = false; }")
+    expect_selection()
+
+    # Give the page a key to fold the file without moving focus to the summary
+    # as a pointer press would. The fold can blur the editor before the outlet
+    # goes. When the file opens again the user is still editing the same words.
+    summary.evaluate("""summary => {
+      document.addEventListener('keydown', event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        summary.click();
+      }, {capture: true, once: true});
+    }""")
+    page.keyboard.press("F9")
     expect(anchored_comment_box_outlet).to_have_count(0)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-response-control")).to_have_js_property(
@@ -714,10 +725,8 @@ diff --git a/README.md b/README.md
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
     ).to_be_visible()
-    expect(
-        anchored_comment_box_outlet.locator(".lf-response-control")
-    ).to_have_js_property("value", "Review the whole added line.")
-    expect(anchored_comment_box_outlet.locator(".lf-response-control")).to_be_focused()
+    expect(input_).to_have_js_property("value", "Review the whole added line.")
+    expect_selection()
     with sending(page, "the comment returned to from the draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     inline = page.locator("lf-diff .lf-diff-thread-outlet")

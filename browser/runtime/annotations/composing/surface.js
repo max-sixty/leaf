@@ -1401,14 +1401,13 @@ export function createResponseSurface({
     const at = focused(get);
     const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
     if (at && at !== document.body && away)
-      return { here: null, threadId: null, said: null };
-    // The reply box of the thread the user is at: the one they hold, else the one drawn
-    // with their place (`threadHere`).
-    const box = threadInput(get, threadHere(get));
+      return { here: null, threadId: null, reply: null };
     return {
       here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
-      said: box ? { box } : null,
+      // The reply box of the thread the user is at: the one they hold, else the one
+      // drawn with their place (`threadHere`).
+      reply: threadInput(get, threadHere(get)),
     };
   }
   // `onWords` marks a destination where c puts the caret in the words its box holds now.
@@ -1447,7 +1446,7 @@ export function createResponseSurface({
           commentOnSelection(selectedWords());
         },
       };
-    const { here, threadId, said } = focusedPlace(get, now);
+    const { here, threadId, reply } = focusedPlace(get, now);
     // The thread drawn with the user's place (`threadHere`), such as the card beside it,
     // is one place with it, so its reply box is where c writes, even where the thread is
     // about a block enclosing what they stand on: the box they see is the one c names,
@@ -1478,7 +1477,7 @@ export function createResponseSurface({
       anchor &&
       !barePassage(get) &&
       (boxHoldsCapturedPassage(get) ||
-        (!said && !subject && (!here || sameAnchor(here.anchor, anchor))))
+        (!reply && !subject && (!here || sameAnchor(here.anchor, anchor))))
     )
       return {
         ...commenting(
@@ -1490,14 +1489,14 @@ export function createResponseSurface({
         onWords: true,
         go: focusBoxComment,
       };
-    if (said)
+    if (reply)
       return {
         ...commenting("thread"),
-        box: said.box,
+        box: reply,
         onWords: true,
         go: () => {
           anchoredCommentBox.leaveForThread();
-          landInThread(said.box);
+          landInThread(reply);
         },
       };
     if (subject)

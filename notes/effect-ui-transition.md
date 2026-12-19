@@ -128,12 +128,8 @@ have landed. "Completed items" below lists the PRs.
 
 - Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
   released the box, rather than in the seat's reading before.
-- Gate 2 weighs the command reference's `walked`, a count of ↑ and ↓ steps that tells
-  `PlaceWalk` a step was made (`panel/page-keys/command-reference.ts`), so a step at an
-  end, which leaves the chosen command where it was, says its place again. The walk
-  reads the chosen command's place as state (`referencePlace`). Either the count stays,
-  or `PlaceWalk` takes the chosen command as its target and ↑ or ↓ pressed at an end no
-  longer says the place again.
+- The command reference's `walked`, a count of ↑ and ↓ steps sent to `PlaceWalk`
+  (`panel/page-keys/command-reference.ts`), goes in 2d.
 - About's Show on page carries the element to show and the press's intent through a
   message, an event, a message of the root's and a Command's args (`elementRef`,
   `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
@@ -295,7 +291,7 @@ have landed. "Completed items" below lists the PRs.
          - **Its second PR, the walk's position: done (#10332).** Every walk's reader
            reads what it counts through `get`, so where the walk stands is a reading
            (`records/walk-position.ts`, `walkPosition`), which commands read as it
-           stands. One host Layer publishes it for the panel once per frame
+           stands. One host Layer publishes it for the panel in the frame's pass
            (`walkPublication`, `shownWalk`): it follows the reading, reads it afresh in
            the frame's pass and publishes it there, so a gesture that moves where the
            user is in several steps, as a resolve's state and then the landing its draw
@@ -335,7 +331,27 @@ have landed. "Completed items" below lists the PRs.
        document listeners they never release, become Layers built and released in the
        root's scope, and the panel's gesture subscription (`floating-panel.ts`,
        `playGesture`) lives as long as the panel. Deletes `mountChrome` and boot's list
-       of mounts.
+       of mounts. A Layer built before the root mounts hears no flush
+       (`effect/src/ui/internal/flushes.ts`, no current tree), so moving today's
+       constructors into the document's outer Layer would keep their wiring: the
+       document's scope holds state and typed operations, and work that needs an element
+       or a draw binds where its view mounts. C1 also deletes:
+       - the late lookup of the comment surface and `anchoredCommentBoxStands`, and the
+         chips' thunks to chrome (`goToLayer`, `pickerLayer`, `CommandHintsHost`), each
+         becoming a service the Layer requires;
+       - the panel's installation hand-off (`panel/panel-host.ts`: the substitute
+         props, `drawing`, `propsSource`, `host` and the publisher assigned from
+         outside), the controllers' mutual wiring after the draw (`application.ts`) and
+         `PanelActs`' optional fallback (`panel/panel-view.ts`);
+       - `judgePress`'s microtask (`panel/box-motion-controller.ts`), judged instead
+         from the panel's flush (`PanelFlush`).
+         _Cases:_ a press in the panel that causes no draw, then unrelated news, doesn't
+         judge the old press; Tab to a question, or a selection, then `c`; opening the
+         search again and again; closing and remounting the document. `walkPublication`
+         and `showWhereCommentGoes` publish in the frame's pass, which can run more than
+         once in a frame (`lib/frame-pass.ts`): their headers say so, and resolving onto
+         the next thread and a widget's walk stop let go before the next stands keep the
+         walk when a null is read before its replacement.
      - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
        host service the root starts, which presents the page once its first answer is
        applied and drawn, following the application's phase and whole-app presentation,
@@ -344,7 +360,11 @@ have landed. "Completed items" below lists the PRs.
        hand dispatch of `lf-presentation` (`readings/presentation.ts`, `PRESENTATION`), a
        one-time event that stands in for the page having presented; its listeners
        (`annotations/comment-notes.ts`, `presented`; `lf-toc`) follow that fact instead. Needs C1's
-       controllers.
+       controllers. The entry states, before it is built, which fact releases the first
+       presentation and which work still runs on each later arrival (a reconnect, a
+       return to a hidden page), and the service waits on nothing that waits on it.
+       _Cases:_ a page whose first read fails, or that opens offline, recovers as on
+       main; a reconnect and a return to the tab don't present again.
      - **G, only if an entry above gives it a form.** A seat holds its region a
        microtask past publishing its outputs, so its consumers' claims join it
        (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay
@@ -387,8 +407,35 @@ have landed. "Completed items" below lists the PRs.
 - **2c. Native selector matching: done (#9755, #9774).** The authored tree matches each
   holder's declared `views.members` natively as it walks it (`readings/authored-tree.ts`,
   `view`).
+- **2d. What Milestone 1's largest ports left beside their views** (maintainer-approved,
+  19 Dec). Each kept a supporting mechanism its new owner makes unnecessary; each goes
+  with no visible change, and Gate 2 checks they went.
+  - The drawing thumbnail is the last caller of the root's DOM adoption
+    (`readings/effect-root.ts`, `adoptNodes`; `anchored-comment-box.ts`,
+    `records/comment-field.ts`). A Mount draws the canvas and holds the frozen crop
+    across seat changes; the adoption path and its version stamp go. _Case:_ the
+    thumbnail survives the box moving between surfaces.
+  - Editing sessions keep the native editor alive through numbered holder fibers
+    (`records/editor-sessions.ts`, `runHolder`, `Effect.never`). The field's own Mount
+    scope acquires the session's `RcMap` entry instead. _Case:_ undo and dictation in a
+    draft survive the box moving; uploads keep their owner.
+  - Drawing ink follows `inkMoved` and a derived atom that already reads it
+    (`annotations/composing/drawing-ink.ts`): one subscription stays, with the final
+    empty clear, and the pointer service is required rather than optional.
+  - The margin rail and bars each apply key-to-element geometry and before-commit
+    plumbing (`margin-carriers.ts`, `margin-rail.ts`, `readings/target-paint-geometry.ts`):
+    one path applies it; their calculations stay distinct.
+  - On Me's messages build a thread reader with an empty parts map
+    (`panel/panel-thread-controller.ts`, `NO_PARTS`): its part watching goes, card
+    lookup and focus transfer stay. After C1, which changes the panel.
+  - The command reference's `walked` count (`panel/page-keys/command-reference.ts`):
+    `Stepped` issues a Command that lands on the row, as the Page Map's walk does
+    (`panel/page-map-dialog.ts`), and the chosen command's place is published from the
+    search's own lifetime; `walked`, `placed` and the Mount that detects a step go.
+    _Case:_ `?`, ↓, narrowing the search, and ↓ pressed again at the end, which says
+    the place again.
 
-_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
+_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
 
 ## Out of scope
 

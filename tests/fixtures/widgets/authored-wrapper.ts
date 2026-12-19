@@ -1,7 +1,6 @@
-/* A widget that draws its authored children and nothing of its own: the module a
- * package helper (`add_test_widget`, tests/interact_support.py) gives each tag it
- * upgrades. Leaf serves a widget's module at `widgets/<tag>.js`, so the module reads
- * its tag from its own address and serves every tag as it is. */
+/* A widget that draws its authored children and nothing of its own. A test serves it
+ * under any tag, which it reads from the address Leaf serves it at
+ * (`widgets/<tag>.js`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -13,8 +12,8 @@ import {
 const tag =
   new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
 
-const View = Html.component({
-  name: tag,
+const AuthoredWrapper = Html.component({
+  name: "AuthoredWrapper",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Schema.Never,
@@ -25,4 +24,4 @@ const View = Html.component({
     drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
-export default defineWidget(tag, View);
+export default defineWidget(tag, AuthoredWrapper);

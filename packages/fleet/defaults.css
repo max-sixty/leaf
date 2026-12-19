@@ -1,6 +1,7 @@
 /* `<lf-fleet>`: experimental live-pages sidebar and framed stage.
- * Adapts to its own inline width (`@container (width < 48rem)`) and fills a
- * definite-height parent when `--lf-full-height: 1` is set. */
+ * Adapts to its own inline width (`@container (width < 58.75rem)`, below which the
+ * sidebar overlays the framed page rather than narrowing it past what a page's wide
+ * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
 /* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
  * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-leaf-icon>`).
  * Derived from `--lf-ground` with clamped lightness so it stays visible on pure white
@@ -22,6 +23,7 @@ lf-fleet {
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
+  --lf-fleet-count-size: 1.125rem;
   background: var(--lf-ground);
 }
 
@@ -66,10 +68,13 @@ lf-fleet {
     background: color-mix(in oklch, var(--lf-ink) 18%, transparent);
   }
 
+  /* Docked, a fifth of the widget, between room for a row's title and its marks and
+   * the width past which a wider rail only takes room from the framed page. Over the
+   * page, where it takes no room, the rail keeps that widest width. */
   .lf-fleet-rail {
     position: relative;
     flex: none;
-    inline-size: 17.25rem;
+    inline-size: clamp(14.75rem, 21cqi, 17.25rem);
     max-inline-size: 100%;
     min-block-size: 0;
     display: flex;
@@ -152,10 +157,23 @@ lf-fleet {
   }
 
   .lf-fleet-list-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--lf-sp-2);
     padding: var(--lf-sp-3) var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-muted);
     font-style: italic;
+    text-align: center;
+  }
+
+  .lf-fleet-list-empty > p {
+    margin: 0;
+  }
+
+  .lf-fleet-clear-filter {
+    font: var(--lf-font-small);
   }
 
   .lf-fleet-band {
@@ -245,7 +263,6 @@ lf-fleet {
   }
 
   .lf-fleet-row-main {
-    --lf-fleet-count-size: 1.125rem;
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
@@ -294,17 +311,28 @@ lf-fleet {
     border: 1.5px solid var(--lf-muted);
   }
 
+  /* A row's title takes the panel's list face, heavier where something on the page
+   * waits on the user and heaviest on the shown page, and muted where no session holds
+   * the page or the row is held above its band until the reader looks away. */
   .lf-fleet-row-title {
     flex: 1 1 0;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--lf-font-heading);
+    font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
 
-  .lf-fleet-row[data-lf-detached="1"] .lf-fleet-row-title {
+  .lf-fleet-row[data-lf-attention="1"] .lf-fleet-row-title {
+    font-weight: 500;
+  }
+
+  .lf-fleet-row[aria-current="page"] .lf-fleet-row-title {
+    font-weight: 600;
+  }
+
+  .lf-fleet-row:is([data-lf-detached="1"], [data-lf-held="1"]) .lf-fleet-row-title {
     color: var(--lf-muted);
   }
 
@@ -546,6 +574,53 @@ lf-fleet {
     margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
+  }
+
+  /* A Sweep's bar over the stage, in the tint of what waits on the user: which stop of
+   * how many, the page and its question, and the steps through and out of it. */
+  .lf-fleet-sweep {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    min-inline-size: 0;
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-ok);
+    background: var(--lf-ok-tint);
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-sweep-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-sweep-text {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-sweep-answered {
+    flex: none;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-sweep-actions {
+    flex: none;
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+  }
+
+  .lf-fleet-sweep-park {
+    font: var(--lf-font-small);
   }
 
   .lf-fleet-stage-wrap {
@@ -841,6 +916,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-backdrop {
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail {
   position: absolute;
+  inline-size: 17.25rem;
   inset-block: 0;
   inset-inline-start: 0;
   z-index: 3;
@@ -856,7 +932,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 }
 
 /* Narrow container: sidebar overlays automatically via container query */
-@container (width < 48rem) {
+@container (width < 58.75rem) {
   lf-fleet .lf-fleet-ribbon {
     display: flex;
   }
@@ -875,6 +951,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail {
     position: absolute;
+    inline-size: 17.25rem;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 3;

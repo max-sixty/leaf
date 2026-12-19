@@ -201,7 +201,8 @@ from `<tag>` via `Command`.
   intact; `lf-error` is for refused actions.
 - **Announcements**: use `Announce` for screen readers (`keys: true` appends active
   shortcuts at the user's location, such as after a grab) and `quietWord(h, word)` for
-  screen-reader prefixes.
+  screen-reader prefixes. `shown: true` also shows the words in the floating panel, as
+  news of a change the user didn't make.
 
 ## State, data, and coordination
 
@@ -322,12 +323,11 @@ for `phase === "ready"` before showing counts. In `work`:
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js`. The list is empty without a reactive subscriber, until its
-first answer, or when none are live. Each entry holds `page_key`, `title`, `url`,
-`agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
-`thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`, and
-`last_unread`, the id of its newest message the user hasn't read, which a new message
-changes and reading earlier ones doesn't). Append `#<target>` or `?thread=<id>` to `url`.
+`/runtime/widget-api.js`: `null` until read, empty if none are live. Each entry
+holds `page_key`, `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items`
+(`id`, `kind`, `title`, `target`, `thread`), `threads` (`open`, `unread`), and
+`unread_threads` (`id`, `title`, `last_unread`: the newest unread message). Append
+`#<target>` or `?thread=<id>` to `url`.
 
 ## Keyboard commands, focus, and input
 

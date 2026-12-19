@@ -16,6 +16,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
 import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
 import { settled } from "./keyboard-host.mjs";
 
@@ -58,7 +59,7 @@ export function mountTree(container, nodes) {
       {
         key: `tree-${++trees}`,
       },
-    ).pipe(Scope.provide(scope)),
+    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   return {
     /** @param {readonly any[]} next */

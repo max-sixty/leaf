@@ -87,7 +87,10 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
   const box = doc.createElement("div");
   Effect.runSync(
-    mountRoot(Outer, {}, box, { key: "outer" }).pipe(Scope.provide(scope)),
+    mountRoot(Outer, {}, box, { key: "outer" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
   );
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);

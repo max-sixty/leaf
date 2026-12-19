@@ -2408,7 +2408,11 @@ function fileRows(
     ([, after]) => after,
   );
   let chrome = 0;
-  const rows = rendering.rows.flatMap((row)                                       => {
+
+
+
+
+  const rows = rendering.rows.flatMap((row)                 => {
     if (row.kind === "separator") return [h.lazy(separatorRow, row, path)];
     if (row.kind === "chrome")
       return [

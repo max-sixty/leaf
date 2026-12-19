@@ -22,7 +22,8 @@
                     "type": "string"
                   },
                   "why": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "\\S"
                   },
                   "waiting": {
                     "type": "object",

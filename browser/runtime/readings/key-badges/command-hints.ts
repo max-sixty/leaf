@@ -339,22 +339,24 @@ function seat(layer: HTMLElement, { chips, worn, moving }: Reading) {
   homes.place(layer, placement.paint(drawn).map(chipItem));
 }
 
-// The measuring and placement of the layer's chips, for as long as the layer stands:
-// once a frame, it measures what the routes from where the user is need, as the routes
-// change and once each draw of the document's tree has committed, since a draw can move
-// a control or a face, or bring chrome over one; and it seats each reading it gives,
-// once the draw that shows it has committed. A draw this measuring causes, of the chips
-// or of a frame's face, is measured again too, which finds what it found and writes
-// nothing (the header). A scroll's first event measures again with every face worn;
-// its end measures the faces and seats the chips again. Any scroll may move what the
-// faces and chips stand by, whether it carries a control or a script places one by what
-// the scroll moved, as the margin's pins follow the page from a fixed layer. So does
-// each pass of the margin's layout, which says so as it ends
-// (annotation-overlay/margin-layout.js, `writeLayout`), as a pin that opens its options
-// as a walk reaches it moves its controls. A scroll's end and a layout pass seat the
-// chips again as well as measuring, since a control that moved under a chip changes
-// nothing the measurement reads. A resize and a change of the page's layout move the
-// controls too, and measuring places the chips where they moved.
+// The measuring and placement of the layer's chips, for as long as the layer stands.
+// It measures what the routes from where the user is need, in the frame's pass, the
+// asks before it runs taken as one: as the routes change, and once each draw of the
+// document's tree has committed, since a draw can move a control or a face or bring
+// chrome over one. It seats each reading it gives once the draw that shows it has
+// committed. A draw this measuring causes, of the chips or of a frame's face, is
+// measured again too, which finds what it found and writes nothing (the header).
+//
+// A scroll's first event measures again with every face worn; its end measures the
+// faces and seats the chips again. Any scroll may move what the faces and chips stand
+// by, whether it carries a control or a script places one by what the scroll moved, as
+// the margin's pins follow the page from a fixed layer. So does each pass of the
+// margin's layout, which says so as it ends (annotation-overlay/margin-layout.js,
+// `writeLayout`), as a pin that opens its options as a walk reaches it moves its
+// controls. A scroll's end and a layout pass seat the chips again as well as
+// measuring, since a control that moved under a chip changes nothing the measurement
+// reads. A resize and a change of the page's layout move the controls too, and
+// measuring places the chips where they moved.
 const PlaceChips = Mount.make(
   "CommandHints.place",
   { args: { reading: Schema.declare((u: unknown): u is Reading => u !== null) } },

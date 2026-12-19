@@ -581,8 +581,8 @@ export function createQuestionView({
 }
 
 /** Asks for the repaint frame (dom/repaint.js) as the walk hears the page change
- *  (readings/passages.js, `PageWalk`): its painters, the current location's ring, the
- *  key chips and the entry hints among them, read the page where they paint, and a
+ *  (readings/passages.js, `PageWalk`): its painters, the current location's ring and the
+ *  entry hints among them, read the page where they paint, and a
  *  change can take away or replace an element one of them marks. A Layer of the
  *  document's, for as long as it stands: the bridge the document scheduler's retirement
  *  takes away once each painter follows what it reads (notes/effect-ui-transition.md,

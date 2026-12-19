@@ -57,6 +57,8 @@ import { after } from "node:test";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
+// The frame's pass, once the work queued for it has run.
+const frame = () => new Promise((resolve) => nextRender(resolve));
 
 test("generated addresses retain members and expand the last shortest leaf", () => {
   const members = Array.from({ length: 5 }, (_, id) => ({ id }));
@@ -240,11 +242,12 @@ function hintMap(t, names) {
         .filter(({ does }) => does === "runs")
         .flatMap(({ keys }) => keys)
         .join(" ") || null,
-    // A paint where a frame would run one, and the draws it starts, which a chip whose
-    // seat stood takes in Effect UI's flush (chip-seats.js), and the seating after them,
-    // all in the microtasks that end this task.
+    // A measurement, as the layer asks for one once the tree has drawn, run in the
+    // frame's pass, and the draws it starts, which a chip whose seat stood takes in
+    // Effect UI's flush (chip-seats.js), and the seating after them.
     paint: async () => {
-      session.paint();
+      hints.measure.drawn();
+      await frame();
       await afterTask();
     },
     layer,
@@ -669,7 +672,7 @@ test("without character routes a walk shows each chip in the seat it stood in", 
 test("a map disarmed before its draw is seated leaves no chip", async (t) => {
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
-  map.session.paint();
+  map.session.measure.drawn();
   map.session.disarm();
   await map.paint();
   assert.deepEqual(map.shown(), []);
@@ -720,7 +723,6 @@ test("a filter narrows the map to the members it keeps, their codes and seats un
 test("a re-read that empties or refills a filtered map repaints the keys", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
   let frames = 0;
-  const frame = () => new Promise((resolve) => nextRender(resolve));
   mountRepaint([() => frames++]);
   t.after(() => mountRepaint([]));
   await map.session.arm();
@@ -747,7 +749,6 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
 // asks for no frame and measures nothing more.
 test("a measurement's own draws are each measured once and write nothing", async (t) => {
   const map = hintMap(t, ["one", "two"]);
-  const frame = () => new Promise((resolve) => nextRender(resolve));
   const settled = async () => {
     for (let frames = 0; callbacksPending() && frames < 8; frames += 1) await frame();
     assert.equal(callbacksPending(), false, "the page still asks for frames");
@@ -866,7 +867,6 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
     return [heldAtStart(1)];
   };
   map.session.arm();
-  const frame = () => new Promise((resolve) => nextRender(resolve));
   while (looks === 0) await frame();
   map.session.disarm();
   const seen = looks;

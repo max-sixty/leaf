@@ -250,15 +250,15 @@ have landed. "Completed items" below lists the PRs.
        - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
          measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
          `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
-         follows its routes or its map's state, and measures again, at most once a
-         frame, once each draw of the document's tree has committed
+         follows its routes or its map's state, and measures again, in the frame's
+         pass, once each draw of the document's tree has committed
          (`Renderer.onFlush`), as a scroll settles, and as the window or the page's
          layout changes. A measurement's own draw is measured once and writes nothing,
          since the readings it writes compare by value. The application provides what
          the layers ask of the chrome it makes (`CommandHintsHost`, `goToLayer`,
          `pickerLayer`). It deleted the Go-to, Select-mode and command painters, the
-         command chips' re-lending frame, the hint sessions' boot listeners (`mount`)
-         and the repaints the chips asked for their own measuring.
+         hint sessions' boot listeners (`mount`) and the repaints the chips asked for
+         their own measuring.
        - **D2. Current location as a reading.** A host Layer follows
          `currentLocationIn` and stamps the decision (`markHere`); the margin's rows
          read the selection through `get`, deleting `selections`; the press lag becomes

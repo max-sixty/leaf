@@ -705,7 +705,6 @@ function createApplication({
   // complete service context once and its root has drawn the chrome, the floating
   // panel among it, which the panel's controller binds to (panel/panel-host.js).
   function mountChrome() {
-    // The control the user sees for `control`: the margin's copy of one it presents.
     items = createQuestionView({
       focusForNavigation,
       arrive: anchorTravel.arrive,

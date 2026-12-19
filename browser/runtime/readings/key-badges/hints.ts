@@ -24,11 +24,11 @@
    What the members are, what taking one does, and where chrome stands belong to the
    caller, which also names the class and marks of its chips (`ChipFace`) and declares
    the map's state once at its top level (`hintState`). Everything above is here once,
-   and so is how a chip draws: the session measures the scene once a frame, each
-   member's chip is read from that scene, its code, the letters typed and where the walk
-   stands (`hintState`, `chips`), and the layer the caller's view draws (`hintChips`)
-   draws each in its seat and the afterimage a taken chip leaves, and seats them
-   (chip-seats.js).
+   and so is how a chip draws: the session measures the scene in the frame's pass,
+   each member's chip is read from that scene, its code, the letters typed and where
+   the walk stands (`hintState`, `chips`), and the layer the caller's view draws
+   (`hintChips`) draws each in its seat and the afterimage a taken chip leaves, and
+   seats them (chip-seats.js).
 
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
@@ -1438,11 +1438,11 @@ export function createHintSession<C extends { code: string }>(
     return false;
   }
 
-  // The measurement at the browser's edge, once a frame: whether the page is moving, the
-  // chrome's covers, and the scene read again where it has moved or changed meaning, its
-  // members laid out where their chips ask to stand. What each chip says and whether it
-  // shows is read from the map's state (`hintState`, `chips`), so a letter or a step of
-  // the walk draws without this.
+  // The measurement at the browser's edge, in the frame's pass: whether the page is
+  // moving, the chrome's covers, and the scene read again where it has moved or changed
+  // meaning, its members laid out where their chips ask to stand. What each chip says
+  // and whether it shows is read from the map's state (`hintState`, `chips`), so a
+  // letter or a step of the walk draws without this.
   function paint() {
     if (!armed || !documentHoldsKeys()) {
       if (scene.peek().plans.length) scene.set(NO_SCENE);
@@ -1495,7 +1495,7 @@ export function createHintSession<C extends { code: string }>(
     if (offeredBefore !== offered()) repaint();
   }
 
-  // The scene measured in the frame's pass, once however often it is asked for, while
+  // The scene measured in the frame's pass, the asks before it runs taken as one, while
   // the map is armed (`HintMeasure`): a map at rest measures nothing.
   let measuring = 0;
   function measure() {
@@ -1529,7 +1529,6 @@ export function createHintSession<C extends { code: string }>(
     measure: { drawn: measure, moved } satisfies HintMeasure,
     narrow,
     offered,
-    paint,
     prefix: (get: AtomRead = readAtom) => get(typed.atom),
     pressWalk,
     ready,

@@ -67,11 +67,10 @@ from leaf.agents.agent_queue import queue
 from leaf.agents.instructions import WORDS, guidance, read_answer, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
-from leaf.log.events import active_summaries, build_threads, spoken_messages
+from leaf.log.events import active_summaries, spoken_messages
 from leaf.log.observation_log import note
-from leaf.log.thread_context import summary_hint
+from leaf.log.thread_context import active_threads, summary_hint
 from leaf.records.transaction import PageTransaction
-from leaf.source.revision_artifact import active_enclosing
 
 OPENING = "<leaf-summary-fork>"
 
@@ -112,7 +111,7 @@ def due(page: PageTransaction, basis: dict) -> dict | None:
     names on `page`, where Leaf suggests a range of its thread to summarize (`from`,
     `through`); else None. Its `kind` sends the fork's report to `take_answer`
     (`hooks.cmd_fork`)."""
-    threads = build_threads(page.events, active_enclosing(page.page_dir))
+    threads = active_threads(page.page_dir, page.events)
     thread = threads.get(basis["thread"])
     if thread is None:
         return None
@@ -221,7 +220,7 @@ def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) ->
     claim = page.active_claim
     if claim is None or claim["id"] != session_id:
         return False
-    threads = build_threads(page.events, active_enclosing(page.page_dir))
+    threads = active_threads(page.page_dir, page.events)
     thread = threads.get(basis["thread"])
     if thread is None:
         return False

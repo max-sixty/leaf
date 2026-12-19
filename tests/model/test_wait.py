@@ -49,6 +49,7 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -250,7 +251,7 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         events_model.read_events(page_dir), event["id"]
     ) == [reply]
     assert set(
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
+        read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     ) == {"c2"}
 
 

@@ -23,7 +23,7 @@ from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.schema import DRAFTS_FILE
 from leaf.log.event_log import read_events
-from leaf.log.events import build_threads
+from leaf.log.thread_context import active_threads
 from leaf.records.authored_checks.source import (
     check_source,
     dropped_quotes,
@@ -38,7 +38,6 @@ from leaf.source.layer import selected_layer
 from leaf.source.package_lint import lint_page_packages
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import layer_record
-from leaf.source.revision_artifact import active_enclosing
 
 
 def cmd_check(page_dir: Path, render: bool = False) -> dict:
@@ -131,7 +130,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     if browser.render is not None and browser.render.visuals:
         # The threads the drawn page held, judged by what it drew: the reading the
         # agent and the page's server keep holds these beside what the browser found.
-        threads = build_threads(events, active_enclosing(page_dir))
+        threads = active_threads(page_dir, events)
         undrawn = undrawn_threads(threads, browser.render.visuals)
         render_reading = replace(
             browser.render, findings=[*browser.render.findings, *undrawn]

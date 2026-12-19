@@ -566,22 +566,6 @@ def _registry(page_dir: Path):
         return None
 
 
-def current_answers(
-    page_dir: Path, events: list[dict], work: "WorkState | None" = None
-) -> dict[str, dict]:
-    """Map every event that owns an answer to its exact answer address.
-
-    The address is the answer `activity` derives from the task the input opened
-    (`tasks.answer_address`), so a delivery, a writer's refusal and
-    the Stop hook name the same operation. An input a newer one in its thread covers
-    opens no task and owns none; the newest carries the thread's one answer.
-    """
-    from leaf.agents.presence import read_work
-
-    work = work if work is not None else read_work(page_dir, events)
-    return {item["input"]: item["answer"] for item in work.answers}
-
-
 def _users_reply_in_a_thread(event: dict) -> bool:
     """The user's reply, words or a reaction, which may answer a widget sent up its
     thread."""
@@ -605,51 +589,31 @@ def batch_data(
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
     from leaf.base.leases import lane_up
-    from leaf.log.events import thread_structure
+    from leaf.log.action_words import anchor_context
     from leaf.log.questions import (
         discussed_in_thread,
         settled_by_message,
         waiting_about,
         waiting_in_thread,
     )
-    from leaf.log.thread_context import batch_threads, thread_names
+    from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import EventFacts
 
     events = transaction.events
-    reader = EventFacts(page_dir, events, _registry(page_dir))
-    facts = reader(batch)
-    # The questions are read only where an event can carry `waiting` or `settled`:
-    # an action, or the user's words in a thread where the agent's messages may ask.
-    replies = [event for event in batch if _users_reply_in_a_thread(event)]
-    names = thread_names(events) if replies else {}
-    drawing = thread_structure(events).fragments if replies else {}
-    asking = {
-        names[event["id"]]
-        for event in events
-        if replies
-        and event.get("author") == "agent"
-        and (event.get("question") or event["id"] in drawing)
-    }
-    reads_questions = any(event["kind"] == "action" for event in batch) or any(
-        asking.intersection(facts[event["id"]]["threads"]) for event in replies
-    )
     if work is None:
         work = read_work(page_dir, events)
-    answers = current_answers(page_dir, events, work)
-    durable = work.durable if reads_questions else None
-    settled = (
-        settled_by_message(durable.questions["all"]) if durable is not None else {}
-    )
+    durable = work.durable
+    facts = EventFacts(page_dir, durable)(batch)
+    answers = work.answer_by_input
+    replies = any(_users_reply_in_a_thread(event) for event in batch)
+    questions = durable.questions["all"]
+    settled = settled_by_message(questions) if replies else {}
     about = (
-        waiting_about(durable.questions["all"], durable.threads, durable.within)
-        if durable is not None and any(event["kind"] == "action" for event in batch)
+        waiting_about(questions, durable.threads, durable.within)
+        if any(event["kind"] == "action" for event in batch)
         else None
     )
-    in_thread = (
-        waiting_in_thread(durable.questions["all"], durable.threads)
-        if durable is not None and replies
-        else None
-    )
+    in_thread = waiting_in_thread(questions, durable.threads) if replies else None
     # The user's words owed an answer in a thread about a page decision hold it off
     # On Me until that answer, which the agent declares as it writes.
     speaking = {
@@ -660,11 +624,7 @@ def batch_data(
         and owed["kind"] == "reply"
     }
     in_discussion = (
-        discussed_in_thread(
-            work.durable.questions["all"],
-            work.durable.threads,
-            work.durable.within,
-        )
+        discussed_in_thread(questions, durable.threads, durable.within)
         if speaking
         else None
     )
@@ -677,7 +637,7 @@ def batch_data(
         # the agent has no use for it.
         entry.pop("attempt", None)
         # The element a whole-element anchor names reaches the agent as the thread's
-        # `about` (`event_facts.thread_about`).
+        # `about` (`action_words.anchor_context`).
         entry.pop("element", None)
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
         # `record`, `creates`, `decides`, `detail`) for log projection; delivery
@@ -722,20 +682,19 @@ def batch_data(
             "waiting_on": waits,
             **({"following": task["following"]} if "following" in task else {}),
         }
-        for task in work.durable.log.open_own_tasks
+        for task in durable.log.open_own_tasks
         if (waits := task["waiting_on"])
     ]
     digests = batch_threads(
         events,
-        batch,
-        reader.within,
+        captured,
+        durable.threads,
+        durable.thread,
         whole=whole,
         beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
     )
     for digest in digests:
-        if (thread := work.durable.threads.get(digest["id"])) is not None and (
-            about := reader.thread_about(thread)
-        ):
+        if about := anchor_context(durable.threads[digest["id"]]):
             digest["about"] = about
     return {
         "page": str(page_dir),
@@ -1342,7 +1301,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.records.event_facts import EventFacts
+    from leaf.log.action_words import ActionWords
 
     by_id = {event["id"]: event for event in events}
 
@@ -1358,14 +1317,19 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     ]
     if not user:
         return ""
-    facts = EventFacts(page_dir, events, _registry(page_dir))(user)
+    registry = _registry(page_dir)
+    actions = (
+        ActionWords.on_disk(page_dir, events, registry)
+        if registry is not None
+        else None
+    )
     # In log order, so a pick, its undo and a second pick read in the order the
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         if text := event.get("text"):
             verb, words = "wrote", [text]
-        elif says := facts[event["id"]].get("says"):
+        elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"
             words = list(says.values())
         else:

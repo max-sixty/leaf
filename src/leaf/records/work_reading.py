@@ -26,6 +26,7 @@ from leaf.base.standing import collection
 from leaf.log.events import build_threads, thread_structure
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.log.questions import apply_task_gates, thread_question_readings
+from leaf.log.thread_context import thread_memberships
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
 from leaf.records.tasks import TaskReading
@@ -87,6 +88,16 @@ class WorkReading:
     @cached_property
     def thread(self):
         return thread_markup_reading(self.events, self.registry, self.structure)
+
+    @cached_property
+    def memberships(self):
+        """Map each event id to every thread whose history it changes."""
+        return thread_memberships(
+            self.events,
+            self.thread.thread_by_name,
+            self.thread.thread_by_widget,
+            self.within,
+        )
 
     @cached_property
     def thread_questions(self) -> list[dict]:

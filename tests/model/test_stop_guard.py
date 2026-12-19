@@ -14,13 +14,13 @@ from click.testing import CliRunner
 from interact_support import (
     PAGE,
     PAGE_GROUP,
-    PICKS_PAGE,
     STATED_TIMEOUT,
     Prose,
     _start,
     _watched,
     acknowledged_through,
     adapter_lease,
+    answered_pick,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -37,7 +37,6 @@ from interact_support import (
     freeze_events,
     inlined,
     last_deliverable_seq,
-    let_a_pick_settle_a_thread,
     owed,
     owed_answers,
     page_state,
@@ -45,6 +44,7 @@ from interact_support import (
     queue_board_registry,
     receive_through,
     record_claim,
+    record_pick_revision,
     response_reference,
     served_thread,
     spawn_probe,
@@ -281,8 +281,6 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
     The unrewritten arm is the control: the pick still stands, the thread reads
     answered, and the hook must say nothing. Without it a guard that blocked on
     every acknowledged comment would pass the other arm."""
-    (claimed / "index.html").write_text(PICKS_PAGE)
-    let_a_pick_settle_a_thread(claimed, "which")
     # Watched, so the guard's other clause is clear and what fires below can only
     # be this one.
     claim_record = service_model.page_claim(claimed)
@@ -291,23 +289,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
     assert lease_path_8 is not None
     lease = leases_model.take_wait_lease(lease_path_8)
     assert lease
-    asked = append_carried_log_record(
-        claimed,
-        {"kind": "comment", "id": "which", "author": "user", "text": "which of these?"},
-    )
-    stamp_version(claimed)
-    pick = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "picks",
-            "verb": "choose",
-            "detail": {"value": ["flag-first"]},
-            "answered": True,
-        },
-    )
+    asked, pick = answered_pick(claimed)
     append_carried_log_record(
         claimed,
         {
@@ -317,16 +299,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
             "state": "done",
         },
     )
-    note = {
-        "kind": "version",
-        "author": "agent",
-        "version": 2,
-        "revision": 2,
-        "text": "rewrote the first option" if rewritten else "tidied the prose",
-    }
-    if rewritten:
-        note["restated"] = ["flag-first"]
-    append_carried_log_record(claimed, note)
+    record_pick_revision(claimed, rewritten)
     receive_through(
         claimed,
         next(

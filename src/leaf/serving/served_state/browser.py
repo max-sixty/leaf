@@ -7,7 +7,6 @@ from leaf.log.action_words import ActionWords, RevisionReader
 from leaf.log.events import UndoReading, is_reaction_chip, updates_to_answer
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
-from leaf.log.thread_context import thread_memberships
 from leaf.records.activity import start_holds
 from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
@@ -194,12 +193,7 @@ def browser_state(
         "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
-            for identity, threads in thread_memberships(
-                events,
-                durable.thread.thread_by_name,
-                durable.thread.thread_by_widget,
-                active_page.within,
-            ).items()
+            for identity, threads in durable.memberships.items()
             if threads
         },
         "version_notes": {

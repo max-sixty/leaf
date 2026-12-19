@@ -37,6 +37,7 @@ from interact_support import (
 from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -46,11 +47,11 @@ from leaf.base.refusals import Refused
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
-from leaf.log.events import build_threads, logged_fragment
+from leaf.log.events import logged_fragment
+from leaf.log.thread_context import active_threads
 from leaf.records import revisioning as revisioning_model
 from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
-from leaf.source.revision_artifact import active_enclosing
 
 
 class ResponseOptions(TypedDict, total=False):
@@ -107,7 +108,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
 
     def titles() -> dict:
         events = events_model.read_events(page_dir)
-        threads = build_threads(events, active_enclosing(page_dir))
+        threads = active_threads(page_dir, events)
         return {thread: read["title"] for thread, read in threads.items()}
 
     asked = append_carried_log_record(
@@ -299,8 +300,9 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
             f"Leaf's note on `leaf thread reply` ({json.loads(posted.stdout)['id']}): "
             f"thread {asked['id']!r} still owes the user an answer"
         )
-        assert asked["id"] in delivery_model.current_answers(
-            claimed, events_model.read_events(claimed)
+        assert (
+            asked["id"]
+            in read_work(claimed, events_model.read_events(claimed)).answer_by_input
         )
         return owed
 
@@ -477,7 +479,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     assert progress.exit_code == 0, progress.output
     assert (
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))[
+        read_work(page_dir, events_model.read_events(page_dir)).answer_by_input[
             asked["id"]
         ]["kind"]
         == "reply"
@@ -510,9 +512,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     assert [event["kind"] for event in records] == ["reply"]
     assert markup in records[0]["text"]
     assert records[0]["anchor"]["element"] == "plan"
-    threads = build_threads(
-        events_model.read_events(page_dir), active_enclosing(page_dir)
-    )
+    threads = active_threads(page_dir, events_model.read_events(page_dir))
     assert threads[asked["id"]]["title"] == "Which option?"
     selected = append_command(
         page_dir,
@@ -764,10 +764,7 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert reply is not None
     assert reply["failure"] == "unavailable"
     assert reply["responds"] == asked["id"]
-    assert (
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
-        == {}
-    )
+    assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {}
     assert state_json(page_dir)["on_lists"]["on_user"][0]["id"] == asked["id"]
     # A turn that recovers answers at the same reference, the thread's newest input,
     # and the failure no longer waits on the user.
@@ -829,7 +826,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
-    assert comment["id"] in delivery_model.current_answers(page_dir, events)
+    assert comment["id"] in read_work(page_dir, events).answer_by_input
     # Progress by message id names no pending input, so it posts taking nothing in
     # hand, and the update stays owed under the start the addressed progress wrote.
     proactive = thread_model.post_reply(
@@ -839,7 +836,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert "start" not in proactive
     events = events_model.read_events(page_dir)
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
-    assert comment["id"] in delivery_model.current_answers(page_dir, events)
+    assert comment["id"] in read_work(page_dir, events).answer_by_input
     source.write_text(original + "<!-- pending edit -->")
     thread_model.post_answer(reference, "Verifying the store.", ephemeral=True)
     assert files_model.latest_revision(page_dir) == active
@@ -848,8 +845,9 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert files_model.latest_revision(page_dir) != active
     assert answer is not None
     assert answer["responds"] == comment["id"]
-    assert comment["id"] not in delivery_model.current_answers(
-        page_dir, events_model.read_events(page_dir)
+    assert (
+        comment["id"]
+        not in read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     )
 
 

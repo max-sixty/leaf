@@ -9,9 +9,9 @@ from interact_support import (
     COMMAND_SUBJECTS,
     PAGE,
     PAGE_GROUP,
-    PICKS_PAGE,
     _board,
     _start,
+    answered_pick,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -20,11 +20,11 @@ from interact_support import (
     freeze_events,
     last_deliverable_seq,
     leaf,
-    let_a_pick_settle_a_thread,
     owed_answers,
     page_state,
     printed,
     receive_through,
+    record_pick_revision,
     served_thread,
     serving,
     stamp,
@@ -1083,44 +1083,9 @@ def test_a_delivery_and_page_state_agree_on_what_a_floor_took_back(
     The floor lands on the option rather than the group. Before a new reply,
     only a rewritten answer reopens the thread; the user's subsequent question
     resumes either thread, and delivery agrees with page state."""
-    (page_dir / "index.html").write_text(PICKS_PAGE)
-    let_a_pick_settle_a_thread(page_dir, "which")
     serving(page_dir, 1)
-    opened = append_carried_log_record(
-        page_dir,
-        {
-            "kind": "comment",
-            "id": "which",
-            "author": "user",
-            "text": "which of these?",
-            "anchor": {"element": "picks"},
-        },
-    )
-    stamp_version(page_dir)
-    answered = append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "picks",
-            "verb": "choose",
-            "detail": {"value": ["flag-first"]},
-            "answered": True,
-        },
-    )
-    # Rewriting the option they picked retracts the pick: the thing they chose is
-    # not the thing on the page any more. Leaving it alone is the other arm.
-    note = {
-        "kind": "version",
-        "author": "agent",
-        "version": 2,
-        "revision": 2,
-        "text": "rewrote the first option" if rewritten else "tidied the prose",
-    }
-    if rewritten:
-        note["restated"] = ["flag-first"]
-    append_carried_log_record(page_dir, note)
+    opened, answered = answered_pick(page_dir)
+    record_pick_revision(page_dir, rewritten)
     # By seq off the log: `append_event` hands back what it was given plus an id,
     # and a seq is the line the log gave it.
     logged_seq = {e["id"]: e["seq"] for e in events_model.read_events(page_dir)}

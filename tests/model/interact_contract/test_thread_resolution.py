@@ -17,8 +17,8 @@ from interact_support import (
     stamp_version,
 )
 
-from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
@@ -62,10 +62,7 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
     assert not event_folds_model.updates_to_answer(threads["question"])
-    assert (
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
-        == {}
-    )
+    assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {}
 
     thread_model.cmd_resolve(page_dir, answer["id"])
     append_carried_log_record(
@@ -80,9 +77,7 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     )
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
-    assert delivery_model.current_answers(
-        page_dir, events_model.read_events(page_dir)
-    ) == {
+    assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {
         "correction": {
             "kind": "reply",
             "parent": "correction",
@@ -144,8 +139,9 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_question(
     )
     assert status == 200, body
     choice = json.loads(body)["event"]
-    assert choice["id"] in delivery_model.current_answers(
-        page_dir, events_model.read_events(page_dir)
+    assert (
+        choice["id"]
+        in read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     )
     thread_model.cmd_resolve(page_dir, question["id"])
     answer = thread_model.post_reply(
@@ -156,10 +152,7 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_question(
     assert answer["responds"] == choice["id"]
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads[question["id"]]["resolved"] is None
-    assert (
-        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
-        == {}
-    )
+    assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {}
 
 
 # Two suggestions on one page, and the decisions a user takes on them. The

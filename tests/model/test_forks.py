@@ -9,10 +9,12 @@ from datetime import datetime, timedelta
 import pytest
 from interact_support import (
     STATED_TIMEOUT,
+    answered_pick,
     append_carried_log_record,
     append_command,
     claim_page,
     page_packages,
+    record_pick_revision,
     serving,
     stamp,
 )
@@ -658,32 +660,11 @@ def test_a_summary_written_meanwhile_drops_the_forks_summary(claimed):
     assert agent_queue_model.queued("s1") == []
 
 
-def test_the_follower_reads_a_thread_a_version_reopened_as_the_fold_does(
-    claimed, monkeypatch
-):
-    """A thread a widget's answer closed, which a later version takes back through
-    an element containing the widget, waits again: the follower builds the page's
-    threads with its containment, as the fold does, so both read the same message
-    waiting."""
-    events = events_model.read_events(claimed)
-    seq = events[-1]["seq"] if events else 0
-    ts = "2026-11-14T00:00:00+00:00"
-    logged = [
-        {"kind": "comment", "id": "contained-c1", "author": "user"}
-        | {"text": "Tighten this section?"},
-        {"kind": "action", "id": "contained-a1", "author": "user", "revision": 1}
-        | {"widget": "w1", "verb": "answer", "detail": {}}
-        | {"meaning": {"unit": "w1", "answer": "contained-c1", "depends": ["sec1"]}},
-        {"kind": "version", "id": "contained-n1", "author": "agent", "revision": 2}
-        | {"restated": ["sec1"], "text": "Rewrote the section."},
-    ]
-    with (claimed / "events.jsonl").open("a", encoding="utf-8") as log:
-        for offset, event in enumerate(logged, 1):
-            log.write(json.dumps({**event, "seq": seq + offset, "ts": ts}) + "\n")
-    monkeypatch.setattr(
-        forks_model, "active_enclosing", lambda page_dir: {"sec1": ["w1"]}
-    )
-    assert listed(claimed) == [basis(claimed, "contained-c1", "contained-c1")]
+def test_the_follower_lists_a_thread_again_when_its_answer_is_taken_back(claimed):
+    opened, _ = answered_pick(claimed)
+    assert listed(claimed) == []
+    record_pick_revision(claimed, rewritten=True)
+    assert listed(claimed) == [basis(claimed, opened["id"], opened["id"])]
 
 
 def test_the_pages_follower_lists_a_line_fork_for_each_round_newer_than_itself(

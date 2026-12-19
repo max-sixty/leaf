@@ -16,7 +16,7 @@ delivery's own.
   document it was made in (`ActionWords`); on an unanchored comment carrying
   `viewing`, `names` also holds the declared name or leading title of each visible
   element. A section-anchored thread's heading and bounded excerpt live on the thread
-  itself (`thread_about`).
+  itself (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, as the message read when the user made it
   (`message_at`). A message read as it now reads keeps its latest rewrite's in
@@ -32,26 +32,18 @@ what an earlier message about the preview was about.
 A message as its thread held it at an earlier place in the log (`message_at`) is
 read here too, for a reader that reports what a rewrite replaced.
 
-`_DELIVERED_EVENT` in `delivery.py` declares each field. A page whose registry
-doesn't load still has its events reported, without the facts that need the
-registry: `says`, `names` and `unsent`.
+`_DELIVERED_EVENT` in `delivery.py` declares each field.
 """
 
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from leaf.log.action_words import ActionWords, anchor_context, revisions_on_disk
-from leaf.log.events import message_reading, rewritten, thread_structure
-from leaf.log.thread_context import (
-    thread_memberships,
-    thread_names,
-    thread_widgets,
-    unsent_at_messages,
-)
+from leaf.log.action_words import ActionWords
+from leaf.log.events import message_reading, rewritten
+from leaf.log.thread_context import unsent_at_messages
 from leaf.records.read_state import content_version
 from leaf.source.registry.kernel import verb_writers
-from leaf.source.revision_artifact import active_enclosing
 
 
 def _subject(event: dict, threads: list[str], by_id: dict[str, dict]) -> dict:
@@ -70,40 +62,14 @@ def _subject(event: dict, threads: list[str], by_id: dict[str, dict]) -> dict:
 class EventFacts:
     """The facts of any events of one page's log, sharing the readings they take.
 
-    Call it with events of `events`, or messages `build_threads` folded from them,
-    for their facts by id. `registry` is the page's active one, or None where it
-    doesn't load. A reader that already holds the log's `thread_memberships`, such as
-    the served state, passes them rather than have them walked again."""
+    Call it with events or folded messages from the page's work reading for
+    their facts by id."""
 
-    def __init__(
-        self,
-        page_dir: Path,
-        events: list[dict],
-        registry: dict | None,
-        memberships: dict[str, list[str]] | None = None,
-    ):
-        self.page_dir = page_dir
-        self.events = events
-        self.registry = registry
-        self.by_id = {event["id"]: event for event in events}
-        if memberships is not None:
-            self._memberships = memberships
-
-    @cached_property
-    def within(self) -> dict:
-        """The active revision's containment, which threads anchored on the page
-        read their widgets by."""
-        return active_enclosing(self.page_dir)
-
-    @cached_property
-    def _memberships(self) -> dict[str, list[str]]:
-        names = thread_names(self.events)
-        return thread_memberships(
-            self.events,
-            names,
-            thread_widgets(thread_structure(self.events), names),
-            self.within,
-        )
+    def __init__(self, page_dir: Path, work):
+        self.work = work
+        self.events = work.events
+        self._words = ActionWords.on_disk(page_dir, self.events, work.registry)
+        self.by_id = self._words.by_id
 
     @cached_property
     def _rewrites(self) -> dict[str, list[dict]]:
@@ -141,48 +107,28 @@ class EventFacts:
                 reading |= rewritten(reading, edit)
         return reading
 
-    @cached_property
-    def _words(self) -> ActionWords | None:
-        # What an element says is a registry's word, and a page whose active layer
-        # does not read is not read for its words at all.
-        if self.registry is None:
-            return None
-        return ActionWords(self.events, self.registry, revisions_on_disk(self.page_dir))
-
-    def thread_about(self, thread: dict) -> dict[str, str] | None:
-        """The heading and bounded excerpt of the section a bare section-anchored
-        thread points at (`action_words.anchor_context`), or None."""
-        return anchor_context(thread)
-
     def __call__(self, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         words = self._words
-        unsent = (
-            unsent_at_messages(
-                self.events,
-                [self.by_id[content_version(event)] for event in inputs],
-                self.within,
-                words.records_unsent,
-            )
-            if words is not None
-            else {}
+        unsent = unsent_at_messages(
+            self.events,
+            [self.by_id[content_version(event)] for event in inputs],
+            self.work.within,
+            self.work.thread,
+            words.records_unsent,
         )
         found = {}
         for event in inputs:
-            threads = self._memberships.get(event["id"], [])
+            threads = self.work.memberships.get(event["id"], [])
             facts: dict[str, Any] = {
                 "subject": _subject(event, threads, self.by_id),
                 "threads": threads,
             }
-            if words is not None and (says := words.says(event)):
+            if says := words.says(event):
                 facts["says"] = says
                 facts["names"] = {
                     identity: words.name(event, identity) for identity in says
                 }
-            if (
-                words is not None
-                and (viewing := event.get("viewing"))
-                and "revision" in event
-            ):
+            if (viewing := event.get("viewing")) and "revision" in event:
                 for identity in viewing:
                     element = words.element(event["revision"], identity)
                     if element is not None and element["name"]:

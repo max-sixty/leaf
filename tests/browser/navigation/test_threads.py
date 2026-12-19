@@ -24,6 +24,7 @@ from render_harness import (
     available_commands,
     command_reference_rows,
     comment_note,
+    copied_text,
     field_press,
     held_frames,
     holding,
@@ -1897,12 +1898,8 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
         "",
     )
     page.locator(".lf-fp-thread-controls .lf-resolve").focus()
-    page.keyboard.press("y")
-    page.wait_for_function(
-        "copied => navigator.clipboard.readText().then((now) => now !== copied)",
-        arg=copied,
-    )
-    assert page.evaluate("navigator.clipboard.readText()") == copied.replace(
+    opening = thread.locator(f'.lf-msg[data-lf-event="{root}"] .lf-msg-link')
+    assert copied_text(opening, lambda: page.keyboard.press("y")) == copied.replace(
         reply, root
     )
 

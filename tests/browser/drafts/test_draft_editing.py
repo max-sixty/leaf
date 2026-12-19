@@ -20,6 +20,7 @@ from render_harness import (
     caret_truthful_probe,
     compare_with,
     consume_browser_errors,
+    copied_text,
     draft_box_parity_diffs,
     draft_control,
     example_media,
@@ -1894,29 +1895,28 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
     draft_control(page, "edit", "note").click()
     editor = page.locator("#note leaf-text")
     expect(editor).to_be_focused()
-    page.keyboard.type(" Typed now")
-    expect(editor).to_have_js_property("value", "Saved words. Typed now")
     copy = page.locator("#note").get_by_role("button", name="Copy Markdown")
-    if route == "pointer":
-        # Typing put the toolbar away; the pointer comes to Copy and rests there, which
-        # brings it back with its presses (draft.css), and presses at once.
-        box = copy.bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        expect(page.locator("#note .lf-draft-tools")).to_have_css(
-            "pointer-events", "auto"
-        )
-        copy.click()
-    elif finger:
-        copy.tap()
-    else:
-        while not copy.evaluate("c => c === document.activeElement"):
-            page.keyboard.press("Tab")
-        page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text == "Saved words. Typed now",
-        failure="Copy never took the words just typed",
-    )
+
+    def type_and_copy():
+        page.keyboard.type(" Typed now")
+        expect(editor).to_have_js_property("value", "Saved words. Typed now")
+        if route == "pointer":
+            # Typing put the toolbar away; the pointer comes to Copy and rests there, which
+            # brings it back with its presses (draft.css), and presses at once.
+            box = copy.bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            expect(page.locator("#note .lf-draft-tools")).to_have_css(
+                "pointer-events", "auto"
+            )
+            copy.click()
+        elif finger:
+            copy.tap()
+        else:
+            while not copy.evaluate("c => c === document.activeElement"):
+                page.keyboard.press("Tab")
+            page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
+
+    assert copied_text(copy, type_and_copy) == "Saved words. Typed now"
 
 
 def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
@@ -1943,12 +1943,9 @@ def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     expect(draft).to_be_focused()
     saved = draft.locator(".lf-draft-body")
     expect(saved).to_contain_text("Second line.")
-    page.keyboard.press("Enter")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text == saved.get_attribute("data-lf-source-words"),
-        failure="Enter on the draft never copied its Markdown",
-    )
+    copy = draft.get_by_role("button", name="Copy Markdown")
+    copied = copied_text(copy, lambda: page.keyboard.press("Enter"))
+    assert copied == saved.get_attribute("data-lf-source-words")
 
 
 def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
@@ -1968,12 +1965,8 @@ def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
     block = page.locator("#note .lf-draft-body pre")
     expect(block).to_have_attribute("tabindex", "0")
     block.focus()
-    page.keyboard.press("Enter")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text.strip() == "print(1)",
-        failure="Enter on the draft's code block never copied just its code",
-    )
+    copy = page.get_by_role("button", name="Copy code", exact=True)
+    assert copied_text(copy, lambda: page.keyboard.press("Enter")).strip() == "print(1)"
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2059,8 +2052,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     expect(draft_control(page, "cancel", "local")).to_be_visible()
     expect(draft.locator("[data-lf-draft-action]:visible")).to_have_count(2)
     copy = draft.get_by_role("button", name="Copy Markdown")
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
+    assert copied_text(copy) == "Unsent `source`."
     draft_control(page, "save", "local").focus()
     with sending(page, "the escape save"):
         page.keyboard.press("Escape")
@@ -2076,8 +2068,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     expect(editor).to_have_js_property("value", "Unsent `source`.")
     page.keyboard.press("Escape")
     expect(draft).to_be_focused()
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
+    assert copied_text(copy) == "Unsent `source`."
     expect(editor).to_have_count(0)
     edits = [
         e["detail"]["value"]

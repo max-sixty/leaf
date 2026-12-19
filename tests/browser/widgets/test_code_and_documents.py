@@ -6,7 +6,7 @@ import re
 
 import pytest
 from in_page import anchors, widget_trips, widgets_code_and_documents
-from interact_support import append_carried_log_record, wait_for
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -15,6 +15,7 @@ from render_harness import (
     ROOT,
     WORDS_RECTS,
     allow_clipboard,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -2394,17 +2395,17 @@ def bracket(temp):
     )
     allow_clipboard(page.context)
 
-    def copies(selector, expected):
-        page.locator(selector).focus()
-        page.keyboard.press("Enter")
-        wait_for(
-            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
-            lambda text: text == expected,
-            failure=f"Enter on {selector} never copied {expected!r}",
-        )
-
-    copies("#hint pre", "bracket(-1)")
-    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
+    page.locator("#hint pre").focus()
+    inner = page.locator(".lf-chrome .lf-code-copy")
+    assert (
+        copied_text(inner, lambda: page.keyboard.press("Enter")).strip()
+        == "bracket(-1)"
+    )
+    page.locator("#walk .lf-code-source").focus()
+    outer = page.locator("#walk .lf-code-bar").get_by_role("button", name="Copy code")
+    assert copied_text(outer, lambda: page.keyboard.press("Enter")).strip() == (
+        'def bracket(temp):\n    return "steel"'
+    )
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):
@@ -2471,8 +2472,7 @@ print("no notes")
     # Copy, the toolbar's last mark, copies the code without the note's words.
     allow_clipboard(page.context)
     page.locator("#walk .lf-code-source").hover()
-    bar.get_by_role("button", name="Copy").click()
-    assert page.evaluate("navigator.clipboard.readText()") == (
+    assert copied_text(bar.get_by_role("button", name="Copy")) == (
         'def bracket(temp):\n    if temp < 0:\n        return "steel"\n    return "cedar"'
     )
     page.reload()

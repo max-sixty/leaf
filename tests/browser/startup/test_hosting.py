@@ -11,6 +11,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     allow_clipboard,
     consume_browser_errors,
+    copied_text,
     hold_routes,
     holding,
     http_error_console,
@@ -130,10 +131,8 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
     expect(about.get_by_label("Session reference", exact=True)).to_have_text(
         "239383829012"
     )
-    about.get_by_role("button", name="Copy Session reference", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text === '239383829012')"
-    )
+    copy = about.get_by_role("button", name="Copy Session reference", exact=True)
+    assert copied_text(copy) == "239383829012"
 
 
 def about_this_page(page):

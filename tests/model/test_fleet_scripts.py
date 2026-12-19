@@ -96,13 +96,17 @@ def test_claude_code_starts_in_a_new_branch_worktree_as_a_session_of_its_own(
     tmp_path: Path,
 ) -> None:
     bin_dir, repo = fakes(tmp_path), repository(tmp_path)
+    # Named by a directory inside it, the repository still gets its worktree beside
+    # the checkout, not inside it.
+    inside = repo / "src"
+    inside.mkdir()
     plugin_bin = tmp_path / ".claude/plugins/cache/market/leaf/1.0/bin"
     identity = {name: "caller" for name in harness_model.IDENTITY_VARIABLES}
     code, result = launch(
         bin_dir,
         {
             "prompt": PROMPT,
-            "repo": str(repo),
+            "repo": str(inside),
             "harness": "claude-code",
             "branch": "fix/flake",
             "model": "haiku",

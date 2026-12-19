@@ -165,8 +165,9 @@ def git(repo: Path, *args: str, env: dict[str, str]):
 
 
 def worktree(repo: Path, branch: str, env: dict[str, str]) -> Path:
-    """The worktree `branch` has in `repo`, made if it has none."""
-    if git(repo, "rev-parse", "--show-toplevel", env=env).returncode:
+    """The worktree `branch` has in `repo`'s repository, made if it has none."""
+    listed = git(repo, "worktree", "list", "--porcelain", env=env)
+    if listed.returncode:
         raise LaunchError(f"{repo} is not a git repository")
     if run(["git", "check-ref-format", "--branch", branch], env).returncode:
         raise LaunchError(f"{branch!r} is not a valid branch name")
@@ -186,15 +187,15 @@ def worktree(repo: Path, branch: str, env: dict[str, str]) -> Path:
         if result.returncode:
             raise failure("wt switch", result)
         return Path(json.loads(result.stdout)["path"])
-    if exists:
-        listed = git(repo, "worktree", "list", "--porcelain", env=env).stdout
-        for block in listed.split("\n\n"):
-            lines = block.splitlines()
-            if f"branch refs/heads/{branch}" in lines:
-                return Path(lines[0].removeprefix("worktree "))
-    path = repo.parent / f"{repo.name}.{branch.replace('/', '-')}"
+    # Each worktree's block, the repository's main checkout first.
+    blocks = [block.splitlines() for block in listed.stdout.strip().split("\n\n")]
+    for lines in blocks:
+        if f"branch refs/heads/{branch}" in lines:
+            return Path(lines[0].removeprefix("worktree "))
+    main = Path(blocks[0][0].removeprefix("worktree "))
+    path = main.parent / f"{main.name}.{branch.replace('/', '-')}"
     added = git(
-        repo,
+        main,
         "worktree",
         "add",
         *([str(path), branch] if exists else ["-b", branch, str(path)]),

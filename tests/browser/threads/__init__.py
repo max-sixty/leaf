@@ -6,7 +6,7 @@ import json
 
 from click.testing import CliRunner
 from in_page import thread_reading
-from interact_support import append_carried_log_record, record_claim
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, record_claim
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -225,9 +225,13 @@ def long_diff_thread(serve, lead=""):
     return url, root
 
 
+# A widget that renders its own tag as one word into its declared shadow tree.
+SHADOW_WORD_MODULE = (WIDGET_FIXTURES / "shadow-word.js").read_text()
+
+
 def _shadow_tree_widget(tag):
-    """A declaration and module for a widget that renders one word into a declared
-    shadow tree."""
+    """A declaration and module for a widget that renders one word, its tag, into a
+    declared shadow tree."""
     declaration = {
         "description": "A project-supplied tree.",
         "attributes": {
@@ -238,39 +242,7 @@ def _shadow_tree_widget(tag):
         "shadow": True,
         "example": f'<{tag} id="example"></{tag}>',
     }
-    module = f"""
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-import {{ shadowStage }} from '/runtime/widget-api.js';
-
-const StageWord = Mount.make(
-  'test/ShadowTreeWidget:{tag}',
-  {{ args: {{}} }},
-  (node) =>
-    Effect.sync(() => {{
-      const host = node.closest('{tag}');
-      if (!host || host.shadowRoot) return Component.noop;
-      const word = document.createElement('span');
-      word.textContent = '{tag}';
-      shadowStage(host, [word]);
-      return Component.noop;
-    }}),
-);
-
-const ShadowTreeWidget = Html.component({{
-  name: 'ShadowTreeWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageWord({{}})))),
-}});
-
-export default defineWidget('{tag}', ShadowTreeWidget);
-"""
-    return declaration, module
+    return declaration, SHADOW_WORD_MODULE
 
 
 PAGE_CHANGE = (
@@ -648,44 +620,7 @@ CAPTURE_PAGE = leaf_page(
 def capture_page(browser, serve, *, touch=False):
     """A scrolled passage with real SVG paint inside a declared shadow widget."""
     declaration, _ = _shadow_tree_widget("lf-capture-art")
-    module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageArt = Mount.make(
-  'test/CaptureArtStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-capture-art');
-      if (!host || host.shadowRoot) return Component.noop;
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('width', '160');
-      svg.setAttribute('height', '100');
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('width', '160');
-      rect.setAttribute('height', '100');
-      rect.setAttribute('fill', 'rgb(30,80,240)');
-      svg.append(rect);
-      shadowStage(host, [svg]);
-      return Component.noop;
-    }),
-);
-
-const CaptureArt = Html.component({
-  name: 'CaptureArt',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
-});
-
-export default defineWidget('lf-capture-art', CaptureArt);
-"""
+    module = (WIDGET_FIXTURES / "capture-art.js").read_text()
     context = browser.new_context(
         viewport={"width": 390 if touch else 1200, "height": 844 if touch else 900},
         has_touch=touch,

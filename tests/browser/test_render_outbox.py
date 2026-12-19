@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from in_page import adopted_state, focus, gestures, render_outbox
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -1463,52 +1464,7 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
     declarations["lf-column"]["owners"].append("lf-outer-board")
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-outer-board.js").write_text(
-        """import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const syncColumns = (state) => {
-  const value = state?.move?.value ?? {};
-  for (const [id, order] of Object.entries(value)) {
-    const column = document.getElementById(id);
-    if (!column) continue;
-    for (const cardId of order) {
-      const card = document.getElementById(cardId);
-      if (card && card.parentElement !== column) column.append(card);
-    }
-  }
-};
-
-const SyncColumns = Mount.make(
-  "test/OuterBoardSync",
-  { args: { state: Schema.Any } },
-  (_node, initial, changes) =>
-    Effect.sync(() => syncColumns(initial.state)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-          Effect.sync(() => syncColumns(state)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const OuterBoard = Html.component({
-  name: "OuterBoard",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(SyncColumns({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget("lf-outer-board", OuterBoard);
-"""
+        (WIDGET_FIXTURES / "outer-board.js").read_text()
     )
     nested = leaf_page(
         "nested owners",
@@ -2927,81 +2883,15 @@ def _serve_preparing_thread(serve, page=SUGGESTION_PAGE):
             }
         },
         layer_widgets={
-            "lf-preparation.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
-
-const Prepare = Mount.make(
-  'test/Preparation',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-preparation');
-      if (!host) return Component.noop;
-      host.dispatchEvent(new PendingTaskEvent(fetch('/preparation-content').then(() => {
-        host.dataset.ready = 'yes';
-      })));
-      return Component.noop;
-    }),
-);
-
-const Preparation = Html.component({
-  name: 'Preparation',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(Prepare({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-preparation', Preparation);
-"""
+            "lf-preparation.js": (
+                WIDGET_FIXTURES / "pending-preparation.js"
+            ).read_text()
         },
     )
 
 
-# A feed bound to page data whose view stands busy over each value it hasn't drawn
-# until `/feed-hold` answers, so the data's delivery, and with it the application of
-# the reading that brings the value, waits on it (effect-widget.js, `Busy`).
-HOLDING_FEED_MODULE = """
-import { Html, Mount, Schema, UiSchema, Effect } from '/vendor/effect-ui.js';
-import { Busy, defineWidget, drawRoot, widgetProps } from '/runtime/effect-widget.js';
-
-const Fetch = Mount.make('test/HoldFeed', { args: { value: Schema.String } }, () =>
-  Effect.promise(() => fetch('/feed-hold')));
-const FeedMessage = UiSchema.TaggedEnum({ Drew: { value: Schema.String } });
-const Feed = Html.component({
-  name: 'HoldingFeed',
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
-  model: Schema.Struct({ drawn: Schema.String }),
-  message: FeedMessage,
-}).make({
-  init: ($) => ({ drawn: JSON.stringify($.props.value ?? null) }),
-  update: { Drew: ($, { value }) => $.evolve({ drawn: () => value }) },
-  view: (h, model) => {
-    const value = JSON.stringify(h.props.value ?? null);
-    const waiting = value !== model.drawn;
-    return drawRoot(h, (root) => root.children(
-      h.output.children(model.drawn),
-      waiting
-        ? h.span.key(value).onMount(
-            Fetch({ value }).pipe(Mount.map(() => FeedMessage.Drew({ value }))),
-          )
-        : null,
-      waiting ? Busy(h, { key: value }) : null,
-    ));
-  },
-});
-
-export default defineWidget('lf-feed', Feed);
-"""
+# A feed whose view holds each new value's drawing until `/feed-hold` answers.
+HOLDING_FEED_MODULE = (WIDGET_FIXTURES / "holding-feed.js").read_text()
 
 
 def _serve_holding_data(serve):

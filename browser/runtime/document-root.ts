@@ -84,8 +84,17 @@ import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
-import { CaptureArea } from "./annotations/composing/capture-area.js";
-import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
+import {
+  CaptureArea,
+  captureAreaCommands,
+  type CapturePage,
+} from "./annotations/composing/capture-area.js";
+import {
+  MarginReactions,
+  marginReactionCommands,
+  type MarginReactionsHost,
+  RaisedReactions,
+} from "./annotations/reactions.js";
 import type { OpenThread } from "./host/leaf-services.js";
 import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -724,14 +733,24 @@ export const pageInputsLayer = Layer.mergeAll(
 );
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`, and the port of a
- *  live sample's `connection`), then removes what the body held as parsed (the source
- *  template, and where an early fault revealed it, the locked copy of the authored
- *  content and the notice of the fault), and reloads if the root fails. `authored` is
- *  what the document delivery wrote says of its `lang`, `dir` and title. */
+ *  complete context once with the root's own Layers (`pageInputsLayer`, the Commands of
+ *  the chrome's views, and the port of a live sample's `connection`), then removes what
+ *  the body held as parsed (the source template, and where an early fault revealed it,
+ *  the locked copy of the authored content and the notice of the fault), and reloads if
+ *  the root fails. `rootLayer`'s type names each service those Layers need beyond the
+ *  document's registry, so a page whose application leaves one out fails to type-check
+ *  where it calls this. `authored` is what the document delivery wrote says of its
+ *  `lang`, `dir` and title. */
 export async function mountDocument<A>(
   rootLayer: Layer.Layer<
-    Errors | PressMapItem | OpenThread | RespondTo | A,
+    | Errors
+    | Notifications
+    | PressMapItem
+    | OpenThread
+    | RespondTo
+    | MarginReactionsHost
+    | CapturePage
+    | A,
     never,
     AtomRegistry.AtomRegistry
   >,
@@ -760,6 +779,8 @@ export async function mountDocument<A>(
         reportAboutErrorLayer,
         tellStatusLayer,
         commandReferenceLayer,
+        marginReactionCommands,
+        captureAreaCommands,
         pageInputsLayer,
         hostedSampleLayer(connection?.port),
       ).pipe(Layer.provideMerge(rootLayer)),

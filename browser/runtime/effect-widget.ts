@@ -22,7 +22,7 @@ import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
 import { registerContribution } from "./features/contributions.js";
-import type { LeafServices } from "./host/leaf-services.js";
+import type { LeafServices, PressMark } from "./host/leaf-services.js";
 import {
   FailureBeside,
   failWidget,
@@ -726,9 +726,11 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
 // ---------- `defineWidget` ----------
 
 /** All requirements a `defineWidget` component may declare: Leaf's provided services,
- *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+ *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
+ *  `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
 type WidgetRequirements =
   | LeafServices
+  | PressMark
   | AtomRegistry.AtomRegistry
   | Component.Shared.Any;
 

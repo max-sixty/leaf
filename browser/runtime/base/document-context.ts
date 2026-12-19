@@ -93,10 +93,11 @@ export const captureDocumentEntry = (doc: Document): DocumentEntry | null => {
   return isEntryOpen(entry) ? entry : null;
 };
 
-/** Open `doc`'s single composition-root Scope with `layer` before mounting. */
-export function openDocumentLayer<A, R = never>(
+/** Open `doc`'s single composition-root Scope with `layer` before mounting. `layer` may
+ *  need only the document's registry, so whatever else it needs is a type error here. */
+export function openDocumentLayer<A>(
   doc: Document,
-  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
+  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable,
   memoMap: Layer.MemoMap,
 ): Context.Context<AtomRegistry.AtomRegistry | A> {

@@ -825,6 +825,39 @@ def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serv
     expect(page.locator("leaf-text")).not_to_be_focused()
 
 
+FIELD_PAGE = leaf_page(
+    "a suggestion beside a field",
+    """
+<h1 id="h">Feeder notes</h1>
+<p id="replace">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<p><label>Feeder <input id="feeder" type="text"></label></p>
+""",
+)
+
+
+def test_focus_entering_a_field_puts_the_margin_s_reactions_away_and_stays(
+    browser, serve
+):
+    """Focus that enters a box taking letters while the margin's reactions stand, as a
+    page's script moving it there, puts them away as Escape does, so the user's typing
+    goes into the box rather than choosing a reaction. They went there, so they stay."""
+    page = open_page(browser, serve(FIELD_PAGE))
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    focus_item(page, "#sug-refill")
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    field = page.locator("#feeder")
+    field.focus()
+    expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
+    expect(field).to_be_focused()
+    page.keyboard.type("12")
+    expect(field).to_have_value("12")
+
+
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
     """A target whose reactions were raised can be decided from Page Map, and the
     decision leaves none of the reactions' temporary choices behind."""

@@ -726,7 +726,9 @@ export function HoldReading                                         (
 // ---------- `defineWidget` ----------
 
 /** All requirements a `defineWidget` component may declare: Leaf's provided services,
- *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+ *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
+ *  `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+
 
 
 

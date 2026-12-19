@@ -1269,7 +1269,7 @@ export function declareCommandReference({
     key: "keyboard",
     rank: PAGE_CONTROL_RANK.keyboard,
     label: "Keyboard shortcuts",
-    shortcut: ["?"],
+    keysOf: open.command,
     group: "page",
     press: (held) => {
       const door = focused(readAtom);

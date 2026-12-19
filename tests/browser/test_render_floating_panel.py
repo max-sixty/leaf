@@ -5394,8 +5394,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
 
 def test_versions_travel_opens_in_the_panel(browser, serve):
     """Version travel opens Versions over the leaf's menu, whatever route asks for it:
-    the menu's row, which names the key as keys, apart from its value, and that key.
-    It lists each version with its note, marks the one shown, and travels to another."""
+    the menu's row, which names the key as keys, apart from its value, once focus
+    leaves the menu's search, and that key. It lists each version with its note, marks
+    the one shown, and travels to another."""
     url = serve(LONG_PAGE)
     stamp_page(
         serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "two"
@@ -5405,6 +5406,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="versions"]')
     expect(row.locator(".lf-fp-value")).to_have_text(re.compile(r"^v\d+$"))
+    page.keyboard.press("Shift+Tab")
     keys = row.locator(".lf-binding-sequence")
     expect(keys.locator("kbd.lf-key-badge")).to_have_text(["g", "V"])
     expect(keys).to_have_attribute("aria-label", "g then V")

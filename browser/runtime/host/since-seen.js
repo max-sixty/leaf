@@ -35,11 +35,12 @@
    something to call up, in a notice that passes like the others. Rejected: holding the
    notice and its press until the user's next input, as an Undo's is held, which held
    the panel's seat for the agent's status until the user acted. The count waits until
-   every region of the page has presented (state/semantic-state.js,
-   `whenApplicationPresented`), as a load does before it marks the page presented
-   (leaf.js, `presentPage`), so the comparison it runs (features/version.js,
-   `changesSince`) stays off the path to first showing the page; on a return it waits
-   for any widget still drawing.
+   the page has first shown (readings/presentation.js, `afterPresentation`), so the
+   comparison it runs (features/version.js, `changesSince`), a fetch of the version's
+   reading and a diff, never delays that first showing. On a page already shown, a
+   return counts at once, even while a widget or a task the page announced is still
+   drawing. On a load, the page's arrival, its landing on the URL's fragment included,
+   doesn't wait for the count.
 
    Versions names the version the user last saw "last seen" while the page holds
    changes since then, and opens on it, else on the newest older version (features/version-picker.js,
@@ -67,7 +68,8 @@ import {
 } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { ServerClient } from "../transport/server-client.js";
-import { whenApplicationPresented } from "../state/semantic-state.js";
+import { pagePresented } from "../base/page-paint.js";
+import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
@@ -157,7 +159,8 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
           comparableAt(since.revision, get(runtimeAtoms.revision));
         runTell(
           Effect.gen(function* () {
-            yield* Effect.promise(() => whenApplicationPresented());
+            if (!pagePresented())
+              yield* Effect.promise(() => afterPresentation(() => undefined));
             if (!holds(read)) return;
             const n = yield* changesSince(revisionBase(since));
             if (n && holds(read))

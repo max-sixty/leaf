@@ -88,6 +88,7 @@ import {
 
 
 
+
 } from "./margin-rail.js";
 import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -111,10 +112,10 @@ import { standHome,                             } from "./margin-carriers.js";
 import { foldedRowsAtom } from "./pin-seating.js";
 
 import {
+  askedFocus,
   contributionControlShown,
   contributionEntryRecord,
   contributionEntrySource,
-  placeOnSurface,
   pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {
@@ -643,6 +644,32 @@ export function createMarginProjection({
             : thread;
       return { ...reading, opener };
     }).pipe(Atom.withEquality(sameRowReading)),
+  );
+
+  // Where the rail shows the control a contribution's asked focus names
+  // (features/contribution-controls.js, `askedFocus`): the row whose draw shows it, while
+  // it does, which the rail lands as the draw commits (margin-rail.js, `asked`). So an
+  // option a closed group hides takes the user once a draw opens the group.
+  const askedOnRail = Atom.make((get)                  => {
+    const asked = get(askedFocus);
+    if (!asked) return null;
+    const { offered, key } = asked.ask;
+    const id = controlId({ owner: offered.key, key });
+    const rail = get(railAtom);
+    for (const row of rail.keys) {
+      if (!rail.byKey.get(row)?.offers.some((offer) => offer.source() === offered))
+        continue;
+      const reading = get(rowReading(row));
+      const faces = reading && rowFaces(reading);
+      if (faces && (faces.direct.includes(id) || faces.options.includes(id)))
+        return { ask: asked.ask, row };
+    }
+    return null;
+  }).pipe(
+    Atom.withEquality(
+      (a                 , b                 ) =>
+        a === b || (a !== null && b !== null && a.ask === b.ask && a.row === b.row),
+    ),
   );
 
   const railRows = Atom.make((get) => {
@@ -1880,6 +1907,15 @@ export function createMarginProjection({
     homesDrawn,
     standHome,
     landing: landingFor,
+    asked: askedOnRail,
+    // The margin puts the user on a contributed control by revealing the pin a hidden
+    // annotation layer hides; a landing on a row its draw just made, which stays
+    // unpainted until layout gives it a place, lays that row out first.
+    placeControl: (control, cause) => {
+      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
+        layoutMarginRows();
+      return roving.focusForNavigation(control, cause);
+    },
     mountRail: (toolbar, nav) => {
       railNav = nav;
       mountMarginLayer(toolbar, nav);
@@ -2127,14 +2163,6 @@ export function createMarginProjection({
   const chrome                   = card.chrome(drawnRail.MarginRail, follows);
 
   function mount() {
-    // The margin puts the user on a contributed control by revealing the pin a hidden
-    // annotation layer hides; a focus landing on a row its draw just made, which stays
-    // unpainted until layout gives it a place, lays that row out first.
-    placeOnSurface("margin", (control, cause) => {
-      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
-        layoutMarginRows();
-      return roving.focusForNavigation(control, cause);
-    });
     document.addEventListener(MARGIN_LAYOUT, () => {
       roving.noteRowsChanged();
       accompanyShownRow();

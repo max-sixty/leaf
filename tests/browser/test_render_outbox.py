@@ -39,7 +39,6 @@ from render_harness import (
     REPLAYED_PAGE,
     SETTLED_PAGE,
     CutOff,
-    Traffic,
     _traffic,
     available_commands,
     await_browser_errors,
@@ -1808,7 +1807,6 @@ def test_widget_actions_wait_for_the_first_complete_read(
 ):
     """A widget cannot decide from authored state alone while history is unavailable."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.lf_traffic = Traffic(page)
     cut = CutOff().hold(page)
     page.goto(serve(source), wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
@@ -1834,7 +1832,6 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     "Connection and Effect lifetimes"), so that read is let through and every later one is
     held until the undo is in the log."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.lf_traffic = Traffic(page)
     cut = CutOff(lets_through=1).hold(page)
     page.goto(serve(SUGGESTION_PAGE), wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")

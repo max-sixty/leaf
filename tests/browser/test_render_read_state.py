@@ -28,7 +28,6 @@ from render_harness import (
     consume_browser_errors,
     expect_preview_words,
     fetch_whole_state,
-    heard_back,
     holding,
     http_error_console,
     open_page,
@@ -92,9 +91,9 @@ def test_opening_threads_acknowledges_the_first_visible_answer(
     try:
         open_panel_thread(page, root)
         assert arrived.wait(STATED_TIMEOUT), "opening the thread sent no read"
-        on_the_wire = _traffic(page).read()
+        on_the_wire = _traffic(page)
         assert on_the_wire.pending == []
-        assert not heard_back(on_the_wire)
+        assert not on_the_wire.heardBack
     finally:
         release.set()
     round_trip(page)
@@ -516,10 +515,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
     message = card.locator(f'.lf-msg[data-lf-message="{root}"]')
     expect(message).not_to_have_class(re.compile(r"(^|\s)lf-unread(\s|$)"))
     expect(message.locator(".lf-msg-sending")).to_have_count(0)
-    assert (
-        json.loads(page.locator("html").get_attribute("data-lf-traffic"))["pending"]
-        == []
-    )
+    assert _traffic(page).pending == []
     assert render_read_state.unresolved(page) == 0
 
     # Resolving from the thread's view moves the user on to Threads, so the message

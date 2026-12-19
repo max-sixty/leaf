@@ -189,17 +189,19 @@ have landed. "Completed items" below lists the PRs.
        caller's context (`readings/effect-root.ts`), so a page whose application leaves
        out a service any view, Command or widget under the root needs fails to
        type-check at `mountDocument`, as leaving out `chromeCommands`, `SettleThreads`
-       from the panel view's Layer, or that whole Layer, does. A widget may ask only
-       what `WidgetRequirements` names (`effect-widget.ts`). A Feature's implementation
-       may leave to the tree what the tree holds (`TreeProvided`), and the entry module
-       picks each Feature's implementation for the page: the overlay's margin or none
-       (`annotations/margin-chrome.ts`), and Leaf's icon or an export's hidden one. Only
-       a package reader's parts take the document's context outside the tree
-       (`mountChrome`). It deleted `mountRoot`'s cast, `mountDocument`'s hand-kept list,
-       the casts and annotations that dropped requirements (`contents`, `drawRoot`,
-       `drawNodes`, `drawSource`, `withKeys`, `BlockControls`, `clockWords`, `tooltip`
-       and the panel's and packages' views), and the chrome's and the authored drawer's
-       branches on the page's mode.
+       from the panel view's Layer, that whole Layer, or Leaf's services from a widget's
+       seat does. A widget may ask only what `WidgetRequirements` names
+       (`effect-widget.ts`), and its seat names those its own Layer provides
+       (`SeatedWidget`, `host/widget-seat.ts`). A Feature's implementation may leave to
+       the tree only what the authored nodes it draws ask and shared state
+       (`TreeProvided`), and the entry module picks each Feature's implementation for the
+       page: the overlay's margin or none (`annotations/margin-chrome.ts`), and Leaf's
+       icon or an export's hidden one. Only a package reader's parts take the
+       document's context outside the tree (`mountChrome`). It deleted `mountRoot`'s
+       cast, `mountDocument`'s hand-kept list, the casts and annotations that dropped
+       requirements (`contents`, `drawRoot`, `drawNodes`, `drawSource`, `withKeys`,
+       `BlockControls`, `clockWords`, `tooltip` and the panel's and packages' views),
+       and the chrome's and the authored drawer's branches on the page's mode.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

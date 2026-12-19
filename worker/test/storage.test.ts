@@ -391,10 +391,7 @@ describe("durable website page records", () => {
         const publication = page("/", []);
         for (const [path, body] of [
           ["api/drafts", captured],
-          [
-            "api/news",
-            { reading: "r1", pages: null, drafts: { store: "store-1", version: 1 } },
-          ],
+          ["api/news", { reading: "r1", drafts: { store: "store-1", version: 1 } }],
         ] as const)
           publication.responses[path] = {
             headers,
@@ -420,7 +417,6 @@ describe("durable website page records", () => {
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
       expect(await (await get("api/news"))!.json<ServedNewsResponse>()).toEqual({
         reading: "r1",
-        pages: null,
         drafts: { store: "store-1", version: 3 },
       });
       // A page whose only write is a draft has no saved document to serve, and its

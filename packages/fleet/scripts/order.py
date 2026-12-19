@@ -36,7 +36,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -63,8 +62,6 @@ agent is working now, which the row shows and which changes without a new order.
 
 Return every row exactly once."""
 
-# How often `watch` reads the rows.
-POLL_SECONDS = 3
 MAX_LISTED = 4
 
 
@@ -134,10 +131,14 @@ def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
     return entry, pages
 
 
-def fetch(url: str, path: str):
-    """`path` on the Fleet server at `url`, read with the key its URL carries."""
+def fetch(url: str, path: str, **query: str):
+    """`path` on the Fleet server at `url`, read with the key its URL carries and
+    `query`."""
     parsed = urllib.parse.urlsplit(url)
-    address = urllib.parse.urlunsplit(parsed._replace(path=path, fragment=""))
+    params = urllib.parse.parse_qsl(parsed.query) + list(query.items())
+    address = urllib.parse.urlunsplit(
+        parsed._replace(path=path, query=urllib.parse.urlencode(params), fragment="")
+    )
     with urllib.request.urlopen(address) as response:
         return json.load(response)
 
@@ -256,7 +257,8 @@ def cmd_rows(page: Path) -> None:
     previous = source.get("value", {}).get("order")
     rank = {entry["page_key"]: index for index, entry in enumerate(previous or [])}
     rows = sorted(
-        fetch(url, "/api/pages"), key=lambda row: rank.get(row["page_key"], len(rank))
+        fetch(url, "/api/pages")["pages"],
+        key=lambda row: rank.get(row["page_key"], len(rank)),
     )
     print(order_request(rows, previous, datetime.datetime.now(datetime.UTC)))
     state = read_state(page)
@@ -337,8 +339,11 @@ def cmd_watch(page: Path) -> None:
         p["url"] for p in pages if holder and p["claim_session"] == holder and p["url"]
     }
     read = read_state(page).get("read", {})
+    reading = ""
     while True:
-        rows = fetch(entry["url"], "/api/pages")
+        # The server answers once the rows' reading is no longer `reading`.
+        listing = fetch(entry["url"], "/api/pages", after=reading)
+        reading, rows = listing["reading"], listing["pages"]
         own = {row["page_key"] for row in rows if row["url"] in own_urls}
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
@@ -352,7 +357,6 @@ def cmd_watch(page: Path) -> None:
                 title = row["title"] if row else titles.get(key, "a row gone since")
                 print(f"- {title}: {what_changed(read.get(key), row)}")
             return
-        time.sleep(POLL_SECONDS)
 
 
 def cmd_keep(page: Path) -> None:

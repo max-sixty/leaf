@@ -102,7 +102,8 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
 
     def run_leaf(*arguments, stdin=None):
         result = leaf(*arguments, input=stdin)
-        assert result.exit_code == 0, result.output
+        if result.exit_code != 0:
+            raise SystemExit(result.output)
         return result.output
 
     monkeypatch.setattr(order, "leaf", run_leaf)
@@ -123,7 +124,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         say({"kind": "read", "author": "user", "messages": reading})
 
     def changed():
-        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")
+        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")["pages"]
         return order.changed_rows(order.read_state(fleet)["read"], rows, set())
 
     try:
@@ -136,6 +137,11 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"order": answer})))
         order.main(["set", str(fleet)])
         assert capsys.readouterr().out == "1. Neighbor | FYI only\n"
+        # A blank reason is refused, so the agent hears of it.
+        blank = {"order": [{"row": 1, "why": " "}]}
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(blank)))
+        with pytest.raises(SystemExit, match="fleet-order"):
+            order.main(["set", str(fleet)])
         # The next listing reads the order the page publishes.
         order.cmd_rows(fleet)
         listing = capsys.readouterr().out
@@ -183,7 +189,9 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     entry = {"page": str(page), "url": f"{ORIGIN}/?t=key", "claim_session": "holder"}
     mine = {"page": "/pages/mine", "url": rows[0]["url"], "claim_session": "holder"}
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (entry, [entry, mine]))
-    monkeypatch.setattr(order, "fetch", lambda _url, _path: rows)
+    monkeypatch.setattr(
+        order, "fetch", lambda _url, _path, after: {"reading": "r1", "pages": rows}
+    )
     order.cmd_watch(page)
     assert capsys.readouterr().out == (
         "What waits on the user changed since your last order:\n"

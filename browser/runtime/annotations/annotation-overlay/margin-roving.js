@@ -46,11 +46,12 @@ import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
 
+  outOfWindow,
   seenRect,
   shownWindow,
   watchRoom,
 } from "../../dom/geometry.js";
-import { alreadyShown } from "../../readings/landing-scroll.js";
+import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
 import { capitalized } from "../../lib/words.js";
 
 
@@ -79,6 +80,7 @@ export function createMarginRoving({
   rows,
   row: rowNamed,
   rowOf,
+  entryPlace,
   optionsOpen,
   expandedOptions,
   hasEntries,
@@ -87,6 +89,7 @@ export function createMarginRoving({
   onEnterCluster,
   onLeaveCluster,
 }
+
 
 
 
@@ -332,6 +335,10 @@ export function createMarginRoving({
     left                ,
   ) {
     onEnterCluster();
+    // With no row in view, Tab reaches the nearest one. Firefox doesn't reveal
+    // a control in a fixed carrier anchored to the page, so bring in its subject.
+    if (cause === "step" && outOfWindow(node.getBoundingClientRect()))
+      scrollIntoView(entryPlace(row.entry), { block: "center" });
     const control = node.closest(".lf-margin-entry");
     if (
       !(cause === "step" || (cause === "move" && !pressLed())) ||

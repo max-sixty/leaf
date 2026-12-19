@@ -1,47 +1,51 @@
 /* Compiled from live-pages.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now (`readLivePages`).
 
    The list is the machine's, not the page's, so it travels apart from the page's
-   state: `/api/pages` answers it, and nothing this page reads waits for it or agrees
-   with it. Each news look names the list's reading beside the page's own
-   (state-feed.js, `hearPages`). This service fetches `/api/pages` only while a reactive
-   reader holds `watched` and the reading differs from the one last asked for; while
-   unwatched, it retains the latest reading so the first reader fetches at once without
-   waiting for the next news look. So another page's change re-reads this list alone, and
-   never this page's state. Until the list has been read, a reader gets `null` rather
-   than an empty list, so it can say the pages are loading rather than that none are
-   live. */
-import {
-  Atom,
-  AtomRegistry,
-  Context,
-  Effect,
-  FiberHandle,
-  HttpClient,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
+   state, and nothing this page reads waits for it or agrees with it. While a reactive
+   reader holds `watched` and the tab shows, this service keeps one
+   `/api/pages?after=<reading>` request out, naming the reading of the list it holds.
+   The server answers once the list's reading differs from that one, or with the list
+   unchanged after a bounded wait (http_routes.py, `pages_route`), and the service
+   publishes the answer and asks again. So another page's change reaches this list as
+   soon as that page's server writes its listing, and never makes this page read its
+   own state again.
+
+   The request out holds one of the six connections a browser opens to an origin over
+   HTTP/1.1. A hidden tab ends it and asks again once shown, as the news does
+   (state-feed.js). A page whose session isn't active asks nothing, since a public
+   website visitor's page has no server until they act. An export has no server to ask.
+   A live sample's server lists no other page, and a request held in each sample would
+   take its host's connections, so a sample asks nothing either. Without a reactive
+   reader the service ends its request and drops the list. Until the list has been
+   read, a reader gets `null` rather than an empty list, so it can say the pages are
+   loading rather than that none are live. A failed request asks again after
+   `RETRY_MS`, and the list stands meanwhile.
+
+   An alternative is for a framed page to send its new counts to the page framing it,
+   over the same frame bridge that returns focus to the framing page when the user
+   presses Escape (base/embed-host.js; Fleet's side is
+   packages/fleet/widgets/stage.js). That route is more direct, since the framed page
+   tells the framing page itself and no server stands between them. But the count
+   would then have two sources, this list and the framed page, and the framing page
+   would need ordered updates to tell which is newer. If this list proves slow in use,
+   that route is worth trying. */
+import { Atom, AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { inSample } from "../base/sample-port.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig } from "../state/context.js";
-import { executeHttp } from "../transport/http.js";
+import { ServerClient } from "../transport/server-client.js";
 
 
+// The list held, in title order (presence.py), with the reading that names it. Before
+// the first answer there is no list, and the reading names none, which no list's
+// reading equals, so the first request is answered at once; an answer naming the
+// reading already held changes nothing.
 
-
-
-
-
-
-class PagesReadError extends Schema.TaggedError
-
-
- ()("PagesReadError", {
-  message: Schema.String,
-}) {}
-
-const NONE                      = Object.freeze([]);
-// The live neighbours, in title order (presence.py), or null until read.
-const neighbours = createStateAtom                            (null);
+const UNREAD       = Object.freeze({ reading: "", pages: null });
+const held = createStateAtom      (UNREAD, {
+  equals: (before, after) => before.reading === after.reading,
+});
 const syncs = new Set            ();
 
 // Mounted only while a reactive reader follows it; Effect deletes the node before its
@@ -50,92 +54,73 @@ const watched = Atom.make((get) => {
   for (const sync of syncs) sync();
   get.addFinalizer(() => {
     for (const sync of syncs) sync();
-    neighbours.set(null);
+    held.set(UNREAD);
   });
 });
 
 /** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`),
  *  or null until the list has been read. One-shot reads (`readAtom`, lacking
  *  `addFinalizer` as in `followKeys`) return the list already held without starting a
- *  fetch. */
+ *  request. */
 export const readLivePages = (get          ) => {
   if ("addFinalizer" in get) get(watched);
-  return get(neighbours.atom);
+  return get(held.atom).pages;
 };
 
-export class LivePages extends Context.Service                             ()(
-  "leaf/LivePages",
-) {
-  static          layer = Layer.effect(
-    LivePages,
-    Effect.gen(function* () {
-      const config = yield* DocumentConfig;
-      const httpClient = yield* HttpClient.HttpClient;
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const runPages = yield* FiberHandle.makeRuntime                    ().pipe(
-        Effect.map(unhandledRunner),
-      );
-      let heard                           ;
-      // Cleared on failure or unwatch so the next look or subscriber fetches again.
-      let asked                    ;
+// How long a failed request waits before asking again, as a failed news look waits for
+// the feed's next tick (state-feed.js, `TICK_MS`).
+const RETRY_MS = 2000;
 
-      // Interrupting the fiber aborts its fetch signal before or during JSON parsing
-      // and skips the failure handler, so a read superseded by a newer reading neither
-      // writes stale rows nor clears `asked`.
-      const readPages                      = Effect.suspend(() =>
-        executeHttp(config.pageUrl("api/pages"), {}, (response) =>
-          Effect.gen(function* () {
-            if (!response.ok) {
-              return yield* new PagesReadError({
-                message: `pages returned HTTP ${response.status}`,
-              });
-            }
-            return (yield* Effect.tryPromise(() =>
-              response.json(),
-            ))                       ;
-          }),
+export const livePagesLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const config = yield* DocumentConfig;
+    if (config.offlineInteractive || inSample) return;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const serverClient = yield* ServerClient;
+    const runFollow = yield* FiberHandle.makeRuntime                    ().pipe(
+      Effect.map(unhandledRunner),
+    );
+
+    // Interrupting the fiber aborts the request out, before or during JSON parsing, and
+    // skips the failure handler, so a request the tab ended publishes nothing. An answer
+    // from a server running another runtime fails, and the tab reloads (server-client.js).
+    const ask                      = Effect.suspend(() =>
+      serverClient.requestJsonEffect                     (
+        config.pageUrl(`api/pages?after=${held.peek().reading}`),
+        {},
+        "the other live pages",
+      ),
+    ).pipe(
+      Effect.flatMap(({ reading, pages }) =>
+        Effect.sync(() =>
+          held.set(Object.freeze({ reading, pages: Object.freeze(pages) })),
         ),
-      ).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.tap((pages) =>
-          Effect.sync(() => {
-            neighbours.set(Object.freeze(pages));
-          }),
-        ),
-        Effect.catch(() =>
-          Effect.sync(() => {
-            asked = undefined;
-          }),
-        ),
-      );
+      ),
+      Effect.asVoid,
+      Effect.catch(() => Effect.sleep(RETRY_MS)),
+    );
 
-      const sync = () => {
-        const want =
-          typeof heard === "string" && registry.getNodes().has(watched)
-            ? heard
-            : undefined;
-        if (heard === null) neighbours.set(NONE);
-        if (want === asked) return;
-        asked = want;
-        runPages(want === undefined ? Effect.void : readPages);
-      };
+    let following = false;
+    const sync = () => {
+      const follow =
+        registry.getNodes().has(watched) &&
+        document.visibilityState !== "hidden" &&
+        serverClient.sessionIsActive();
+      if (follow === following) return;
+      following = follow;
+      runFollow(follow ? Effect.forever(ask) : Effect.void);
+    };
 
-      /** Record a news look's token, null for none live, or undefined when the look heard
-       *  nothing (ending any read still out as the feed does in `abandonReads`, while
-       *  leaving the list standing). */
-      const hearPagesFn = (next                           ) => {
-        heard = next;
-        sync();
-      };
-
-      syncs.add(sync);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          syncs.delete(sync);
-          neighbours.set(null);
-        }),
-      );
-      return { hearPages: hearPagesFn };
-    }),
-  );
-}
+    syncs.add(sync);
+    document.addEventListener("visibilitychange", sync);
+    const stopActive = serverClient.onSessionActive(sync);
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        syncs.delete(sync);
+        document.removeEventListener("visibilitychange", sync);
+        stopActive();
+        held.set(UNREAD);
+      }),
+    );
+  }),
+);

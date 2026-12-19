@@ -3942,15 +3942,19 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
 
 
 def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
-    """Reloads Fleet reading `pages` as the machine's other live pages, which it reads
-    once its news names a listing (state-feed.js, `hearPages`)."""
+    """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
+    answers the page's first request for the list and holds each later one, as the
+    server holds a request until the list changes (host/live-pages.js)."""
 
-    def news_names_listing(route):
-        response = route.fetch()
-        route.fulfill(response=response, json=response.json() | {"pages": "fixture"})
+    held = []
 
-    page.route("**/api/news*", news_names_listing)
-    page.route("**/api/pages*", lambda route: route.fulfill(json=pages))
+    def listing(route):
+        if "after=fixture" in route.request.url:
+            held.append(route)
+        else:
+            route.fulfill(json={"reading": "fixture", "pages": pages})
+
+    page.route("**/api/pages*", listing)
     page.route(
         "**/fleet-listing/**",
         lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),

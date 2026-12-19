@@ -461,6 +461,14 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      # Firefox needs an audio output to play recordings. On a runner without
+      # speakers, PulseAudio supplies a virtual output. Keep it alive until the
+      # media tests run, which can be hours after setup.
+      - name: Start audio output for Firefox
+        run: |
+          sudo timeout 10m apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails
       # pytest's own write partway through the run (BlockingIOError). The log's end,

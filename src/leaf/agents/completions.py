@@ -5,9 +5,9 @@ own model client and credentials and hands the reply back.
 A page server can't reach the module or extension directly, so each request is a
 record among the session's own files in the state home (`session_file`). The page
 server writes the record, reads it again every `POLL_S` until the reply is in it
-or its deadline passes, and then removes it (`ask`). It polls because a page
-server holds no native filesystem subscription (`file_changes`), and a request
-lasts only as long as the model takes.
+or its deadline passes, and then removes it (`ask`). It polls rather than
+subscribing to the record (`file_changes`), since a page server is a process per
+page and a request lasts only as long as the model takes.
 
 The session's pages follower (`hooks.cmd_pages`) waits on the session's records
 (`watch`), and lists each request as soon as it is written, as an instruction to

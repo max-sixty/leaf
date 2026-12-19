@@ -420,7 +420,7 @@ const BlockControl = Html.component({
       h,
       words.role,
       kind === "code"
-        ? Html.classNames("lf-code-copy", shown && "lf-code-copy-focused")
+        ? "lf-code-copy"
         : Html.classNames(
             "lf-heading-link",
             shown && "lf-heading-link-shown",

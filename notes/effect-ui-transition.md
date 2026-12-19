@@ -425,15 +425,23 @@ have landed. "Completed items" below lists the PRs.
 - **2d. What Milestone 1's largest ports left beside their views** (maintainer-approved,
   19 Dec). Each kept a supporting mechanism its new owner makes unnecessary; each goes
   with no visible change, and Gate 2 checks they went.
-  - The drawing thumbnail is the last caller of the root's DOM adoption
-    (`readings/effect-root.ts`, `adoptNodes`; `anchored-comment-box.ts`,
-    `records/comment-field.ts`). A Mount draws the canvas and holds the frozen crop
-    across seat changes; the adoption path and its version stamp go. _Case:_ the
-    thumbnail survives the box moving between surfaces.
-  - Editing sessions keep the native editor alive through numbered holder fibers
-    (`records/editor-sessions.ts`, `runHolder`, `Effect.never`). The field's own Mount
-    scope acquires the session's `RcMap` entry instead. _Case:_ undo and dictation in a
-    draft survive the box moving; uploads keep their owner.
+  - **The drawing thumbnail: done (#PRNUM).** A drawing's picture is data: the ink's
+    frozen geometry and the crop as the URL of its image
+    (`annotations/composing/drawing-context.ts`, `drawingPicture`), made once for each
+    drawing by the box's drawing reading, which revokes the URL as it lets the picture
+    go (`anchored-comment-box.ts`, `drawingShelf`). The canvas each box draws paints it
+    from a Mount (`records/comment-field.ts`, `PaintDrawing`), so a box drawn afresh
+    shows the same crop. The root adopts no nodes.
+  - **Editing sessions' fields: done (#PRNUM).** A field holds its session's `RcMap`
+    entry in its Mount's scope (`records/editor-sessions.ts`, `attach`;
+    `records/comment-field.ts`, `AttachEditor`), and hands the session on as that scope
+    closes. An upload holds the session while it runs, and engagement is a `FiberMap`
+    entry keyed by the session. An owner's `keep` still holds through a numbered holder
+    fiber with `Effect.never`: its callers (`annotations/composing/selection.ts`, built
+    by `surface.ts`, and `panel/field-controller.ts`) hold for the document's life with no
+    scope of their own, so `keep` becomes scoped once C1b gives them the root's, in
+    2d's next PR. _Case:_ undo and dictation in a draft survive the box moving; uploads
+    keep their owner.
   - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
     placement follows the page moving under it only through `inkAtom`, which reads
     `inkMoved`, as a Stream with its final empty clear

@@ -8,16 +8,19 @@
  * inspector; opening it serializes this frozen canvas, never captures the current page
  * again. The renderer loads at the first preview, outside page presentation.
  *
- * The thumbnail is its canvas, which says how far it has got with the page behind the
- * ink on itself (`data-lf-drawing-context`) and passes its status and any warning or
- * failure reason to its maker (`settled`); what the press holding it says of that is its
- * maker's to draw (records/field-frame.js).
+ * The picture is data (`DrawingPicture`, records/comment-field.js): the ink's geometry
+ * and the crop as the URL of its image, frozen together once the renderer arrives,
+ * which the shelf's canvas paints (`PaintDrawing`), so each box that draws the drawing
+ * shows the same crop. `drawingPicture` gives back the picture of the ink alone at once,
+ * and tells its maker how far it got with the page behind the ink (`settled`), with the
+ * frozen picture and any warning or failure reason; what the press holding it says of
+ * that is its maker's to draw (records/field-frame.js). The crop's URL lasts until the
+ * maker's `signal` aborts.
  */
 import { describeFailure } from "../../lib/exception.js";
-import { canvas2D } from "../../lib/canvas.js";
 import { capitalized } from "../../lib/words.js";
 import { LEAF_SURFACE } from "../../readings/passages.js";
-import { nextRender } from "../../lib/frame-pass.js";
+
 import { drawingGeometry } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";
 
@@ -26,6 +29,8 @@ const CONTEXT_PAD = 24;
 const PREVIEW_WIDTH = 2048;
 const PREVIEW_HEIGHT = 1536;
 
+// The ink's strokes in the box of the page around them, at the preview's scale, with no
+// crop yet, and the box of the subject they stand on, where it stands.
 function readPicture(drawing         , target                ) {
   const geometry = target && drawingGeometry(drawing, target);
   const strokes = geometry?.strokes ?? drawing.strokes;
@@ -35,85 +40,63 @@ function readPicture(drawing         , target                ) {
   const width = Math.max(...points.map(([x]) => x)) - left + CONTEXT_PAD;
   const height = Math.max(...points.map(([, y]) => y)) - top + CONTEXT_PAD;
   const scale = Math.min(1, PREVIEW_WIDTH / width, PREVIEW_HEIGHT / height);
-  return {
+  const picture                 = {
     strokes,
-    box: geometry?.box,
-    target: geometry?.target,
     left,
     top,
     width,
     height,
     scale,
+    crop: null,
   };
+  return { picture, box: geometry?.box };
 }
 
-export function drawingThumbnail(
+export function drawingPicture(
   drawing         ,
   target                ,
-  settled                                                             ,
-) {
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.dataset.lfDrawingContext = "pending";
-  // The draft's ink is unsent, so it takes the user's ink, as it does on the page.
-  canvas.style.color = "var(--lf-ok)";
-  let picture = readPicture(drawing, target);
-  const sizeCanvas = () => {
-    const width = Math.ceil(picture.width * picture.scale);
-    const height = Math.ceil(picture.height * picture.scale);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-  };
-  sizeCanvas();
-  const paintInk = () => {
-    const { strokes, left, top, width, height } = picture;
-    const ctx = canvas2D(canvas);
-    ctx.save();
-    ctx.scale(canvas.width / width, canvas.height / height);
-    ctx.translate(-left, -top);
-    ctx.strokeStyle = getComputedStyle(canvas).color;
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    for (const stroke of strokes) {
-      stroke.forEach(([x, y], index) => (index ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    }
-    ctx.stroke();
-    ctx.restore();
-  };
-  nextRender(() => {
-    if (canvas.isConnected) paintInk();
-  });
+  signal             ,
+  settled
+
+
+
+           ,
+)                 {
+  let { picture } = readPicture(drawing, target);
 
   // Freeze geometry and crop together once the renderer arrives. A transform during
   // its download changes the ink's projection as well as its origin.
   pageRenderer()
     .then(async () => {
       if (!target?.isConnected) throw new Error("the drawing's subject is absent");
-      picture = readPicture(drawing, target);
-      if (!picture.box) throw new Error("the drawing's subject is absent");
-      sizeCanvas();
-      canvas2D(canvas).clearRect(0, 0, canvas.width, canvas.height);
-      paintInk();
-      const { box, left, top, width, height } = picture;
+      const frozen = readPicture(drawing, target);
+      if (!frozen.box) throw new Error("the drawing's subject is absent");
+      ({ picture } = frozen);
+      const { box } = frozen;
+      const { left, top, width, height } = picture;
       const { blob, warnings } = await pageImage(
         { x: scrollX + box.left + left, y: scrollY + box.top + top, width, height },
         { exclude: [LEAF_SURFACE] },
       );
-      const image = await window.createImageBitmap(blob);
-      const ctx = canvas2D(canvas);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      paintInk();
-      canvas.dataset.lfDrawingContext = "ready";
-      settled("ready", warnings.length ? warnings.join(" ") : undefined);
+      if (signal.aborted) return;
+      const crop = URL.createObjectURL(blob);
+      signal.addEventListener("abort", () => URL.revokeObjectURL(crop));
+      // Decoded once here, so the canvas of each box that paints it finds it ready.
+      const image = document.createElement("img");
+      image.src = crop;
+      await image.decode();
+      if (signal.aborted) return;
+      settled(
+        "ready",
+        { ...picture, crop },
+        warnings.length ? warnings.join(" ") : undefined,
+      );
     })
     .catch((error) => {
       // Remote page assets can refuse embedding. The ink remains visible, and the
       // preview holds why the local picture could not be produced.
-      canvas.dataset.lfDrawingContext = "unavailable";
-      settled("unavailable", capitalized(describeFailure(error)));
+      if (!signal.aborted)
+        settled("unavailable", picture, capitalized(describeFailure(error)));
     });
-  return canvas;
+  return picture;
 }

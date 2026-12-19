@@ -535,7 +535,18 @@ test("a send seated outside its box is the box's send press: over an error it on
 });
 
 test("a box's shelf draws its drawing and pictures, each press saying what it holds, and a picture's removal changes the draft", async (t) => {
-  const canvas = document.createElement("canvas");
+  // happy-dom draws nothing: the ink's strokes are what a canvas would be asked to draw.
+  const strokesDrawn = [];
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = () =>
+    new Proxy(
+      {
+        lineTo: (x, y) => strokesDrawn.push([x, y]),
+        moveTo: (x, y) => strokesDrawn.push([x, y]),
+      },
+      { get: (drawn, name) => drawn[name] ?? (() => {}), set: () => true },
+    );
+  t.after(() => (HTMLCanvasElement.prototype.getContext = getContext));
   const draft = "field-shelf";
   const field = box(
     t,
@@ -544,7 +555,21 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
     {
       drawing: {
         strokes: 2,
-        canvas,
+        picture: {
+          strokes: [
+            [
+              [0, 0],
+              [10, 10],
+            ],
+            [[5, 5]],
+          ],
+          left: -24,
+          top: -24,
+          width: 58,
+          height: 58,
+          scale: 1,
+          crop: null,
+        },
         context: "unavailable",
         detail: "Capture refused",
       },
@@ -552,7 +577,14 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
   );
   await drawn();
   const press = field.box.querySelector("[data-lf-media-canvas]");
-  assert.ok(press.contains(canvas));
+  const canvas = press.querySelector("canvas");
+  assert.equal(canvas.getAttribute("data-lf-drawing-context"), "unavailable");
+  assert.deepEqual([canvas.width, canvas.height], [58, 58]);
+  assert.deepEqual(strokesDrawn, [
+    [0, 0],
+    [10, 10],
+    [5, 5],
+  ]);
   assert.equal(
     press.getAttribute("aria-label"),
     "Inspect drawing, 2 strokes; page preview unavailable",

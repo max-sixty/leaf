@@ -168,7 +168,9 @@
  * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
  * (`pressReading`). The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
- * keep the panel quietest. The field the
+ * keep the panel quietest. A row shows its key only where it runs from where focus
+ * stands, as the row's end does, so no row shows one while the user types in the
+ * menu's search. The field the
  * user clicks in is the field they write in: a page
  * comment where no thread is open, a reply where one is: the reply box every view of a
  * thread draws (records/thread/replies.js), with its ↑ to the user's last message, which Leaf's

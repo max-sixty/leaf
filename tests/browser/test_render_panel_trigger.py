@@ -731,9 +731,10 @@ def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
 
 def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     """Clicking the seated leaf with nothing waiting opens Menu with `Comment on the
-    page` (`c`) leading; clicking it or choosing it from Menu search closes Menu, opens
-    the bare row above the seat, and focuses the page comment field cleanly, and while
-    Draw mode locks `c` the row advertises `g C` and exits Draw mode on click."""
+    page` leading, showing `c` once focus leaves Menu's search, which keeps every letter;
+    clicking it or choosing it from Menu search closes Menu, opens the bare row above
+    the seat, and focuses the page comment field cleanly, and while Draw mode locks `c`
+    the row advertises `g C` and exits Draw mode on click."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
@@ -747,6 +748,8 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
         "data-lf-row", "command:comment.page"
     )
     expect(comment_row.locator(".lf-fp-label")).to_have_text("Comment on the page")
+    expect(comment_row.locator("kbd.lf-key-badge")).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
     expect(comment_row.locator("kbd.lf-key-badge")).to_have_text(["c"])
 
     comment_row.click()
@@ -780,6 +783,7 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     leaf.click()
     expect(menu).to_be_visible()
+    page.keyboard.press("Shift+Tab")
     expect(comment_row.locator("kbd.lf-key-badge")).to_have_text(["g", "C"])
     comment_row.click()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")

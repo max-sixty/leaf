@@ -637,13 +637,15 @@ thread stage. Finish them before replacing the boot runners in 2a.
   try omitting the view's entire Command Layer. That can still compile because
   `contents` erases child requirements and `mountRoot` assumes the document
   supplies them.
-- **Change notice (2a, #10227).** In `host/since-seen.ts`, wait for first display
-  as `traverse` in `records/history.ts` does. If the page hasn't presented yet,
-  await `afterPresentation(() => undefined)`. Start the comparison after that
-  wait. The count is background news, so `arrived` and the final scroll to a
-  fragment must be free to finish while it runs. Refocus a page showing a newer
-  revision with an unrelated task still pending. The notice must be able to
-  appear before the task finishes.
+- **Change notice (2a, #10227): done (#10250).** The count of changes since the
+  version the user last saw waits only for the page's first showing, as `traverse` in
+  `records/history.ts` does (`host/since-seen.ts`, the header is the contract). A
+  return to a page already shown counts at once, even while a widget or a page's task
+  is still drawing, and a load's arrival, its landing on the URL's fragment included,
+  doesn't wait for the count. A return to a newer revision while a task the page
+  announced with `pending-task` still draws says what changed
+  (`tests/browser/startup/test_changes_in_place.py`). It deleted the count's wait for
+  whole-app presentation (`whenApplicationPresented`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the
@@ -701,7 +703,7 @@ consumers left on `whenDocumentPresented`:
      room a press held as it hears the send (`ReplySent`), before the draw its landing
      scrolls in. It deleted the reply box's own landing with its `lands` mode, the
      card and seat sends' wait for the document pass, and the panel's queued room
-     release. The change notice still needs the correction above.
+     release.
   2. **The thread stage goes with every consumer still on it.** The stage is
      placement (`placeThreads`), the primary reader's prepare and paint, and read
      tracking; no 1d step owns them. These consumers move with it, onto what replaces

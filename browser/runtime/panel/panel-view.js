@@ -506,7 +506,7 @@ const FloatingPanelModel = Schema.Struct({
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); the page's search asked for, which
  *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
- *  open card folded back to its line (`ItemFolded`); a promise's row opened in On
+ *  open card folded back to its line (`ItemFolded`); an own task's row opened in On
  *  <agent> (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},

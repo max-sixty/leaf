@@ -17,7 +17,7 @@ import {
 import { focusDestination } from "../dom/focus.js";
 import { normalizeContributionReading } from "../base/contribution-model.js";
 import { declarationFor } from "../state/registry.js";
-import { questionScope } from "../state/questions/source.js";
+import { questionScope } from "../state/work/source.js";
 import type {
   ContributionModel,
   ContributionReading,

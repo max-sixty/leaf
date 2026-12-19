@@ -104,7 +104,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
 
 
 def cmd_show(page_dir: Path, item: str) -> dict:
-    """The same standing the page shows, for an update's task or a promise, even one
+    """The same standing the page shows, for an update's task or an own task, even one
     opened in a reply."""
     # A transaction would require write access and could finish an activation.
     for record in read_work(page_dir, read_events(page_dir)).tasks:
@@ -126,14 +126,14 @@ def cmd_status(
     """Update `item` to `status`:
 
     - `running`: take an open task in hand with `text` as its line
-      (`take_in_hand`, promoting a `later`/`on_hold` promise to `waiting`).
-    - `waiting` / `later`: move an open promise to `waiting` or `later` (`task_status`),
+      (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`).
+    - `waiting` / `later`: move an open own task to `waiting` or `later` (`task_status`),
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
-      questions gated off On Me while the promise is open.
-    - `on_hold`: park an open promise in `on_hold` with `text` as `waiting_on`
+      questions gated off On Me while the task is open.
+    - `on_hold`: park an open own task in `on_hold` with `text` as `waiting_on`
       and an optional `following` reference, clearing any start. `gates`, when
       given, replaces the widget questions gated off On Me.
-    - `done` / `failed` / `dropped`: end an open promise (`task_status`), or — with
+    - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
       `done` — settle the task a press on a page widget opened, with optional `text`
       as `detail`.
     """

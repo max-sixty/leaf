@@ -740,7 +740,7 @@ def cmd_close(page_dir: Path) -> dict:
     provisional state forever either. The answers it holds the page for are
     `activity.blocking_answers`, a started update's included: the Stop hook
     lets the turn that started one end over it, but closing the page answers
-    nothing. It holds the page for every open promise too, which only its ending
+    nothing. It holds the page for every open own task too, which only its ending
     discharges. Holds the serving lock and the log's lock so the ownership
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
@@ -777,14 +777,14 @@ def cmd_close(page_dir: Path) -> dict:
                 f"{unanswered(debt.owed, page_dir, 'acknowledged')}; answer before closing. "
                 + ANSWER_INSTRUCTION
             )
-        # A promise is work the agent still owes, which closing the page would leave
+        # An own task is work the agent still owes, which closing the page would leave
         # open on a page nobody holds.
-        if debt.promises:
+        if debt.own_tasks:
             named = "; ".join(
-                f"{task['id']} ({task['prompt']['text']})" for task in debt.promises
+                f"{task['id']} ({task['prompt']['text']})" for task in debt.own_tasks
             )
             raise Refused(
-                f"{len(debt.promises)} open task{'s' if len(debt.promises) != 1 else ''}: {named}. "
+                f"{len(debt.own_tasks)} open task{'s' if len(debt.own_tasks) != 1 else ''}: {named}. "
                 "End each before closing with "
                 '`leaf task status <page> <id> done --text "<where the result is>"`, or '
                 '`leaf task status <page> <id> dropped --text "<why>"`.'
@@ -807,12 +807,12 @@ def cmd_release(page_dir: Path) -> dict:
         if claim is not None and write_refusal(page_dir) is None:
             with contextlib.suppress(PageUnreadable), reading_page(page_dir):
                 debt = page_debt(page_dir, read_events(page_dir))
-                if debt.unacknowledged or debt.owed or debt.promises:
+                if debt.unacknowledged or debt.owed or debt.own_tasks:
                     left_behind = {
                         "page": str(page_dir),
                         "unacknowledged": debt.unacknowledged,
                         "owed": len(debt.owed),
-                        "tasks": len(debt.promises),
+                        "tasks": len(debt.own_tasks),
                     }
     if left_behind is not None:
         note(Finding("page-released-with-work", values=left_behind))

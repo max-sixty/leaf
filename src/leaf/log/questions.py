@@ -19,7 +19,7 @@ reads it and keeps no rule of its own for it. The browser draws the same word in
 input's task, and this reading takes over once it arrives.
 
 What the agent owes is a task (`tasks`): an update the user handed over opens one
-(`tasks.update_task`), as the agent's own promise does. A thread is never a question
+(`tasks.update_task`), as the agent does when it opens one itself. A thread is never a question
 itself: its messages ask them.
 
 An agent message carrying `question` asks a question the user answers in words:
@@ -284,9 +284,9 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
                 record["next_actor"] = "agent"
 
 
-def apply_task_gates(records: list[dict], open_promises: Sequence[dict]) -> None:
+def apply_task_gates(records: list[dict], open_own_tasks: Sequence[dict]) -> None:
     """Hand each open widget question named in an open task's `gates` to the agent."""
-    gated = {target for task in open_promises for target in (task.get("gates") or ())}
+    gated = {target for task in open_own_tasks for target in (task.get("gates") or ())}
     if not gated:
         return
     for record in records:

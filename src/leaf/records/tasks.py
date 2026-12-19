@@ -3,8 +3,8 @@
 A task is on the agent's side, on its On <agent> list: a record that says where it
 stands as every record does (`standing`), and whose `source` says what opened it. An
 update the user handed over opens one (`source.kind` `update`, `update_task`), which the
-answer to that update settles; the agent's own promise opens one (`source.kind`
-`promise`), which only the agent ends. Nothing is a task on the user: everything On Me
+answer to that update settles; the agent opens its own (`source.kind` `task`), which
+only the agent ends. Nothing is a task on the user: everything On Me
 is a question whose source says how the user answers it, a widget's own controls or a
 reply in a thread (`questions`), or a task the harness handed back for the user to send
 again, so Leaf adds no Done of its own to any of them. The user chose this over a task
@@ -12,29 +12,29 @@ on the user (`leaf task create --on user`): the widget or thread an ask stands o
 sovereign over how it is answered, and a step such as trying a build is asked in a
 thread, which the user's reply answers, in words or a reaction.
 
-An update's task has the update's event id (`workflows`); a promise has the id of the
-event that opened it. `leaf task status ... running` writes a `start` event naming one
+An update's task has the update's event id (`workflows`); an own task has the id of
+the event that opened it. `leaf task status ... running` writes a `start` event naming one
 task and its status line, which the page's status shows, and the task is in hand from
 then on. An ephemeral reply writes the same start, with its text as the line, on an
-update's task it addresses, or on the open promise an answer opened, addressed by that
-answer's update or the promise's own message (`thread.post_reply`), so the thread and
-the status line show the same words.
+update's task it addresses, or on the open own task an answer opened, addressed by that
+answer's update or the own task's message (`thread.post_reply`), so the thread and the
+status line show the same words.
 
-A promise is on a thread, a page widget, an element, or the whole page.
-`leaf task create` writes a `task` event. A reply that promises work it doesn't
-deliver carries `task: {title, state?, waiting_on?, gates?}`, which opens a promise on
-the reply's thread under the reply's id (`promise_reading`), so one write answers the
-message and keeps the work on the agent. The promise stays open until a `task_status`
+An own task is on a thread, a page widget, an element, or the whole page.
+`leaf task create` writes a `task` event. A reply that owes work it doesn't deliver
+carries `task: {title, state?, waiting_on?, gates?}`, which opens an own task on the
+reply's thread under the reply's id (`own_task_reading`), so one write answers the
+message and keeps the work on the agent. The own task stays open until a `task_status`
 gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying where
 the result is or why there is none. A reply, a resolution, another revision, or the end
-of the session that opened it leaves it open; that is what a promise adds over an
-update's task, which its answer settles. An open promise keeps its thread the agent's
+of the session that opened it leaves it open; that is what an own task adds over an
+update's task, which its answer settles. An open own task keeps its thread the agent's
 (`standing.leading`), counts under `on_lists.on_agent` in `page state`, and shows in the
 page's status.
-`../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets a
-promise.
+`../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets
+a task of its own.
 
-Any open promise can start, change state or end. A new one waits for the agent
+Any open own task can start, change state or end. A new one waits for the agent
 (`waiting`) unless deferred (`later`, as for a new plan step) or parked on an
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
@@ -43,14 +43,14 @@ The agent names the dependency in `waiting_on` and can also give the other
 task's page directory and id in `following`. A page never reads another
 to fold its own log. Only the agent decides when that wait is over. A start
 promotes deferred or parked work to `waiting` and clears the wait. A status
-change clears the start and sets the new state. An ended promise reads `ended` with
+change clears the start and sets the new state. An ended own task reads `ended` with
 its outcome (`standing.ended`).
 
 `gates` on a `task`, open `task_status`, or `reply` carrying `task` lists widget
-question ids (`widget:<id>`) that wait on the promise (`questions.apply_task_gates`).
-Omitting `gates` on an open `task_status` keeps the promise's existing gates intact.
+question ids (`widget:<id>`) that wait on the own task (`questions.apply_task_gates`).
+Omitting `gates` on an open `task_status` keeps the own task's existing gates intact.
 
-A `task_status` names an open promise, or — with `state="done"` — a press on a page
+A `task_status` names an open own task, or — with `state="done"` — a press on a page
 widget whose task it settles (`workflows.handed_over`). A question the agent asked in a
 thread, which the user answered elsewhere or which no longer applies, ends when the agent
 resolves the thread (`questions`).
@@ -63,16 +63,15 @@ then, across turns, or until the session's generation that wrote it ends
 (`activity.start_holds`). A later start on the same task replaces it, renewing its line
 and age.
 
-Any agent session can change the status of any open promise, whoever opened or last
-started it: a start shows who is at work, and gives no right over the promise's
-lifecycle. The user decided this. Letting only the session that last started a promise
-end it would make another session start it first, a step that protects nothing.
+Any agent session can change the status of any open own task, whoever opened or last
+started it: a start shows who is at work, and gives no right over the task's lifecycle.
+The user decided this. Letting only the session that last started an own task end it would make another session start it first, a step that protects nothing.
 
 Admission (`work.task_error`) accepts a `task` on a thread, the page, any element, or a
 widget the newest revision declares. It accepts a `start` on
-an open promise or an update's open task, and a `task_status` on an open promise or with
-`state="done"` on a press on a page widget. `TaskReading` reads each promise from the
-admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
+an open own task or an update's open task, and a `task_status` on an open own task or
+with `state="done"` on a press on a page widget. `TaskReading` reads each own task from
+the admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
 writes the records for `leaf task`.
 
 A plan (`plans`) arranges tasks and questions into an outline without owning them, so no
@@ -101,7 +100,7 @@ _TERMINAL_STATES = frozenset({"done", "failed", "dropped"})
 def task_fields(
     state: str | None, text: str | None, gates: Sequence[str] | None
 ) -> dict:
-    """The fields a task status, a new promise and a reply promising work share.
+    """The fields a task status, a new own task and a reply opening one share.
     New work can omit its default state. A start carries its own status line."""
     fields = {}
     if state is not None:
@@ -116,11 +115,12 @@ def task_fields(
     return fields
 
 
-def promise_reading(event: dict, threads: dict[str, str]) -> dict | None:
-    """One promise-opening reading, from a `task` event or a reply that carries one.
+def own_task_reading(event: dict, threads: dict[str, str]) -> dict | None:
+    """The reading of an event that opens an own task: a `task` event or a reply that
+    carries one.
 
-    `threads` is `thread_context.thread_names`, which names the thread a reply's
-    promise stands on. A reply's promise keeps the reply's identity, as its start does."""
+    `threads` is `thread_context.thread_names`, which names the thread a reply's own
+    task stands on. A reply's own task keeps the reply's identity, as its start does."""
     if event["kind"] == "task":
         return event
     if event["kind"] == "reply" and "task" in event:
@@ -245,7 +245,7 @@ def answer_address(record: dict) -> dict:
 
 
 def _end(event: dict, detail: str | None) -> dict:
-    """How an event ended a promise, as a record's `end`: the detail it gave, and which
+    """How an event ended an own task, as a record's `end`: the detail it gave, and which
     event, when and by whom."""
     return {
         "detail": detail,
@@ -255,8 +255,9 @@ def _end(event: dict, detail: str | None) -> dict:
 
 @dataclass(frozen=True)
 class TaskReading:
-    """Task facts for one admitted log: the starts on every task, and the promises. Consumers share this in-memory reading;
-    no derived state survives the transaction or chooses a different event basis."""
+    """Task facts for one admitted log: the starts on every task, and the agent's own
+    tasks. Consumers share this in-memory reading; no derived state survives the
+    transaction or chooses a different event basis."""
 
     events: list
 
@@ -265,20 +266,20 @@ class TaskReading:
         return item_starts(self.events)
 
     @cached_property
-    def promises(self) -> list[dict]:
-        """Fold the durable promise records. A start promotes
+    def own_tasks(self) -> list[dict]:
+        """Fold the durable own-task records. A start promotes
         the work to waiting even after a handover puts the start down. Only
         `item_starts` decides which starts survive."""
-        promises: dict[str, dict] = {}
+        own_tasks: dict[str, dict] = {}
         threads = thread_names(self.events)
         for event in self.events:
-            if opened := promise_reading(event, threads):
+            if opened := own_task_reading(event, threads):
                 identity = opened["id"]
                 subject = opened["subject"]
                 start = self.starts.get(identity)
-                promises[identity] = {
+                own_tasks[identity] = {
                     "id": identity,
-                    "source": {"kind": "promise", "id": identity, "subject": subject},
+                    "source": {"kind": "task", "id": identity, "subject": subject},
                     "thread": subject["id"] if subject["kind"] == "thread" else None,
                     "message": None,
                     "prompt": {"text": opened["title"], "target": subject.get("id")},
@@ -297,29 +298,29 @@ class TaskReading:
                 }
             elif (start := start_reading(event)) and (
                 identity := start["item"]
-            ) in promises:
-                promises[identity].update(state="waiting", waiting_on=None)
-                promises[identity].pop("following", None)
+            ) in own_tasks:
+                own_tasks[identity].update(state="waiting", waiting_on=None)
+                own_tasks[identity].pop("following", None)
             elif (
                 event["kind"] == "task_status"
-                and (identity := event["item"]) in promises
+                and (identity := event["item"]) in own_tasks
             ):
-                promise = promises[identity]
+                own_task = own_tasks[identity]
                 target = event["state"]
-                promise["waiting_on"] = event.get("waiting_on")
+                own_task["waiting_on"] = event.get("waiting_on")
                 if "following" in event:
-                    promise["following"] = event["following"]
+                    own_task["following"] = event["following"]
                 else:
-                    promise.pop("following", None)
+                    own_task.pop("following", None)
                 if target in _TERMINAL_STATES:
-                    promise.update(ended(target))
-                    promise["end"] = _end(event, event.get("detail"))
+                    own_task.update(ended(target))
+                    own_task["end"] = _end(event, event.get("detail"))
                 else:
-                    promise["state"] = target
+                    own_task["state"] = target
                     if "gates" in event:
-                        promise["gates"] = list(event["gates"])
-        return list(promises.values())
+                        own_task["gates"] = list(event["gates"])
+        return list(own_tasks.values())
 
     @property
-    def open_promises(self) -> list[dict]:
-        return [promise for promise in self.promises if is_open(promise)]
+    def open_own_tasks(self) -> list[dict]:
+        return [task for task in self.own_tasks if is_open(task)]

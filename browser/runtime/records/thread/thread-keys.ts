@@ -39,7 +39,7 @@ import {
   MESSAGE_PLACES,
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { questionScope, threadAskedQuestions } from "../../state/questions/source.js";
+import { questionScope, threadAskedQuestions } from "../../state/work/source.js";
 import { questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -58,7 +58,7 @@ export const threadScopes = () => {
 // message asks through a widget, in the order the message asks them.
 const asking = (thread: ThreadRecord | null) => threadAskedQuestions(thread)[0] ?? null;
 
-/** The scope of the question `thread` asks now (state/questions/source.ts,
+/** The scope of the question `thread` asks now (state/work/source.ts,
  *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside
  *  the words does. */
 export function askedQuestion(thread: ThreadRecord | null) {

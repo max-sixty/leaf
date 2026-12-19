@@ -43,7 +43,7 @@ import {
 
 } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { questionScope } from "../state/questions/source.js";
+import { questionScope } from "../state/work/source.js";
 
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
@@ -69,7 +69,7 @@ import {
 } from "./panel-helpers.js";
 
 // An item that asks a question carries the question's name, so its digits answer it from
-// the item as from the thread asking it (state/questions/source.ts, `questionScope`).
+// the item as from the thread asking it (state/work/source.ts, `questionScope`).
 const askedHere = ({ questionId }                               ) =>
   questionId === null ? undefined : questionScope(questionId);
 const PlanFace = Schema.Literals([

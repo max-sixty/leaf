@@ -53,7 +53,7 @@ import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
 import { OfferAnswers } from "./records/questions/offered.js";
-import { questionScope } from "./state/questions/source.js";
+import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
@@ -224,7 +224,7 @@ export type DrawnRow<Msg> = {
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
-   *  (state/questions/source.ts, `questionScope`). An answer with no `contextKeys`
+   *  (state/work/source.ts, `questionScope`). An answer with no `contextKeys`
    *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
    *  stands in the question's scope alone. */
   readonly decision?: boolean | undefined;
@@ -326,7 +326,7 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *  `decision`, to a surface that answers it away from the widget, as On Me does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
- *  that stands for the question (state/questions/source.ts, `questionScope`). */
+ *  that stands for the question (state/work/source.ts, `questionScope`). */
 export function withKeys<
   Msg,
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,

@@ -58,7 +58,7 @@ font style identifies each voice everywhere:
 
 | Voice | Style | What uses it |
 |---|---|---|
-| **Agent** | Regular upright (same typeface as agent messages) | Text the agent wrote (status lines such as “running the browser suite”, messages, task titles), plus labels backed directly by an agent command: **On it** (started an update or posted a progress message after it), **Your turn** (agent asked a question), **Still to do** (open promise), **Later** (deferred promise), **Waiting on …** (on-hold promise with the blocker the agent named, e.g. “Waiting on CI”), **Answered** / **Replied** / **Edited**, and promise outcomes (**Done**, **Dropped**). |
+| **Agent** | Regular upright (same typeface as agent messages) | Text the agent wrote (status lines such as “running the browser suite”, messages, task titles), plus labels backed directly by an agent command: **On it** (started an update or posted a progress message after it), **Your turn** (agent asked a question), **Still to do** (open own task), **Later** (deferred own task), **Waiting on …** (on-hold own task with the blocker the agent named, e.g. “Waiting on CI”), **Answered** / **Replied** / **Edited**, and own-task outcomes (**Done**, **Dropped**). |
 | **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “No session holding page”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread counts (“2 unread”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
 | **Interface (said by no one)** | Default upright UI typeface | Control names, list names, and UI labels (“On Me”, “Threads”, thread titles, Draw mode), plus positions and timestamps (“3 of 11”, a time). |
 
@@ -113,10 +113,10 @@ records' standing.
 | **Question** | What a widget or an agent's message asks the user, under a stable id. A thread is never one | | `questions`, `Question`; a row's `kind: "question"` | `questions` in `page state` | **On Me** | *obligation*, *item* |
 | **Widget question** | A widget's question to the user, declared by `awaits`; id `widget:<id>` | `action`'s `answered` | `source.kind: "widget"` | `--gates widget:<id>` | the widget's own word | *widget decision* |
 | **Message question** | A question an agent message asks in words; id `message:<id>` of the message that first asked it | `question` on a `comment` or `reply` | `source.kind: "message"` | `--question [ID]`, which declares the user's move; an ID asks one again | **Reply** | |
-| **Task** | What the agent owes: work an update of the user's or the agent's own promise opened, under the id of the event that opened it, which `leaf task` acts on | `start`, `task_status` | `tasks`, `Task`; a row's `kind: "task"` | `leaf task`, `tasks` in `page state` | **On Claude** | *obligation*, *to-do*, *owed update*, *owed page action*, *item* |
+| **Task** | What the agent owes: work an update of the user's opened, or the agent opened itself, under the id of the event that opened it, which `leaf task` acts on | `start`, `task_status` | `tasks`, `Task`; a row's `kind: "task"` | `leaf task`, `tasks` in `page state` | **On Claude** | *obligation*, *to-do*, *owed update*, *owed page action*, *item* |
 | **Update's task** | A task an update the user handed over opened; id the update's event id. The answer to the update settles it | the user's event | `source.kind: "update"` | `thread reply <answer.ref>` | **Reply** | *owed update*, *`update:`* |
 | **Press on a page widget** | A user's action on a page widget that answers its question; the task it opens is settled by `done` rather than a reply | `action`; `task_status` with `done` | `answer.kind: "status"` | `task status PAGE ID done` | **Answer** | *owed page action*, *owed page update* |
-| **Promise** | A task the agent opened of its own accord, owed until it ends | `task`; a `reply`'s `task` | `source.kind: "promise"` | `task create`, `--task TITLE` | **Still to do**, **Later**, **Waiting on …** | *to-do*, *`todo`* |
+| **Own task** | A task the agent opened of its own accord, owed until it ends; id the `task` event's, or the reply's that carries it | `task`; a `reply`'s `task` | `source.kind: "task"` | `task create`, `--task TITLE` | **Still to do**, **Later**, **Waiting on …** | *promise*, `source.kind: "promise"`, *to-do*, *`todo`* |
 | **Answers owed** | The answers the agent owes on its open update tasks, each with the operation that gives it | | `activity.answers` | `activity.answers` in `page state` | | *`activity.obligations`* |
 | **On list** | On Me, the open questions on the user and the tasks handed back to them, or On *agent*, the agent's open tasks | | `on_lists.on_user`, `on_lists.on_agent` | `on_user`, `on_agent` | **On Me**, **On Claude** | *queue*, *`queues`*, *Tasks* |
 | **Done items** | Ended questions and tasks, listed under **Done** at the foot of the On view | | `on_lists.done` | | **Done** | |
@@ -125,7 +125,7 @@ records' standing.
 | **Step** | One entry of a plan: a heading, a goal at depth 0, or work naming a task or question | `steps` | `steps`, `PlanStep`, `item.kind` | `depth`, `title`, `task`, `item` | a heading's **N of M** | |
 
 A *waiting* status always names what it waits on: **Waiting on me**, **Waiting on
-Claude**, or the blocker an on-hold promise names. A label that leads into an On list,
+Claude**, or the blocker an on-hold own task names. A label that leads into an On list,
 such as **Next On Me** or **New On Me**, writes the list's name in title case, as **On
 Claude** is, while a phrase about what waits on the user keeps *me* in lower case, as in
 **Nothing waiting on me**. On Me's By kind grouping names a question by its widget's
@@ -172,7 +172,7 @@ text into an agent's context.
 | **Adapter** | Codex's detached process per task, which holds the task's wait and queues or starts its turns (`agents/codex_adapter.py`) | | | `leaf codex run` | | |
 | **Follower** | The process that follows a session's held pages for its hooks module (`hooks.cmd_pages`) | | | `leaf hook --pages` | | *carrier* |
 | **Wake** | A line that starts a session's next turn between turns, from its watch or a nudge (`agents/wake.py`) | | | | | |
-| **Reminder** | A wake about what the ended turn left owed: an update's task, a waiting promise or the running check | | | | | *idle wake* |
+| **Reminder** | A wake about what the ended turn left owed: an update's task, a waiting own task or the running check | | | | | *idle wake* |
 | **Nudge** | A message through the harness that wakes a session no watch follows | | `input_wakes` | | **nudge the terminal** | |
 
 ## Sessions and turns

@@ -386,7 +386,7 @@ sequenceDiagram
               A <strong>question</strong> records what the user is asked, here the
               queue-policy choice, and a <strong>task</strong> records work the agent
               owes: incorporating that choice, which the user’s pick opened, or work it
-              promised of its own accord, such as measuring the importer’s throughput.
+              took on of its own accord, such as measuring the importer’s throughput.
               Each records whose turn it is. Questions and tasks supply the
               <a href="#progress-on-lists">On Me and On agent lists</a>; threads keep
               the conversation, and workflows track the handling of updates.
@@ -820,9 +820,9 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>leaf task status ... running</code> names the task the agent
                     is handling in this turn, and a reply or a settled decision answers
                     an update's task. Work that outlasts the turn gets a task of the
-                    agent's own, a promise, which stays open across replies, revisions
-                    and sessions until the agent ends it. The agent opens it on a
-                    thread, a widget, or the whole page, and starts it with the id
+                    agent's own, which stays open across replies, revisions and sessions
+                    until the agent ends it. The agent opens it on a thread, a widget,
+                    or the whole page, and starts it with the id
                     <code>leaf task create</code> prints:
                   </p>
                   <pre
@@ -831,10 +831,11 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
 leaf task status ./review &lt;task-id&gt; running --text "Checking the importer under load"
 # Run the check and put its result on the page.
 leaf task status ./review &lt;task-id&gt; done --text "The load check is recorded on the page"</code></pre>
-                  <p id="promise-completion">
-                    A promise ends as <code>done</code>, <code>failed</code>, or
-                    <code>dropped</code>, with a note saying where its result is or why
-                    there is none. Until then it stays on the agent's list, On Claude.
+                  <p id="own-task-completion">
+                    A task of the agent's own ends as <code>done</code>,
+                    <code>failed</code>, or <code>dropped</code>, with a note saying
+                    where its result is or why there is none. Until then it stays on the
+                    agent's list, On Claude.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -2184,9 +2185,9 @@ flowchart TD
                   <tr id="ontology-task">
                     <th scope="row">Task</th>
                     <td>
-                      Work the agent owes: the answer to an update, or work it promised,
-                      which stays owed until the agent ends it and holds its thread on
-                      the agent.
+                      Work the agent owes: the answer to an update, or work it took on
+                      itself, which stays owed until the agent ends it and holds its
+                      thread on the agent.
                     </td>
                     <td>id of the event that opened it</td>
                   </tr>
@@ -2255,12 +2256,12 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Work records determine attention
-  accDescr: An update has a workflow and opens a task, the agent's promise opens a task, and a widget or message that asks the user opens a question. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
+  accDescr: An update has a workflow and opens a task, the agent opens a task of its own, and a widget or message that asks the user opens a question. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
   subgraph Records["Record creation"]
     direction LR
     Update["Update"] --&gt; Workflow["Workflow"]
     Update --&gt; Task["Task"]
-    Promise["Agent's&lt;br/&gt;promise"] --&gt; Task
+    Own["Agent's&lt;br/&gt;own work"] --&gt; Task
     Ask["Widget or message&lt;br/&gt;that asks"] --&gt; Question["Question"]
   end
   Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
@@ -2272,8 +2273,9 @@ flowchart TD
                   Workflows track an update’s delivery and work stage; questions track
                   what the user is asked and its next actor; tasks track what the agent
                   owes, which its answer settles for an update and only its explicit end
-                  settles for a promise. The same records supply each thread’s attention
-                  and the page-wide lists, including widget questions.
+                  settles for a task of the agent's own. The same records supply each
+                  thread’s attention and the page-wide lists, including widget
+                  questions.
                 </figcaption>
               </figure>
             </section>
@@ -3608,8 +3610,8 @@ flowchart TD
                     <td>On Claude (or the attached agent’s name)</td>
                     <td>
                       Open tasks: updates still owed a reply or
-                      <code>leaf task status … done</code>, and the agent's open
-                      promises.
+                      <code>leaf task status … done</code>, and the tasks the agent
+                      opened itself.
                     </td>
                   </tr>
                   <tr>
@@ -3631,13 +3633,13 @@ flowchart TD
                 answered it (<code>awaits</code>), as a pick does, or the Done a
                 multi-select choice offers as its own control. A question in a thread is
                 answered by the user’s reply there, in words or a reaction such as 👍.
-                The agent ends its promises with
+                The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles a page
                 widget question with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread. Done history records the outcome, including
-                withdrawn questions and failed or dropped promises.
+                withdrawn questions and failed or dropped tasks.
               </p>
 
               <p id="progress-lists-thread">
@@ -3747,7 +3749,7 @@ flowchart TD
                       ></strong
                     >
                     Names the current operation beside the thread or widget, and settles
-                    a page widget question (or finishes a promise) with
+                    a page widget question (or finishes a task of its own) with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">

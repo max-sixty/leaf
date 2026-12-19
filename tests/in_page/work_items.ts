@@ -1,5 +1,5 @@
 /* The questions on the user as the page's reading holds them
-   (records/questions/place.ts, `readWork`), in the terms a test asserts on. */
+   (records/work/place.ts, `readWork`), in the terms a test asserts on. */
 import { readAtom, readWork } from "/runtime/widget-api.js";
 
 type Item = ReturnType<typeof readWork>["all"][number];

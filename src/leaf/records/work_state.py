@@ -22,7 +22,7 @@ from leaf.records.work_reading import WorkReading, page_work
 
 class WorkState(NamedTuple):
     """`tasks` are what only the page's log and claim decide, standing as `activity`
-    reads them: each update's task, and each promise, open or ended. A view adds the
+    reads them: each update's task, and each of the agent's own, open or ended. A view adds the
     questions its own document and frozen threads ask. `answers` are the answers the
     agent owes on the open update tasks (`activity.canonical_activity`)."""
 
@@ -62,7 +62,7 @@ class WorkState(NamedTuple):
     def activity_state(self) -> dict:
         """The combined presence and activity reading that `activity`'s queries of
         what the agent owes (`blocking_answers`, `turn_answers`, `answers_left`,
-        `due_promises`, `in_hand`, `marked_running`) take."""
+        `due_own_tasks`, `in_hand`, `marked_running`) take."""
         return {**self.presence, "activity": self.activity}
 
 
@@ -156,25 +156,25 @@ def work_state(
         if source
         else activity["workflows"]
     )
-    # An open promise stands where `activity` read it; one a widget in a message opened
+    # An open own task stands where `activity` read it; one a widget in a message opened
     # stands in that message's thread.
-    stood = {promise["id"]: promise for promise in activity["promises"]}
-    promises = [
+    stood = {task["id"]: task for task in activity["own_tasks"]}
+    own_tasks = [
         {
-            **stood.get(promise["id"], promise),
+            **stood.get(task["id"], task),
             **(
-                {"thread": durable.thread.subject_thread(promise["source"]["subject"])}
+                {"thread": durable.thread.subject_thread(task["source"]["subject"])}
                 if source
                 else {}
             ),
         }
-        for promise in durable.log.promises
+        for task in durable.log.own_tasks
     ]
     return WorkState(
         durable,
         activity,
         workflows,
-        activity["records"] + promises,
+        activity["records"] + own_tasks,
         present,
         turn,
     )

@@ -588,9 +588,9 @@ export function createFieldController({
   // What stands before an open thread's reply while the field says its turn, beside the
   // Leaf icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
   // Walk pips stand in `slot="start"` via `fieldReading`'s `pips`, including while a
-  // notice or error passes. The agent's own line, a promise's title or a start's, stays in
-  // the thread, where the working message says it. A notice or the Go-to word, which pass
-  // in a moment, take the turn's place. The thread's word is the one its view draws
+  // notice or error passes. The agent's own line, an own task's title or a start's, stays
+  // in the thread, where the working message says it. A notice or the Go-to word, which
+  // pass in a moment, take the turn's place. The thread's word is the one its view draws
   // (`drawn`), held news included, as its Resolve says it. The mode the user is in
   // stands in the mode chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
   function replyTurn(

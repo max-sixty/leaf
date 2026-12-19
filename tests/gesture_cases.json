@@ -196,7 +196,7 @@
       ]
     },
     {
-      "id": "a pick answers a widget a promise gates",
+      "id": "a pick answers a widget an own task gates",
       "log": [
         {
           "kind": "task",
@@ -218,7 +218,7 @@
       },
       "fails": [
         {
-          "reason": "A widget a promise gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localOnLists`).",
+          "reason": "A widget an own task gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localOnLists`).",
           "paths": ["on_lists.done.widget:pick"]
         }
       ],

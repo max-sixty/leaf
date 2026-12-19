@@ -26,7 +26,7 @@ import { standsAt } from "../readings/user-place.js";
 import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
-import { questionPlace, workAtom, readWork } from "../records/questions/place.js";
+import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import {
   messageReading,
@@ -34,7 +34,7 @@ import {
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { promiseWord, workflowStep } from "../records/thread/workflow.js";
+import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
@@ -140,7 +140,7 @@ const planWord = (step: ServedPlanStep) =>
   step.state === "on_hold" ||
   step.state === "later" ||
   step.reason !== null
-    ? promiseWord(step).text
+    ? ownTaskWord(step).text
     : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
 
 // Each goal counts its children (plans.py). A task at the top of the plan
@@ -185,7 +185,7 @@ function planStepProps(
       : step.detail
         ? [agentSays(step.detail)]
         : step.waiting_on
-          ? runOf(promiseWord(step))
+          ? runOf(ownTaskWord(step))
           : null,
     steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`, get)),
   };
@@ -220,7 +220,7 @@ const agentNoun = (item: PanelOnListItem) => {
 // says it, and since when.
 const workOn = (item: PanelOnListItem, agent: string) => ({
   word: workStatus(item, agent),
-  ...(item.kind === "task" && item.record.source.kind === "promise"
+  ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
         line: item.record.start ? agentSays(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
@@ -500,7 +500,7 @@ export function createOnListController({
   // it: opened, by what the card lacks below the view's foot, and folded, by the room
   // the list then leaves empty. So the pressed line holds still unless the view must
   // grow to show its card, and then rises only by the room the card needs.
-  // A card opened as the list refits, as one a promise opens from its thread does
+  // A card opened as the list refits, as an own task's word in a thread opens one
   // (`showTask`), is fitted once the list holds its room again.
   function fitOpened() {
     if (!fitting) return;
@@ -748,10 +748,10 @@ export function createOnListController({
     const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
     if (work) {
       const { state, reason } = item.record;
-      // The group already says when a promise is due. A wait or interruption
+      // The group already says when an own task is due. A wait or interruption
       // still needs its reason, and a running step still needs its age.
       const showStage =
-        item.record.source.kind !== "promise" ||
+        item.record.source.kind !== "task" ||
         reason ||
         state === "on_hold" ||
         state === "stalled";
@@ -1141,7 +1141,7 @@ export function createOnListController({
     fromTop = true;
   }
 
-  // A promise's word in a message's head hands its task here
+  // An own task's word in a message's head hands its task here
   // (records/thread/messages.js): On <agent> opens at the task's row with its card
   // open, which says what the agent is doing about it and where it stands among the
   // rest. The keys land on the row's line, as `g M` lands on a list's first row; a

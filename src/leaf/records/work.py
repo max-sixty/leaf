@@ -1,4 +1,4 @@
-"""Task subjects and admission of promises, starts and status changes."""
+"""Task subjects and admission of own tasks, starts and status changes."""
 
 from pathlib import Path
 
@@ -88,14 +88,16 @@ def task_error(event: dict, readings) -> Finding | None:
         return _gates_error(event.get("gates"), work)
     identity = event["item"]
     named = {"task": identity}
-    promise = next((each for each in work.log.promises if each["id"] == identity), None)
-    if promise is not None and not is_open(promise):
-        return Finding("ended-task", values={**named, "state": promise["outcome"]})
+    own_task = next(
+        (each for each in work.log.own_tasks if each["id"] == identity), None
+    )
+    if own_task is not None and not is_open(own_task):
+        return Finding("ended-task", values={**named, "state": own_task["outcome"]})
     if kind == "start":
-        if promise is not None or identity in agent_inputs(work):
+        if own_task is not None or identity in agent_inputs(work):
             return None
         return Finding("unowed-start", values={"item": identity})
-    if promise is not None:
+    if own_task is not None:
         return _gates_error(event.get("gates"), work)
 
     target = event["state"]

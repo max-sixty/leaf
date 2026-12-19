@@ -183,7 +183,7 @@ export async function servedVersions(path        )
 }
 
 /** Who the served state says the page is published by, whether any view it serves
- *  holds a promised task, whether an agent's session is alive and whether one listens. */
+ *  holds a task the agent opened itself, whether an agent's session is alive and whether one listens. */
 export async function servedClaim()
 
 
@@ -194,8 +194,8 @@ export async function servedClaim()
   if (!state.browser) throw new Error("the served state holds no browser reading");
   return {
     publication: state.publication ?? null,
-    promised: Object.values(state.browser.views).some((view) =>
-      view.tasks.some((task) => task.source.kind === "promise"),
+    ownTask: Object.values(state.browser.views).some((view) =>
+      view.tasks.some((task) => task.source.kind === "task"),
     ),
     sessionAlive: state.session_alive,
     listening: state.listening,

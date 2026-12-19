@@ -195,10 +195,10 @@ const MeasureQuote = Mount.makeStream(
 // shows, it is the press that opens them whole: one line over the quote, its disclosure
 // arrow hanging on the quote's rule so its words keep the quote's edge. Its words say
 // the quote's state rather than the press's act, so the press names that act after them
-// to a listener, and its tooltip names what a press does now, as a promise's word naming
-// where it opens does (records/thread/messages.js). Rejected: a Full quote press on a
-// line of its own under the label, which the user read as a second label, set in from
-// the quote's edge. Quoted words with no place of their own stand under the headings
+// to a listener, and its tooltip names what a press does now, as an own task's word
+// naming where it opens does (records/thread/messages.js). Rejected: a Full quote press
+// on a line of its own under the label, which the user read as a second label, set in
+// from the quote's edge. Quoted words with no place of their own stand under the headings
 // over them, so a status arriving, as a revision that rewrites them while the thread is
 // open sends, takes a line the label already holds rather than growing the head under
 // the user's controls. A container standing beside the words, as a margin card's bracket

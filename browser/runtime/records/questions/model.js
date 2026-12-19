@@ -2,7 +2,7 @@
    registry alone: the `awaits` its widget declares, and whether it is answered in
    words. The records themselves are the page's reading (place.js, `readWork`). */
 import { registry } from "../../state/registry.js";
-import { hasSource } from "../../state/questions/source.js";
+import { hasSource } from "../../state/work/source.js";
 
 
 export const questionEntry = (question                                    ) =>

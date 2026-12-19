@@ -878,8 +878,9 @@ export function messageReading(
     // thread shows as a face, not a message, until something ends it (transcript.js).
     progress: Boolean(message.ephemeral),
     // What an answer leaves standing, while it stands: Leaf's "Waiting on me" for the
-    // question the user owes words to, the agent's On it or Still to do (`promiseWord`) for
-    // work it promised and has not ended (thread-card.js), with that task's id.
+    // question the user owes words to, the agent's On it or Still to do (`ownTaskWord`)
+    // for a task it opened itself and has not ended (thread-card.js), with that task's
+    // id.
     leaves,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
@@ -910,7 +911,7 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
-    // A promise's word opens On <agent> at the task's row (`showTask`).
+    // An own task's word opens On <agent> at the task's row (`showTask`).
     opens: `Open On ${agent}`,
     body: Object.freeze({
       kind,

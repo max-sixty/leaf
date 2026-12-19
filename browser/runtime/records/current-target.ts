@@ -96,7 +96,7 @@ import type { WalkCursor, WalkId } from "./walk-cursor.js";
 import { seenAhead } from "../readings/scroll-containers.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
-import { questionPlace, questionSource, readWork } from "./questions/place.js";
+import { questionPlace, questionSource, readWork } from "./work/place.js";
 import { ON_CARD } from "./questions/view-elements.js";
 import {
   byRenderedOrder,
@@ -117,7 +117,7 @@ import {
   threadAskedQuestions,
   type QuestionContexts,
   type QuestionPlaceNames,
-} from "../state/questions/source.js";
+} from "../state/work/source.js";
 import type { WorkingPlace } from "../base/held-place.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 
@@ -144,7 +144,7 @@ export function declareSide(bridge: Side, { beside = false } = {}) {
 // question rather than the kind of place: in the inner question's group the user is
 // on that question, not on the proposal whose source holds it. Of two standing at one
 // place, the first the list names it. The candidates are a list with its place names
-// (state/questions/source.js, `questionPlaceNames`), the inventory's own
+// (state/work/source.js, `questionPlaceNames`), the inventory's own
 // (`readWork(get)`) or a selection's, such as a walk's stops, each placed as the
 // inventory's `contexts` place them. Only the questions whose place names one of the
 // node's ancestors are placed, so a keystroke, which asks this many times, costs the

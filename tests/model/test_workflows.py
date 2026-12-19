@@ -829,7 +829,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
 
 def test_thread_attention_names_the_record_the_thread_waits_on():
     """A thread's attention is the record that speaks for it (`standing.leading`), an
-    update's task ahead of a promise, and an update's task stands where the strongest
+    update's task ahead of an own task, and an update's task stands where the strongest
     workflow serving it does, which it names. An input a newer one covers serves the
     newer one's record, so its pickup or the work started on it keeps reading on the
     thread; a thread move that owes nothing serves none, so how far it got never
@@ -882,16 +882,16 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
             record["reason"],
             record["taken_in"],
         ) == expected
-    promise = {
+    own_task = {
         "id": "t1",
-        "source": {"kind": "promise", "id": "t1", "subject": thread},
+        "source": {"kind": "task", "id": "t1", "subject": thread},
         "thread": "root",
         **standing_model.on("agent"),
     }
     # With no record open in it, an open task keeps the thread on the agent; an
     # update's task there speaks ahead of it.
-    assert standing_model.leading([promise]) is promise
-    assert standing_model.leading([promise, owed]) is owed
+    assert standing_model.leading([own_task]) is own_task
+    assert standing_model.leading([own_task, owed]) is owed
 
 
 def test_served_workflows_list_the_strongest_first():
@@ -1640,7 +1640,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     log it admitted against is the reading of that log alone, so a later read in the
     process answers from the log the page holds."""
     stamp_version(page_dir)
-    promise = {
+    own_task = {
         "kind": "task",
         "author": "agent",
         "agent": "Claude",
@@ -1651,7 +1651,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [promise, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [own_task, {"kind": "plan", "author": "agent", "steps": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
-    assert work.durable.log.open_promises == []
+    assert work.durable.log.open_own_tasks == []

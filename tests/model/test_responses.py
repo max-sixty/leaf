@@ -441,28 +441,28 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_task(page_d
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout)
 
-    promise = reply("--task", "Rebuild the chart", "--text", "Rebuilding it.")
+    own_task = reply("--task", "Rebuild the chart", "--text", "Rebuilding it.")
     delivered = reply("--done", "--text", "Rebuilt it.")
     assert delivered["parent"] == asked["id"]
     assert "responds" not in delivered
     [noted] = delivered.pop("findings")
-    assert noted["code"] == "promised-task"
+    assert noted["code"] == "open-own-task"
     assert (
-        f'`leaf task status {page_dir} {promise["id"]} done --text "<where the result'
+        f'`leaf task status {page_dir} {own_task["id"]} done --text "<where the result'
         in noted["text"]
     )
     events = events_model.read_events(page_dir)
     assert events[-1] == delivered
     assert [
-        promise["id"] for promise in task_records.TaskReading(events).open_promises
-    ] == [promise["id"]]
-    assert thread_model.successful_replies(events, asked["id"]) == [promise]
+        own_task["id"] for own_task in task_records.TaskReading(events).open_own_tasks
+    ] == [own_task["id"]]
+    assert thread_model.successful_replies(events, asked["id"]) == [own_task]
 
     assert reply("--done", "--text", "Rebuilt it.") == delivered
     assert events_model.read_events(page_dir) == events
     # With the task ended, another reply at the reference still goes in, since the
     # comment is still the thread's newest input, and names no task.
-    tasks_model.cmd_status(page_dir, promise["id"], "done", f"reply {delivered['id']}")
+    tasks_model.cmd_status(page_dir, own_task["id"], "done", f"reply {delivered['id']}")
     again = reply("--done", "--text", "Rebuilt it again.")
     assert "responds" not in again and "findings" not in again
 

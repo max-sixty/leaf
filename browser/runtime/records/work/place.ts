@@ -97,7 +97,7 @@ import {
 } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type { Question, Task } from "../../state/semantic-application.js";
-import type { QuestionContexts } from "../../state/questions/source.js";
+import type { QuestionContexts } from "../../state/work/source.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
 const pageWorkPart = selectPart((root) => root.effective.work);

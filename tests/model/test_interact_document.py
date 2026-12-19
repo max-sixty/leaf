@@ -49,7 +49,7 @@ from interact_support import (
     leaf,
     lock_contention,
     model_layer,
-    open_promises,
+    open_own_tasks,
     questions_on_user,
     read_page_data,
     refused_on,
@@ -2562,13 +2562,13 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         read = run("page", "state", name)
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]
-    promised = run(
+    tasked = run(
         "thread", "reply", "t-store", "--text", "Weighing it.", "--task", "Weigh"
     )
-    assert promised.exit_code == 0, promised.output
-    [task] = open_promises(json.loads(run("page", "state").output))
+    assert tasked.exit_code == 0, tasked.output
+    [task] = open_own_tasks(json.loads(run("page", "state").output))
     assert (task["id"], task["source"]["subject"]) == (
-        json.loads(promised.output)["id"],
+        json.loads(tasked.output)["id"],
         {"kind": "thread", "id": opened["id"]},
     )
 

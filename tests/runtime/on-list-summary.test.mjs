@@ -96,7 +96,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   const { createPanelStore } = await import("/runtime/panel/panel-state.js");
   const running = {
     id: "run-1",
-    source: { kind: "promise", id: "run-1", subject: { kind: "page" } },
+    source: { kind: "task", id: "run-1", subject: { kind: "page" } },
     thread: null,
     message: null,
     prompt: { text: "Running task", target: null },
@@ -112,7 +112,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   };
   const finished = {
     id: "done-1",
-    source: { kind: "promise", id: "done-1", subject: { kind: "page" } },
+    source: { kind: "task", id: "done-1", subject: { kind: "page" } },
     thread: null,
     message: null,
     prompt: { text: "Finished task", target: null },

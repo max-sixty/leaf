@@ -2315,7 +2315,7 @@ input[data-lf-voice="leaf"]::placeholder {
   font: inherit;
   cursor: pointer;
 }
-/* One that opens the item its words name elsewhere (`data-lf-link`), as a promise's
+/* One that opens the item its words name elsewhere (`data-lf-link`), as an own task's
    Still to do opens its row in On Claude, is underlined at rest as a link is, at the
    offset a hovering pointer gives the rest. The user chose that over a chevron after
    the word and over a symbol in its place. */

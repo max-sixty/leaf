@@ -511,23 +511,23 @@ def presence_reading(page_dir: Path, files: str) -> str:
 
 class PageDebt(NamedTuple):
     """Unfinished work still on a page: events not yet acknowledged, answers owed,
-    and open promises, read once so `leaf page close` and `leaf page release` share one
+    and open own tasks, read once so `leaf page close` and `leaf page release` share one
     definition of what a page still owes."""
 
     unacknowledged: int
     owed: list[dict]
-    promises: list[dict]
+    own_tasks: list[dict]
     state: dict
 
 
 def page_debt(page_dir: Path, events: list) -> PageDebt:
-    """Unacknowledged events, answers owed, and open promises standing on `page_dir`."""
+    """Unacknowledged events, answers owed, and open own tasks standing on `page_dir`."""
     work = read_work(page_dir, events)
     state: dict = work.activity_state()
     return PageDebt(
         unacknowledged=len(unacknowledged(events, acknowledged(events))),
         owed=blocking_answers(state),
-        promises=work.durable.log.open_promises,
+        own_tasks=work.durable.log.open_own_tasks,
         state=state,
     )
 

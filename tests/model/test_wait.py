@@ -36,7 +36,7 @@ from interact_support import (
     receive_through,
     record_claim,
     said,
-    served_promises,
+    served_own_tasks,
     serving,
     stamp_version,
     vendored_at_another_protocol,
@@ -269,7 +269,7 @@ def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     _, _, shown = delivered(capsys)
     assert [event["id"] for event in shown] == ["c1"]
     assert handed_over(page_dir) == before
-    [task] = served_promises(page_state(page_dir)["browser"])
+    [task] = served_own_tasks(page_state(page_dir)["browser"])
     assert task["start"]["text"] == "running the browser suite"
 
 

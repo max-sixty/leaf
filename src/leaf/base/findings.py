@@ -304,7 +304,9 @@ _PASSAGE = "each comment anchors to the one passage its quote or id names"
 _TASK_ANSWERS = (
     "a decision on the page is settled with `leaf task status <page> <action> done`"
 )
-_IN_THREAD = "what a message asks, promises or changes stays shown in its thread"
+_IN_THREAD = (
+    "the questions, tasks and changes a message carries stay shown in its thread"
+)
 _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
 _ENDED = "a task's recorded outcome stays as its first end gave it"
@@ -2678,9 +2680,9 @@ _TEXT = {
         ),
     ),
     # What `thread.post_reply` notes beside a message that answers nothing: an
-    # answer at a reference whose earlier answer promised a task still open, and
+    # answer at a reference whose earlier answer opened a task still open, and
     # an answer the thread it joins still owes.
-    "promised-task": lambda at, v: (
+    "open-own-task": lambda at, v: (
         f"event {v['event']!r} was already answered by {v['task']!r}, whose task"
         f" {v['title']!r} is still open, so this reply answers nothing new;"
         f' `leaf task status {v["page"]} {v["task"]} done --text "<where the result is>"`'

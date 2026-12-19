@@ -5,6 +5,7 @@ import re
 
 import pytest
 from in_page import drafts_comment_targets
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
@@ -801,74 +802,19 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Message = UiSchema.TaggedEnum({
-  Show: { words: Schema.String, key: Schema.String },
-});
-
-const AttachShow = Mount.makeStream('test/DraftSubjectShow', {}, (node) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const host = node.closest('lf-draft-subject');
-        if (host) {
-          host.show = (words, key = 'datum') =>
-            Queue.offerUnsafe(queue, Message.Show({ words, key }));
-        }
-        return host;
-      }),
-      (host) =>
-        Effect.sync(() => {
-          if (host) delete host.show;
-        }),
-    ),
-  ),
-);
-
-const DraftSubject = Html.component({
-  name: 'DraftSubject',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ words: Schema.String, key: Schema.String }),
-  message: Message,
-}).make({
-  init: () => ({ words: 'Original datum words.', key: 'datum' }),
-  update: {
-    Show: ($, { words, key }) => $.evolve({ words, key }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachShow())
-      .children(
-        h.p
-          .attrs(
-            datumMarks(model.key, null, {
-              label: 'Datum',
-              identity: IDENTITY,
-            }),
-          )
-          .children(model.words),
-        h.p.children('Other words in the same widget.'),
-      ))),
-});
-
-export default defineWidget('lf-draft-subject', DraftSubject);
-"""
-    module = module.replace(
-        "IDENTITY",
-        "'subject'" if identified else "undefined",
-    )
     return serve(
-        leaf_page("Datum draft", '<lf-draft-subject id="subject"></lf-draft-subject>'),
+        leaf_page(
+            "Datum draft",
+            f'<lf-draft-subject id="subject"{" identified" if identified else ""}>'
+            "</lf-draft-subject>",
+        ),
         layer_registry={
             "lf-draft-subject": {
                 "description": "A datum whose words can change.",
                 "attributes": {
                     "properties": {
                         "source": {"type": "string"},
+                        "identified": {"type": "boolean"},
                     },
                     "required": ["id"],
                 },
@@ -883,7 +829,9 @@ export default defineWidget('lf-draft-subject', DraftSubject);
                 "example": '<lf-draft-subject id="example"></lf-draft-subject>',
             }
         },
-        layer_widgets={"lf-draft-subject.js": module},
+        layer_widgets={
+            "lf-draft-subject.js": (WIDGET_FIXTURES / "draft-subject.js").read_text()
+        },
     )
 
 

@@ -5,7 +5,7 @@ import json
 import shutil
 
 import pytest
-from interact_support import element_declaration
+from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -20,6 +20,9 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+
+# A drawing a study drives, which moves its authored `#dot` with the study's clock.
+DOT_SKETCH = (WIDGET_FIXTURES / "motion-dot-sketch.js").read_text()
 
 
 def test_motion_views_seek_together_and_play_only_while_requested(browser, serve):
@@ -46,53 +49,9 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
             packages=("motion",),
             page_files={
                 "registry.json": json.dumps({"lf-travel-sketch": travel_decl}),
-                "widgets/lf-travel-sketch.js": """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keeps } from '/runtime/lib/keeps.js';
-import { MotionClock } from '/widgets/lf-motion.js';
-
-const SyncCircles = Mount.make(
-  'test/TravelSketchSync',
-  { args: { time: Schema.Number } },
-  (node, initial, changes) => {
-    const draw = (time) => {
-      keeps(node.querySelector('#forward'), 'cx', 20 + 260 * time / 1000);
-      keeps(node.querySelector('#backward'), 'cx', 280 - 260 * time / 1000);
-    };
-    return Effect.sync(() => draw(initial.time)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
-
-const TravelSketch = Html.component({
-  name: 'TravelSketch',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    motion: {
-      provider: MotionClock,
-      optional: true,
-      report: () => ({ ready: true }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-travel-sketch', TravelSketch);
-""",
+                "widgets/lf-travel-sketch.js": (
+                    WIDGET_FIXTURES / "motion-travel-sketch.js"
+                ).read_text(),
             },
         ),
     )
@@ -203,54 +162,9 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
             packages=("motion",),
             page_files={
                 "registry.json": json.dumps({"lf-breaking-sketch": breaking_decl}),
-                "widgets/lf-breaking-sketch.js": """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { MotionClock, MotionClockMessage } from '/widgets/lf-motion.js';
-
-const Msg = UiSchema.TaggedEnum({
-  Frame: {},
-});
-
-const BreakingSketch = Html.component({
-  name: 'BreakingSketch',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ lastTime: Schema.Number, wasPlaying: Schema.Boolean }),
-  message: Msg,
-  reads: {
-    motion: {
-      provider: MotionClock,
-      optional: true,
-      onChange: () => Msg.Frame(),
-      report: () => ({ ready: true }),
-    },
-  },
-}).make({
-  init: () => ({ lastTime: 0, wasPlaying: false }),
-  update: {
-    Frame: ($) => {
-      const motion = $.reads.motion;
-      if (!motion) return $.model;
-      const { time, playing } = motion;
-      const next = $.evolve({ lastTime: time, wasPlaying: playing });
-      if (time === 0) {
-        return $.model.lastTime !== 0
-          ? next.send(MotionClock, MotionClockMessage.Drew())
-          : next;
-      }
-      if (time !== $.model.lastTime)
-        return next.send(
-          MotionClock,
-          MotionClockMessage.FailedDraw({ message: 'the frame broke' }),
-        );
-      return next;
-    },
-  },
-  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-breaking-sketch', BreakingSketch);
-""",
+                "widgets/lf-breaking-sketch.js": (
+                    WIDGET_FIXTURES / "motion-breaking-sketch.js"
+                ).read_text(),
             },
         ),
     )
@@ -513,50 +427,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
             packages=("motion",),
             page_files={
                 "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
-                "widgets/lf-dot-sketch.js": """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keeps } from '/runtime/lib/keeps.js';
-import { MotionClock } from '/widgets/lf-motion.js';
-
-const SyncDot = Mount.make(
-  'test/DotSketchSync',
-  { args: { time: Schema.Number } },
-  (node, initial, changes) => {
-    const draw = (time) => keeps(node.querySelector('#dot'), 'cx', 20 + 260 * time / 1000);
-    return Effect.sync(() => draw(initial.time)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
-
-const DotSketch = Html.component({
-  name: 'DotSketch',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    motion: {
-      provider: MotionClock,
-      optional: true,
-      report: () => ({ ready: true }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-dot-sketch', DotSketch);
-""",
+                "widgets/lf-dot-sketch.js": DOT_SKETCH,
             },
         ),
     )
@@ -632,50 +503,7 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
         media={"/media/2930ad3df7819c50.mp4": clip_bytes},
         page_files={
             "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
-            "widgets/lf-dot-sketch.js": """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keeps } from '/runtime/lib/keeps.js';
-import { MotionClock } from '/widgets/lf-motion.js';
-
-const SyncDot = Mount.make(
-  'test/InferredDotSync',
-  { args: { time: Schema.Number } },
-  (node, initial, changes) => {
-    const draw = (time) => keeps(node.querySelector('#dot'), 'cx', 20 + 260 * time / 1000);
-    return Effect.sync(() => draw(initial.time)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
-);
-
-const DotSketch = Html.component({
-  name: 'InferredDotSketch',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    motion: {
-      provider: MotionClock,
-      optional: true,
-      report: () => ({ ready: true }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-dot-sketch', DotSketch);
-""",
+            "widgets/lf-dot-sketch.js": DOT_SKETCH,
         },
     )
     page = open_page(browser, url)

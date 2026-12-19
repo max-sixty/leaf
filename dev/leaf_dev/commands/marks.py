@@ -57,7 +57,7 @@ from io import BytesIO
 from pathlib import Path
 
 import click
-from PIL import Image, ImageChops
+from PIL import Image
 from playwright.sync_api import Page, expect
 
 from leaf.source.render_probes import wait_until_ready
@@ -878,15 +878,6 @@ def capture(browser, arms: dict[str, Arm], out: Path, scratch: Path):
     return commits, shots, failed
 
 
-def differs(one: Path, other: Path) -> bool:
-    with Image.open(one) as a, Image.open(other) as b:
-        return (
-            a.size != b.size
-            or ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
-            is not None
-        )
-
-
 # Each tile at the size Leaf draws it, in rows as wide as the page has.
 STYLE = """<style>
   .marks {
@@ -922,15 +913,7 @@ def report(commits, shots, failed) -> Path:
     shutil.rmtree(media, ignore_errors=True)
     media.mkdir(parents=True)
     head, base = shots["head"], shots.get("base")
-    changed = {
-        tile.name
-        for tile in TILES
-        if base is not None
-        and (
-            (tile.name in head) != (tile.name in base)
-            or (tile.name in head and differs(head[tile.name], base[tile.name]))
-        )
-    }
+    changed, summary = gallery.compared((tile.name for tile in TILES), head, base)
     width, height = TILE
 
     def picture(tile: Tile) -> str:
@@ -970,15 +953,6 @@ def report(commits, shots, failed) -> Path:
         if base is None
         else f", beside the base, {commits['base'][:10]}: a tile the base draws"
         " otherwise is a pair, the base's before this tree's"
-    )
-    summary = (
-        ""
-        if base is None
-        else "<p>No tile changed.</p>"
-        if not changed
-        else "<p>Changed: "
-        + ", ".join(f'<a href="#{name}">{name}</a>' for name in sorted(changed))
-        + ".</p>"
     )
     page = REPORT / "index.html"
     page.write_text(

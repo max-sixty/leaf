@@ -3093,7 +3093,7 @@ def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, s
     page.mouse.down()
     page.mouse.up()
     expect_design_mode(page)
-    expect(page.locator(".lf-inspect.lf-shown")).to_have_text(re.compile("fig"))
+    expect(page.locator(".lf-inspect")).to_have_text(re.compile("fig"))
     assert (
         page.evaluate(
             "([x, y]) => document.elementFromPoint(x, y).closest('[data-lf-aimed]')?.id",

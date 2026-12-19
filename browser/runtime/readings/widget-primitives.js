@@ -13,6 +13,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {                       MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { strictRef } from "../lib/effect-helpers.js";
+
 import { failureView, reportFailure } from "../lib/failure.js";
 
 import { withSource } from "./authored-tree.js";
@@ -263,9 +264,8 @@ export const drawRoot =                                                       (
   view                                                                 ,
 ) => {
   const root = (h.props                                              )?.root;
-  // Both branches hand the caller the drawing as `withKeys` and `contents` do, with what
-  // its Mounts require left to the widget's own requirements.
-  if (!root) return view(h.div         )         ;
+  // Both branches carry what the drawing requires to the widget's own requirements.
+  if (!root) return view(h.div         );
   const { style: authoredStyle, ...attrs } = root.attrs;
   const quiet = quietWord(h, root.quiet);
   const element = withSource(
@@ -278,7 +278,9 @@ export const drawRoot =                                                       (
   const region = regionArgs(root.attrs);
   // The widget's view runs in the widget's own view, so what it throws fails the
   // widget; only the region's part is applied in `ReadingRegions`'s.
-  let drawn                                        = view(element.children(quiet));
+  let drawn                                                         = view(
+    element.children(quiet),
+  );
   const own = drawn.elementAttrs.style;
   if (authoredStyle !== undefined)
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
@@ -292,7 +294,6 @@ export const drawRoot =                                                       (
     );
   return ReadingRegions(h, {
     fallback: failWidget,
-    view: (regions) =>
-      (region === undefined ? drawn : regions.region(drawn, region))         ,
+    view: (regions) => (region === undefined ? drawn : regions.region(drawn, region)),
   });
 };

@@ -95,7 +95,7 @@ function drawShortlistElement(
   h: Html.H<Msg>,
   node: SourceElement,
   props: ShortlistProps,
-): never {
+): ReturnType<typeof drawSource<Msg>> {
   const key = node.attrs.value;
   if (node.tag === "button" && key !== undefined) {
     return drawSource(h, node, {

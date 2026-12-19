@@ -88,6 +88,8 @@ import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 import { leafIconLayer } from "./runtime/panel/panel-host.js";
+import { noMarginChrome } from "./runtime/annotations/margin-chrome.js";
+import { hiddenLeafIconLayer } from "./runtime/readings/authored-tree.js";
 import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
@@ -241,15 +243,17 @@ async function boot() {
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
-    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
-    // needs what the app provides, the seats of their messages' widgets included.
+    // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
+    // the page's annotations, which draws threads and so needs what the app provides,
+    // the seats of their messages' widgets included, and none elsewhere.
     const appWithSeats = app.overlay
       ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
-      : withSeats;
+      : Layer.merge(withSeats, noMarginChrome);
     const rootLayer = Layer.mergeAll(
       appWithSeats,
       AgeElement,
-      ...(offlineInteractive ? [] : [leafIconLayer]),
+      // An export has no panel for Leaf's icon to open, so it draws the icon hidden.
+      offlineInteractive ? hiddenLeafIconLayer : leafIconLayer,
     ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
     const { version, aim, pageGeometry, designMode, anchorTravel } = app;
     let chrome!: ReturnType<typeof app.mountChrome>;

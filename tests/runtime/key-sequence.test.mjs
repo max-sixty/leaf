@@ -7,6 +7,7 @@ import test from "node:test";
 import { Locator, Scene } from "effect/ui/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -75,7 +76,7 @@ test("a mounted sequence carries its group label, key states, and chained id and
         { steps, ...(options.id ? { id: options.id } : {}) },
         host,
         { key: "keys" },
-      );
+      ).pipe(Effect.provideContext(documentContextFor(document)));
       const group = host.querySelector(".lf-binding-sequence");
       assert.ok(group);
       return {

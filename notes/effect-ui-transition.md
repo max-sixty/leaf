@@ -183,11 +183,23 @@ have landed. "Completed items" below lists the PRs.
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
      lazy rendering and region completion. Widget startup waits for whole-app
      presentation (`records/widget-loader.ts`), which this step takes.
-     - Component requirements drop out on their way to `mountDocument` in four places:
-       `ChromeRoot`'s `R` is `any`, `contents` returns `never`, `drawRoot` drops a
-       widget's child `R`, and `mountRoot` supplies `R` by a cast. Once they carry it,
-       omitting the view's entire Command Layer, or #10255's `SettleThreads` from the
-       panel view's Layer, fails to type-check.
+     - _Component requirements reach `mountDocument`: done (#PRNUM)._ Each component
+       the document's root draws carries what it needs to the root's type
+       (`RootRequirements`, `document-root.ts`), and `mountRoot` takes it from its
+       caller's context (`readings/effect-root.ts`), so a page whose application leaves
+       out a service any view, Command or widget under the root needs fails to
+       type-check at `mountDocument`, as leaving out `chromeCommands`, `SettleThreads`
+       from the panel view's Layer, or that whole Layer, does. A widget may ask only
+       what `WidgetRequirements` names (`effect-widget.ts`). A Feature's implementation
+       may leave to the tree what the tree holds (`TreeProvided`), and the entry module
+       picks each Feature's implementation for the page: the overlay's margin or none
+       (`annotations/margin-chrome.ts`), and Leaf's icon or an export's hidden one. Only
+       a package reader's parts take the document's context outside the tree
+       (`mountChrome`). It deleted `mountRoot`'s cast, `mountDocument`'s hand-kept list,
+       the casts and annotations that dropped requirements (`contents`, `drawRoot`,
+       `drawNodes`, `drawSource`, `withKeys`, `BlockControls`, `clockWords`, `tooltip`
+       and the panel's and packages' views), and the chrome's and the authored drawer's
+       branches on the page's mode.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

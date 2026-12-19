@@ -95,7 +95,7 @@ function drawShortlistElement(
   h             ,
   node               ,
   props                ,
-)        {
+)                                     {
   const key = node.attrs.value;
   if (node.tag === "button" && key !== undefined) {
     return drawSource(h, node, {

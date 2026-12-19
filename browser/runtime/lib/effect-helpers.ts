@@ -15,6 +15,7 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
@@ -72,6 +73,9 @@ const Contents = Html.component({
 });
 
 /** Return several nodes directly where a component `view` would draw one, with no
- *  wrapper element in the DOM and no casts at the call site. */
-export const contents = <Msg>(h: Html.H<Msg>, children: readonly unknown[]): never =>
-  Contents(h as never, { slots: { content: children as never } }) as never;
+ *  wrapper element in the DOM. What the nodes require joins the caller's requirements,
+ *  as it does for an element's `children`. */
+export const contents = <Msg, const C extends View.Children<Msg>>(
+  h: Html.H<Msg>,
+  children: C,
+) => Contents(h, { slots: { content: children } });

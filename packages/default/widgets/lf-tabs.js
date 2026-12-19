@@ -1309,14 +1309,14 @@ export const tabPanelAttrs = (id        , label        ) => ({
 /** Embedded horizontal `<lf-tabs>` for another widget's generated panels (such as a text
  *  document's Preview and Source views), sharing `TabViews`'s strip, keyboard navigation,
  *  reveal sync, and view-store persistence without `TabFacts` or `TabSearch`. */
-export function inlineTabs        (
+export function inlineTabs                                               (
   h             ,
   options
 
 
 
    ,
-  panels                    ,
+  panels   ,
 ) {
   return h
     .el("lf-tabs")

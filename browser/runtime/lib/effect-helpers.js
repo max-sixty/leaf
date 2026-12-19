@@ -16,6 +16,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 
+
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
  *  compare by identity rather than deep structural traversal. Component props compare
@@ -72,6 +73,9 @@ const Contents = Html.component({
 });
 
 /** Return several nodes directly where a component `view` would draw one, with no
- *  wrapper element in the DOM and no casts at the call site. */
-export const contents =      (h             , children                    )        =>
-  Contents(h         , { slots: { content: children          } })         ;
+ *  wrapper element in the DOM. What the nodes require joins the caller's requirements,
+ *  as it does for an element's `children`. */
+export const contents =                                          (
+  h             ,
+  children   ,
+) => Contents(h, { slots: { content: children } });

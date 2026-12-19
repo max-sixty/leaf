@@ -78,7 +78,7 @@ const ClockTime = Html.component({
 });
 
 /** `words` as the time `datetime` names, whose tooltip says the clock time. */
-export const clockWords = <Msg>(
+export const clockWords = <Msg, const W extends View.Input<Msg, unknown>>(
   h: Html.H<Msg>,
   {
     key = "",
@@ -88,6 +88,6 @@ export const clockWords = <Msg>(
     key?: string | undefined;
     datetime: string | null;
     className?: string | undefined;
-    words: View.Input<Msg>;
+    words: W;
   },
 ) => ClockTime(h, { key, props, slots: { words } });

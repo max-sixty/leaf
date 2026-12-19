@@ -191,8 +191,8 @@ const threadWidgets = (descriptors: SemanticDocument["descriptors"]) =>
     .map((descriptor) => descriptor.id);
 // A part's view: `component` drawn in the part's box `node` by a root of its own, from
 // the props each `draw` gives it, whose promise is that draw's.
-function partView<Props, Model, Msg, Events>(
-  component: ChromeComponent<Props, Model, Msg, Events>,
+function partView<Props, Model, Msg, Events, R>(
+  component: ChromeComponent<Props, Model, Msg, Events, R>,
   node: Element,
   onEmit?: (event: Events) => void,
 ) {

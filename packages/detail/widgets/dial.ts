@@ -1019,7 +1019,9 @@ const Dial = Html.component({
     const partial = openGaps.length > 0;
     const drawing = governed(plan, depth, openGaps, preview);
 
-    type GovernedChild = ReturnType<typeof drawGapMarker>;
+    type GovernedChild =
+      | ReturnType<typeof drawGapMarker>
+      | ReturnType<typeof drawSource<Msg>>;
     const drawGoverned = (nodes: readonly SourceNode[]): GovernedChild[] => {
       const out: GovernedChild[] = [];
       for (const child of nodes) {

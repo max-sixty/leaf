@@ -8,6 +8,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   capitalizeInline,
   drawInline,
@@ -60,6 +61,7 @@ const DrawBox = Html.component({
 function renderInline(value) {
   const host = document.createElement("div");
   const effect = mountRoot(DrawBox, { value }, host, { key: "inline-box" }).pipe(
+    Effect.provideContext(documentContextFor(document)),
     Scope.provide(Scope.makeUnsafe()),
   );
   Effect.runSync(effect);

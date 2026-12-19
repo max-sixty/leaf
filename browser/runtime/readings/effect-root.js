@@ -1,11 +1,9 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
-   (`document-root.ts`), which draws the body and chrome, and any chrome root
-   `mountChrome` mounts into a node the runtime made, as the margin's card mounts into
-   its host (annotations/annotation-overlay/margin-card.ts). A view of the chrome is
-   `mountChrome`'s, driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` for a
-   view whose runtime requirements live in the shared document context (`AtomRegistry`
-   plus any entry-supplied document layers such as `Seat`), under a scope of its own, and
-   reports a root that fails, or an owner's handling of its events that throws.
+   (`document-root.ts`), which draws the body and chrome, and the roots of a package
+   reader's parts, which `mountChrome` mounts into boxes the primary reader made
+   (records/thread/primary-reader.ts, `partView`). A part's view is `mountChrome`'s,
+   driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` under a scope of its
+   own, and reports a root that fails, or an owner's handling of its events that throws.
    The user stays on every node a draw keeps, as Effect UI keeps them.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
@@ -14,7 +12,12 @@
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
-   until it closes. The root draws its first view as the Effect runs, and a later
+   until it closes, so a view under it that needs a service its caller's context lacks
+   fails to type-check there: the document's context (base/document-context.js), which
+   holds the document's shared `AtomRegistry`, so `UiAtom` readers and writers across
+   roots and widgets share one reactive graph per document, the services the root's
+   Layers build and any optional `DevTools.layer()` context composed into them
+   (`browser/leaf.ts`). The root draws its first view as the Effect runs, and a later
    `setProps` or `send` in Effect UI's flush, a microtask later and before the browser's
    next frame. Each root provides:
 
@@ -29,11 +32,6 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
-   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
-     `UiAtom` readers and writers across chrome roots and widgets share one reactive
-     graph per document.
-   - Any optional `DevTools.layer()` context composed into the root Layer
-     (`browser/leaf.ts`), supplying `MessageLog` and `BrowserHost.Controllables`.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -67,7 +65,6 @@ import {
   BrowserHost,
   Cause,
   Component,
-  Context,
   Effect,
   Exit,
   Html,
@@ -138,23 +135,12 @@ export const mountRoot =                               (
 
    ,
 ) =>
-  Effect.flatMap(Effect.context       (), (outer) =>
-    BrowserHost.mountEffect                                                     (
-      Component.provide(component, leafHost),
-      props,
-      container,
-      {
-        head: false,
-        ...options,
-      },
-    ).pipe(
-      Effect.provideContext(
-        Context.merge(documentContextFor   (container.ownerDocument), outer).pipe(
-          Context.add(Scheduler.Scheduler, syncScheduler),
-        ),
-      ),
-    ),
-  );
+  BrowserHost.mountEffect                                                     (
+    Component.provide(component, leafHost),
+    props,
+    container,
+    { head: false, ...options },
+  ).pipe(Effect.provideService(Scheduler.Scheduler, syncScheduler));
 
 /** Works around Effect: a root's owner hears no commit of its draws.
  *  Runs `then` once the draw a `setProps` or `send` just started has committed, where
@@ -195,12 +181,14 @@ let chromeMounts = 0;
 
 
 
-/** Mounts a chrome view whose runtime requirements live in the shared document context
- *  (`AtomRegistry` plus entry layers, the services `R` its views read among them, as
- *  `documentContextFor` names them) into `container`, an empty node the caller owns,
- *  driven by `props` (`Atom.Atom<Props>`): it mounts synchronously from the atom's current
- *  value and exposes `send`, `committed`, the promise of its latest draw, which a draw
- *  started before the last one committed chains onto, and `close`. */
+/** Mounts a view into `container`, an empty node the caller owns, driven by `props`
+ *  (`Atom.Atom<Props>`): it mounts synchronously from the atom's current value and
+ *  exposes `send`, `committed`, the promise of its latest draw, which a draw started
+ *  before the last one committed chains onto, and `close`. Its root stands outside the
+ *  document's tree, so it takes the services `R` its view needs from the document's
+ *  context as it stands (`documentContextFor`), which names them by a cast. This is the
+ *  one place a root takes the document's context other than from its caller, and it
+ *  goes once a package reader's parts draw in the document's tree. */
 export function mountChrome                                      (
   component                                               ,
   container         ,
@@ -237,7 +225,10 @@ export function mountChrome                                      (
         queueMicrotask(() => reportError(Cause.squash(failure.cause)));
         return h.span;
       },
-    }).pipe(Scope.provide(scope)),
+    }).pipe(
+      Effect.provideContext(documentContextFor   (container.ownerDocument)),
+      Scope.provide(scope),
+    ),
   );
   const syncProps = (next       ) => {
     root.setProps(next);

@@ -20,6 +20,7 @@ import { errorsAtom } from "/runtime/transport/errors.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import temml from "/vendor/temml.esm.js";
@@ -52,7 +53,7 @@ async function drawDiff(before, after, attrs) {
       {
         key: `prose-diff-${++mounted}`,
       },
-    ).pipe(Scope.provide(scope)),
+    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   await afterDraw(() => {});
   const read = () => ({

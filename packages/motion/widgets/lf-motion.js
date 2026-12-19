@@ -288,7 +288,11 @@ const VIDEO_OVERRIDES = {
 
 const NO_CHILDREN                        = [];
 
-function drawPreview     (h             , node            , nested = false)          {
+function drawPreview     (
+  h             ,
+  node            ,
+  nested = false,
+)                                     {
   if (typeof node === "string") return nested ? node : drawSource(h, node);
   if (node.tag === "video") return drawSource(h, node, VIDEO_OVERRIDES);
   if (

@@ -507,7 +507,7 @@ export const tooltip =                                                          
     disabled = false,
     ...words
   }                        ,
-)                     =>
+) =>
   ControlTooltip(h, {
     key,
     props: {
@@ -614,7 +614,7 @@ export const placedTip =                 (
 
 
    ,
-)                     =>
+)                              =>
   PlacedTooltip(h, {
     props: { at, ...(side && { side }), ...(hoverable && { hoverable }) },
     onEmit: { Dismissed: () => dismissed },

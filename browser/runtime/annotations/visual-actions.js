@@ -220,7 +220,7 @@ const NameGroup = relatedNote("VisualActions.name", seatElements, { standsFor })
 
 /** Comment on what a proxy stands for, which the application provides
  *  (`visualActionsLayer`). */
-export class RespondTo extends Command.Service           ()("VisualActions.respond", {
+class RespondTo extends Command.Service           ()("VisualActions.respond", {
   args: { anchor: TargetAnchor },
 }) {}
 export const visualActionsLayer = (

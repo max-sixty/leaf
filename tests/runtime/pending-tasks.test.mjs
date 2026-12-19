@@ -23,6 +23,7 @@ import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { drawNodes, freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -226,6 +227,7 @@ test("each drawing of one message holds its own custom element's work", async ()
   const scope = Scope.makeUnsafe();
   Effect.runSync(
     mountRoot(Component.provide(Copies, seatLayer), {}, host, { key: "copies" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(scope),
     ),
   );

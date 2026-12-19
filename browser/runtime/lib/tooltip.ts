@@ -507,7 +507,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
     disabled = false,
     ...words
   }: TooltipOptions<Msg, R>,
-): View.Child<Msg, R> =>
+) =>
   ControlTooltip(h, {
     key,
     props: {
@@ -614,7 +614,7 @@ export const placedTip = <Msg, R = never>(
     hoverable?: boolean | undefined;
     dismissed: Msg;
   },
-): View.Child<Msg, R> =>
+): View.Child<Msg, NoInfer<R>> =>
   PlacedTooltip(h, {
     props: { at, ...(side && { side }), ...(hoverable && { hoverable }) },
     onEmit: { Dismissed: () => dismissed },

@@ -466,7 +466,9 @@ const BlockControl = Html.component({
     );
     // The control stands in the frames its block's headers cut, each nested in the one
     // before (dom/css-anchors.js, `cutFrameStyle`).
-    const framed = (at: number): View.Content<typeof ControlMessage.Type, any> =>
+    const framed = (
+      at: number,
+    ): View.Content<typeof ControlMessage.Type, View.Requirements<typeof face>> =>
       at === measure.frames.length
         ? face
         : h.div

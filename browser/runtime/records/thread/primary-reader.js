@@ -191,8 +191,8 @@ const threadWidgets = (descriptors                                 ) =>
     .map((descriptor) => descriptor.id);
 // A part's view: `component` drawn in the part's box `node` by a root of its own, from
 // the props each `draw` gives it, whose promise is that draw's.
-function partView                           (
-  component                                            ,
+function partView                              (
+  component                                               ,
   node         ,
   onEmit                          ,
 ) {

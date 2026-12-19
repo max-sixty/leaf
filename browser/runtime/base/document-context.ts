@@ -94,10 +94,12 @@ export const captureDocumentEntry = (doc: Document): DocumentEntry | null => {
 };
 
 /** Open `doc`'s single composition-root Scope with `layer` before mounting. `layer` may
- *  need only the document's registry, so whatever else it needs is a type error here. */
-export function openDocumentLayer<A>(
+ *  need only the document's registry and `R`, which its caller names as what the tree
+ *  the root draws provides and no Layer builds, so whatever else it needs is a type
+ *  error here. */
+export function openDocumentLayer<A, R = never>(
   doc: Document,
-  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
+  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
   scope: Scope.Closeable,
   memoMap: Layer.MemoMap,
 ): Context.Context<AtomRegistry.AtomRegistry | A> {

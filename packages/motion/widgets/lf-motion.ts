@@ -288,7 +288,11 @@ const VIDEO_OVERRIDES = {
 
 const NO_CHILDREN: readonly SourceNode[] = [];
 
-function drawPreview<Msg>(h: Html.H<Msg>, node: SourceNode, nested = false): unknown {
+function drawPreview<Msg>(
+  h: Html.H<Msg>,
+  node: SourceNode,
+  nested = false,
+): ReturnType<typeof drawSource<Msg>> {
   if (typeof node === "string") return nested ? node : drawSource(h, node);
   if (node.tag === "video") return drawSource(h, node, VIDEO_OVERRIDES);
   if (

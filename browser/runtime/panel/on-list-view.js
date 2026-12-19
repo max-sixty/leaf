@@ -45,15 +45,7 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/questions/source.js";
 
-import {
-
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
@@ -684,7 +676,7 @@ export const HoldCardSeat = Mount.make(
 // The message parts the list draws, as it draws them: what they act by, and each
 // thread's messages by key in the order they stand.
 
-// What a card draws, its message parts among it, which read the page's atoms.
+// What a card draws, its message parts among it, with what those parts need.
 
 
 // The question a message asks, drawn as that message, a part of its thread

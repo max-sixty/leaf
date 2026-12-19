@@ -10,13 +10,13 @@
    which the box reads and gives as `lent`, worn unless something stands over it, when
    a chip takes its place.
 
-   The box draws its editor, a `leaf-text`, into the frame's `words` slot, first in the
-   field, and its owner's nodes beside the words, such as the comment box's ⋯, into
-   `trailing`, so the frame's own children stand after them, as the response stylesheet
-   expects (`.lf-compose-field > leaf-text`). What the draft holds beside its words, the
-   box's shelf, goes into `shelf`, which the frame stands where its owner says
-   (`shelf`): over the field; under it; or, for a rewrite, in the field under its
-   words, as its message draws its pictures.
+   The box draws its editor, a `leaf-text`, into the frame's `words` slot, and its
+   owner's nodes beside the words, such as the comment box's ⋯, into `trailing`, so the
+   frame's own children stand after them, as the response stylesheet expects
+   (`.lf-compose-field > leaf-text`). What the draft holds beside its words, the box's
+   shelf, goes into `shelf`, which the frame stands in the field under the words, as the
+   message the draft becomes draws its pictures, coming before or after the words in
+   reading order as its owner says (`ShelfPlace`).
 
    Send takes presses only once the pointer has rested on it, where it stands over the
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
@@ -73,18 +73,19 @@ const SendProps = Schema.Struct({
 });
 
 
-/** Where a box's shelf stands, so the words the user writes hold still as pictures
- *  arrive: over the field, in a surface that keeps the field's foot where it is; under
- *  it, in a surface that keeps its head, as a widget's field in a page's flow does; or,
- *  for a rewrite, in the field under its words, as its message draws its pictures. */
-export const ShelfPlace = Schema.Literals(["over", "under", "message"]);
+/** Where a box's shelf comes in reading order. It stands under the words wherever it
+ *  comes: before them in a comment box, whose words take Tab to open its other
+ *  responses, so Shift+Tab from the words reaches the pictures; after them in a
+ *  widget's field, which Tab enters at the words; or after them as its message draws
+ *  its pictures, for a rewrite. */
+export const ShelfPlace = Schema.Literals(["before", "after", "message"]);
 
 
 const FrameProps = Schema.Struct({
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
-  // Where the box's shelf stands (`ShelfPlace`).
+  // Where the box's shelf comes in reading order (`ShelfPlace`).
   shelf: ShelfPlace,
   // The microphone: where a dictation stands (records/dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
@@ -371,7 +372,6 @@ export const CompositionFrame = Html.component({
             onEmit: { Pressed: () => FrameMessage.PressedDictate() },
           })
         : null,
-      props.shelf === "over" ? h.slots.shelf : null,
       h.div
         .class("lf-compose-field")
         .attr(KEY_SCOPE, frame.scope)
@@ -380,9 +380,10 @@ export const CompositionFrame = Html.component({
         .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
         .children(
+          props.shelf === "before" ? h.slots.shelf : null,
           h.slots.words,
           h.slots.trailing,
-          props.shelf === "message" ? h.slots.shelf : null,
+          props.shelf === "before" ? null : h.slots.shelf,
           send
             ? actionPress(
                 h,
@@ -413,7 +414,6 @@ export const CompositionFrame = Html.component({
             .on("pointerdown", FrameMessage.PressedCover(), keepsFocus)
             .children(h.span.children(error ?? "")),
         ),
-      props.shelf === "under" ? h.slots.shelf : null,
       alternate
         ? actionPress(
             h,

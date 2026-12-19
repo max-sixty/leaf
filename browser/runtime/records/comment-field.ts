@@ -44,13 +44,12 @@
    or while it holds words the user put there (`own`), so no Send arrives under a pointer
    resting where the corner stood empty.
 
-   What the draft holds beside its words stands in the box's shelf: the drawing a stroke
-   attached, then each picture, each with its own removal. It stands where the box's
-   owner places it (`shelf`, field-frame.js): a widget's field stands it under the
-   field, which keeps the field still in the page's flow as pictures arrive. A
-   rewrite's pictures stand under its words, as its message draws them, where one an
-   upload brings can arrive out of view: it is the paste's result, so it comes into
-   view in the draw that first holds it, unless the user moved on meanwhile
+   What the draft holds beside its words stands in the box's shelf, under its words as
+   the message it becomes draws them: the drawing a stroke attached, then each picture,
+   each with its own removal. The box's owner says where the shelf comes in reading
+   order (`shelf`, field-frame.js). A rewrite draws its pictures as its message does,
+   where one an upload brings can arrive out of view: it is the paste's result, so it
+   comes into view in the draw that first holds it, unless the user moved on meanwhile
    (`Landed`). A paste of pictures uploads them in the box's session, unless the box
    takes none (`refusesMedia`), which it says over its words. An error about the box or
    its draft (transport/errors.js) stands over its words and actions until the user
@@ -365,7 +364,8 @@ export const CommentFieldProps = Schema.Struct({
   alternate: Schema.optional(Schema.NullOr(Schema.String)),
   // Why the box takes no picture, which it says over its words when one is pasted.
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
-  // Where the box's shelf stands, over its field unless its owner says otherwise.
+  // Where the box's shelf comes in reading order, before its words unless its owner
+  // says otherwise.
   shelf: Schema.optional(ShelfPlace),
   // A box of one line, as an option's title, where Return sends from every keyboard.
   oneLine: Schema.optional(Schema.Boolean),
@@ -1395,7 +1395,7 @@ const CommentFieldNoDeps = Html.component({
     };
     const scope = h.id("box");
     const ring = props.ring ?? "box";
-    const shelfPlace = props.shelf ?? "over";
+    const shelfPlace = props.shelf ?? "before";
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
@@ -1628,7 +1628,7 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
+    props: { ...props, draft, content: "text", ring: "surface", shelf: "after" },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

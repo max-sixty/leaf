@@ -256,9 +256,9 @@ def test_leaf_icon_flips_below_wrapped_header_and_clamps_height(browser, serve):
 def test_a_long_draft_and_its_image_stay_beside_the_leaf_icon(browser, serve):
     """The panel stands on the side of its Leaf icon with more of the window, whatever
     it holds, so a draft growing past the room on the other side leaves the box and its
-    first line where they stood. The fourth line narrows no line. An attached image hangs
-    under a box that opens down, as an anchored comment's does, and inside the window,
-    where a draft filling the room gives way to it and scrolls."""
+    first line where they stood. The fourth line narrows no line. An attached image
+    stands in the box under the words, inside the window, where a draft filling the
+    room gives way to it and scrolls."""
     page = open_page(browser, serve(MIDDLE_PAGE))
     page.set_viewport_size({"width": 1200, "height": 760})
     seat = page.locator("#icon-seat").bounding_box()
@@ -285,9 +285,9 @@ def test_a_long_draft_and_its_image_stay_beside_the_leaf_icon(browser, serve):
     )
     for side in ("x", "y", "width"):
         assert held[side] == pytest.approx(first[side], abs=1), (side, first, held)
-    assert held["y"] + held["height"] <= box["y"] + box["height"], (held, box)
-    assert shown["y"] >= box["y"] + box["height"], (shown, box)
-    assert shown["y"] + shown["height"] <= 760, shown
+    assert held["y"] + held["height"] <= shown["y"], (held, shown)
+    assert shown["y"] + shown["height"] <= box["y"] + box["height"], (shown, box)
+    assert box["y"] + box["height"] <= 760, box
 
 
 def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve):

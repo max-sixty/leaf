@@ -101,11 +101,13 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     image_open = bar.get_by_role("button", name="View image", exact=True)
     remove = bar.get_by_role("button", name="Remove image", exact=True)
     expect(image_open.locator("img")).to_be_visible()
-    # The shelf takes a line above the field rather than the field's width, and its
-    # removal stays inside the box rather than over the file row above.
+    # The shelf takes a line under the words rather than the field's width, and its
+    # removal stays inside the box.
     picture, words = image_open.bounding_box(), field.bounding_box()
-    assert picture["y"] + picture["height"] <= words["y"], (picture, words)
-    assert remove.bounding_box()["y"] >= bar.bounding_box()["y"]
+    assert words["y"] + words["height"] <= picture["y"], (picture, words)
+    box = bar.bounding_box()
+    assert remove.bounding_box()["y"] >= box["y"]
+    assert picture["y"] + picture["height"] <= box["y"] + box["height"]
     assert words["width"] == pytest.approx(field_width, abs=1)
     # The shelf's face, its picture alone with a small removal on its corner, reaches
     # the widget's tree too (response.css).

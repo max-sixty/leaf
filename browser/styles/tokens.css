@@ -319,14 +319,11 @@
      fold, the mark's inner edge meets the field's words (`--lf-fp-text-edge`), and the
      part past the box stays above the window's foot (`--lf-floating-gap`). */
   --lf-mark-overhang: 6px;
-  /* A draft's attached pictures (response.css, `.lf-compose-media`): how tall one
-     stands at most, enough to tell a pasted screenshot by its content, which 56px was
-     not, and less in a short window, whose room the words need; and how far they stand clear of the edge they meet as it is drawn, wherever a
-     surface places them. While a view is open the floating panel sizes the band it
-     opens for them from both (floating-panel.css), so they are named here rather than
-     on the shelf. */
+  /* How tall a draft's attached picture stands at most (response.css,
+     `.lf-compose-media`), in its shelf and in a rewrite alike: enough to tell a pasted
+     screenshot by its content, which 56px was not, and less in a short window, whose
+     room the words need. */
   --lf-media-h: min(120px, 17dvh);
-  --lf-media-gap: 8px;
   /* How far inside its block's right edge a pin stands. margin-layout.js reads it too,
      to know where a pin will stand before packing it. */
   --lf-pin-inset: 4px;

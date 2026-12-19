@@ -1508,34 +1508,18 @@ def test_a_margin_reply_grows_before_it_scrolls(browser, serve, comment_repeats)
 def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visible(
     browser, serve
 ):
-    """The attachment keeps its own row above the editor in a bounded card, standing
-    the shelf's gap clear of the ring the field wears."""
+    """The attachment stands in the reply's field under the editor in a bounded card,
+    and stays in view as the words grow and scroll over it."""
     page, preview, editor, transcript = long_thread_in_reply(browser, serve)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     editor.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)
-    clearance = image.evaluate(
-        """image => {
-          const field = image.closest('.lf-thread-reply').querySelector('.lf-compose-field');
-          // The field draws its ring on its ::after, which stands out from the
-          // field by its negative inset.
-          const worn = [getComputedStyle(field, '::after'),
-            getComputedStyle(field.querySelector('leaf-text'))]
-            .filter(style => style.outlineStyle !== 'none');
-          const ring = Math.max(0, ...worn.map(style =>
-            -(parseFloat(style.top) || 0) + parseFloat(style.outlineWidth)
-              + parseFloat(style.outlineOffset)));
-          const shelf = getComputedStyle(image.closest('.lf-compose-media'));
-          return {worn: worn.length, ring,
-                  gap: parseFloat(shelf.getPropertyValue('--lf-media-gap')),
-                  clear: field.getBoundingClientRect().top - ring
-                    - image.getBoundingClientRect().bottom};
-        }"""
-    )
-    assert clearance["worn"], clearance
-    assert clearance["clear"] >= clearance["gap"] - 0.5, clearance
+    field = preview.locator(".lf-thread-reply .lf-compose-field").bounding_box()
+    tile, words = image.bounding_box(), editor.bounding_box()
+    assert words["y"] + words["height"] <= tile["y"], (tile, words)
+    assert tile["y"] + tile["height"] < field["y"] + field["height"], (tile, field)
     write(
         editor, "\n".join(f"A reply with several lines, line {n}." for n in range(30))
     )
@@ -1552,9 +1536,9 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
         }"""
     )
     assert bounds["imageHeight"] >= 50, bounds
-    assert bounds["imageTop"] >= bounds["cardTop"], bounds
-    assert bounds["imageBottom"] <= bounds["inputTop"], bounds
-    assert bounds["inputBottom"] <= bounds["cardBottom"], bounds
+    assert bounds["inputTop"] >= bounds["cardTop"], bounds
+    assert bounds["inputBottom"] <= bounds["imageTop"], bounds
+    assert bounds["imageBottom"] <= bounds["cardBottom"], bounds
     assert editor.evaluate("input => input.scrollTop > 0")
     editor.press("ControlOrMeta+End")
     rendered(page)
@@ -2147,11 +2131,12 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
     transcript scrolling, still keeps the reply's first line where it stands: a line
     added grows the card down, the line taken away again shortens it from its foot,
     where a card allowed the height it stood at with the longer draft would give that
-    line to its transcript and move down by it, and a picture pasted into the draft
-    stands over the line. The transcript keeps its size and its reader their place at
-    its end through both: one cap on the whole card passed the line taken away through
-    the transcript's layout, which left the reader a line short of the end in Firefox,
-    where no scroll anchoring put them back, and the next answer under the reply box."""
+    line to its transcript and move down by it. The transcript keeps its size and its
+    reader their place at its end through both: one cap on the whole card passed the
+    line taken away through the transcript's layout, which left the reader a line short
+    of the end in Firefox, where no scroll anchoring put them back, and the next answer
+    under the reply box. A picture pasted into the draft stands in the reply's field
+    under the line, and grows the card down as a line added does."""
     from browser.threads import paste_image
 
     browser = request.getfixturevalue(engine)
@@ -2233,9 +2218,12 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
     # The suite's paste reaches Chromium's editor alone.
     if engine == "browser":
         paste_image(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
-        expect(preview.locator(".lf-compose-media img")).to_have_count(1)
+        picture = preview.locator(".lf-compose-media img")
+        expect(picture).to_have_count(1)
         rendered(page)
         readings.append(read())
+        assert readings[-1]["editorBottom"] <= picture.bounding_box()["y"]
+        assert readings[-1]["cardBottom"] > full["cardBottom"] + 10, readings[-1]
     for now in readings:
         for edge in ("cardTop", "editorTop"):
             assert now[edge] == pytest.approx(full[edge], abs=0.5), (edge, full, now)

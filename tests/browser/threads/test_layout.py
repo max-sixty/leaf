@@ -1348,8 +1348,8 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
 def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     browser, serve, scaled
 ):
-    """A whole-frame cap reserves the choices and Send before text scrolls; the attached
-    image hangs outside the frame (annotation-chrome.css).
+    """A whole-frame cap reserves the choices, Send and the attached image, which
+    stands in the frame under the words, before text scrolls.
 
     Scaled, the bar's containing block is a transformed box the window's size, which
     the chrome's root is made into here, since its own box is empty (base.css)."""
@@ -1389,7 +1389,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     assert bounds["bottom"] <= height - 8
     parts = bar.locator(
         ".lf-compose-field, .lf-response-control, .lf-compose-submit, "
-        ".lf-response-options, .lf-response-action:visible"
+        ".lf-compose-media-open, .lf-response-options, .lf-response-action:visible"
     ).evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().toJSON())")
     for part in parts:
         assert bounds["left"] <= part["left"] < part["right"] <= bounds["right"], (

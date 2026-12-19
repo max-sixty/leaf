@@ -34,11 +34,11 @@
 // - the change reaches the box that holds the row: a row inside a line that keeps its
 //   height, as a crumb inside a taller controls row, shows the reader nothing;
 // - the taller occupant is no taller for its content, which the rule lets grow a
-//   place: it is not an SVG drawing or a field holding words that grow the field,
-//   as a reply box that arrives with its draft does, and kept the height it appeared
-//   at while it stood, which a comment box grown to two lines did not, though Send
-//   emptied it in the frame it gave way to the reply. A one-line input's words never
-//   size it.
+//   place: it is not an SVG drawing or a field holding a draft, words or pictures,
+//   that grows the field, as a reply box that arrives with its draft does, nor came
+//   holding one, and kept the height it appeared at while it stood, which a comment
+//   box grown to two lines did not. Send may empty either in the frame it gives way to
+//   the reply. A one-line input's words never size it.
 //
 // Rejected: judging every place in every axis. Nearly all its firings were views, lists
 // and cards growing with what they show, the content the rule allows. A flex column's
@@ -82,8 +82,11 @@
 export function watchSwaps({ followReading }) {
   const { frame, listen, onDocument } = window.lfWatchPlatform;
   const sizes = new WeakMap();
-  // The height each element had when it last appeared, inserted or shown.
+  // The height each element had when it last appeared, inserted or shown, and whether
+  // it came holding content (`holdsContent`), as a comment box a drawing opens comes
+  // with the drawing, which Send empties in the frame the box gives way.
   const appeared = new WeakMap();
+  const cameFull = new WeakMap();
   const roots = new WeakMap();
   const scopes = new Set();
   const draws = (size) => !!size && size.width > 0 && size.height > 0;
@@ -125,14 +128,17 @@ export function watchSwaps({ followReading }) {
       for (const child of roots.get(node).children) yield* elementsOf(child);
     for (const child of node.children) yield* elementsOf(child);
   }
-  // A field whose height grows with its words, or a drawing whose own geometry
-  // determines its height. An icon nested in a control does not excuse the control.
+  // A field whose height grows with its draft, the words in it or the pictures its
+  // shelf holds under them (response.css, `.lf-compose-media`), or a drawing whose own
+  // geometry determines its height. An icon nested in a control does not excuse the
+  // control.
   const holdsContent = (element) =>
     element.localName === "svg" ||
     [...elementsOf(element)].some(
-      (field) =>
-        field.matches("textarea, [contenteditable], leaf-text") &&
-        (typeof field.value === "string" ? field.value : field.textContent).trim(),
+      (node) =>
+        (node.matches("textarea, [contenteditable], leaf-text") &&
+          (typeof node.value === "string" ? node.value : node.textContent).trim()) ||
+        node.matches(".lf-compose-media :is(img, canvas)"),
     );
 
   // Each exemption lasts until the second frame after its cause, so the page's own
@@ -371,6 +377,7 @@ export function watchSwaps({ followReading }) {
     if (!was || !is || Math.abs(is.height - was.height) < 1) return false;
     return (
       !holdsContent(taller.child) &&
+      !cameFull.get(taller.child) &&
       Math.abs(taller.size.height - appeared.get(taller.child)) < 1
     );
   };
@@ -386,6 +393,7 @@ export function watchSwaps({ followReading }) {
         if (!place?.isConnected || arrived.has(place)) return;
         if (!places.has(place)) places.set(place, { left: [], came: [] });
         places.get(place)[side].push({ child, size });
+        if (side === "came") cameFull.set(child, holdsContent(child));
       };
       for (const [element, size] of now) {
         const was = sizes.get(element);

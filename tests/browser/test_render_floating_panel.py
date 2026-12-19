@@ -4,7 +4,6 @@ Each test is one journey a user takes through the panel: writing a page comment 
 threads and taking in news, answering questions, travelling between versions, and
 folding the panel to the Leaf icon in the window's corner and back."""
 
-import base64
 import json
 import re
 from contextlib import contextmanager
@@ -41,7 +40,6 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
-    PASTE_PNG,
     PREVIEW,
     accessible_tree,
     allow_clipboard,
@@ -82,7 +80,7 @@ from render_harness import (
 )
 from render_harness import leaf_page as titled_page
 
-from browser.threads import dispatch_paste, paste_image
+from browser.threads import dispatch_paste, paste_image, press_paste
 from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
@@ -4624,8 +4622,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     resized(page, 675, 898)
     page.emulate_media(reduced_motion="no-preference", color_scheme=scheme)
     field(page).click()
-    # A picture wide enough to reach beyond the unfolding box's horizontal cut
-    # exercises whether its top can hang above that box throughout the reveal.
+    # A picture in the field rides the box it stands in through the fold and back.
     paste_image(field(page), solid_png(240, 120, (255, 128, 64)))
     shelf = page.locator(".lf-fp-box .lf-compose-media-item")
     expect(shelf).to_have_count(1)
@@ -6606,65 +6603,70 @@ def test_a_comment_on_words_where_the_page_draws_no_margin_is_written_in_the_row
     ), (send, words)
     assert words["x"] + words["width"] / 2 < send["x"], (send, words)
     assert send["x"] + send["width"] <= words["x"] + words["width"], (send, words)
-    # An image it is given hangs over the panel as the field's does, so the box and
-    # its words stay where they are.
+    # An image it is given stands in the box under its words, as the field's does, and
+    # the panel grows up by it from the window's foot.
     card = page.locator(".lf-fp-card")
-    before = (card.bounding_box(), box.bounding_box())
+    before = card.bounding_box()
     paste_image(box, solid_png(40, 30, (255, 128, 64)))
     picture = response.locator(".lf-compose-media-open")
     expect(picture).to_have_count(1)
-    assert (card.bounding_box(), box.bounding_box()) == before
-    tile = picture.bounding_box()
-    assert tile["y"] + tile["height"] <= before[0]["y"], (tile, before)
+    grown, words, tile = card.bounding_box(), box.bounding_box(), picture.bounding_box()
+    assert grown["y"] < before["y"], (grown, before)
+    assert words["y"] + words["height"] <= tile["y"], (tile, words)
+    assert tile["y"] + tile["height"] <= grown["y"] + grown["height"], (tile, grown)
     page.keyboard.press("Enter")
     reader = page.locator(panel_view("thread"))
     expect(reader.locator(".lf-msg")).to_contain_text("Is this paragraph needed?")
     expect(response).to_be_hidden()
 
 
-def test_an_image_pasted_in_the_page_s_field_hangs_above_the_panel(browser, serve):
-    """An image pasted into the page's field hangs just over the panel's top edge from
-    its start edge, outside its box, so attaching grows the panel by nothing and leaves
-    the field its width; its thumbnail is the paste's result, so no notice says it was
-    added. A view opening gives it a band over the box, which a search closes."""
+def test_an_image_pasted_in_the_page_s_field_stands_in_the_box_under_the_words(
+    browser, serve
+):
+    """An image pasted into the page's field stands inside the box, under the words and
+    starting where they do, as the message it becomes will draw it, so it reads as part
+    of the comment being written. The panel grows up from the window's foot by the
+    picture, and the words keep the field's width. Its thumbnail is the paste's result,
+    so no notice says it was added. A view opening keeps it in the box, and a search,
+    which takes the field's place, hides it with the field."""
     page = floating(browser, serve(LONG_PAGE))
     field(page).click()
     card = page.locator(".lf-fp-card")
-    before = card.bounding_box()
+    before, typed = card.bounding_box(), field(page).bounding_box()
     paste_image(field(page), solid_png(40, 30, (255, 128, 64)))
     shelf = page.locator(".lf-fp-box .lf-compose-media-item")
     expect(shelf).to_have_count(1)
-    assert card.bounding_box() == before
-    assert field(page).bounding_box()["width"] > 300
-    tile = shelf.bounding_box()
-    assert tile["y"] + tile["height"] <= before["y"], (tile, before)
-    assert tile["x"] == pytest.approx(before["x"], abs=1), (tile, before)
+    grown, words = card.bounding_box(), field(page).bounding_box()
+    assert words["width"] == typed["width"]
+    assert grown["y"] + grown["height"] == before["y"] + before["height"]
+    tile = shelf.locator(".lf-compose-media-open").bounding_box()
+    assert words["y"] + words["height"] <= tile["y"], (tile, words)
+    assert tile["y"] + tile["height"] < grown["y"] + grown["height"], (tile, grown)
+    start = field(page).evaluate(
+        "words => words.getBoundingClientRect().left"
+        " + parseFloat(getComputedStyle(words).paddingInlineStart)"
+    )
+    assert tile["x"] == pytest.approx(start, abs=1), (tile, start)
     expect(field(page)).not_to_have_attribute("placeholder", re.compile("Image added"))
-    # With a view open the panel opens a band for the picture, and closes it while a
-    # search takes the field's place and so hides the picture.
     open_threads(page)
-    row = page.locator(".lf-fp-row")
     expect(shelf).to_be_visible()
-    expect(row).not_to_have_css("margin-top", "0px")
+    tile = shelf.bounding_box()
+    row = page.locator(".lf-fp-row").bounding_box()
+    assert (
+        row["y"] <= tile["y"] and tile["y"] + tile["height"] <= row["y"] + row["height"]
+    ), (tile, row)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
     expect(shelf).to_be_hidden()
-    expect(row).to_have_css("margin-top", "0px")
 
 
-@pytest.mark.parametrize("by", ["key", "menu", "menu-after-send"])
-def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box(
-    browser, serve, by
-):
-    """With a thread open, an image pasted into its reply stands where the page's field
-    stands one, just over the box from the panel's start edge, in a band the panel opens
-    between the thread's view and the box: it covers neither, the box stays where the
-    user types, and the thread's last message stays beside the reply throughout, though
-    the panel already reached the window's top and the band takes its room from the
-    view. That holds for a paste from a menu too, which comes with no key: the band
-    then reads as news, which leaves the thread's messages where its scroll puts them,
-    since it changed none of them, even just after a reply the user sent rode into the
-    view, whose ride a reading may have caught mid-way."""
+@pytest.mark.parametrize("by", ["typing", "after-send"])
+def test_an_image_pasted_in_an_open_thread_stands_in_its_reply_box(browser, serve, by):
+    """With a thread open, an image pasted into its reply stands in the reply box under
+    its words, as one pasted into the page's field does. The panel already reaches the
+    window's top, so the box takes the picture's room from the view, which gives way at
+    its top: the thread's last message stays beside the reply, even just after a reply
+    the user sent rode into the view, whose ride a reading may have caught mid-way."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Walk me through the whole rollout.")
     for step in range(8):
@@ -6689,7 +6691,7 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     view.evaluate("view => { view.scrollTop = view.scrollHeight; }")
     field(page).click()
     settled(page)
-    if by == "menu-after-send":
+    if by == "after-send":
         page.emulate_media(reduced_motion="no-preference")
         count = view.locator(".lf-msg").count()
         page.keyboard.insert_text("And the weekend?")
@@ -6709,39 +6711,22 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
 
     before = foot()
     assert before[0] >= 0, before
-    words = field(page).bounding_box()
     page.emulate_media(reduced_motion="no-preference")
-    picture = solid_png(240, 120, (255, 128, 64))
-    if by == "key":
-        # The user's paste key hands the field the picture after the watches have
-        # heard the key, as the browser's paste comes after its listeners, so the
-        # upload and the thumbnail are that key's rendering.
-        page.evaluate(
-            f"""encoded => document.addEventListener('keydown', function paste(event) {{
-              if (event.key !== 'v') return;
-              document.removeEventListener('keydown', paste, true);
-              event.preventDefault();
-              ({PASTE_PNG})(document.querySelector('.lf-fp-field leaf-text'), {{encoded}});
-            }}, true)""",
-            base64.b64encode(picture).decode(),
-        )
-        with page.expect_response(lambda response: response.url.endswith("/api/media")):
-            page.keyboard.press("ControlOrMeta+v")
-    else:
-        paste_image(field(page), picture)
+    paste_image(field(page), solid_png(240, 120, (255, 128, 64)))
     shelf = page.locator(".lf-fp-field .lf-compose-media-item")
     expect(shelf).to_have_count(1)
     expect(shelf.locator("img")).to_have_js_property("complete", True)
     settled(page)
     tile, shown = shelf.bounding_box(), view.bounding_box()
-    card = page.locator(".lf-fp-card").bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
-    assert field(page).bounding_box() == words
-    assert shown["y"] + shown["height"] <= tile["y"], (shown, tile)
-    assert tile["y"] + tile["height"] <= row["y"], (tile, row)
-    assert tile["x"] == pytest.approx(card["x"], abs=1), (tile, card)
+    words = field(page).bounding_box()
+    assert shown["y"] + shown["height"] <= row["y"], (shown, row)
+    assert words["y"] + words["height"] <= tile["y"], (tile, words)
+    assert tile["y"] + tile["height"] <= row["y"] + row["height"], (tile, row)
     after = foot()
-    assert after[1] < before[1], "the fixture must take the band from the view"
+    assert after[1] < before[1], (
+        "the fixture must take the picture's room from the view"
+    )
     assert after[0] == pytest.approx(before[0], abs=1), (before, after)
 
 
@@ -6828,8 +6813,8 @@ def test_words_written_elsewhere_under_a_thread_stop_the_dictation(browser, serv
 
 def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve):
     """A pasted image's thumbnail is drawn first at its picture's own size, however
-    late the picture's bytes come back, so the shelf above the panel never steps as
-    the picture decodes."""
+    late the picture's bytes come back, so the shelf in the box never steps as the
+    picture decodes."""
     page = floating(browser, serve(LONG_PAGE))
     held = []
     page.route(re.compile(r"/media/[^/]+\.png$"), lambda route: held.append(route))
@@ -6862,7 +6847,7 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
         }"""
     )
     field(page).click()
-    dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
+    press_paste(field(page), solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the picture's bytes")
     page.evaluate(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
@@ -6876,12 +6861,14 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
     assert page.evaluate("tileSizes") == [[40, 30]]
 
 
-def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser, serve):
+def test_more_room_carries_a_draft_and_its_picture_with_the_box_s_top_edge(
+    browser, serve
+):
     """Toggling More room / Less room moves the panel's top edge over the floating box
-    tween, and what sits on that edge rides it rather than jumping ahead: the tween's
-    first frame draws the edge, attachment and words where they stood, and midway both
-    keep their distance from the edge. Removing a line by typing lands in one frame with
-    no tween, keeping that same gap."""
+    tween, and the words on that edge ride it rather than jumping ahead, with the
+    picture attached under them: the tween's first frame draws the edge, words and
+    attachment where they stood, and midway the words keep their distance from the edge.
+    Removing a line by typing lands in one frame with no tween, keeping that same gap."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6910,7 +6897,8 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     }"""
 
     def gaps(sample):
-        return [sample["shelf"] - sample["edge"], sample["words"] - sample["edge"]]
+        assert sample["shelf"] > sample["words"], sample
+        return sample["words"] - sample["edge"]
 
     resting = gaps(page.evaluate(drawn))
     # More room opens, then Less room shrinks the box via its height animation.

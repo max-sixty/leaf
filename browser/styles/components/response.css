@@ -405,71 +405,59 @@ leaf-composition-field,
   block-size: 15px;
 }
 /* Every composition input renders the same attachment shelf, including inputs seated
-   in widget shadow trees. Surfaces place it; the shelf owns its pictures' size, face
-   and marks here, and how far its pictures stand from the box their words are typed
-   in (`--lf-media-gap`). In a row that holds a field, the
-   shelf comes first and takes a line of its own, so it stands above the field and
-   never takes the field's width; a seated anchored comment box's wrapper adds no box of its
-   own (`display: contents`). The row's own gap between its lines would add to the
-   shelf's, so the shelf's margin alone sets it. */
-.lf-thread-reply:has(leaf-composition-field > .lf-compose-media:not([hidden])),
-.lf-anchored-comment-box[data-lf-presentation="inline"]:has(
-    > .lf-anchored-comment-box-draft
-      leaf-composition-field
-      > .lf-compose-media:not([hidden])
-  ) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-/* The shelf scrolls sideways when its pictures outrun its field, and a scroller cuts
+   in widget shadow trees, and every box stands it inside its field's frame, under the
+   words, as the message the draft becomes draws its pictures: they are part of the
+   comment being written, on its paper and inside its ring, and the box grows by the
+   shelf as it does by a line of words. The words stand where the box's message will
+   stand them, so Send moves no typed word. The shelf owns its pictures' size, face and
+   marks here, and no surface places it. Rejected: the shelf hanging outside the box
+   over the page, which kept the box's size and its words still, but stood the
+   pictures on whatever the page drew there, so on a phone they read as part of the
+   page under them; and the shelf over the words, as a chat app's composer stands its
+   attachments, which moved the typed words at Send by the shelf's height, since the
+   message draws its pictures under its words.
+
+   The shelf scrolls sideways when its pictures outrun its field, and a scroller cuts
    what it holds at its padding box, so its padding holds each picture's shadow and the
-   reach of its removal, which also keeps one picture's removal off the next. A shelf in
-   flow takes that padding back with its margins, so its pictures keep the field's edge;
-   a shelf a surface places takes it back with its offsets. A picture lies at
-   --lf-raise-1, whose shadow reaches its drop and blur below it. A picture stands up to
-   `--lf-media-h` tall (tokens.css). Pictures of different heights meet the field's
-   side of the shelf, which is its foot wherever it stands above the field; a surface
-   that hangs its shelf below the field aligns them to its top. A surface whose ground
-   is not the paper sets the ground and ring its pictures meet it with. */
+   reach of its removal, which also keeps one picture's removal off the next. Its
+   margins take that padding back at its sides and foot, so its pictures start where
+   the words do and stand as far from the frame's foot as from its start. Over the
+   pictures, the marks on their top corners face the words, so the shelf keeps its top
+   padding and stands a further mark's reach down: a finger, whose tap goes to the
+   press nearest it, then taps the words' last line rather than a mark under it. A
+   picture lies at --lf-raise-1, whose shadow reaches its drop and blur below it, and
+   stands up to `--lf-media-h` tall (tokens.css). Pictures of different heights meet
+   the words' side of the shelf. */
 .lf-compose-media {
+  /* How far a mark's reach stands past its face. */
+  --lf-media-reach: calc((var(--lf-aim-floor) - var(--lf-mark-size)) / 2);
   --lf-media-room: max(
     calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur)),
-    calc(var(--lf-mark-overhang) + (var(--lf-aim-floor) - var(--lf-mark-size)) / 2)
+    calc(var(--lf-mark-overhang) + var(--lf-media-reach))
   );
-  /* A surface that places its shelf by a field rather than by its own edge adds
-     `--lf-focus-ring-w` to `--lf-media-gap` (tokens.css), since the ring the field
-     wears on its edge (base.css) stands outside its box. */
+  --lf-media-inset: calc(var(--lf-compose-pad-inline-start) - var(--lf-media-room));
+  /* Its pictures and their marks stand on the field's paper, whatever ground and ring
+     the surface around the field sets for what it raises. */
+  --lf-ground: var(--lf-field-ground, var(--lf-card));
+  --lf-ring: initial;
+  grid-row: 2;
   display: flex;
-  align-items: flex-end;
-  flex: 1 0 calc(100% + 2 * var(--lf-media-room));
+  align-items: flex-start;
   gap: var(--lf-media-room);
   min-width: 0;
   overflow-x: auto;
   padding: var(--lf-media-room);
-  /* In flow, the pictures stand far enough into their row to keep the corner mark
-     inside it, and their gap clear of the field that follows. */
-  margin: calc(var(--lf-mark-overhang) - var(--lf-media-room))
-    calc(-1 * var(--lf-media-room))
-    calc(var(--lf-media-gap) + var(--lf-focus-ring-w) - var(--lf-media-room));
+  margin: var(--lf-media-reach) var(--lf-media-inset) var(--lf-media-inset);
   box-sizing: border-box;
 }
-/* A shelf under its field (records/field-frame.js, `ShelfPlace`) aligns its pictures'
-   tops to the field. They stand below it by the gap or by their marks' reach, whichever
-   is more, as an anchored comment box hangs its shelf below the box
-   (annotation-chrome.css), and end at the shelf's foot. A host that stands its items
-   apart by a gap sets none between the field and its shelf, as a reply row does. */
-leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
-  align-items: flex-start;
-  margin: calc(
-      max(var(--lf-media-gap) + var(--lf-focus-ring-w), var(--lf-media-room)) -
-        var(--lf-media-room)
-    )
-    calc(-1 * var(--lf-media-room)) calc(-1 * var(--lf-media-room));
+/* The field's presses stand at the words' corner, over the shelf under them: their
+   containing block is the words' row, across the field's width. */
+.lf-compose-field > :is(.lf-compose-submit, .lf-compose-dictate, .lf-response-trigger) {
+  grid-row: 1 / 2;
 }
 /* A mark's reach, the aim floor around it, runs from the item's top corner into the
    item. The item stands at least that tall, with its picture at its top, so under a
-   picture shorter than the reach it still ends at the item's foot, clear of the field
-   below the shelf. */
+   picture shorter than the reach it still ends at the item's foot. */
 .lf-compose-media-item {
   --lf-media-mark-reach: calc(
     var(--lf-mark-size) - var(--lf-mark-overhang) +
@@ -534,7 +522,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     transition: opacity var(--lf-motion-disclosure);
   }
 }
-/* A rewrite's pictures are its message's (`sentMedia`, comment-field.js), each a paragraph
+/* A rewrite's pictures are its message's (`ShelfPlace` "message", field-frame.js), each a paragraph
    holding the picture the message draws (`.lf-message-media`, integration.css), below
    the words: the item fits its picture, so the removal mark stands on the picture's
    corner. */
@@ -592,8 +580,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   overflow-y: auto;
 }
 /* A reply box meets the last message's bottom half-gap padding flush (surfaces.css),
-   with no bare paper strip between them. A formatting context keeps an attached shelf's
-   top clearance from collapsing into adjacent margins. */
+   with no bare paper strip between them. */
 .lf-thread-reply {
   display: flow-root;
   margin-top: 0;
@@ -604,9 +591,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* A message's rewrite is a comment box standing where the message stood (browser/
    AGENTS.md, "Typed words survive"): every line of its words keeps its place and its
-   breaks, its pictures stand under them as the message draws them (`sentMedia`,
-   comment-field.js), and the field's frame goes around both, in the room around the message's
-   content. The frame reaches back over the words' inset, and over the room after their
+   breaks, its pictures stand under them as the message draws them (`ShelfPlace`
+   "message", field-frame.js), and the field's frame goes around both, in the room around
+   the message's content. The frame reaches back over the words' inset, and over the room after their
    column's end (`--lf-msg-text-end`) to the message's edge; and past their first line
    and last line or picture by its padding and frame, a comment box line's
    (`--lf-response-height`), less the room those lines already keep
@@ -851,14 +838,6 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     > leaf-text {
     --lf-field-end-room: calc(var(--lf-comment-text-end) - var(--lf-thread-text-inset));
   }
-}
-:is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-reply .lf-compose-media {
-  margin-block-start: calc(
-    var(--lf-media-gap) + var(--lf-mark-overhang) - var(--lf-media-room)
-  );
-  padding-inline: calc(
-    var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
-  );
 }
 /* Its ring is drawn on a box laid over what it holds (surfaces.css, "A focused box
    whose band something would cover"), since an error about the box covers its words

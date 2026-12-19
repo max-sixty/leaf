@@ -86,7 +86,6 @@ import {
 } from "../../../features/anchor-travel.js";
 import type {
   AutoUpdateOptions,
-  Placement,
   VirtualElement,
   autoUpdate as AutoUpdate,
   getOverflowAncestors as GetOverflowAncestors,
@@ -253,40 +252,6 @@ export function createFloatingResponsePlacement({
         parseFloat(style.paddingTop),
     );
   };
-  // Which side of its field a draft's pictures hang on (annotation-chrome.css). The
-  // marks on the pictures' top corners, such as Remove, are what the user presses next.
-  // Under the field, those corners face the field and stand inside the reply row the
-  // box's frame keeps, and the placement keeps the whole box inside its boundary, so
-  // the marks stay in the window even where a picture runs past its foot. Over the
-  // field, those corners are the shelf's far edge. So a box over its passage hangs its
-  // pictures over the field only where the room there holds the whole shelf, and under
-  // the field otherwise, as when the window's top edge holds the box on its passage.
-  // Over the field, the shelf reaches its own height past it, or a few pixels less
-  // where its offset takes back more of its padding. `mediaSide` reads the shelf
-  // before the placement writes, and the function it returns chooses the side for the
-  // box where the placement stands it.
-  function mediaSide(
-    placement: Placement,
-    boundary: ReturnType<typeof commentBoundary>,
-  ) {
-    if (!placement.startsWith("top")) return () => "bottom";
-    const shelf = response
-      .composition()
-      ?.frame.querySelector(":scope > leaf-composition-field > .lf-compose-media");
-    const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
-    const frame = {
-      height: boxElement.offsetHeight,
-      top: parseFloat(getComputedStyle(boxElement).paddingTop),
-    };
-    return (box: DOMRectReadOnly) => {
-      if (!height || !frame.height) return "top";
-      const scale = box.height / frame.height;
-      const room = boundary.across({ left: box.left, right: box.right });
-      return box.top + frame.top * scale - room.top >= height * scale
-        ? "top"
-        : "bottom";
-    };
-  }
   // The editing observer reports size and horizontal target movement: a target moved
   // without resizing must let the shared placement rule choose its side again, while
   // one moved only vertically is carried by its anchor. A compact strip observes layout
@@ -309,7 +274,6 @@ export function createFloatingResponsePlacement({
     windowPosture = false;
     boxPlacement.forget();
     boxElement.removeAttribute("data-lf-placement");
-    boxElement.removeAttribute("data-lf-media-side");
     for (const property of ["--lf-float-w", "--lf-float-h"])
       boxElement.style.removeProperty(property);
   }
@@ -650,10 +614,8 @@ export function createFloatingResponsePlacement({
         // A scroll carries the box beside its words by CSS anchors, and its solve moves
         // it only where an edge takes it in or lets it go. A drag the grip carried ends
         // where the placement stands the box.
-        const hang = mediaSide(position.placement, boundary);
         keeps(boxElement, "data-lf-placement", position.placement);
         boxPosition.stand(position);
-        keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
         carry.placed();
         nativeAttachment = response.open && boxPosition.follows();
         positioned(true);

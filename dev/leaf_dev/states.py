@@ -364,7 +364,7 @@ def drawing_photo_comment(page: Page) -> None:
 
 
 def page_comment_photo(page: Page) -> None:
-    """The floating panel's field with a pasted screenshot hanging above the panel."""
+    """The floating panel's field with a pasted screenshot in its box, under the words."""
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
     page.keyboard.insert_text("Is this screenshot right?")
@@ -373,7 +373,7 @@ def page_comment_photo(page: Page) -> None:
 
 def thread_reply_photo(page: Page) -> None:
     """An open thread in the floating panel with a screenshot pasted into its reply,
-    standing in the band the panel opens between the thread and the box."""
+    standing in the reply box under the words."""
     floating_thread(page)
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
@@ -1428,8 +1428,8 @@ def card_reply(page: Page) -> None:
 
 
 def card_reply_photo(page: Page) -> None:
-    """The first margin card with a screenshot pasted into its reply, standing over
-    the field."""
+    """The first margin card with a screenshot pasted into its reply, standing in the
+    reply's field under the words."""
     card_reply(page)
     paste_screenshot(
         page, page.locator(".lf-margin-preview .lf-thread-reply leaf-text")

@@ -27,8 +27,8 @@
     );
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
     --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
-    /* What the panel raises, its corner marks and attached pictures, meets its ground
-       (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
+    /* What the panel raises, such as its corner marks, meets its ground (controls.css,
+       `data-lf-corner`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
     /* The Leaf icon's tile: square, and as tall as a row of one line, so folding and
@@ -61,9 +61,6 @@
        the window while the page still shows over it. */
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
     --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
-    /* The room a shelf of attached images takes beside the box: the height a picture may
-       take and its gap on either side. */
-    --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
@@ -106,8 +103,8 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
-  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
-     so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
+  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`,
+     which would hold anything fixed inside it to the card rather than the window).
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu. */
   .lf-fp-card {
@@ -116,7 +113,6 @@
     );
     box-sizing: border-box;
     isolation: isolate;
-    anchor-name: --lf-fp-panel;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
@@ -440,14 +436,26 @@
   .lf-fp-field .lf-compose-field {
     flex: 1;
     min-width: 0;
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
     border: 0;
     background: none;
     padding: 0;
     margin: 0;
     box-shadow: none;
+  }
+  .lf-fp-editors,
+  .lf-fp-box,
+  .lf-fp-reply-outlet,
+  .lf-fp-reply-outlet .lf-thread-reply {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  /* The field keeps the grid every field lays its words out in (response.css): the
+     words' row, which takes what room the box has past the draft's shelf under it, the
+     words standing at its foot (below). */
+  .lf-fp-field .lf-compose-field {
+    --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
+    grid-template-rows: minmax(0, 1fr);
   }
   /* The caret in the field makes the panel's left part the box the words go in, as a
      thread card's reply box is the card's region the words go in (response.css): the
@@ -508,80 +516,6 @@
   .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
   }
-  /* What the field's draft carries, its attached images, stands just outside the box
-     rather than in it, on the side away from the panel's foot or the seat it hangs
-     from, as an anchored comment box's stand away from its passage
-     (annotation-chrome.css): over the box, or under it where the panel opens down from
-     its seat (`data-lf-flipped`). The shelf stands its gap clear of the row's edge,
-     which is the box's edge while it wears the ring, from the panel's start edge, where
-     the box starts. So attaching neither grows the box nor moves a word, in the page's
-     field, an open thread's reply and the comment box seated in the field's place
-     (`.lf-fp-response`) alike, one of which shows at a time. With no view open the
-     row's edge is the panel's, so the shelf hangs outside the panel. With a view open, and
-     the editors holding the shelf showing, which a search hides, the row stands a band
-     clear of the view (`--lf-fp-media-band`), and the shelf stands in it, covering
-     neither the view nor the box. The panel grows by the band; where it already reaches the window's top, the view gives the band up at its
-     top and keeps its foot (dom/scrolling.js, `keepFoot`), so the message being answered
-     stays in view. A shorter picture stands at the band's side nearer the box. A thread's
-     reply stands under its messages whichever way the panel opens, so its band stands
-     over the box in both.
-
-     The user chose the band, which matches the page's field, over four others: the
-     shelf hanging over the view's head, which kept the thread still but stood the
-     pictures far from the box, over the message being answered; a line in the box,
-     which stood the pictures inside the box's frame with a view open and outside it
-     without one; the shelf beside the panel, which needs room past the panel's side
-     that a narrow window lacks; and the pictures drawn as the thread's next message, a
-     kind of message no transcript has. For the page's field they chose the shelf above
-     the box in preference to a line of its own over the words, which grew the box by a
-     line the one thumbnail left mostly empty, and to thumbnails shrunk into the row
-     beside the words, which made each picture a chip.
-
-     The shelf takes its start from the panel and its measure from the editors, which
-     stay put as focus comes and goes. Rejected: following the field's slot, which
-     reaches out to the panel's edge only while it wears the ring, so a press on a
-     picture, taking focus from the editor, moved the picture from under the pointer. */
-  .lf-fp-row {
-    anchor-name: --lf-fp-row;
-  }
-  .lf-fp-editors,
-  .lf-fp-response {
-    anchor-name: --lf-fp-field;
-  }
-  .lf-floating-panel[data-lf-open]:not([data-lf-search])
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
-    margin-block-start: var(--lf-fp-media-band);
-  }
-  /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
-     so the offsets take that padding back. */
-  :is(.lf-fp-field, .lf-fp-response) .lf-compose-media:not([hidden]) {
-    position: fixed;
-    position-anchor: --lf-fp-row;
-    bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
-    left: calc(anchor(--lf-fp-panel left) - var(--lf-media-room));
-    width: max-content;
-    max-width: calc(anchor-size(--lf-fp-field width) + 2 * var(--lf-media-room));
-    margin: 0;
-  }
-  /* Under the box, the marks on the pictures' top corners face it, so the pictures stand
-     clear of it by the marks' reach too (annotation-chrome.css, the same shelf). */
-  .lf-floating-panel[data-lf-flipped]:not([data-lf-open="thread"])
-    :is(.lf-fp-field, .lf-fp-response)
-    .lf-compose-media:not([hidden]) {
-    inset-block: calc(
-        anchor(bottom) + max(var(--lf-media-gap), var(--lf-media-room)) -
-          var(--lf-media-room)
-      )
-      auto;
-    align-items: flex-start;
-  }
-  .lf-floating-panel[data-lf-open][data-lf-flipped]:not(
-      [data-lf-open="thread"],
-      [data-lf-search]
-    )
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
-    margin-block: 0 var(--lf-fp-media-band);
-  }
   /* The anchored comment box on a page drawing its own annotations, standing in the
      field's place while its anchored comment box is open and no view is open above the row
      (panel/floating-panel.js, `responseSeat`). While the field offers words selected on the
@@ -612,13 +546,13 @@
     display: block;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
-    flex: 1;
+    align-self: end;
     min-width: 0;
     border: 0;
     background: none;
     box-shadow: none;
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
-    padding-inline-start: var(--lf-thread-text-inset);
+    padding-inline-start: var(--lf-compose-pad-inline-start);
     min-height: var(--lf-line);
     /* Half the window: a long comment reads whole before the field scrolls. */
     max-height: 50dvh;
@@ -2373,16 +2307,8 @@
             ) /
             2
         ) -
-        2 * var(--lf-floating-gap) - var(--lf-fp-shelf-room, 0px)
+        2 * var(--lf-floating-gap)
     );
-    /* The pictures hanging outside the box keep their room inside the window too. */
-    &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
-      --lf-fp-shelf-room: var(--lf-fp-media-band);
-    }
-    /* A page can scroll its seat, and the browser carries the panel with it but not a
-       fixed box anchored inside the panel, as the images' shelf is. Containing its
-       layout makes the panel the shelf's frame, so the two move as one. */
-    contain: layout;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -2414,11 +2340,6 @@
     .lf-fp-field .lf-compose-field,
     .lf-fp-field .lf-compose-field > leaf-text {
       align-self: stretch;
-    }
-    /* An attached shelf makes a reply box wrap (response.css), which a placed shelf
-       doesn't need, and a wrapping box lets the field keep its own height. */
-    .lf-fp-reply-outlet .lf-thread-reply {
-      flex-wrap: nowrap;
     }
     .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
       margin-inline-end: calc(-1 * var(--lf-thread-pad));

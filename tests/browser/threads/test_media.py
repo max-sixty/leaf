@@ -686,9 +686,8 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     """The compact anchored comment box reads the complete draft hidden behind its text box.
 
     Several images make its shelf overflow, proving the anchored box gets the same
-    horizontal thumbnail projection as the larger thread text boxes. The shelf hangs
-    below the box, away from its passage, so attaching leaves the box and its words
-    where they were.
+    horizontal thumbnail projection as the larger thread text boxes. The shelf stands in
+    the box's frame under its words, and the box stays inside the window.
     """
     # The narrow box, where the shelf of images overflows soonest.
     width = 390
@@ -699,8 +698,6 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     expect(field).to_be_visible()
     field.click()
     rendered(page)
-    bar = page.locator(".lf-anchored-comment-box")
-    before = (bar.bounding_box(), field.bounding_box())
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
 
     # Enough of them to outrun the narrow box.
@@ -712,11 +709,13 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
     expect(shelf.locator("img")).to_have_count(pasted)
     rendered(page)
-    assert (bar.bounding_box(), field.bounding_box()) == before
-    field_box = before[1]
+    frame = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
+    words = field.bounding_box()
     for picture in shelf.locator(".lf-compose-media-open").all():
-        assert picture.bounding_box()["y"] >= field_box["y"] + field_box["height"]
-    assert field_box["x"] + field_box["width"] <= width
+        tile = picture.bounding_box()
+        assert words["y"] + words["height"] <= tile["y"], (tile, words)
+        assert tile["y"] + tile["height"] < frame["y"] + frame["height"], (tile, frame)
+    assert frame["x"] + frame["width"] <= width
     layout = shelf.evaluate(
         """element => ({
           display: getComputedStyle(element).display,
@@ -764,38 +763,27 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
 
 
 @pytest.mark.parametrize(
-    ("placement", "picture"),
+    "picture",
     [
         pytest.param(
-            "bottom",
             lambda: (example_media() / "051bee487bfb5d13.png").read_bytes(),
-            id="below-its-passage",
+            id="a-screenshot",
         ),
-        pytest.param(
-            "top",
-            lambda: solid_png(240, 8, (64, 64, 64)),
-            id="above-it-a-short-picture",
-        ),
+        pytest.param(lambda: solid_png(240, 8, (64, 64, 64)), id="a-short-picture"),
     ],
 )
-def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
-    browser, serve, placement, picture
-):
+def test_a_tap_at_the_foot_of_the_words_stays_the_field_s(browser, serve, picture):
     """Under a finger, the removal mark on a picture's top corner reaches the aim floor
-    around it. Below its passage the comment box hangs its pictures under the field,
-    with the marks facing it; above, a picture shorter than that reach lets it hang past
-    the picture's foot. Either way a reach standing inside the field would let a tap at
-    the field's edge remove the picture."""
+    around it, and the shelf stands in the field under the words, so a reach standing in
+    the words would let a tap at their last line remove the picture, and a tap goes to
+    the press nearest it. The pictures stand that reach clear of the words, so a tap at
+    the words' foot stays the field's, whether the picture is a screenshot or shorter
+    than the reach."""
     context = browser.new_context(
         viewport={"width": 900, "height": 900}, has_touch=True, is_mobile=True
     )
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    passage = page.locator("#p1")
-    if placement == "top":
-        # Too near the panel for the box to open below it.
-        passage = page.locator("#p20")
-        passage.evaluate("p => { p.scrollIntoView({block: 'end'}); scrollBy(0, 80) }")
-    passage.click(click_count=3)
+    page.locator("#p1").click(click_count=3)
     # Under a finger the panel's field offers the selected words, and a press there
     # opens the comment box on them.
     page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
@@ -805,15 +793,11 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
     remove = page.get_by_role("button", name="Remove image", exact=True)
     expect(remove).to_be_visible()
     rendered(page)
-    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
-        "data-lf-placement", re.compile(f"^{placement}")
-    )
-    box = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
+    words = field.bounding_box()
     mark = remove.bounding_box()
     x = mark["x"] + mark["width"] / 2
-    y = box["y"] + box["height"] - 3 if placement == "bottom" else box["y"] + 3
-    assert box["x"] < x < box["x"] + box["width"], (box, mark)
-    page.touchscreen.tap(x, y)
+    assert words["x"] < x < words["x"] + words["width"], (words, mark)
+    page.touchscreen.tap(x, words["y"] + words["height"] - 3)
     rendered(page)
     expect(
         page.locator(".lf-anchored-comment-box .lf-compose-media img")
@@ -822,15 +806,14 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
 
 
 @pytest.mark.parametrize("picture", ["drawn", "pasted"])
-def test_a_box_held_at_the_window_s_top_hangs_its_pictures_inside_the_window(
+def test_a_box_held_at_the_window_s_top_keeps_its_pictures_inside_the_window(
     browser, serve, picture
 ):
     """A figure filling the window puts the comment box over it, held in at the
-    window's top with no room over its field. The draft's pictures and the marks on
-    their corners hang under the field there, inside the window, rather than past its
-    top, whether a stroke's drawing opened the box or an image joined it already open.
-    The window shows the figure without scrolling, so no scroll carries the box, which
-    rides its figure, down from the window's edge."""
+    window's top. The draft's pictures and the marks on their corners stand in the box
+    under its words, inside the window, whether a stroke's drawing opened the box or an
+    image joined it already open. The window shows the figure without scrolling, so no
+    scroll carries the box, which rides its figure, down from the window's edge."""
     page = open_page(browser, serve(NATIVE_FRAME_PAGE))
     resized(page, 1200, 1000)
     sketch = page.locator("#visuals svg").nth(1)
@@ -849,11 +832,11 @@ def test_a_box_held_at_the_window_s_top_hangs_its_pictures_inside_the_window(
     expect(controls).to_have_count(3 if picture == "drawn" else 2)
     for control in controls.all():
         expect(control).to_be_in_viewport(ratio=1)
-    field_box = bar.locator(".lf-compose-field").bounding_box()
-    assert (
-        shelf.locator(".lf-compose-media-open").bounding_box()["y"]
-        >= field_box["y"] + field_box["height"]
-    )
+    frame = bar.locator(".lf-compose-field").bounding_box()
+    words = bar.locator(".lf-response-control").bounding_box()
+    tile = shelf.locator(".lf-compose-media-open").first.bounding_box()
+    assert words["y"] + words["height"] <= tile["y"], (tile, words)
+    assert tile["y"] + tile["height"] < frame["y"] + frame["height"], (tile, frame)
     shelf.get_by_role("button", name=re.compile("^Remove")).click()
     expect(shelf).to_be_hidden()
 

@@ -172,12 +172,38 @@ def claim_for_codex(page_dir, request):
         hand_over(transaction)
 
 
+# The paste key hands `target` the pictures once the watches have heard the key, as the
+# browser's paste comes after its listeners, so the upload and the thumbnail that lands
+# in the box are that key's rendering, as they are a user's.
+PASTE_PNG_ON_KEY = f"""([target, payload]) => document.addEventListener('keydown',
+  function paste(event) {{
+    if (event.key !== 'v') return;
+    document.removeEventListener('keydown', paste, true);
+    event.preventDefault();
+    ({PASTE_PNG})(target, payload);
+  }}, true)"""
+
+
+def press_paste(field, pixels, *, count=1):
+    """Paste `count` copies of the PNG `pixels` into `field` with the paste key, waiting
+    for nothing."""
+    field.page.evaluate(
+        PASTE_PNG_ON_KEY,
+        [
+            field.element_handle(),
+            {"encoded": base64.b64encode(pixels).decode(), "count": count},
+        ],
+    )
+    field.page.keyboard.press("ControlOrMeta+v")
+
+
 def paste_image(field, pixels, *, count=1):
-    """Paste page media and wait for the input to finish admitting every upload."""
+    """Paste page media with the paste key and wait for the input to finish admitting
+    every upload."""
     with field.page.expect_response(
         lambda response: response.url.endswith("/api/media")
     ):
-        dispatch_paste(field, pixels, count=count)
+        press_paste(field, pixels, count=count)
     expect(field).not_to_have_attribute("aria-busy", "true")
 
 

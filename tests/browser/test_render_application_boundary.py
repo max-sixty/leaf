@@ -2315,6 +2315,10 @@ def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, 
     )
 
 
+# A new thread's parts grow the reader above the workspace's conversation box, which
+# moves the box with no input of the user's, on main as well; this case watches only
+# when the page counts as presented.
+@pytest.mark.shifts_unsurveyed
 def test_a_package_readers_new_parts_draw_before_the_page_counts_as_presented(
     browser, serve
 ):

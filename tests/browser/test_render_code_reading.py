@@ -40,10 +40,9 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
 
 
 def test_sample_code_copy_keeps_its_clipboard_boundary(chromium_browser, serve):
-    """A sample's frame delegates no clipboard permission, so the browser refuses its
-    writes and its Copy leaves the user's clipboard as it was (host/sample.js). Firefox
-    implements no permissions policy for the clipboard and lets the frame write on a
-    press, so this boundary holds in Chromium alone."""
+    """Chromium denies the sample's Clipboard API write. Leaf's Copy control leaves
+    the clipboard alone even though a sample script could still copy selected text
+    (host/sample.ts)."""
     source = leaf_page(
         "Sample copy boundary",
         '<h1>Sample copy boundary</h1><lf-sample id="sample" label="Sample">'

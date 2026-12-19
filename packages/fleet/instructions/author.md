@@ -12,7 +12,7 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
 
-1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask in a thread on the widget rather than launching.
+1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask in a thread rather than launching.
 2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON:
 
    ```bash
@@ -22,7 +22,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
      | leaf package run fleet launch.py
    ```
 
-3. Open a thread on the widget with the result: `leaf thread create <page> --element <widget id> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.
+3. Open a thread with the result: `leaf thread create <page> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.
 
 A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`claude agents`, or the Codex or Antigravity app).
 

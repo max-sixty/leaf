@@ -242,10 +242,14 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return claude_code_live_turn(claude_code_session_records(self.session))
 
     def session_name(self) -> str | None:
-        """The session's name (`claude_code_session_name`): Claude Code's own after
-        the first prompt, or the user's after `/rename`, without the count of what
-        is On Me that Leaf may have added to it (`on_me_title`)."""
-        name = claude_code_session_name(self.session)
+        """The session's name: Claude Code's own after the first prompt, or the
+        user's after `/rename`, without the count of what is On Me that Leaf may
+        have added to it (`on_me_title`). The running worker's registry record holds
+        it (`claude_code_session_name`); a background job no worker hosts keeps it
+        in its job record (`claude_code_job_name`)."""
+        name = claude_code_session_name(self.session) or (
+            claude_code_job_name(self.job) if self.job else None
+        )
         return None if name is None else uncounted_name(name)
 
     def nudge(
@@ -597,6 +601,16 @@ def claude_code_job_lives(job_dir: str) -> bool:
     """Whether a Claude Code background job still exists: its `state.json`
     record stands in `job_dir`."""
     return (Path(job_dir) / "state.json").is_file()
+
+
+def claude_code_job_name(job_dir: str) -> str | None:
+    """The `name` of the background job's record in `job_dir`, a count Leaf added
+    included, or None where the record or its name is missing. The daemon keeps the
+    session's name there, renames included, after it retires the job's worker
+    (read at 2.1.352)."""
+    record = read_json(Path(job_dir) / "state.json")
+    name = record.get("name") if record else None
+    return name if isinstance(name, str) and name else None
 
 
 def claude_code_app_lives(session_id: str, record_path: str) -> bool:

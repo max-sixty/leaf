@@ -90,8 +90,8 @@ export function createAim({
   // a modifier held while the pointer clicks — so it binds nothing and the browser's
   // click answers it, and no finger has a row for it. The label is spelled from the
   // modifier through the keyboard's own table rather than written out twice in two
-  // platforms' glyphs. Its row stands once the aim mounts, when the gesture starts to
-  // work, and the modes it reads stand.
+  // platforms' glyphs. Its row stands with the aim's Layer (`layer`), when the gesture
+  // starts to work, and the modes it reads stand.
   const AIM_MODIFIER = "Alt";
   // What the pointer is over, asked of the page rather than of an event, so pressing the key
   // without moving the mouse answers too — the user holds ⌥ to find out what they would

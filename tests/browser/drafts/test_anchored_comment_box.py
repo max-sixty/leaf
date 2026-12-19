@@ -364,7 +364,7 @@ def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser,
     expect(box).not_to_have_attribute("aria-busy", "true")
     expect(page.locator(".lf-compose-media img")).to_have_count(0)
     # The error is about the anchored comment box, so it stands over the box the paste was made in,
-    # and waits in the leaf's menu once the user writes there.
+    # and waits in the Leaf menu once the user writes there.
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text(
         "Image not added — the comment moved before it finished uploading"

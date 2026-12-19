@@ -22,7 +22,7 @@ so check the harness's available skills before invoking one.
 - [Gridlines](https://github.com/pritamux/gridlines): `/gridlines` for alignment. Its
   probe finds the edges each container's items share and lists each item 2px or more
   off its container's edge. As published it skips every `aria-hidden` element, which
-  covers every Leaf icon, and measures an icon by its box rather than its glyph
+  covers each of Leaf's icons, and measures an icon by its box rather than its glyph
   ([pritamux/gridlines#1](https://github.com/pritamux/gridlines/issues/1)), so fix both
   in your copy first. Run it on a state by passing the probe, with a loop over the
   containers to check, to `uv run leaf-dev probe --state NAME --js`, and append its

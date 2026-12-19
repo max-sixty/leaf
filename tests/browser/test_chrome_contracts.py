@@ -1189,9 +1189,9 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
 
     Page mode carries and constructs no physical annotation sheet, while shared paint,
     the passage marks among it, still reaches both trees. The selected overlay adds its
-    actual annotation sheet. The chrome names the layer's mark inline, so the leaf it
-    masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read as
-    the file's but for where each URL points, and the mark is the layer's icon.svg.
+    actual annotation sheet. The chrome names the layer's mark inline, so the Leaf icon
+    it masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read
+    as the file's but for where each URL points, and the mark is the layer's icon.svg.
     The chrome's file is Leaf's runtime chrome followed by the layer's chrome.css,
     which carries the packages' restyling of it.
     """
@@ -1792,7 +1792,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     # The panel's field quotes the selection, where the finger that made it finds it,
-    # and the leaf keeps its place; the leaf's menu stays shut.
+    # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
     expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))

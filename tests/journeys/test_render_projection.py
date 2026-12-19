@@ -1025,7 +1025,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
 
     # Let the page learn that the second revision exists before holding a read. The
     # draft, with the caret in it, keeps the first revision shown. It holds only while
-    # the caret stays: opening the leaf's menu moves focus to its search, and the next
+    # the caret stays: opening the Leaf menu moves focus to its search, and the next
     # heartbeat then installs the second revision under the menu. So every press below
     # leaves the caret where it is.
     (serve.page_dir / "index.html").write_text(executable_revision(LIVE_V2, "two"))

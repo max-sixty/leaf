@@ -1395,7 +1395,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     assert started.exit_code == 0, started.output
     told(page)
     # The workspace leaves no rail, so the playground's activity row, a status-only
-    # row, is withheld rather than pinned over the configuration; the panel's leaf
+    # row, is withheld rather than pinned over the configuration; the Leaf icon
     # says what the agent is doing.
     leaf = page.locator(".lf-fp-leaf")
     creating = re.compile("creating deployment-notification")

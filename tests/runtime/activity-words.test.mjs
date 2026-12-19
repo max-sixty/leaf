@@ -247,7 +247,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(idle.tone, "");
   assert.equal(idle.asks, false);
 
-  // Unanswered updates on an unheld local page raise the leaf to amber and ask; a
+  // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
   const waiting = pageStatus(readAtom, state({ ...GONE, answers: [{ id: "u1" }] }));
   assert.equal(waiting.kind, "unheld");

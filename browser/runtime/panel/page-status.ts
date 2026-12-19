@@ -72,7 +72,7 @@ export const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make(
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
 // them; the tab strip is the whole of what the browser shows about a page nobody has
 // open, so the state that decides whether to go there belongs in it. The tone is taken
-// off the leaf mark the chrome draws (`.lf-dot`, chrome.css) rather than mapped from kind
+// off the Leaf icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
@@ -149,7 +149,7 @@ const Told = Schema.Struct({
 type Told = typeof Told.Type;
 
 /** What one reading of the status tells: the error it holds, the words it announces and
- *  whether the leaf answers the agent picking up work. */
+ *  whether the Leaf icon answers the agent picking up work. */
 class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
   args: {
     blocked: Schema.NullOr(Schema.String),
@@ -194,7 +194,7 @@ function tell(told: Told, current: StatusEntry | null) {
   const work = "actionableWork" in status ? (status.actionableWork ?? null) : null;
   const changed =
     told.kind !== null && (told.kind !== kind || (work !== null && work !== told.work));
-  // The tone turning to working after the first reading is a moment the panel's leaf
+  // The tone turning to working after the first reading is a moment the Leaf icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;

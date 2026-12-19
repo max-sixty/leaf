@@ -73,7 +73,7 @@ import {
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import { PanelTriggerFeature, SeatFeature,                    } from "./seat.js";
+import { LeafIconFeature, SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -660,13 +660,13 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides)         ,
     });
-  if (!node.opaque && node.tag === "lf-panel-trigger")
+  if (!node.opaque && node.tag === "lf-leaf-icon")
     return offlineInteractive
       ? drawPlainElement(h, node, {
           ...overrides,
           attrs: { ...overrides?.attrs, hidden: "" },
         })
-      : PanelTriggerFeature.render(h, {
+      : LeafIconFeature.render(h, {
           key: node.key,
           props: { node, overrides },
           fallback: () => drawPlainElement(h, node, overrides)         ,

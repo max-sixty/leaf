@@ -30,7 +30,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
-import { PanelSeat } from "/runtime/panel/panel-trigger.js";
+import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
@@ -433,7 +433,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
       s.emitted({ _tag: "PressedLeaf" });
-      s.click(HtmlLocator.role("button", { name: "Fold to the leaf" }));
+      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
       s.emitted({ _tag: "PressedMinimize" });
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       s.emitted({ _tag: "PressedTab", tab: "threads" });

@@ -450,7 +450,7 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
 
     # The error is about the add field, so it stands over that field until the user's
-    # first key or press there, and then waits in the leaf's menu.
+    # first key or press there, and then waits in the Leaf menu.
     cover = form.locator(".lf-compose-error")
     expect(cover).to_have_text("Images can be added to comments, not options")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()

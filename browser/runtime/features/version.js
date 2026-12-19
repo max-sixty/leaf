@@ -36,7 +36,7 @@
  * Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
- * while it says the page is an older revision, and the leaf's menu's row for the
+ * while it says the page is an older revision, and the Leaf menu's row for the
  * latest, explicitly release that hold.
  *
  * Explicit historical travel carries reading position and the decision landmark,
@@ -429,7 +429,7 @@ const comparisonLoad = Atom.fn((base                , get) => {
       Effect.sync(() => {
         // A notice about the comparison, which the page field's standing words say as it
         // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-        // they don't, as on the folded leaf, and while this comparison stands.
+        // they don't, as on the folded Leaf icon, and while this comparison stands.
         getService(Notifications).notice(
           n
             ? `${counted(n, "change")} since ${base.name}`

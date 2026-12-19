@@ -298,7 +298,7 @@ export const entryAttributes = (
  *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
- *  for a draft the user put away when nothing is unread, as the leaf's does; and its
+ *  for a draft the user put away when nothing is unread, as the Leaf icon's does; and its
  *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
  *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */

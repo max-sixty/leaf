@@ -86,8 +86,8 @@ import { urlThreadId, createThreadAddress } from "./runtime/records/thread/addre
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
-import { panelTriggerLayer } from "./runtime/panel/panel-host.js";
-import { definePanelTrigger } from "./runtime/panel/panel-trigger.js";
+import { leafIconLayer } from "./runtime/panel/panel-host.js";
+import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
@@ -248,7 +248,7 @@ async function boot() {
     const rootLayer = Layer.mergeAll(
       appWithSeats,
       AgeElement,
-      ...(offlineInteractive ? [] : [panelTriggerLayer]),
+      ...(offlineInteractive ? [] : [leafIconLayer]),
     ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
     const { version, aim, pageGeometry, designMode, anchorTravel } = app;
     let chrome                                     ;
@@ -315,7 +315,7 @@ async function boot() {
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {
-      definePanelTrigger();
+      defineLeafIcon();
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();

@@ -6491,10 +6491,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "</details>"
         ),
     }[defect]
-    # The extra drift must land in the same comparison as the folds' closing, on a
-    # machine of any speed. So that case's close lasts ten minutes, and the drift's
-    # task also takes the transition away, collapsing both folds at once.
-    close_time = "600s" if defect == "extra-drift" else "600ms"
+    # What the case tests (the extra drift, or the passive fold's close) must land in
+    # the same comparison as the owned fold's closing, on a machine of any speed. So
+    # each close lasts ten minutes, and the task that makes the case also takes the
+    # transition away, collapsing every fold at once.
     click_action = (
         "first.open = false; second.open = false;"
         if defect == "extra-drift"
@@ -6507,8 +6507,8 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "<!doctype html><style>body{margin:0}"
             "details{interpolate-size:allow-keywords}"
             "details::details-content{block-size:auto;overflow:clip;"
-            f"transition:block-size {close_time} linear,"
-            f"content-visibility {close_time} allow-discrete}}"
+            "transition:block-size 600s linear,"
+            "content-visibility 600s allow-discrete}"
             "details:not([open])::details-content{block-size:0}"
             "body.closed details::details-content{transition:none}</style>"
             '<button id="act" type="button">Collapse</button>'
@@ -6522,13 +6522,14 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     paint(page)
     page.locator("#act").click()
     page.wait_for_function("() => !window.lfInputRenderingOpen()")
-    if defect == "extra-drift":
-        page.evaluate(
+    page.evaluate(
+        (
             "document.querySelector('#after').style.top = '20px';"
-            " document.body.classList.add('closed')"
+            if defect == "extra-drift"
+            else "document.querySelector('#second').open = false;"
         )
-    else:
-        page.evaluate("document.querySelector('#second').open = false")
+        + " document.body.classList.add('closed')"
+    )
     page.wait_for_function(
         """() => [...document.querySelectorAll('details')].every(
           d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'

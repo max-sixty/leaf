@@ -731,7 +731,6 @@ const Model = Schema.Struct({
   // Locally edited fields/slices retained until the server admits them: `true` means
   // unsent (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
-  drawn: Schema.String,
   keptKey: Schema.String,
   blank: Schema.Array(Schema.String),
   authoredInstruction: Schema.String,
@@ -909,53 +908,34 @@ const withFieldDefaults = (model       , fields                  )              
   ...fieldDefaults(fields),
 });
 
-function restore(
-  model       ,
-  fields                  ,
-  state                         ,
-  kept               ,
-)        {
+function restore(model       , fields                  , props       ) {
   const defaults = withFieldDefaults(model, fields);
-  const defaultsChanged = !same(defaults, model.defaults);
-  const tune = tuneValues(state);
-  const drawn = configurationJSON(tune);
+  const recorded = tuneValues(props.state) ?? defaults;
+  const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
-  if (!defaultsChanged && drawn === model.drawn && keptKey === model.keptKey)
-    return model;
-  const recorded                                    = tune ?? defaults;
-  // Adopt what another copy or a remount left in Kept when it differs from local kept edits.
-  const localKept = keptMap(model);
-  const fromKept = keptKey !== model.keptKey && !same(localKept, kept);
-  const candidate                          = { ...recorded };
+  // Adopt what another copy or a remount left in Kept when it differs from local edits.
+  const local = keptMap(model);
+  const adopted = keptKey !== model.keptKey && !same(local, kept);
+  const candidate = { ...recorded };
   const retained                          = {};
-  if (fromKept) {
-    for (const [name, value] of Object.entries(kept)) {
-      if (same(recorded[name], value)) continue;
-      candidate[name] = value;
-      retained[name] = true;
-    }
-  } else {
-    // Keep sent edits (`false`) across optimistic pending tunes and read-only refusals;
-    // only `TuneAdmitted` clears them once the server confirms admission.
-    for (const [name, needsSend] of Object.entries(model.retained)) {
-      const value = retainedValue(model, name);
-      if (value === undefined) continue;
-      if (needsSend && same(recorded[name], value)) continue;
-      candidate[name] = value;
-      retained[name] = needsSend;
-    }
+  for (const [name, value] of Object.entries(adopted ? kept : local)) {
+    // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
+    const needsSend = adopted || model.retained[name] === true;
+    if (needsSend && same(recorded[name], value)) continue;
+    candidate[name] = value;
+    retained[name] = needsSend;
   }
   const { values, pending } = sanitizeValues(defaults, fields, candidate);
-  return {
+  const next = {
     ...model,
     defaults,
     values,
     pending,
     retained,
-    drawn,
     keptKey,
     blank: model.blank.filter((name) => same(values[name], model.values[name])),
   };
+  return { next, adopted };
 }
 
 function commit(props       , model       ) {
@@ -1799,17 +1779,13 @@ export const Playground = Html.component({
   init: ({ props }) => {
     const parsed = parseFormFromSource(props);
     const defaults = fieldDefaults(parsed.fields);
-    const localValues = Object.fromEntries(
-      parsed.dialogFields.map(({ name, initial }) => [name, initial]),
-    );
     const initial        = {
-      values: { ...defaults },
-      localValues,
+      values: defaults,
+      localValues: fieldDefaults(parsed.dialogFields),
       defaults,
       pending: {},
       editors: {},
       retained: {},
-      drawn: "",
       keptKey: "",
       blank: [],
       authoredInstruction: parsed.initialInstruction,
@@ -1822,9 +1798,7 @@ export const Playground = Html.component({
       aimed: null,
       tip: null,
     };
-    return parsed.explore
-      ? initial
-      : restore(initial, parsed.fields, props.state, keptUnsent(props.kept));
+    return parsed.explore ? initial : restore(initial, parsed.fields, props).next;
   },
   update: {
     Edited: ($, { name, value }) => {
@@ -1848,7 +1822,6 @@ export const Playground = Html.component({
       const parsed = parseFormFromSource($.props);
       if (isExplore($.props)) {
         const defaults = withFieldDefaults($.model, parsed.fields);
-        if (same(defaults, $.model.defaults)) return $;
         const candidate = Object.fromEntries(
           Object.entries($.model.values).filter(
             ([name, value]) => !same(value, $.model.defaults[name]),
@@ -1859,10 +1832,7 @@ export const Playground = Html.component({
           values: sanitizeValues(defaults, parsed.fields, candidate).values,
         });
       }
-      const kept = keptUnsent($.props.kept);
-      const adopted =
-        configurationJSON(kept) !== $.model.keptKey && !same(keptMap($.model), kept);
-      const next = restore($.model, parsed.fields, $.props.state, kept);
+      const { next, adopted } = restore($.model, parsed.fields, $.props);
       const commands = [
         ...(!adopted && hasUnsent(next) && $.props.state?.tune?.available
           ? [Pause.make()]
@@ -2050,7 +2020,7 @@ export const Playground = Html.component({
     Subscription.make(
       "PlaygroundTune",
       [
-        configurationJSON(fieldDefaults(parseFormFromSource(props).fields)),
+        configurationJSON(parseFormFromSource(props).fields),
         configurationJSON(tuneValues(props.state)),
         configurationJSON(keptUnsent(props.kept)),
         Boolean(props.state?.tune?.available),

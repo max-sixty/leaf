@@ -213,7 +213,9 @@ export function createBoxMotionController({
   let boxMotion: Animation | null = null;
   const innerMotions: Animation[] = [];
   let sending = false;
-  let sendGen = 0;
+  // A send's wait for its rendering to settle, which a newer send or the box going
+  // withdraws.
+  let unsettle: (() => void) | null = null;
 
   let roomFrame = 0;
   let coverStated: string | null = null;
@@ -485,9 +487,9 @@ export function createBoxMotionController({
     captureBoxState();
     pendingHeight = "send";
     sending = true;
-    const own = ++sendGen;
-    afterSettling(() => {
-      if (sendGen !== own) return;
+    unsettle?.();
+    unsettle = afterSettling(() => {
+      unsettle = null;
       sending = false;
       if (pendingHeight === "send") playPendingHeight({ includeSend: true });
     });
@@ -657,9 +659,10 @@ export function createBoxMotionController({
   let pressed: ReturnType<typeof pressAt> = null;
   // The panel judges the press as each draw of the document's root commits
   // (panel-host.js, `PanelFlush`): what a press changes draws in its own task, after its
-  // handlers, so the first draw after it is the press's. A press whose task ends having
-  // drawn nothing goes with that task, as a press's record does (dom/press.js), so a
-  // later draw, as news arriving, judges no press of its.
+  // handlers, so the first draw after it is the press's. A press whose task draws
+  // nothing goes in the task after it, as a press's record does (dom/press.js), so a
+  // later draw, as news arriving, judges it only where that draw's task was already
+  // queued behind the press's.
   function judgePress() {
     const press = pressed;
     pressed = null;
@@ -737,7 +740,8 @@ export function createBoxMotionController({
   // the view's scroll anchoring for a layout in which the view's `height` changes, even
   // to the height it stands at, so the room written in the paint that adds a row above
   // the rows in sight would move every row in sight by the row's height.
-  let refitting = false;
+  // The frame a refit takes its room in, which the box going cancels.
+  let refitting = 0;
   function holdRoom({ fit = true } = {}): boolean {
     const top = getTop();
     const opening = getOpening();
@@ -765,9 +769,8 @@ export function createBoxMotionController({
       extendViewMotion();
     }
     if (refitting) return;
-    refitting = true;
-    nextRender(() => {
-      refitting = false;
+    refitting = nextRender(() => {
+      refitting = 0;
       if (heightMotion.active()) {
         // Wait for the height transition to settle before locking the list's room so
         // `heightOf(view)` reads the resting height rather than a mid-tween frame.
@@ -805,6 +808,10 @@ export function createBoxMotionController({
     gesturing?.cancel();
     if (roomFrame) cancelRender(roomFrame);
     roomFrame = 0;
+    if (refitting) cancelRender(refitting);
+    refitting = 0;
+    unsettle?.();
+    unsettle = null;
     pressed = null;
   }
 

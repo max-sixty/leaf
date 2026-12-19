@@ -111,7 +111,7 @@ import {
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
-import { PressPicker } from "../annotations/composing/select-mode.js";
+import { PressPicker, SearchSteps } from "../annotations/composing/select-mode.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import {
@@ -399,7 +399,7 @@ const PanelFieldProps = Schema.Struct({
 
 
 const FloatingPanelProps = Schema.Struct({
-  rest: Schema.NullOr(Schema.Literals(["row", "mark"])),
+  rest: Schema.Literals(["row", "mark"]),
   flipped: Schema.Boolean,
   long: Schema.Boolean,
   offers: Schema.Boolean,
@@ -1610,8 +1610,8 @@ export const PageMatchCount = Html.component({
 
 // The page search's steps back and ahead, each the press of the picker's row for it
 // (annotations/composing/select-mode.js, `PressPicker`), as `Shift+Tab` and `Tab` step
-// in the search's field. They stand disabled while no search answers a step: one with
-// matches in, or one still finding them.
+// in the search's field. They stand disabled while no search answers a step
+// (`SearchSteps`).
 const STEPS = [
   { action: "previous-match", command: "page.search.match.previous" },
   { action: "next-match", command: "page.search.match.next" },
@@ -1624,15 +1624,14 @@ export const PageMatchSteps = Html.component({
   props: Schema.Struct({}),
   model: Schema.Null,
   message: PageMatchStepMessage,
-  reads: { search: PageSearch },
+  reads: { stands: SearchSteps },
 }).make({
   init: () => null,
   update: {
     Stepped: ($, { command }) => $.run(PressPicker.make({ command, binding: null })),
   },
   view: (h) => {
-    const { matches, finding } = h.reads.search;
-    const stands = matches.length > 0 || finding;
+    const { stands } = h.reads;
     return contents(
       h,
       STEPS.map(({ action, command }) =>
@@ -2407,7 +2406,7 @@ export const FloatingPanelView = Html.component({
         part: "panel",
         role: "region",
         "aria-label": "Leaf",
-        "data-lf-rest": props.rest ?? undefined,
+        "data-lf-rest": props.rest,
         "data-lf-anchored": h.reads.seat !== null ? "" : undefined,
         "data-lf-flipped": props.flipped ? "" : undefined,
         "data-lf-open": stage?.route ?? undefined,

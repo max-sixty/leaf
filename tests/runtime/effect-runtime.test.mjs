@@ -346,14 +346,13 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     container.remove();
   });
 
-  await new Promise((resolve) => setTimeout(resolve));
   container.querySelector(".lf-fp-leaf")?.click();
-  await new Promise((resolve) => setTimeout(resolve));
+  await view.committed();
   assert.match(container.textContent ?? "", /initial-row-value/);
 
   // Updating only the row's createStateAtom must repaint the open menu automatically.
   liveCount.set("updated-row-value");
-  await new Promise((resolve) => setTimeout(resolve));
+  await view.committed();
   assert.match(container.textContent ?? "", /updated-row-value/);
 });
 
@@ -376,13 +375,11 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
       Atom.make({}),
     );
   const first = draw();
-  await new Promise((resolve) => setTimeout(resolve));
   assert.equal(standing, 1);
   first.close();
   assert.equal(standing, 0);
   const again = draw();
   t.after(() => again.close());
-  await new Promise((resolve) => setTimeout(resolve));
   assert.equal(standing, 1);
   assert.ok(container.querySelector("leaf-floating-panel"));
 });

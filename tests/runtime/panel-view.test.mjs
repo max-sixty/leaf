@@ -27,8 +27,10 @@ import {
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
 import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
-import { PressPicker } from "/runtime/annotations/composing/select-mode.js";
-import { PageSearch } from "/runtime/state/page-search.js";
+import {
+  PressPicker,
+  SearchSteps,
+} from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -212,21 +214,13 @@ test("live drawing draws page search and renders the resolved mark", () => {
 test("the page search's steps stand until a search answers them, and press the picker's rows", () => {
   const next = HtmlLocator.role("button", { name: "Next match" });
   const previous = HtmlLocator.role("button", { name: "Previous match" });
-  const search = (matches, finding) => ({
-    open: true,
-    query: "word",
-    finding,
-    active: matches.length ? 0 : -1,
-    matches,
-  });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PageMatchSteps, {});
-    s.shared(PageSearch, search([], false));
+    s.shared(SearchSteps, false);
     s.expect(next).toHaveAttribute("aria-disabled", "true");
     s.expect(previous).toHaveAttribute("aria-disabled", "true");
-    s.shared(PageSearch, search([], true));
+    s.shared(SearchSteps, true);
     s.expect(next).toHaveAttributes({ "aria-disabled": false });
-    s.shared(PageSearch, search([{}], false));
     s.expect(previous).toHaveAttributes({ "aria-disabled": false });
     s.click(next)
       .expectExact(

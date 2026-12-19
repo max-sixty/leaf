@@ -343,6 +343,11 @@ const searchMarks = Layer.effectDiscard(
 // again with none in (`restart`), so the matches alone don't say.
 const searchStands = (get          ) =>
   get(matches.atom).length > 0 || get(pending.atom) !== null;
+/** Whether a step through the page search's matches has a search to answer it, as the
+ *  panel's steps say (panel/panel-view.js, `PageMatchSteps`). */
+export const SearchSteps = UiAtom.share(Atom.make(searchStands), {
+  name: "SearchSteps",
+});
 // Whether search was opened from the hints, so its way out goes back to them, which the
 // way out's title reads through `get`.
 const searchReturnsToHints = createStateAtom(false);

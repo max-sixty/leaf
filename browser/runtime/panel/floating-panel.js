@@ -222,7 +222,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
-import { Atom, Effect, Queue, Stream } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { resolutionProps,                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
@@ -337,6 +337,7 @@ import {
   standsFor,
 } from "../dom/press.js";
 import { counted } from "../lib/words.js";
+import { listenEvents } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
@@ -435,16 +436,10 @@ export function createFloatingPanel({
   const tellPanel = (act          ) => {
     for (const hear of hearers) hear(act);
   };
-  const acts = Stream.callback          ((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const hear = (act          ) => Queue.offerUnsafe(queue, act);
-        hearers.add(hear);
-        return hear;
-      }),
-      (hear) => Effect.sync(() => hearers.delete(hear)),
-    ),
-  );
+  const acts = listenEvents          ((hear) => {
+    hearers.add(hear);
+    return () => hearers.delete(hear);
+  });
   // Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
   // `chromeRest` preference untouched while anchored. Pages without a seat never write
   // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,

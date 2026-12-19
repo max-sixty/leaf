@@ -335,7 +335,7 @@ have landed. "Completed items" below lists the PRs.
          `PanelController`, `panelControllerLayer`). The view draws the controller's
          props from its first draw; the panel's flush runs the controller's work around
          each draw and judges a press in the view as the draw it causes commits, a press
-         whose task drew nothing being judged by no later draw
+         whose task draws nothing going in the task after it
          (`panel/box-motion-controller.ts`, `judgePress`); and the view hears what
          happened outside it through the controller (`PanelActs`). The controller's work
          on the box (its listeners, observers and motion, the panel's keys and thread

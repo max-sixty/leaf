@@ -632,7 +632,7 @@ These corrections to completed ports are done.
   the controller, the store's `threadsSettle` counter with the `SettleThreads` action,
   the stage's `landingGen`, `landingKeys`, `landingCarried` and `landingCoarse`,
   `Joined`'s prop comparison, `PanelWalk`'s `landedJoin`, and `isInPanelList`.
-- **Command dependencies (1d C and E): done (#PR).** Each of the three Commands that
+- **Command dependencies (1d C and E): done (#10262).** Each of the three Commands that
   looked up its host at run time is a `Command.Service` whose `toLayer` takes the host
   as it is built, so a page whose application leaves the host out fails to type-check
   at `mountDocument` in `browser/leaf.ts`. The document's root provides the margin

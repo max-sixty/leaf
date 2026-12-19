@@ -199,22 +199,20 @@ const CopyMountArgs = {
  *  `pressAttributes`): its value (or `from` element id, or `beforeCopy`, which reads it
  *  from the pressed button), outcome messages, and optional `action` symbol to restore
  *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
- *  `Press`). */
+ *  `Press`). Wire it before commit because a command chosen from the reference can
+ *  press a newly drawn button as the view commits. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
-  { args: CopyMountArgs },
-  (button: HTMLButtonElement, args, changes) =>
-    Effect.gen(function* () {
-      let latest: WireCopyOptions = args;
-      const stop = wireCopy(button, () => latest);
-      yield* Effect.addFinalizer(() => Effect.sync(stop));
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          latest = next;
-        }),
-      );
-      return Component.noop;
-    }),
+  { args: CopyMountArgs, beforeCommit: true },
+  (button: HTMLButtonElement, args, changes) => {
+    let latest: WireCopyOptions = args;
+    const stop = wireCopy(button, () => latest);
+    return Stream.runForEach(changes, (next) =>
+      Effect.sync(() => {
+        latest = next;
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(stop)), Effect.as(Component.noop));
+  },
 );
 
 /** Stream Mount wiring Leaf's copy behavior on a `<button>` and emitting `"copied"` or

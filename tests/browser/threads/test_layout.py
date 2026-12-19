@@ -270,10 +270,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     selected = page.evaluate("getSelection().toString()")
     assert selected and selected != source
     page.keyboard.press("ControlOrMeta+c")
-    page.wait_for_function(
-        "words => navigator.clipboard.readText().then((now) => now === words)",
-        arg=selected,
-    )
+    assert page.evaluate("navigator.clipboard.readText()") == selected
 
 
 def test_touch_message_controls_show_without_replaying_a_fade(browser, serve):

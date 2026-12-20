@@ -649,11 +649,16 @@ def test_a_page_asks_its_source_before_reloading_onto_the_same_document(browser,
             "the page reloaded onto the document it was already being served"
         )
         # The ask leaves the page a beat before the route records it, so the count is
-        # read behind its own wait rather than behind the reads that caused it.
+        # read behind its own wait rather than behind the reads that caused it. The
+        # clock keeps reading a refused page every tick, so answers go on arriving:
+        # count the asks before the answers, and an answer still on its way to its ask
+        # leaves the asks behind rather than ahead.
         holding(page, probes, len(reads), "the asks the refusals made of the source")
-        assert len(probes) == len(reads), (
+        asks = len(probes)
+        answers = len(reads)
+        assert asks <= answers, (
             "one refusal asked the source more than once: "
-            f"{len(probes)} asks over {len(reads)} answers"
+            f"{asks} asks over {answers} answers"
         )
 
         moved["pending"] = True

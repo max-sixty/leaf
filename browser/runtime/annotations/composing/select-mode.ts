@@ -39,7 +39,6 @@ import {
   invalidation,
   readAtom,
 } from "../../base/state-atom.js";
-
 import {
   PageWalk,
   pageText,
@@ -92,7 +91,6 @@ import {
   walkPositionLabel,
   type StopMark,
 } from "../../records/walk-position.js";
-
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { scrollToPassage } from "../../features/anchor-travel.js";
@@ -1093,7 +1091,7 @@ export function createSelectMode({
       const opened = layersOver(start).findLast((layer) => !before.has(layer));
       if (opened) openedPopover = opened;
     };
-    const exposed = scrollToPassage(segments, "instant");
+    const exposed = scrollToPassage(segments);
     record();
     void exposed?.then(record, () => {});
   }

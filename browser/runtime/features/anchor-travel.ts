@@ -11,16 +11,9 @@
  * over it where it lands (panel/floating-panel.js). Each
  * route says where it lands, what takes focus and how to scroll; `arrive` then does
  * the reveal, clearing, painting, focus and scrolling, and no route does them itself.
- * When the reveal replaces a visible view, the destination lands at once instead of
- * scrolling from the old view's position. So does one whose view opened earlier in the
- * same travel, as a widget's view opens before the widget draws the part
- * (`revealAddressed`): `reveal` reports a view it swapped in as replaced until the
- * user's next input. A destination inside a box the browser skips while it is out of
- * view (`content-visibility: auto`), such as a run of a long text document's lines,
- * also lands at once, since a glide across such a series draws
- * each box it passes, which took over two seconds on a long text. The box holding the
- * destination is drawn for the jump (`drawForLanding`), so the landing doesn't depend
- * on how well the box's estimated size matches its drawn one.
+ * Wait for the revealed view to draw before measuring the landing. A box
+ * the browser skips off screen (`content-visibility: auto`) is drawn for the
+ * landing (`drawForLanding`), so its estimated size cannot throw off the jump.
  *
  * Travel gets the current threads and the synchronous thread refresh from the
  * application root, so geometry code never imports the presenter. A navigation step keeps the
@@ -44,7 +37,6 @@
  */
 
 import type { EditorDestination } from "../records/draft-editors.js";
-
 import { selectEnds } from "../dom/native-selection.js";
 import { focusElement } from "../dom/focus-targets.js";
 import {
@@ -70,7 +62,7 @@ import {
 } from "../readings/anchor-resolution.js";
 import { placeHolder, showsContents } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
-import { backgroundFlash, scrollBehavior } from "../dom/motion.js";
+import { backgroundFlash } from "../dom/motion.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
@@ -169,7 +161,6 @@ function fragmentAlignment(target: LandingTarget): Element | undefined {
 export function scrollToFragment(element: LandingTarget) {
   const alignment = fragmentAlignment(element);
   landTarget(element, {
-    behavior: "auto",
     block: "start",
     ...(alignment && { alignment }),
   });
@@ -187,9 +178,7 @@ export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
 // read from the box's style rather than from whether it is skipped now: the boxes
 // between it and the view can be skipped while its own is drawn, as naming the
 // destination's anchor for its thread's card draws it. A box an earlier landing still
-// holds drawn (`drawForLanding`) counts though its style reads `visible`: read from
-// the style alone, a second `t` within those frames, as a held key repeats, glided
-// and left the line 1,220 px out of view.
+// holds drawn (`drawForLanding`) counts though its style now reads `visible`.
 const drawnForLanding = new Map<Element, string>();
 const skippableBox = (at: Element | Range) => {
   for (let box = placeHolder(at); box; box = renderedParent(box))
@@ -218,10 +207,7 @@ function drawForLanding(box: Element) {
   );
 }
 
-function placeScroll(
-  { at, align, block = "center", behavior = scrollBehavior(), when }: ScrollPlacement,
-  replacedView: boolean,
-) {
+function placeScroll({ at, align, block = "center", when }: ScrollPlacement) {
   if (when && !when()) return;
   if (block === "fragment") scrollToFragment(at);
   else {
@@ -229,7 +215,6 @@ function placeScroll(
     if (skippable) drawForLanding(skippable);
     landTarget(at, {
       ...(align && { alignment: align }),
-      behavior: replacedView || skippable ? "instant" : behavior,
       block,
     });
   }
@@ -240,37 +225,31 @@ function placeScroll(
 // as an `<lf-tabs>` draws the panel it shows.
 export function scrollToElement(
   element: Element | null,
-  behavior: ScrollBehavior = scrollBehavior(),
   block: ScrollLogicalPosition = "center",
 ) {
   if (!element) return;
   const intent = retainUserIntent();
-  const { ready, replacedView, pending } = reveal(element, intent);
+  const { ready, pending } = reveal(element, intent);
   const land = () => {
-    if (intent() && element.isConnected)
-      placeScroll({ at: element, behavior, block }, replacedView);
+    if (intent() && element.isConnected) placeScroll({ at: element, block });
   };
   if (pending) void ready.then(land);
   else land();
   return ready;
 }
 
-export function scrollToRange(
-  where: Range,
-  behavior: ScrollBehavior = scrollBehavior(),
-) {
+export function scrollToRange(where: Range) {
   if (!placeHolder(where)) return undefined;
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
   const intent = retainUserIntent();
-  const { ready, replacedView, pending } = reveal(
+  const { ready, pending } = reveal(
     isElement(start) ? start : renderedParent(start),
     intent,
   );
   const land = () => {
-    if (intent() && placeHolder(where))
-      placeScroll({ at: where, behavior }, replacedView);
+    if (intent() && placeHolder(where)) placeScroll({ at: where });
   };
   if (pending) void ready.then(land);
   else land();
@@ -280,12 +259,9 @@ export function scrollToRange(
 // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
 // thread is travelled to (records/thread/placement.js, `threadDestination`): a search's match, the comment box
 // brought back to its passage.
-export function scrollToPassage(
-  segments: readonly Segment[],
-  behavior: ScrollBehavior = scrollBehavior(),
-) {
+export function scrollToPassage(segments: readonly Segment[]) {
   const start = passageStart(segments);
-  return start.length ? scrollToRange(rangeOf(start), behavior) : undefined;
+  return start.length ? scrollToRange(rangeOf(start)) : undefined;
 }
 
 type TravelOptions = {
@@ -304,9 +280,8 @@ export function createAnchorTravel({
     return restrictUserIntent(retained, () => intent === travelIntent);
   };
 
-  // Resolve fresh after exposure, presentation and focus. A replaced view lands
-  // immediately so it never paints at the old view's offset; final placement alone
-  // commits the prepared departure, after the destination still stands through focus.
+  // Place once after exposure and presentation. Resolve again after focus,
+  // before committing the departure, since the destination may have changed.
   // The destination is laid out by then, so where it will land can be read
   // (`landedBox`), or where it stands for an arrival that scrolls nothing, and a
   // surface that would stand over it there goes before focus moves to it (`clearFor`):
@@ -320,8 +295,7 @@ export function createAnchorTravel({
     if (!intent()) return false;
     const initial = resolve();
     if (!initial) return false;
-    // Every new navigation step takes over the outgoing native placement, and lands from
-    // where a glide of Leaf's is headed (dom/scrolling.js, `stopBrowserScroll`). Read
+    // Take over any native scroll before placing the destination. Read
     // geometry only after the stopped scroll's last compositor update has passed;
     // another gesture during that wait retains the place it chose.
     if (initial.scroll.length)
@@ -338,12 +312,16 @@ export function createAnchorTravel({
     if (!holder) return false;
     // What takes focus is shown too, as a message a closed fold holds in a thread
     // whose place the arrival lands on.
-    const disclosures = [
-      holder,
-      ...(first.focus ? [focusElement(first.focus)] : []),
-      ...(first.reveal ?? []),
-    ].map((target) => reveal(target, intent));
-    const replacedView = disclosures.some((disclosure) => disclosure.replacedView);
+    await Promise.all(
+      [
+        holder,
+        ...(first.focus ? [focusElement(first.focus)] : []),
+        ...(first.reveal ?? []),
+      ].map((target) => reveal(target, intent).ready),
+    );
+    if (!intent()) return false;
+    if (present && (await present()) === false) return false;
+    if (!intent()) return false;
     // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
     // destination's focus stands in one, the arrival asks for the whole widget and puts
     // the user there once its trip ends, while the gesture is still theirs.
@@ -365,38 +343,30 @@ export function createAnchorTravel({
         }),
       );
     };
-    const place = (complete = false) => {
-      let completed = false;
-      intent.handoff(() => {
-        const destination = resolve();
-        if (!destination?.where) return;
-        clearFor(
-          destination,
-          destination.scroll.length ? landedBox(destination.where) : null,
-        );
-        focusOn(destination);
-        const current = resolve();
-        if (!current?.where) return;
-        if (complete) departure?.commit();
-        // A selection the arrival names becomes the page's; `null` clears the page's.
-        if (current.selection === null) getSelection()?.removeAllRanges();
-        else if (current.selection) {
-          const { range, backward } = current.selection;
-          const head: [Node, number] = [range.startContainer, range.startOffset];
-          const tail: [Node, number] = [range.endContainer, range.endOffset];
-          selectEnds(backward ? tail : head, backward ? head : tail);
-        }
-        for (const placement of current.scroll) placeScroll(placement, replacedView);
-        completed = true;
-      });
-      return completed;
-    };
-    if (replacedView) place();
-    await Promise.all(disclosures.map((disclosure) => disclosure.ready));
-    if (!intent()) return false;
-    if (present && (await present()) === false) return false;
-    if (!intent()) return false;
-    return place(true);
+    let completed = false;
+    intent.handoff(() => {
+      const destination = resolve();
+      if (!destination?.where) return;
+      clearFor(
+        destination,
+        destination.scroll.length ? landedBox(destination.where) : null,
+      );
+      focusOn(destination);
+      const current = resolve();
+      if (!current?.where) return;
+      departure?.commit();
+      // A selection the arrival names becomes the page's; `null` clears the page's.
+      if (current.selection === null) getSelection()?.removeAllRanges();
+      else if (current.selection) {
+        const { range, backward } = current.selection;
+        const head: [Node, number] = [range.startContainer, range.startOffset];
+        const tail: [Node, number] = [range.endContainer, range.endOffset];
+        selectEnds(backward ? tail : head, backward ? head : tail);
+      }
+      for (const placement of current.scroll) placeScroll(placement);
+      completed = true;
+    });
+    return completed;
   }
 
   // A remembered passage carries semantic words, never retained DOM endpoints.
@@ -483,16 +453,15 @@ export function createAnchorTravel({
             ? [
                 {
                   at: current.where,
-                  behavior: "instant",
                   when: () =>
                     !alreadyShown(current.where, { block: "center" }) ||
                     !alreadyShown(box),
                 },
                 // The subject and editor can occupy different parts of a tall
                 // page. Finish on the box the user asked to write in.
-                { at: box, block: "nearest", behavior: "instant" },
+                { at: box, block: "nearest" },
               ]
-            : [{ at: current.where, behavior: "instant" }],
+            : [{ at: current.where }],
         };
       },
       {
@@ -779,7 +748,7 @@ export function createAnchorTravel({
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;
-      for (const place of landing.scroll) placeScroll(place, false);
+      for (const place of landing.scroll) placeScroll(place);
       return true;
     }
     // Decided before the navigation step awaits anything: a destination that is not

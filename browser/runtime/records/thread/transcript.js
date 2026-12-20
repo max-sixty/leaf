@@ -1603,7 +1603,7 @@ const LandOnFoldToggle = Command.make(
       if (toggle) {
         focusDestination(toggle, "return");
         const home = toggle.closest(THREAD);
-        if (home) scrollThreadIntoView(home, toggle, "instant");
+        if (home) scrollThreadIntoView(home, toggle);
       }
       return Component.noop;
     }),

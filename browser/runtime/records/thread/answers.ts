@@ -30,14 +30,7 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
-import {
-  glideBy,
-  glideTo,
-  SCROLL_SLACK,
-  scrollGoal,
-  scrollLimit,
-  scrollToEnd,
-} from "../../dom/scrolling.js";
+import { stepTo, SCROLL_SLACK, scrollLimit, scrollToEnd } from "../../dom/scrolling.js";
 import { browserScrolls, readerScrolls } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
@@ -135,9 +128,9 @@ export function threadAnswers({
   let heard: AnswerWait | null = null;
   // How the box and the transcript stood as the latest draw began (`measure`).
   let measured: (Extent & { height: number }) | null = null;
-  // The glide that brings the user's turn into sight above New reply, once the draw
+  // The placement that brings the user's turn into sight above New reply once the draw
   // showing New reply has committed (`awaitedDrawn`).
-  let glide: (() => void) | null = null;
+  let revealTurn: (() => void) | null = null;
 
   const answerNode = (key: string) =>
     key.startsWith(FACE)
@@ -217,11 +210,8 @@ export function threadAnswers({
     // write below asks again, for an input made since, and stands back where the box no
     // longer stands where this read it: the browser can apply a wheel's scroll before the
     // page hears the wheel or the scroll, as it does for macOS's precise wheels.
-    // A glide this placement set going toward the end, which a growth arriving before
-    // it lands finds under way, still stands the user there: where the box stands is
-    // where it is headed (`scrollGoal`).
-    const goal = scrollGoal(scroller);
-    const atEnd = !readerScrolls(scroller) && before.limit - goal <= SCROLL_SLACK;
+    const top = scroller.scrollTop;
+    const atEnd = !readerScrolls(scroller) && before.limit - top <= SCROLL_SLACK;
     // How far the box can scroll the turn up toward its top edge: to that edge's
     // padding, but no further than back to the box's start, since a first message pulls
     // its band into that padding (surfaces.css) and stands in sight there.
@@ -236,7 +226,7 @@ export function threadAnswers({
       atEnd &&
       scroller.scrollHeight - scroller.scrollTop - from() <= scroller.clientHeight
     ) {
-      scrollToEnd(scroller, "smooth");
+      scrollToEnd(scroller);
       followed = answer;
       return;
     }
@@ -255,36 +245,28 @@ export function threadAnswers({
       if (pending !== next) return;
       pending = null;
       registry.set(wait, next);
-      // Whether the reader still stands where the fit read them, read before the draw
-      // that brings New reply: no input comes between that draw and its commit, while
-      // what other code changes as New reply joins, as a message above it growing and
-      // the box anchoring its scroll to it, is the glide's to follow.
-      const glides =
+      // Check for a reader scroll before the draw, then place the turn once
+      // New reply has its final size.
+      const place =
         !was &&
         atEnd &&
         turn.isConnected &&
         !readerScrolls(scroller) &&
-        scrollGoal(scroller) === goal;
-      // New reply stands in the transcript once that draw has committed (transcript.js),
-      // and the glide reads its ground.
-      glide = glides
+        scroller.scrollTop === top;
+      revealTurn = place
         ? () => {
             if (waiting() !== next || !turn.isConnected) return;
-            // The user's turn stands wholly in sight, between the box's top edge and
-            // New reply's ground, its head first where it is taller than that, read
-            // where the box is headed, New reply stuck at its foot, through the box's
-            // transforms. The box glides there, as it glides to the end, and reads the
-            // turn again at each frame (dom/scrolling.js, `glideBy`), so a transcript
-            // that changes above the turn meanwhile still leaves it in sight.
-            glideBy(scroller, () => {
-              if (!turn.isConnected) return null;
-              const scale = scrollAxes(scroller).y.y;
-              const foot = node().querySelector(".lf-awaited")?.getBoundingClientRect();
-              const below = foot ? turn.getBoundingClientRect().bottom - foot.top : 0;
-              return scale
-                ? carried(turn, scroller, Math.min(Math.max(below, 0), from()) / scale)
-                : 0;
-            });
+            // Show the turn above New reply, its head first if it cannot fit.
+            const scale = scrollAxes(scroller).y.y;
+            const foot = node().querySelector(".lf-awaited")?.getBoundingClientRect();
+            if (!scale || !foot) return;
+            const below = turn.getBoundingClientRect().bottom - foot.top;
+            const by = carried(
+              turn,
+              scroller,
+              Math.min(Math.max(below, 0), from()) / scale,
+            );
+            if (by) stepTo(scroller, scroller.scrollTop + by);
           }
         : null;
       redraw();
@@ -350,10 +332,10 @@ export function threadAnswers({
 
   return {
     /** The owner's committed draw shows New reply as `awaited` says: the user's turn
-     *  glides into sight above it, where its placement asked. */
+     *  comes into sight above it where its placement asked. */
     awaitedDrawn() {
-      const start = glide;
-      glide = null;
+      const start = revealTurn;
+      revealTurn = null;
       start?.();
     },
     /** Whether an answer to the user's turn is this box's to place: one not yet
@@ -453,15 +435,14 @@ export function threadAnswers({
       const scroller = box();
       if (!scroller) return;
       focusDestination(wholeThread(node()), "move");
-      if (to === "end") scrollToEnd(scroller, "smooth");
-      else glideTo(scroller, 0);
+      stepTo(scroller, to === "end" ? scrollLimit(scroller) : 0);
     },
     /** Stops hearing the box and the arriving turn's unfold, as the thread's view ends;
      *  New reply's wait stays the thread's. */
     stop() {
       pending = null;
       stopListening();
-      glide = null;
+      revealTurn = null;
       pendingUnfold = null;
       unfold?.cancel();
       unfold = null;

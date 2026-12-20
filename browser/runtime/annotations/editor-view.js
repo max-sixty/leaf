@@ -177,7 +177,6 @@ function editorViewOver({
     setScroll(port, {
       left: port.scrollLeft + (port.scrollWidth > port.clientWidth ? x / scaleX : 0),
       top: port.scrollTop + (port.scrollHeight > port.clientHeight ? y / scaleY : 0),
-      behavior: "instant",
     });
   }
 
@@ -186,7 +185,7 @@ function editorViewOver({
   const reveal = EditorView.scrollHandler.of((view, selection, options) => {
     const { destination, rectangle } = caretAt(view, selection.head);
     placeWithinEditor(view, selection, options, rectangle);
-    scrollIntoView(destination, { block: "nearest", behavior: "instant" });
+    scrollIntoView(destination, { block: "nearest" });
     return true;
   });
   const withNavigation = (state             ) =>

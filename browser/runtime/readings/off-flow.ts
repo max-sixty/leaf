@@ -39,13 +39,7 @@
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
-   the control is measured within the surface's own box. A surface the
-   user doesn't see is left to a glide that will bring it into the window
-   (scroll-containers.js, `glideGap`), as though it had landed, and one that stops short
-   of the window or carries it past is brought back: a `c` pressed while
-   `t` glides the page to the card it focused writes in the card and lets it arrive,
-   where bringing the card back stopped the page over 350 px short of the walk's
-   landing.
+   the control is measured within the surface's own box.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still
@@ -56,10 +50,8 @@ import type { AtomRead } from "../base/state-atom.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { seenRect } from "../dom/geometry.js";
-import { scrollBehavior } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { isElement, under } from "../lib/shadow-tree.js";
-import { glideGap } from "./scroll-containers.js";
 
 type OffFlowSurface = {
   surface: Element;
@@ -67,7 +59,7 @@ type OffFlowSurface = {
   away: () => boolean;
   standing: () => Promise<boolean> | null;
   box: () => Element | null;
-  bringBack: (behavior: ScrollBehavior) => unknown;
+  bringBack: () => unknown;
 };
 const surfaces = new Map<Element, OffFlowSurface>();
 
@@ -77,20 +69,18 @@ const unseen = (node: Element, surface: Element) => {
   const bounds = surface.getBoundingClientRect();
   const seen = seenRect(surface, new Map());
   return (
-    (!seen ||
-      Math.max(box.top, bounds.top) < seen.top - 1 ||
-      Math.min(box.bottom, bounds.bottom) > seen.bottom + 1) &&
-    glideGap(surface)?.after !== 0
+    !seen ||
+    Math.max(box.top, bounds.top) < seen.top - 1 ||
+    Math.min(box.bottom, bounds.bottom) > seen.bottom + 1
   );
 };
 
 function follow(
   { surface, floats, away, standing, bringBack }: OffFlowSurface,
   node: Element,
-  behavior: ScrollBehavior,
 ) {
   const judge = () => {
-    if (floats() && (away() || unseen(node, surface))) bringBack(behavior);
+    if (floats() && (away() || unseen(node, surface))) bringBack();
   };
   const landing = floats() && !away() ? standing() : null;
   if (landing) void landing.then((stood) => stood && judge());
@@ -118,7 +108,7 @@ export function declareOffFlowSurface(
   surface.addEventListener(
     "lf-before-edit" satisfies keyof DocumentEventMap,
     (event) => {
-      if (isElement(event.target)) follow(reading, event.target, scrollBehavior());
+      if (isElement(event.target)) follow(reading, event.target);
     },
     { capture: true, signal: listening.signal },
   );
@@ -135,7 +125,7 @@ onCurrentLocation((node, cause, left) => {
   for (const reading of surfaces.values()) {
     const { surface } = reading;
     if (under(node, surface) && (cause === "step" || under(left, surface)))
-      follow(reading, node, scrollBehavior());
+      follow(reading, node);
   }
 });
 
@@ -151,12 +141,9 @@ export const offFlow = (node: Element) => floatingBox(node) !== null;
 
 // Bring back the surface holding `node`, where the window does not show all of it; a
 // node in flow needs nothing.
-export function bringBackSurfaceOf(
-  node: Element,
-  behavior: ScrollBehavior = scrollBehavior(),
-) {
+export function bringBackSurfaceOf(node: Element) {
   for (const reading of surfaces.values())
-    if (under(node, reading.surface)) follow(reading, node, behavior);
+    if (under(node, reading.surface)) follow(reading, node);
 }
 
 /** Reveal the focused off-flow text box when the layout viewport shrinks (for example,

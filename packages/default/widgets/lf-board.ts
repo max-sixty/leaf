@@ -1200,7 +1200,7 @@ function glided(
   if (!moved.length) return measured(host, boxes);
   const on = follow && (host.getRootNode() as Document | ShadowRoot).activeElement;
   const followed = on && moved.find(({ card }) => card.contains(on));
-  if (followed) scrollIntoView(followed.card, { behavior: "smooth", block: "nearest" });
+  if (followed) scrollIntoView(followed.card, { block: "nearest" });
   const hostBox = host.getBoundingClientRect();
   const landed: Record<string, Box> = {};
   const glides = moved.flatMap(({ card, from }) => {

@@ -68,7 +68,6 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { dressEach } from "../readings/code-dressing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { scrollBehavior } from "../dom/motion.js";
 import { captureOpeningView } from "./inspection-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
@@ -360,7 +359,7 @@ export const SelectReport = Command.make("SelectReport", {}, () =>
       range.selectNodeContents(text);
       selection.removeAllRanges();
       selection.addRange(range);
-      scrollIntoView(text, { block: "start", behavior: scrollBehavior() });
+      scrollIntoView(text, { block: "start" });
     }
     return Component.noop;
   }),

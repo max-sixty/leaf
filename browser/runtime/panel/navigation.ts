@@ -19,16 +19,13 @@ import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.j
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sendToHost } from "../base/sample-port.js";
-import { scrollBehavior } from "../dom/motion.js";
 import {
   SCROLL_SLACK,
   afterBrowserScroll,
   atScrollEnd,
-  glideTo,
+  stepTo,
   pageScroller,
-  scrollGoal,
   scrollLimit,
-  stopGlide,
 } from "../dom/scrolling.js";
 import {
   landingBand,
@@ -50,7 +47,7 @@ import {
   readingRegionFor,
   type ReadingRegion,
 } from "../readings/reading-regions.js";
-import { scrollChainOf, scrollersOf } from "../readings/scroll-containers.js";
+import { scrollChainOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
   stepWalk,
@@ -340,15 +337,12 @@ function stepThread(
 // reads the list's declared scroll-padding, its focus-ring room, from the same authority
 // the t/T walk uses.
 export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosition) {
-  scrollIntoView(thread, { behavior: scrollBehavior(), block: edge });
+  scrollIntoView(thread, { block: edge });
 }
 
 // j/k take small pixel steps; d/u move 60% of the visible reading page; Go-to's `g g`
-// and `g G` take an unbounded step, which `glideTo` stops at the box's edge. All follow
-// the active region and glide (dom/scrolling.js, `glideTo`). A press steps from where the
-// box is headed (`scrollGoal`), so presses made while the page still moves, whether
-// after another step, after a landing such as `m`'s, or after the browser's own Space
-// or PageDown (`afterBrowserScroll`), add up as if each had landed. At a region's edge
+// and `g G` step to an edge. A step waits for the browser's own paging
+// (`afterBrowserScroll`), so fast keys add up like slow ones. At a region's edge
 // they follow its CSS scroll chain (`scrollChainOf`, `stepAlong`), stopping at the
 // same task or modal boundary as native input, so a floating thread's turns, once
 // spent, hand the step to the document, and a sample's to its containing page, as the
@@ -422,11 +416,8 @@ const stepStart = (region: ReadingRegion) => {
   }
   return effectiveScroller(region);
 };
-// Whether a box has room the way a step goes, from where it is headed.
-const takesStep = (box: Element, amount: number) => {
-  const goal = scrollGoal(box);
-  return amount > 0 ? !atScrollEnd(box, goal) : goal > 0;
-};
+const takesStep = (box: Element, amount: number) =>
+  amount > 0 ? !atScrollEnd(box) : box.scrollTop > 0;
 // The area of the box an element shows as (`shownBox`, the box `shownRect` clips) within
 // `view`, in whole pixels as the ranking counts it, or 0 where none of it is there.
 const areaWithin = (element: Element, view: Box) => {
@@ -523,9 +514,9 @@ function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
     afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
   );
   if (step)
-    glideTo(
+    stepTo(
       step.box,
-      scrollGoal(step.box) + (unit === "page" ? amount * step.height : amount),
+      step.box.scrollTop + (unit === "page" ? amount * step.height : amount),
     );
   else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }
@@ -654,10 +645,8 @@ export function createNavigation({
   const alignTop = () => {
     const item = currentItem();
     if (!item) return;
-    for (const box of scrollersOf(item)) stopGlide(box);
     scrollIntoView(item, {
       block: "start",
-      behavior: scrollBehavior(),
       sideways: false,
     });
   };

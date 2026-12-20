@@ -35,7 +35,6 @@ import { Schema } from "/vendor/effect-ui.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../lib/scroll-range.js";
-import { scrollBehavior } from "../../dom/motion.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
@@ -194,24 +193,19 @@ export function showReturnTurn(transcript: Element, thread: ThreadRecord) {
   if (over > headHeight) moveScrollerBy(scroller, -over);
 }
 
-function landThread(
-  held: Element,
-  control: Element,
-  behavior: ScrollBehavior,
-  block: ScrollLogicalPosition,
-) {
-  bringBackSurfaceOf(held, behavior);
+function landThread(held: Element, control: Element, block: ScrollLogicalPosition) {
+  bringBackSurfaceOf(held);
   const transcript = separateTranscript(held);
   if (transcript && control !== held && replyRowOf(held, control)) {
-    scrollToEnd(transcript, behavior);
+    scrollToEnd(transcript);
     return;
   }
   if (transcript?.contains(control)) {
-    scrollIntoView(control, { behavior, block });
+    scrollIntoView(control, { block });
     return;
   }
   const target = landingTarget(held, control);
-  scrollIntoView(target.node, { behavior, block: target.block ?? block });
+  scrollIntoView(target.node, { block: target.block ?? block });
 }
 
 // A geometry owner can fit a thread after its landing has already scrolled. Keep the
@@ -234,20 +228,19 @@ export function keepThreadLanding(held: Element | null) {
     landings.delete(held);
     return;
   }
-  landThread(held, landing.control, "instant", landing.block);
+  landThread(held, landing.control, landing.block);
 }
 
 export function scrollThreadIntoView(
   held: Element,
   control: Element,
-  behavior: ScrollBehavior = scrollBehavior(),
   block: ScrollLogicalPosition = "nearest",
 ) {
   const mayLand = retainUserIntent({
     available: () => held.isConnected && control.isConnected && under(control, held),
   });
   landings.set(held, { control, block, mayLand });
-  landThread(held, control, behavior, block);
+  landThread(held, control, block);
 }
 
 // Where the box the user sends from stands, read as they send, before the send draws
@@ -303,7 +296,7 @@ export function landSend(held: Element, stood: SendFoot | null) {
   const input = held.querySelector(SAY_BOX);
   if (!input) return;
   const reply = stood && replyRowOf(held, input);
-  if (!stood || !reply) return scrollThreadIntoView(held, input, "instant");
+  if (!stood || !reply) return scrollThreadIntoView(held, input);
   // Where the send's own growth takes the foot, whatever scrolled meanwhile.
   returnTo(reply, "bottom", stood.foot + footOf(held, reply).within - stood.within);
   revealWritingArea(held, input, reply);
@@ -337,7 +330,7 @@ const covered = (reply: Element) =>
 // follows the area's foot into the band rather than asking whether the area is already
 // shown (readings/landing-scroll.js, `keepInBand`).
 const revealWritingArea = (held: Element, input: Element, reply: Element | null) => {
-  bringBackSurfaceOf(held, "instant");
+  bringBackSurfaceOf(held);
   keepInBand(reply && fitsWhole(reply) ? reply : input);
 };
 // A rewrite keeps its message in view whole, from its head with Discard and Save to the
@@ -355,7 +348,7 @@ function showRewrite(
 ) {
   const held = message.closest(THREAD);
   if (!held) return;
-  bringBackSurfaceOf(held, "instant");
+  bringBackSurfaceOf(held);
   const target = fitsWhole(message) ? message : caretLine;
   if (!target) return;
   land(target);
@@ -370,7 +363,7 @@ function showRewrite(
 }
 export const revealEditor = (message: Element, caretLine: Element) =>
   showRewrite(message, caretLine, (target) =>
-    scrollIntoView(target, { block: "nearest", behavior: "instant" }),
+    scrollIntoView(target, { block: "nearest" }),
   );
 export function followBoxGrowth(input: Element) {
   const held = input.closest(THREAD);

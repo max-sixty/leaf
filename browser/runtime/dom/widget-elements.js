@@ -31,13 +31,11 @@
    than recording a choice while the user operates nested evidence. */
 import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
-
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { inputCount } from "./user-inputs.js";
 import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
@@ -53,7 +51,6 @@ import {
   renderedParent,
   viewHolder,
 } from "../lib/shadow-tree.js";
-
 import {                createStateAtom } from "../base/state-atom.js";
 
 
@@ -73,10 +70,6 @@ import {                createStateAtom } from "../base/state-atom.js";
 // The caller passes the intent its gesture retained (user-intent.js). There is no
 // default: one taken here would be taken after whatever the caller awaited, which is
 // the late capture that lets stale work move a user who has since moved on.
-// Exposure is synchronous. A widget that sets `hidden` on a sibling of the element it
-// reveals before its listener returns, as a view holder hides the panel it leaves, replaced
-// the view that stood there, so travel can place the target before waiting on ready.
-//
 // `ready` settles once what the reveal opened has drawn. Nothing else on the page holds
 // it, so a busy widget elsewhere or a page's `pending-task` doesn't. It waits on:
 // - the `updateComplete` of each element holding what was revealed that has one, which
@@ -92,15 +85,6 @@ import {                createStateAtom } from "../base/state-atom.js";
 // while it highlights a file it opened. A region is named by the widget's `id`, so a
 // widget with no `id` is waited on only for its draw. `pending` says whether there is
 // anything to wait on.
-//
-// A view a reveal put in place of another still counts as replaced, for a later reveal
-// over it, until the user's next input (`swapped`). Travel to a widget's part opens the
-// widget's view before the widget draws the part (readings/anchor-resolution.js,
-// `revealAddressed`), and the reveal that lands the travel finds that view already
-// open; until the user acts, they have not read the view that replaced theirs, so that
-// travel lands at once too.
-const swapped = new WeakMap                 ();
-
 // What the widgets among `elements` owe the page's presentation, by their `id`s.
 const widgetsDrawn = (elements                    ) =>
   whenWidgetsPresented(
@@ -112,14 +96,12 @@ const widgetsDrawn = (elements                    ) =>
 export function reveal(el                , mayReveal               ) {
   const chain            = [];
   const settling = new Set                      ();
-  let replacedView = false;
   // Whether a widget holding the target draws what the reveal opened.
   let widgetDraws = false;
   for (let a = el; a; a = renderedParent(a)) chain.push(a);
   chain.reverse();
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
-    if (swapped.get(a) === inputCount()) replacedView = true;
     const owners = chain.slice(0, at + 1);
     for (const closing of closings(a)) {
       if (closing === "details") {
@@ -139,9 +121,6 @@ export function reveal(el                , mayReveal               ) {
       } else if (closing === "popover")
         showNativeLayer(a               , { focus: false });
       else {
-        const shown = [...(a.parentNode?.children ?? [])].filter(
-          (s) => !("hidden" in s && s.hidden),
-        );
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
           const drawn = getService(Views).reveal(holder, a);
@@ -151,10 +130,6 @@ export function reveal(el                , mayReveal               ) {
             // holds may still be drawing what an earlier reveal opened in it, which
             // the reveal of the rest of the chain finds open, so `ready` waits on it.
             widgetDraws = true;
-            if (shown.some((sibling) => sibling !== a)) {
-              replacedView = true;
-              swapped.set(a, inputCount());
-            }
             settling.add(
               Promise.all([drawn, widgetsDrawn(owners)]).then(() =>
                 mayReveal() && !(a               ).hidden
@@ -167,10 +142,6 @@ export function reveal(el                , mayReveal               ) {
         } else {
           a.dispatchEvent(new Event("beforematch", { bubbles: true }));
           a.removeAttribute("hidden");
-        }
-        if (shown.some((sibling) => "hidden" in sibling && sibling.hidden)) {
-          replacedView = true;
-          swapped.set(a, inputCount());
         }
         // A widget hears `beforematch`, or the view Leaf showed, and draws in Effect
         // UI's flush; one that places a `Busy` while it finishes, as a diff
@@ -190,7 +161,7 @@ export function reveal(el                , mayReveal               ) {
   // registers asynchronous presentation is already its error owner; observe this joined
   // promise so callers may ignore it without creating a duplicate page rejection.
   void ready.catch(() => {});
-  return { ready, replacedView, pending };
+  return { ready, pending };
 }
 
 // The user's hand on a widget, in the layer's own word: a drag, a keyboard grab or a

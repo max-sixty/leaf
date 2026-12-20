@@ -220,16 +220,8 @@ import {
 } from "../../dom/geometry.js";
 import { markRoom } from "../../readings/mark-room.js";
 import { clamp, union } from "../../lib/rect.js";
-import {
-  glideBy,
-  gliding,
-  moveScrollerBy,
-  pageScroller,
-  scrollStarts,
-  whereGlidesLand,
-} from "../../dom/scrolling.js";
+import { moveScrollerBy, pageScroller, scrollStarts } from "../../dom/scrolling.js";
 import { inputCount } from "../../dom/user-inputs.js";
-
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
@@ -633,11 +625,6 @@ function roomTravel(
 
 // The room on `side` of `extent` the page can make: what shows there plus the room a
 // scroll of `scroller` brings in (`roomTravel`), never more than the boundary holds.
-// It is read where the page stands, not where a glide under way would leave it: a
-// walk's card chooses its side before the walk's own landing moves the page, and a
-// side read where an earlier glide was headed opened `t`'s card, pressed as `m` set
-// off, on the other side of its passage, which the walk's landing then left out of
-// the window.
 function reachableRoom(
   side: "top" | "bottom",
   extent: Extent,
@@ -663,56 +650,33 @@ function reachableRoom(
   };
 }
 
-// Scrolls `scroller` to make the room a surface `height` tall needs on `side` of what it
-// is about, under or over it, as far as the scroller travels; whether it asked for a
-// move. `read` reads what the surface stands clear of (`attachmentClearance`) where the
-// page stands: null while its subject isn't drawn, and false once the surface has
-// closed. Where the subject's `extent` and this surface cannot show together, no scroll
-// makes that room. The boundary then holds the
-// surface over its subject instead of scrolling the subject away. The room is read where
-// the scroller is headed (dom/scrolling.js, `whereGlidesLand`), as a key pressed while the
-// page glides acts as though the glide had landed. A glide under way takes the room
-// into its goal and reads it again at each frame, though the room asks for no move yet
-// (dom/scrolling.js, `glideBy`), so the page lands once, with the room made, wherever layout
-// moves the subject meanwhile. The move carries `clear` only until its `element` first
-// stops riding it (dom/geometry.js, `carried`), so a subject in a sticky box the scroll can't
-// carry asks for no move.
+// Keep both the subject and the opening card visible if they fit together.
+// A sticky subject travels only until it reaches its sticking point.
 export function makeRoom(
   side: "top" | "bottom",
-  read: () => Clearance | null | false,
+  near: Clearance | null,
   height: number,
   boundary: Boundary,
   scroller: Element,
 ) {
-  // The move left to make, read with the scroller where it stands.
-  const further = () => {
-    const near = read();
-    if (near === false) return null;
-    if (!near) return 0;
-    const { clear, extent, room, element } = near;
-    const gap = subjectGap(room, side);
-    const projection = scrollAxes(scroller).y.y;
-    if (!projection || extent.height + gap + height > boundary.height) return 0;
-    const overflow = Math.min(
-      side === "top"
-        ? boundary.top - (clear.top - gap - height)
-        : clear.bottom + gap + height - boundary.bottom,
-      frameOverhang(side, boundary, scroller),
-    );
-    if (overflow <= 0.5) return 0;
-    return carried(
-      element,
-      scroller,
-      ((side === "top" ? -1 : 1) * overflow) / projection,
-    );
-  };
-  const by = whereGlidesLand([scroller], further) ?? 0;
-  const asks = Math.abs(by * scrollAxes(scroller).y.y) > 0.5;
-  if (gliding(scroller)) {
-    glideBy(scroller, further);
-    return asks;
-  }
-  if (!asks) return false;
+  if (!near) return false;
+  const { clear, extent, room, element } = near;
+  const gap = subjectGap(room, side);
+  const projection = scrollAxes(scroller).y.y;
+  if (!projection || extent.height + gap + height > boundary.height) return false;
+  const overflow = Math.min(
+    side === "top"
+      ? boundary.top - (clear.top - gap - height)
+      : clear.bottom + gap + height - boundary.bottom,
+    frameOverhang(side, boundary, scroller),
+  );
+  if (overflow <= 0.5) return false;
+  const by = carried(
+    element,
+    scroller,
+    ((side === "top" ? -1 : 1) * overflow) / projection,
+  );
+  if (Math.abs(by * projection) <= 0.5) return false;
   const before = scroller.scrollTop;
   moveScrollerBy(scroller, by);
   return scroller.scrollTop !== before;

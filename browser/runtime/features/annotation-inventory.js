@@ -100,7 +100,6 @@ import { placeOf } from "../records/current-target.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { scrollBehavior } from "../dom/motion.js";
 import {
   changeAccount,
   changeCard,
@@ -1118,7 +1117,7 @@ export function createItemActs({
   function reveal(entry              , account        ) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
-    scrollToElement(target, scrollBehavior(), "nearest");
+    scrollToElement(target, "nearest");
     // The account goes to the bottom notice rather than to the live region alone:
     // a Change margin entry's target is usually already on screen, so the scroll moves
     // nothing and a press that only announced was, to a sighted user, a press that did

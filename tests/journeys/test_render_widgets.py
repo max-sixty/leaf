@@ -1574,6 +1574,26 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(rows.nth(1).get_by_label("Operator")).to_have_value("above")
     expect(rows.nth(1).get_by_label("Value")).to_have_value("40")
     expect(page.locator(".query-result-count")).to_have_text("2 releases shown")
+    # The stage is taller than the explorer's parts, which stand together at its top
+    # rather than share out its spare height, and the filters stand apart rather than
+    # share a border.
+    parts = page.locator("lf-release-query-explorer").evaluate(
+        """explorer => {
+          const style = getComputedStyle(explorer);
+          const tracks = style.gridTemplateRows.split(" ").map(parseFloat);
+          const [first, second] = explorer.querySelectorAll(".query-row");
+          return {
+            used: tracks.reduce((sum, track) => sum + track, 0)
+              + parseFloat(style.rowGap) * (tracks.length - 1),
+            stage: explorer.clientHeight - parseFloat(style.paddingTop)
+              - parseFloat(style.paddingBottom),
+            between: second.getBoundingClientRect().top
+              - first.getBoundingClientRect().bottom,
+          };
+        }"""
+    )
+    assert parts["used"] < parts["stage"] - 1
+    assert parts["between"] > 0
 
     rows.nth(1).get_by_label("Value").fill("80")
     expect(page.locator(".query-result-count")).to_have_text("1 release shown")

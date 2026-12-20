@@ -539,9 +539,12 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
 
   return Layer.mergeAll(
     leafServicesLayer(identity),
-    // A publication that reached its consumers holds the seat's region until they
-    // have drawn. A data delivery needs no hold: each consumer falls behind as it
-    // publishes (host/data.js).
+    // A publication that reached its consumers reopens the seat's region, which
+    // presents again a microtask later, so a consumer that claims a flush after
+    // taking the value, as one whose update answers it with a Command that places a
+    // `Busy` does, joins before a whole-app wait reads the page presented. Nothing
+    // tells the seat such a claim is coming. A data delivery needs no hold: each
+    // consumer falls behind as it publishes (host/data.js).
     PublishOutputs.toLayer(
       Effect.gen(function* () {
         const { claims } = yield* SeatHost;

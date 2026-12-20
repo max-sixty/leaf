@@ -709,9 +709,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               });
               if (action === "read") void item();
               else if (action === "tick") void tick();
-              // Words a draft write didn't land go again, since nothing else may come to
-              // send them while the page's news says nothing.
-              drafts.sendWaiting();
+              // Draft words a write didn't land go again, and drafts a read didn't bring
+              // are read again, since the news may say nothing more.
+              drafts.catchUp();
               // A return the news found current while a read was still out, which
               // dropped the read the news asked for, closes here, since no later news
               // may come to close it.

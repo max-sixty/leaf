@@ -141,10 +141,10 @@ have landed. "Completed items" below lists the PRs.
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
 - **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits, D and C1 have landed, and the document pass, the repaint frame and the
-  chrome's setup after the draw are gone. What remains, in step 3's entries below: the
-  `afterDraw`/`afterScript` callers outside `partView` that stand in for a draw's
-  commit, and `browser/leaf.ts`'s startup sequence (C2). Keep
+  waits, D, C1 and C2 have landed, and the document pass, the repaint frame, the
+  chrome's setup after the draw and boot's startup sequence are gone. What remains, in
+  step 3's entries below: the `afterDraw`/`afterScript` callers outside `partView` that
+  stand in for a draw's commit. Keep
   end-of-script coalescing for browser observers and delivery, as a refused gesture's
   error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
@@ -194,8 +194,7 @@ have landed. "Completed items" below lists the PRs.
        region a flush later. It deleted `upgradeWidgets` with its two waits, the
        hand-set `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
        placement's own checks of anchoring, and the `afterDraw`s before the page's
-       scripts and the stamp. `startPage` and `presentPage` keep the rest of the
-       sequence until C2.
+       scripts and the stamp. The rest of the sequence is the page's startup (C2).
      - **Component requirements reach `mountDocument`: done (#10286).** Each component
        the document's root draws carries what it needs to the root's type
        (`RootRequirements`, `document-root.ts`), and `mountRoot` takes it from its
@@ -346,19 +345,29 @@ have landed. "Completed items" below lists the PRs.
        (`anchoredCommentBoxStands`), the Layers' thunks, the picker's second paint
        (`paintPicker`), the panel's head-press hold and the listeners the controllers
        added that nothing released.
-     - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
-       host service the root starts, which presents the page once its first answer is
-       applied and drawn, following the application's phase and whole-app presentation,
-       rather than as the state feed calls it on each read, tick and return. Deletes
-       `startFeed`'s `present` parameter and its calls (`host/state-feed.ts`), and boot's
-       hand dispatch of `lf-presentation` (`readings/presentation.ts`, `PRESENTATION`), a
-       one-time event that stands in for the page having presented; its listeners
-       (`annotations/comment-notes.ts`, `presented`; `lf-toc`) follow that fact instead. Needs C1's
-       controllers. The entry states, before it is built, which fact releases the first
-       presentation and which work still runs on each later arrival (a reconnect, a
-       return to a hidden page), and the service waits on nothing that waits on it.
-       _Cases:_ a page whose first read fails, or that opens offline, recovers as on
-       main; a reconnect and a return to the tab don't present again.
+     - **C2. The startup sequence joins the root: done (#10379).** The document's root
+       starts the page once it has drawn it and let go of what the body held as parsed:
+       it builds the startup's Layer in its own scope (`document-root.ts`,
+       `mountDocument`; `page-startup.ts`), which installs the arrival, upgrades the
+       page, starts the state feed and presents. The page's first answer releases the
+       first presentation: the application's phase has left `waiting`, with a reading
+       adopted or an answer that brought none (offline, refused, faulted), and no
+       application runs (`stateApplying`, which `StateApplication` sets before adoption
+       publishes), and then whole-app presentation has the page drawn. A later answer, a
+       reconnect's or a return's to a hidden page, is the feed's alone: it reads, applies
+       and closes the reading's return, and nothing presents again. The startup waits on
+       the root's draw, the regions seats and readers claim, and the feed's answers, none
+       of which waits on it; the arrivals it waits on once presented include the work
+       `afterPresentation` holds, which the stamp has released. Presentation is a fact
+       (`readings/presentation.ts`, `presentedAtom`) comment notes read through `get`,
+       and lf-toc measures through `afterPresentation`. The reactions are made with the
+       commands they post by (`reactions.ts`, `commands`), the comment box offers them on
+       a live page, and the blanket answers are rows a Layer holds
+       (`records/questions/view.ts`, `bulkAnswers`). It deleted `startFeed`'s `present`
+       with its seven calls, the clock's retry and the return presentations among them,
+       boot's `startPage` and `presentPage`, `lf-presentation` with its two dispatches
+       and its listeners, the reader snapshot's hand-run build, `buildReactBox` with the
+       `reactionCommands` atom, and `buildBulkAnswers`.
      - **G, only if an entry above gives it a form.** A seat holds its region a
        microtask past publishing its outputs, so its consumers' claims join it
        (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay

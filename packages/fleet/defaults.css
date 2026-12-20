@@ -12,6 +12,13 @@
   );
 }
 
+/* Fleet's page fills the window and scrolls only inside its rail and frames, so the
+ * window holds still. WebKit on a phone hands a pull past a framed page's top on to the
+ * window, which would otherwise bounce the rail and the whole frame down with it. */
+:root.fleet-page {
+  overscroll-behavior: none;
+}
+
 lf-fleet {
   display: flex;
   flex-direction: column;

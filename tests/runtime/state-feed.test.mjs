@@ -1,7 +1,7 @@
 /* Returning catches up before protecting the resumed reading.
 
-   Transport answers and the feed's injected presentation boundary are controlled,
-   while the real semantic publisher and continuity owner supply their readings.
+   Transport answers and the application the feed hands them to are controlled, while
+   the real semantic publisher and continuity owner supply their readings.
    Holding preparation or painting makes request interleavings deterministic. */
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -35,7 +35,7 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
-const startFeed = (t, options, present, initialRead) => {
+const startFeed = (t, options, initialRead) => {
   const core = coreServicesLayer;
   const appLayer = StateApplication.layer({
     prepareActivation: options.prepareActivation ?? (async () => null),
@@ -43,7 +43,7 @@ const startFeed = (t, options, present, initialRead) => {
   }).pipe(Layer.provideMerge(core));
   const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
-  getService(StateFeed).startFeed(present, initialRead);
+  getService(StateFeed).startFeed(initialRead);
 };
 // The feed's answers are adopted into one identified document.
 applicationState.identify(1);
@@ -193,8 +193,8 @@ test("a return stays interrupted until its refreshed reading is actually present
           assert.equal(applicationState.overtaken(answer), true);
           return;
         }
-        applicationState.adopt(answer);
         stateApplying.set(true);
+        applicationState.adopt(answer);
         await paint.promise;
         painted.push(readingIsContinuous());
         stateApplying.set(false);
@@ -206,7 +206,6 @@ test("a return stays interrupted until its refreshed reading is actually present
           receiveState,
           prepareActivation: async () => null,
         },
-        async () => {},
         Promise.resolve({ state: state("initial") }),
       );
       await setImmediate();
@@ -279,7 +278,6 @@ test("a return the news found current while a read was out closes on the clock",
       receiveState: async (state) => applicationState.adopt(state),
       prepareActivation: async () => null,
     },
-    async () => {},
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
@@ -352,7 +350,6 @@ test("the page asks for no reading it already has in hand", async (t) => {
       receiveState,
       prepareActivation: async () => null,
     },
-    async () => {},
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
@@ -473,7 +470,6 @@ test("a read waits while the news stream stands and ends when the stream fails",
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
-    async () => {},
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
@@ -743,7 +739,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
-    async () => {},
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
@@ -846,7 +841,6 @@ test("a reader of the other live pages follows them on the page's news stream", 
       receiveState: async (answer) => applicationState.adopt(answer),
       prepareActivation: async () => null,
     },
-    async () => {},
     Promise.resolve({ state: state("initial") }),
   );
   await settle();

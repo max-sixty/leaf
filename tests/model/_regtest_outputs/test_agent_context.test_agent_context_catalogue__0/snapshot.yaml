@@ -52,7 +52,7 @@ budget_summary:
     turn_end_check_told_again_widget: 436
     turn_end_check_unasked: 296
     turn_end_check_owed: 290
-    summary_fork_told: 300
+    summary_fork_told: 281
     summary_fork_handed: 170
     status_reminder_with_line: 203
     status_reminder_without_line: 192
@@ -78,7 +78,7 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2484
+    summary_fork: 2372
     turn_end_check_static_without_page_text: 7405
 
 delivery_clauses_index:
@@ -374,7 +374,7 @@ lifecycle_notices:
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.
-    It is yours like any summary you write: to change it, summarize that range again with `leaf thread summarize`, which replaces it.
+    It is yours like any summary you write: to change it, summarize that range again with `leaf thread summarize`.
   summary_fork_handed: >-
     Leaf's fork couldn't summarize the earlier discussion in thread t1 on <page>
     (fork timed out). Summarize it as you would for a delivery's `summary_hint`
@@ -493,14 +493,14 @@ fork_prompts:
 
     <thread-json>
 
-    Leaf suggests folding the messages from m1 through m4, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
+    Leaf suggests folding the messages from m1 through m4. Choose the range yourself, as the session's guidance has it:
     > Fold what compresses most: settled detail and finished exchanges whose outcome a few
     > sentences carry. Keep in full messages whose exact wording still matters to the current
     > exchange (such as a question a kept answer replies to, or a framing opener), and every
     > message that still asks the user something. Where a question no longer applies, retire it
-    > (`authoring-on-me.md`) before folding its message. Include any earlier
-    > summaries in the new range so it replaces them into one unified account rather than a row
-    > of summaries (`leaf thread summarize` notes when multiple active summaries remain).
+    > (`authoring-on-me.md`) before folding its message. A new summary replaces the
+    > thread's previous summary. Extend its range to keep earlier messages folded. Any messages
+    > outside the new range appear in full again.
 
     The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
     > A summary is what the user reads in place of the messages it folds, opening originals only

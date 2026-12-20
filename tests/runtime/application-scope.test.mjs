@@ -123,6 +123,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
         Layer.provideMerge(Layer.succeedContext(core)),
       ),
       unframed,
+      Layer.empty,
       scope,
       memoMap,
     );

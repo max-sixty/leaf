@@ -1,6 +1,7 @@
 """Thread identity, the widgets thread messages send, and bounded delivery context."""
 
 from collections.abc import Callable
+from itertools import groupby
 from pathlib import Path
 
 from leaf.log.events import (
@@ -380,93 +381,35 @@ def thread_digest(
 
 
 def summary_hint(thread: dict, summaries: list) -> dict | None:
-    """The range Leaf suggests summarizing in `thread`, whose summaries in force are
-    `summaries`, as `{"from", "through"}`, or None where none is worth suggesting.
+    """Suggest extending the current fold over the first long enough stretch
+    outside it, leaving the newest exchange in full. Only the opener may stand
+    above the proposed fold. The agent chooses which words to keep in full.
 
-    It keeps the newest exchange verbatim, and is offered for the earliest run of
-    uncovered messages before it that is long enough to suggest. A run passes over
-    progress, which the thread never draws as a message (`_gapless`).
-    The hint spans that run and every summary in force among the older
-    messages, so a summary that follows it replaces them and the thread keeps one
-    summary of its earlier discussion, rather than gaining one more beside the last
-    each time a run grows long enough. A fold of progress alone counts too. Its ends
-    are messages the thread still says, which a summary's own `from` may no longer
-    be once the user took that message back. It is widened over any message it would
-    leave in full above a summary (`_gapless`), so a short stretch the agent kept in
-    full above a later summary doesn't stop every later hint. The agent chooses the
-    range, and may keep such a message in full where the user still needs its words."""
-    covered = {identity for summary in summaries for identity in summary["covers"]}
-    prefix = {message["id"] for message in conversation_turns(thread)[:-2]}
-    ids = [message["id"] for message in thread["msgs"]]
-    at = {identity: index for index, identity in enumerate(ids)}
-    runs = []
-    run = []
-    for message in thread["msgs"]:
-        if message["id"] in covered:
-            if run:
-                runs.append(run)
-                run = []
-        elif message["id"] in prefix:
-            run.append(message)
-    if run:
-        runs.append(run)
-    candidate = next(
-        (
-            run
-            for run in runs
-            if len(run) >= 2
-            and (
-                len(run) >= 4
-                or sum(len(message.get("text", "")) for message in run) >= 2000
-            )
-        ),
-        [],
-    )
-    if not candidate:
-        return None
-    inside = covered | {message["id"] for message in candidate}
-    bound = max(at[identity] for identity in prefix)
-    span = [
-        message["id"]
-        for message in spoken_messages(thread)
-        if message["id"] in inside and at[message["id"]] <= bound
-    ]
-    start, end = span[0], span[-1]
-    folded = {"covers": ids[at[start] : at[end] + 1]}
-    standing = [
-        summary
-        for summary in summaries
-        if not set(summary["covers"]).intersection(folded["covers"])
-    ]
-    start, end = _gapless(thread, [*standing, folded], start, end)
-    return {"from": start, "through": end}
-
-
-def _gapless(thread: dict, summaries: list, start: str, end: str) -> tuple[str, str]:
-    """The range from `start` through `end`, where `summaries` are those in force once
-    it stands, widened over every message they leave in full above the last drawn
-    summary, apart from the opening message, which says what the thread is about.
-
-    A message counts where the panel draws it whole: a turn of the conversation no
-    summary covers (`conversation_turns`). Progress doesn't, since the panel draws at
-    most a thread's newest step, as its working message rather than a message a
-    summary folds (`events.progress_completions`). Only `covers` is read of each
-    summary."""
-    covered = {identity for summary in summaries for identity in summary["covers"]}
-    spoken = spoken_messages(thread)
-    drawn = conversation_turns(thread)
-    last = max(
-        (at for at, message in enumerate(drawn) if message["id"] in covered),
-        default=0,
-    )
-    left = [
-        message["id"]
-        for message in drawn[:last]
-        if message["id"] != thread["id"] and message["id"] not in covered
-    ]
-    position = {message["id"]: at for at, message in enumerate(spoken)}
-    reach = [position[identity] for identity in (start, end, *left)]
-    return spoken[min(reach)]["id"], spoken[max(reach)]["id"]
+    Progress doesn't count toward a stretch, but a fold may cover only progress.
+    Use spoken endpoints even if the user took back a message at either edge.
+    """
+    prefix = conversation_turns(thread)[:-2]
+    covered = set(summaries[0]["covers"]) if summaries else set()
+    for folded, group in groupby(prefix, key=lambda m: m["id"] in covered):
+        if folded:
+            continue
+        run = list(group)
+        if len(run) < 2 or (
+            len(run) < 4 and sum(len(m.get("text", "")) for m in run) < 2000
+        ):
+            continue
+        # Include the first reply even when a short exchange before the fold
+        # would not warrant a suggestion on its own.
+        reply = next(m for m in prefix if m["id"] != thread["id"])
+        span = covered | {run[0]["id"], run[-1]["id"], reply["id"]}
+        ends = []
+        for message in spoken_messages(thread):
+            if message["id"] in span:
+                ends.append(message["id"])
+            if message["id"] == prefix[-1]["id"]:
+                break
+        return {"from": ends[0], "through": ends[-1]}
+    return None
 
 
 def batch_threads(

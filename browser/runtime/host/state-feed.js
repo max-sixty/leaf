@@ -2,6 +2,8 @@
    that re-applies what the page holds, and the phase the answers leave it in. The news
    also names the store and version of the user's drafts, which the ear hands to
    records/drafts.js (`hearDrafts`) and never compares with the page's own reading.
+   The page's first presentation follows the phase the answers leave (page-startup.js);
+   the feed reads and applies and calls into nothing that presents.
 
    `statePhase` distinguishes `waiting`, `ready`, and `offline`. An empty `events` array
    while waiting means the log has not been read; it does not mean there are no comments.
@@ -70,9 +72,6 @@ class NewsError extends Schema.TaggedError
  ()("NewsError", {
   message: Schema.String,
 }) {}
-
-
-
 
 
 
@@ -438,27 +437,18 @@ export class StateFeed extends Context.Service                             ()(
           }
         }
 
-        function startFeed(
-          present                               ,
-          initialRead                        = buffer(),
-        ) {
+        function startFeed(initialRead                        = buffer()) {
           if (disposed) return;
-          // Upgrade has already opened reading and commenting. Authoritative presentation
-          // waits for an actual answer; elapsed time cannot turn an unanswered read offline.
-          const readAndPresent = async () => {
+          // Upgrade has already opened reading and commenting. The first presentation
+          // follows the phase the answers leave (page-startup.js), and elapsed time cannot
+          // turn an unanswered read offline.
+          const readFirst = async () => {
             try {
               await readAndApply(initialRead);
             } catch (error) {
               failed(error);
-              return;
             } finally {
               releaseSlot();
-            }
-            if (disposed) return;
-            try {
-              await present();
-            } catch (error) {
-              failed(error);
             }
           };
           // What the page does when its news says it has moved. State application remains
@@ -468,11 +458,6 @@ export class StateFeed extends Context.Service                             ()(
           // trailing read therefore absorbs the whole burst and keeps reads from queueing behind
           // the page transaction they are trying to observe.
           //
-          // Presentation is chained onto application because it is a fact about applied state:
-          // a page whose first answer did not present must still present on a later one. An
-          // answer with nothing in it — an unreachable server, a refused key, a layer that has
-          // moved on and is reloading — still presents, since the authored page under an
-          // unreachable server is a page, and saying so is the page status's job.
           // The buffered first read is already out, so the slot starts in-flight: a tick or a
           // freshness answer arriving while it is still unanswered queues a trailing read behind
           // it instead of opening a second one alongside.
@@ -511,35 +496,20 @@ export class StateFeed extends Context.Service                             ()(
                     const { state } = outcome.answer;
                     applyingReads += 1;
                     void receiveState(state)
-                      .then(
-                        async () => {
-                          readAnswered = true;
-                          // receiveState has applied the reading; present alone only
-                          // stamps first startup.
-                          await present();
-                          // An overtaken candidate may fulfill before the newer candidate
-                          // finishes preparing or painting. Only the last applying read
-                          // can restore protection; otherwise the news closes it.
-                          if (applyingReads === 1 && !readAtom(stateApplying.atom))
-                            completeReadingReturn(returned);
-                        },
-                        async (error) => {
-                          failed(error);
-                          await present();
-                        },
-                      )
-                      // Presentation's own fault is reported as its own: the read behind it
-                      // stands, and the tick retries the presentation rather than the read.
-                      .catch((error) => {
-                        serverClient.reportCarried(error, `presentation failed`);
-                      })
+                      .then(() => {
+                        readAnswered = true;
+                        // An overtaken candidate may fulfill before the newer candidate
+                        // finishes preparing or painting. Only the last applying read
+                        // can restore protection; otherwise the news closes it.
+                        if (applyingReads === 1 && !readAtom(stateApplying.atom))
+                          completeReadingReturn(returned);
+                      }, failed)
                       .finally(() => {
                         applyingReads -= 1;
                       });
                   } else {
                     void readNothing(outcome.answer.fault)
-                      .then(async () => {
-                        await present();
+                      .then(() => {
                         if (!applyingReads && !readAtom(stateApplying.atom))
                           completeReadingReturn(returned);
                       })
@@ -622,8 +592,7 @@ export class StateFeed extends Context.Service                             ()(
                 yield* Effect.sync(() => hearPages(pages));
                 return;
               }
-              const returned = readingReturn();
-              const needsReturnPresentation = yield* Effect.try(() => {
+              yield* Effect.try(() => {
                 const { reading: observed, drafts: draftsNews }                  =
                   JSON.parse(event.data);
                 // The user's drafts, followed on their own.
@@ -635,18 +604,12 @@ export class StateFeed extends Context.Service                             ()(
                   if (applicationState.peek().effective.sending.length)
                     heardWhileSending = observed;
                   else item(observed);
-                  return false;
                 }
-                return returned !== null && observed === runtime.reading && feedQuiet();
+                // There is no newer state to ask for: what this tab held before the
+                // absence is the page's latest, and its new baseline is protected again.
+                else if (observed === runtime.reading && feedQuiet())
+                  completeReadingReturn(readingReturn());
               });
-              if (needsReturnPresentation) {
-                // There is no newer state to ask for. Still present what this tab
-                // held before the absence, then protect its new baseline again.
-                yield* Effect.tryPromise(() => Promise.resolve(present()));
-                yield* Effect.try(() => {
-                  if (feedQuiet()) completeReadingReturn(returned);
-                });
-              }
             });
           const listen = () => {
             if (
@@ -721,21 +684,14 @@ export class StateFeed extends Context.Service                             ()(
               stopListening();
               return;
             }
-            const returned = readingReturn();
             // The clock stood still while the page was hidden, so it reads the time again
-            // before the return presents anything that says an age.
+            // before the return shows anything that says an age.
             serverClock.tickClock(serverClient.reportCarried);
             // Revealing cached news needs no network round trip. A live page keeps
-            // continuity interrupted until its freshness/state answer is presented;
-            // offline pages already have their complete reading.
-            void Promise.resolve(present())
-              .then(() => {
-                if (config.offlineInteractive || !serverClient.sessionIsActive())
-                  completeReadingReturn(returned);
-              })
-              .catch((error) =>
-                serverClient.reportCarried(error, `return presentation failed`),
-              );
+            // continuity interrupted until its freshness/state answer is applied; an
+            // offline page, or one no session reads for, already has its complete reading.
+            if (config.offlineInteractive || !serverClient.sessionIsActive())
+              completeReadingReturn(readingReturn());
             listen();
           };
           document.addEventListener("visibilitychange", onVisibility);
@@ -746,9 +702,9 @@ export class StateFeed extends Context.Service                             ()(
           // The ear opens after the first answer or startup fault. A successful read holds
           // a freshness token, so an unchanged page is not asked for twice; a failed read
           // releases its slot for recovery on the shared clock.
-          const initialPresentation = readAndPresent();
+          const first = readFirst();
           if (config.offlineInteractive) return;
-          void initialPresentation.finally(() => {
+          void first.finally(() => {
             if (disposed) return;
             ear = { phase: "stopped" };
             // One shared clock serves temporal paint, deferred work, and failed reads.
@@ -775,23 +731,15 @@ export class StateFeed extends Context.Service                             ()(
               // Words a draft write didn't land go again, since nothing else may come to
               // send them while the page's news says nothing.
               drafts.sendWaiting();
-              // A presentation that failed is retried here, since a quiet page may see
-              // no read to chain it onto. A return the news found current while a read
-              // was still out, which dropped the read the news asked for, closes here
-              // too, since no later news may come to close it.
-              const returned = readingReturn();
-              void Promise.resolve(present())
-                .then(() => {
-                  if (
-                    ear.phase === "listening" &&
-                    ear.freshness.token === runtime.reading &&
-                    feedQuiet()
-                  )
-                    completeReadingReturn(returned);
-                })
-                .catch((error) =>
-                  serverClient.reportCarried(error, "presentation failed"),
-                );
+              // A return the news found current while a read was still out, which
+              // dropped the read the news asked for, closes here, since no later news
+              // may come to close it.
+              if (
+                ear.phase === "listening" &&
+                ear.freshness.token === runtime.reading &&
+                feedQuiet()
+              )
+                completeReadingReturn(readingReturn());
             }).pipe(
               Effect.catchCauseIf(
                 (cause) => !Cause.hasInterruptsOnly(cause),
@@ -841,7 +789,7 @@ const SILENCE_MS = 10_000;
 // offline answer that releases the slot for a retry. While the page follows its news, a
 // failed stream ends a read first, so this bound decides only for a read that hangs
 // while the stream stands, and for reads no stream stands beside: the first, since the
-// stream opens once it presents, and a read out while the page follows no news, because
+// stream opens once it is answered, and a read out while the page follows no news, because
 // it is hidden, a sample or a passive leaf.page session. The first read sets the value: the interface
 // is usable at upgrade while it finishes, so its network slot is bounded outside the
 // hosted deploy gate's 120-second revision wait, rather than aborting a live

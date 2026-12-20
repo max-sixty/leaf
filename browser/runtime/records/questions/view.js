@@ -52,6 +52,7 @@ import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
@@ -182,7 +183,6 @@ export function createQuestionView({
     return scopeFor(shown) ?? shown;
   }
   const answeringAll = createStateAtom                     (new Set());
-  const bulkAnswers = new Map                ();
   async function answerAll(outcome        ) {
     if (answeringAll.peek().has(outcome)) return;
     answeringAll.set(new Set([...answeringAll.peek(), outcome]));
@@ -230,27 +230,34 @@ export function createQuestionView({
   // Built from the questions each reading carries rather than written out above, so the second
   // widget to declare one gets its control by declaring it, and a widget in a thread
   // message declares it under its own publication. Which outcomes exist is what the
-  // questions' own declarations answer, so core names none.
-  function buildBulkAnswers() {
-    for (const tag of tagsDeclaring((entry) => entry.awaits?.all)) {
-      const outcome = registry[tag].awaits.all;
-      if (bulkAnswers.has(outcome)) continue;
-      const label = capitalized(outcome);
-      bulkAnswers.set(outcome, label);
-      const waiting = (get          ) =>
-        get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
-          .length;
-      registerPageControl({
-        key: `blanket:${outcome}`,
-        rank: PAGE_CONTROL_RANK.blanket,
-        label: (get) => `${label} all (${waiting(get)})`,
-        offered: (get) => waiting(get) > 0,
-        disabled: (get) => get(answeringAll.atom).has(outcome),
-        group: "page",
-        press: () => void answerAll(outcome),
-      });
-    }
-  }
+  // questions' own declarations answer, so core names none. The rows stand for as long
+  // as the live page does.
+  const outcomes = new Set(
+    tagsDeclaring((entry) => entry.awaits?.all).map((tag) => registry[tag].awaits.all),
+  );
+  const bulkAnswers = Layer.effectDiscard(
+    Effect.forEach(
+      outcomes,
+      (outcome) => {
+        const label = capitalized(outcome);
+        const waiting = (get          ) =>
+          get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
+            .length;
+        return registered(() =>
+          registerPageControl({
+            key: `blanket:${outcome}`,
+            rank: PAGE_CONTROL_RANK.blanket,
+            label: (get) => `${label} all (${waiting(get)})`,
+            offered: (get) => waiting(get) > 0,
+            disabled: (get) => get(answeringAll.atom).has(outcome),
+            group: "page",
+            press: () => void answerAll(outcome),
+          }),
+        );
+      },
+      { discard: true },
+    ),
+  );
   // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
   // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
@@ -545,7 +552,7 @@ export function createQuestionView({
   }
 
   return {
-    buildBulkAnswers,
+    bulkAnswers,
     captureCurrentLocation,
     restoreCurrentLocation,
     arrivalFocusIn,

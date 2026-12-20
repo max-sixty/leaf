@@ -22,6 +22,7 @@ from render_harness import (
     _traffic,
     consume_browser_errors,
     expect_preview_words,
+    heard_draft,
     hold_routes,
     holding,
     http_error_console,
@@ -35,6 +36,7 @@ from render_harness import (
     told,
     watched,
     write,
+    write_draft_elsewhere,
 )
 
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
@@ -143,6 +145,27 @@ def test_a_quiet_page_asks_nothing_and_hears_changes_on_its_news(browser, serve)
     expect_preview_words(notice, "1 new thread")
     notice.click()
     expect(page.locator(".lf-fp-thread", has_text="News.")).to_have_count(1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_every_tab_of_a_page_hears_its_news(engine, request, serve):
+    """Each tab of a page holds its own news stream at the same address, and a change
+    reaches every one through the stream it opened: here a draft written elsewhere,
+    which only the news names. Firefox held the second tab's request back until the
+    cache entry the first tab's request was writing completed, which a stream never
+    does, so that tab heard only once its silent stream was dropped and opened again."""
+    url = serve(LONG_PAGE)
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context()
+    tabs = [
+        open_page(browser, url, context=context, init_script=COUNT_ASKS)
+        for _ in range(2)
+    ]
+    words = "Words another device wrote."
+    write_draft_elsewhere(tabs[0], "general", words)
+    for tab in tabs:
+        heard_draft(tab, "general", words)
+        assert tab.evaluate("window.__lfAsked.news") == 1, "a tab asked news again"
 
 
 def test_a_gesture_s_own_news_asks_for_no_state_its_answer_brings(browser, serve):

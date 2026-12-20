@@ -69,8 +69,8 @@ slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-read
 header defines the innermost-first lookup order across all scopes and explains why a
 nearer scope retains a key even while its command is disabled. To give one of a focused
 control's own editing keys an action (such as making Enter submit a comment field; see
-`text-entry.ts` for the keys controls reserve), declare that command in a scope on the
-control itself. A surface that captures the entire keyboard declares `claims: "all"`.
+`key-reading.ts`, `controlKeeps`, for the keys controls reserve), declare that command in
+a scope on the control itself. A surface that captures the entire keyboard declares `claims: "all"`.
 
 Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each

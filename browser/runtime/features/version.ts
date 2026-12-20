@@ -978,18 +978,24 @@ export function createVersionController({
       );
       return null;
     }
+    // Whether the install keeps each node, asked once a node: neither page source
+    // changes while the candidate stands, though the hold reads again at every key the
+    // user types in a box it holds for.
+    const kept = Atom.family((node: Element) =>
+      Atom.make(() =>
+        retains(outgoingNodes, incomingNodes, node, {
+          held: authoredRoot,
+          arriving: layerRoot(doc),
+          pageRoot: PAGE_ROOT,
+          priorRoots: seenAssetRoots,
+        }),
+      ),
+    );
     return {
       revision: target.revision,
       activates: () =>
         activates((get) =>
-          midComposition(get, (node) =>
-            retains(outgoingNodes, incomingNodes, node, {
-              held: authoredRoot,
-              arriving: layerRoot(doc),
-              pageRoot: PAGE_ROOT,
-              priorRoots: seenAssetRoots,
-            }),
-          ),
+          midComposition(get, (node) => !!node?.isConnected && get(kept(node))),
         ),
       install: () => {
         forceActivation = false;

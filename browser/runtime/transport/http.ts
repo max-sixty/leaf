@@ -119,13 +119,17 @@ export function executeHttp<A, E = unknown>(
 /** The body of an answer the server holds open, as it arrives. The request goes out when
  *  the stream is first pulled, `admit` reads the answer's head before any of its body
  *  and fails the stream with its own error where it refuses the answer, and ending the
- *  stream aborts the request (`HttpClient.withScope`). */
+ *  stream aborts the request (`HttpClient.withScope`).
+ *
+ *  The request bypasses the HTTP cache. Firefox holds a second request for an address
+ *  until the cache entry the first request is writing completes, and a held answer
+ *  never completes, so another tab of the page would hear nothing. */
 export function streamHttp<E>(
   url: string,
   init: RequestInit,
   admit: (response: Response) => Effect.Effect<void, E>,
 ): Stream.Stream<Uint8Array, unknown, HttpClient.HttpClient> {
-  const { request, fetchInit } = buildHttpRequest(url, init);
+  const { request, fetchInit } = buildHttpRequest(url, { ...init, cache: "no-store" });
   // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
   // ties the request's lifetime to.
   return Stream.unwrap(

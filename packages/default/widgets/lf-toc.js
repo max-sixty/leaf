@@ -39,6 +39,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  afterPresentation,
   comparisonChanges,
   drawnFrom,
   focusDestination,
@@ -524,9 +525,8 @@ class MapFit {
     this.#nav = parts.nav;
     this.#report = report;
     const signal = this.#listening.signal;
-    document.addEventListener("lf-presentation", () => this.#measure(), {
-      signal,
-    });
+    // Presentation lays the page out as the user first has it.
+    void afterPresentation(() => signal.aborted || this.#measure());
     addEventListener("resize", this.#schedule, { signal });
   }
 

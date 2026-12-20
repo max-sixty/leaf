@@ -2,8 +2,9 @@
    and collaborating runtime owners.
 
    Importing this module is inert. leaf.js supplies the initial document snapshot and
-   optional dynamically imported annotation overlay once, makes the application, mounts
-   the document's root with the application's Layer, and runs startup. Runtime owners
+   optional dynamically imported annotation overlay once, makes the application, and
+   mounts the document's root with the application's Layer, which starts the page once
+   it has drawn it (page-startup.js). Runtime owners
    and the public widget facade reach the mounted application through Effect services:
    host/app-services.js's, and the page's thread acts (records/thread/actions.js,
    `ThreadActions`).
@@ -799,6 +800,7 @@ function createApplication({
     returnToCovered: overlay?.returnToCovered,
     designModeActive: designMode.active,
     response: responseSurface,
+    commands: { withdrawReaction: undo.withdraw, postReaction: post },
   });
   targets = createSelectMode({
     commentOnTarget: responseSurface.commentOnTarget,
@@ -868,6 +870,8 @@ function createApplication({
       : [
           touchControlsLayer,
           stampQuestionHere,
+          // The page's blanket answers, one row of its controls per outcome.
+          items.bulkAnswers,
           walkPublication,
           // What shows where `c` goes.
           showWhereCommentGoes,
@@ -965,8 +969,6 @@ function createApplication({
 
   return {
     layer,
-    post,
-    withdraw: undo.withdraw,
     overlay,
     threadDestinations,
     version,
@@ -974,7 +976,6 @@ function createApplication({
     anchorTravel,
     floatingPanel,
     responseSurface,
-    reactions,
     items,
     writingResume,
   };

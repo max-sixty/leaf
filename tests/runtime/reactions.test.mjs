@@ -29,15 +29,14 @@ const reactions = createReactionController({
     putAwayBox: () => {},
     showBox: () => {},
     showBoxOptions: () => {},
-    syncResponseOptions: () => {},
     updateBox: () => {},
   },
   commentTarget: () => null,
   designModeActive: () => false,
-});
-reactions.buildReactBox({
-  withdrawReaction: () => Promise.resolve(true),
-  postReaction: () => Promise.resolve(true),
+  commands: {
+    withdrawReaction: () => Promise.resolve(true),
+    postReaction: () => Promise.resolve(true),
+  },
 });
 
 test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", () => {

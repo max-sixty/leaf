@@ -644,7 +644,8 @@ test("freshness transitions and tick action decisions stay pure across states", 
 
   const idle = { phase: "idle" };
   const busy = { phase: "in-flight", queued: null };
-  // Crossed reading still in hand triggers a read when idle, heartbeat when in-flight.
+  // Crossed reading still in hand triggers a read when idle, the clock's tick when
+  // in-flight.
   assert.equal(
     nextTickAction({
       readAnswered: true,
@@ -665,7 +666,7 @@ test("freshness transitions and tick action decisions stay pure across states", 
       readingInHand: "r1",
       slot: busy,
     }),
-    "heartbeat",
+    "tick",
   );
   // Once a newer reading arrives in hand, crossed no longer triggers a read.
   assert.equal(
@@ -677,7 +678,7 @@ test("freshness transitions and tick action decisions stay pure across states", 
       readingInHand: "r2",
       slot: idle,
     }),
-    "heartbeat",
+    "tick",
   );
   // Unanswered read while in-flight takes no action.
   assert.equal(

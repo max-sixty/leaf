@@ -412,16 +412,19 @@ have landed. "Completed items" below lists the PRs.
     a card's thread whose passage an install hides (`records/thread/destination.ts`,
     `carry`). _Case:_
     `test_a_card_open_across_a_revision_opens_where_its_passage_stands[in-a-closed-tab-in-place]`.
-  - **2b-3, only if it costs less than it deletes. Revision admission as one reading.**
-    Admission (`annotations/composing/engagement.ts`, `midComposition`) reads facts that
-    aren't readings: an IME composition (`dom/focus.ts`, a variable whose end reaches
-    only `typingEndReaders`), saved draft words (`loadDraft`) and the selection through
-    `getSelection()`. So the state feed's heartbeat checks admission again on each tick
-    (`host/state-feed.ts`, `heartbeat`), and a delivery's reload and a fresh-document
-    revision wait through `whenNotTyping`. With those facts as readings, admission would
-    follow one reading, a held revision would install as the hold ends rather than at
-    the next tick, and the heartbeat's check, `typingEndReaders` and `cancelReloadWait`
-    would go. It is built only if the two new readings cost less than what they delete.
+  - **2b-3. Revision admission as one reading: done (#NNNN).** A candidate revision's
+    hold is one reading: what the user is doing that it would replace
+    (`annotations/composing/engagement.ts`, `midComposition`, which reads focus, the
+    page's selection, drafts, a reply's field and the controls the user changed through
+    `get`), unresolved delivery and, for a fresh document, the user typing
+    (`dom/focus.ts`, `typing`). Admission reads that reading at the commit, and while it
+    holds, the version controller's Layer follows it (`features/version.ts`, `heldBy`,
+    `installAsHoldEnds`). So a held revision installs as the hold ends, not at the next
+    tick, and one whose document failed to load tries again as the clock next ticks. A
+    forced delivery reload waits on `typing` too (`transport/server-client.ts`). An IME
+    composition needs no reading of its own, since Chromium and Firefox end it as focus
+    leaves. It deleted the heartbeat's admission check, `whenNotTyping` with
+    `typingEndReaders` and the composition variable, and `cancelReloadWait`.
   - **The `Faults` queue stays outside the runtime Layer.** `reportFault` has three
     synchronous callers (`state/semantic-state.ts`, the presentation coordinator made
     at module scope; `threads.ts`, a reader's paint; `features/version.ts`, the

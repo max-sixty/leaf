@@ -35,7 +35,12 @@
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
    it, so its listeners start before the root draws, when no control shows to change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
-import { readAtom } from "../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
@@ -175,8 +180,9 @@ type UserInputsService = Readonly<{
   /** The controls the user has changed in this document (`UserInputs`). */
   changed: ElementList;
   /** Whether the user has changed `node`, or a control in the exclusive group it
-   *  stands in. */
-  edited(node: Element): boolean;
+   *  stands in, read through `get` where a reading follows it, which then reads again
+   *  as the user first changes a control. */
+  edited(node: Element, get?: AtomRead): boolean;
   /** Whether `node` is a field that has held a password. */
   secret(node: EventTarget | null | undefined): boolean;
 }>;
@@ -217,6 +223,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       const signal = yield* Effect.abortSignal;
       const changed = listedWeakly();
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
+      const firstChanges = invalidation();
       const secrets: WeakSet<Element> = new WeakSet();
       const secret = (node: EventTarget | null | undefined) => {
         if (
@@ -228,6 +235,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         return node instanceof Element && secrets.has(node);
       };
       const noteChange = (node: Element) => {
+        if (!changed.has(node)) invalidate(firstChanges);
         changed.add(node);
         const group = groupOf(node);
         if (!group) return;
@@ -265,7 +273,8 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       return UserInputs.of({
         changed,
         secret,
-        edited(node) {
+        edited(node, get = readAtom) {
+          get(firstChanges);
           if (changed.has(node)) return true;
           const group = groupOf(node);
           return Boolean(group && changedGroups.get(group[0])?.has(group[1]));

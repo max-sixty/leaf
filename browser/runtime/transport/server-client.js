@@ -17,10 +17,9 @@
    typing. Whether a
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
-   different document to give and a page that reloads without one never stops. Forced
-   delivery reloads defer while focus is in a text input or comment box, or during IME
-   composition, and run once focus leaves (`dom/focus.js`, `whenNotTyping`). A
-   page's record survives replacement of its serving process, including a website
+   different document to give and a page that reloads without one never stops. A forced
+   delivery reload waits while the user types and runs as they stop (`dom/focus.js`,
+   `typing`). A page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -49,7 +48,7 @@
    disposable log, not the page that embeds it. */
 
 import {
-
+  Atom,
   AtomRegistry,
   Context,
   Effect,
@@ -59,9 +58,10 @@ import {
   Layer,
   Queue,
   Schema,
+  Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { whenNotTyping } from "../dom/focus.js";
+import { typing } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
 import { InteractionLog,                            } from "./interaction-log.js";
@@ -304,10 +304,12 @@ function createServerClient({
   errors,
   runProbe,
   runPromise,
+  afterTyping,
   subscribeActive,
   sessionActive,
   onBroadcastActive,
 }
+
 
 
 
@@ -376,18 +378,16 @@ function createServerClient({
   function reloadNow(message        ) {
     if (layerReloading) return;
     layerReloading = true;
-    let cancel = () => {};
     let fired = false;
     const run = () => {
       if (fired) return;
       fired = true;
       flushReload = null;
-      cancel();
       notify(message);
       reloadDocumentFn();
     };
     flushReload = run;
-    cancel = whenNotTyping(run);
+    afterTyping(run);
   }
 
   function reloadDelivery(message        ) {
@@ -745,6 +745,10 @@ export class ServerClient extends Context.Service                               
       const runProbe = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
+      const runAfterTyping = yield* FiberHandle.makeRuntime                    ().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const typingNow = Atom.make(typing);
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -768,6 +772,16 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
+        // Acts once the user isn't typing, or at once where they aren't.
+        afterTyping: (act) =>
+          runAfterTyping(
+            Atom.toStream(typingNow).pipe(
+              Stream.filter((typed) => !typed),
+              Stream.runHead,
+              Effect.andThen(Effect.sync(act)),
+              Effect.provideService(AtomRegistry.AtomRegistry, registry),
+            ),
+          ),
         subscribeActive: (atom, listener) =>
           registry.subscribe(atom, (active) => {
             if (!active) return;

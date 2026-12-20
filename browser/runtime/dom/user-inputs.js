@@ -35,7 +35,12 @@
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
    it, so its listeners start before the root draws, when no control shows to change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
-import { readAtom } from "../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
@@ -181,6 +186,7 @@ const groupOf = (node         )                        => {
 
 
 
+
 /** What the user changed in this document, heard until the document's scope closes.
 
     The controls the user has changed (`changed`), whose state a reload's arrival leaves
@@ -217,6 +223,7 @@ export class UserInputs extends Context.Service                               ()
       const signal = yield* Effect.abortSignal;
       const changed = listedWeakly();
       const changedGroups                             = new WeakMap();
+      const firstChanges = invalidation();
       const secrets                   = new WeakSet();
       const secret = (node                                ) => {
         if (
@@ -228,6 +235,7 @@ export class UserInputs extends Context.Service                               ()
         return node instanceof Element && secrets.has(node);
       };
       const noteChange = (node         ) => {
+        if (!changed.has(node)) invalidate(firstChanges);
         changed.add(node);
         const group = groupOf(node);
         if (!group) return;
@@ -265,7 +273,8 @@ export class UserInputs extends Context.Service                               ()
       return UserInputs.of({
         changed,
         secret,
-        edited(node) {
+        edited(node, get = readAtom) {
+          get(firstChanges);
           if (changed.has(node)) return true;
           const group = groupOf(node);
           return Boolean(group && changedGroups.get(group[0])?.has(group[1]));

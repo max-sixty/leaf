@@ -84,9 +84,11 @@ holds them (terminal harness exit, or desktop Codex chat archived or deleted).
 Persistent pages claim no session, prepare no agent delivery, and run until
 `leaf server stop <page>` — tell the user when handing one over.
 
-A watcher restarts a dead enabled server at the same URL. `leaf server stop <page>`
-disables the server while a watcher keeps watching until `leaf page close <page>`
-(`page-checkpoints.md`, "Ending").
+While the holding session's watcher runs, it restarts a dead enabled server at the
+same URL. A server that dies while no watcher runs, as when the harness retires an idle
+session's process, stays down until the watcher runs again or `leaf server start
+<page>` restarts it. `leaf server stop <page>` disables the server while a watcher
+keeps watching until `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
 A page's event log and revisions are append-only and never compacted. If a long-running
 persistent page accumulates enough history that loads or state reads become noticeably

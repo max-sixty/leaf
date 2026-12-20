@@ -1,7 +1,8 @@
-/* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, the news stream that says when to ask, the heartbeat
-   that re-applies what the page holds, and the phase the answers leave it in. The news
-   also names the store and version of the user's drafts, which the ear hands to
-   records/drafts.js (`hearDrafts`) and never compares with the page's own reading.
+/* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, the news stream that says when to ask, the clock
+   whose tick moves what the page says by the time, and the phase the answers leave it
+   in. The news also names the store and version of the user's drafts, which the ear
+   hands to records/drafts.js (`hearDrafts`) and never compares with the page's own
+   reading.
    The page's first presentation follows the phase the answers leave (page-startup.js);
    the feed reads and applies and calls into nothing that presents.
 
@@ -63,7 +64,6 @@ import { followsPages, hearPages, onFollowChange } from "./live-pages.js";
 
 
 
-
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 class NewsError extends Schema.TaggedError
@@ -72,7 +72,6 @@ class NewsError extends Schema.TaggedError
  ()("NewsError", {
   message: Schema.String,
 }) {}
-
 
 
 
@@ -274,7 +273,8 @@ export function observeNews(
   };
 }
 
-// Decide what the shared clock tick should run: a state read, a heartbeat, or nothing.
+// Decide what the shared clock tick should run: a state read, the clock's tick, or
+// nothing.
 export function nextTickAction({
   readAnswered,
   sessionActive,
@@ -289,13 +289,13 @@ export function nextTickAction({
 
 
 
- )                                {
+ )                           {
   const asks =
     !readAnswered ||
     (sessionActive &&
       (activityDue || (crossed !== null && crossed.held === readingInHand)));
   if (asks && slot.phase === "idle") return "read";
-  if (readAnswered) return "heartbeat";
+  if (readAnswered) return "tick";
   return "none";
 }
 
@@ -328,7 +328,6 @@ export class StateFeed extends Context.Service                             ()(
         const stateInHand =
           options.stateInHand ?? (() => stateApplication.stateInHand());
         const receiveState = options.receiveState ?? stateApplication.receiveState;
-        const { prepareActivation } = options;
 
         const cleanups                    = [];
         let disposed = false;
@@ -417,24 +416,6 @@ export class StateFeed extends Context.Service                             ()(
           }
           await receiveState(state);
           readAnswered = true;
-        }
-
-        async function heartbeat() {
-          if (readAtom(stateApplying.atom)) return;
-          try {
-            if (
-              runtime.statePhase === "ready" &&
-              runtime.state &&
-              !runtime.showsActive
-            ) {
-              const activation = await prepareActivation(runtime.state);
-              if (activation?.activates()) await receiveState(runtime.state);
-            }
-            await tick();
-          } catch (error) {
-            readAnswered = false;
-            serverClient.reportCarried(error, `tick failed`);
-          }
         }
 
         function startFeed(initialRead                        = buffer()) {
@@ -727,7 +708,7 @@ export class StateFeed extends Context.Service                             ()(
                 slot,
               });
               if (action === "read") void item();
-              else if (action === "heartbeat") void heartbeat();
+              else if (action === "tick") void tick();
               // Draft words a write didn't land go again, and drafts a read didn't bring
               // are read again, since the news may say nothing more.
               drafts.catchUp();

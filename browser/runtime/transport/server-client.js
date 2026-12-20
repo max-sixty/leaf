@@ -17,10 +17,9 @@
    typing. Whether a
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
-   different document to give and a page that reloads without one never stops. Forced
-   delivery reloads defer while focus is in a text input or comment box, or during IME
-   composition, and run once focus leaves (`dom/focus.js`, `whenNotTyping`). A
-   page's record survives replacement of its serving process, including a website
+   different document to give and a page that reloads without one never stops. A forced
+   delivery reload waits while the user types and runs as they stop (`dom/focus.js`,
+   `typing`). A page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -49,7 +48,7 @@
    disposable log, not the page that embeds it. */
 
 import {
-
+  Atom,
   AtomRegistry,
   Context,
   Effect,
@@ -59,9 +58,10 @@ import {
   Layer,
   Queue,
   Schema,
+  Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { whenNotTyping } from "../dom/focus.js";
+import { typing } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
 import { InteractionLog,                            } from "./interaction-log.js";
@@ -304,10 +304,12 @@ function createServerClient({
   errors,
   runProbe,
   runPromise,
+  afterTyping,
   subscribeActive,
   sessionActive,
   onBroadcastActive,
 }
+
 
 
 
@@ -359,7 +361,9 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  let flushReload                      = null;
+  // The reload a forced delivery owes and what it tells the user, which the user
+  // stopping typing or a Send pays (`payReload`), whichever comes first.
+  let owedReload                = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }                             =
     Promise.withResolvers();
@@ -373,21 +377,19 @@ function createServerClient({
     location.reload();
   }
 
+  function payReload() {
+    const message = owedReload;
+    if (message === null) return;
+    owedReload = null;
+    notify(message);
+    reloadDocumentFn();
+  }
+
   function reloadNow(message        ) {
     if (layerReloading) return;
     layerReloading = true;
-    let cancel = () => {};
-    let fired = false;
-    const run = () => {
-      if (fired) return;
-      fired = true;
-      flushReload = null;
-      cancel();
-      notify(message);
-      reloadDocumentFn();
-    };
-    flushReload = run;
-    cancel = whenNotTyping(run);
+    owedReload = message;
+    afterTyping(payReload);
   }
 
   function reloadDelivery(message        ) {
@@ -700,11 +702,7 @@ function createServerClient({
       },
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
-      flushDeliveryReload: () => {
-        const run = flushReload;
-        flushReload = null;
-        run?.();
-      },
+      flushDeliveryReload: payReload,
       layerHeaders: layerHeadersFn,
       requestJson: requestJsonFn,
       requestJsonEffect: requestJsonEffectFn,
@@ -745,6 +743,10 @@ export class ServerClient extends Context.Service                               
       const runProbe = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
+      const runAfterTyping = yield* FiberHandle.makeRuntime                    ().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const typingNow = Atom.make(typing);
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -768,6 +770,18 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
+        // Acts once the user isn't typing, or at once where they aren't, read as each
+        // move is delivered, once the script that made it has ended, so focus a script
+        // passes through on its way to another editor ends nothing.
+        afterTyping: (act) =>
+          runAfterTyping(
+            Atom.toStream(typingNow).pipe(
+              Stream.filter(() => !registry.get(typingNow)),
+              Stream.runHead,
+              Effect.andThen(Effect.sync(act)),
+              Effect.provideService(AtomRegistry.AtomRegistry, registry),
+            ),
+          ),
         subscribeActive: (atom, listener) =>
           registry.subscribe(atom, (active) => {
             if (!active) return;

@@ -356,8 +356,8 @@ function createApplication({
   });
 
   engagement = createEngagement({
-    boxAnchorAt: () => responseSurface.boxAnchorAt(readAtom),
-    selectModeOpen: () => targets.selectModeOpen(readAtom),
+    boxAnchorAt: (get) => responseSurface.boxAnchorAt(get),
+    selectModeOpen: (get) => targets.selectModeOpen(get),
   });
 
   function afterEnqueue(entry: DeliveryHandle) {
@@ -573,7 +573,6 @@ function createApplication({
   });
 
   const stateFeedLayer = StateFeed.layer({
-    prepareActivation: (state) => version.prepareActivation(state),
     receiveState,
   }).pipe(Layer.provideMerge(stateApplicationLayer));
 

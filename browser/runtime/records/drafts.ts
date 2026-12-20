@@ -140,7 +140,12 @@ import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
-import { createStateAtom, readAtom, stateOf } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  readAtom,
+  stateOf,
+  type AtomRead,
+} from "../base/state-atom.js";
 import type {
   EventMap,
   ServedDraft,
@@ -305,6 +310,12 @@ const readings = Atom.family((_ctx: string) =>
 /** The reading of the draft at `ctx` (`DraftReading`), which a view follows through
  *  `get` and this module alone writes. */
 export const draftAtom: (ctx: string) => Atom.Atom<DraftReading | null> = readings;
+/** The draft at `ctx` as `loadDraft` finds it, read through `get`: its reading, or null
+ *  where it holds no active generation or this document is sending the one it holds. */
+export const activeDraft = (get: AtomRead, ctx: string) => {
+  const reading = get(draftAtom(ctx));
+  return reading && !reading.sending ? reading : null;
+};
 function publish(ctx: string) {
   const copy = draftCache.get(ctx);
   const record = copy?.record;

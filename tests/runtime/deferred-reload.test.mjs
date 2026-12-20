@@ -1,6 +1,5 @@
-/* A forced delivery reload (`admitResponse`, transport/server-client.js) defers while the
-   user is focused in a text input or composing with an IME (`dom/focus.js`, `isTyping`,
-   `whenNotTyping`), and triggers once focus leaves text entry and composition ends. */
+/* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
+   user types (`dom/focus.js`, `typing`), and runs as they stop. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -42,8 +41,9 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
-const { isTyping, onCurrentLocation, whenNotTyping } =
-  await import("/runtime/dom/focus.js");
+const { onCurrentLocation, typing } = await import("/runtime/dom/focus.js");
+const { Atom } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const serverClient = () => getService(ServerClient);
 serverClient().revealLayer();
@@ -58,22 +58,8 @@ function within(promise, what) {
   return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }
 
-// A `whenNotTyping` reader that does `work`, with the count of its runs and `ran`,
-// which settles at its first. Await `ran` through `within`, which starts its deadline.
-function typingEnd(work = () => {}) {
-  const { promise, resolve } = Promise.withResolvers();
-  const reader = { runs: 0, ran: promise };
-  whenNotTyping(() => {
-    reader.runs += 1;
-    work();
-    resolve();
-  });
-  return reader;
-}
-
 // The next move of the user's that Leaf hears (`onCurrentLocation`), and the task after
-// it, by when any `whenNotTyping` reader that move started has run. Ask for it before
-// the move: Leaf hears focus land on a node as it lands.
+// it. Ask for it before the move: Leaf hears focus land on a node as it lands.
 function nextLocation() {
   const { promise, resolve } = Promise.withResolvers();
   const stop = onCurrentLocation(() => {
@@ -83,121 +69,48 @@ function nextLocation() {
   return within(promise, "the user's move");
 }
 
-test("whenNotTyping fires when pre-existing focus blurs to document.body", async () => {
-  try {
-    assert.equal(isTyping(), true);
-    const ended = typingEnd();
-    assert.equal(ended.runs, 0);
-
-    prefocused.blur();
-    await within(ended.ran, "the reader's run after the blur");
-    assert.equal(isTyping(), false);
-    assert.equal(ended.runs, 1);
-  } finally {
-    prefocused.remove();
-  }
-});
-
-test("whenNotTyping defers across focused text inputs and IME composition", async () => {
+test("typing follows the user into and out of text fields, from focus a field held before Leaf loaded", async () => {
   const first = document.createElement("input");
   first.type = "text";
   const second = document.createElement("textarea");
   const button = document.createElement("button");
   document.body.append(first, second, button);
+  const typingNow = Atom.make(typing);
+  const heard = [];
+  const stop = documentRuntime.registry.subscribe(
+    typingNow,
+    (typed) => heard.push(typed),
+    { immediate: true },
+  );
+  const typed = () => documentRuntime.registry.get(typingNow);
 
   try {
-    first.focus();
-    assert.equal(isTyping(), true);
-    const ended = typingEnd();
-    assert.equal(ended.runs, 0);
-
-    // Moving focus to another text input keeps the hold active.
+    assert.equal(typed(), true);
     let moved = nextLocation();
+    prefocused.blur();
+    await moved;
+    assert.equal(typed(), false);
+
+    // Moving from one text field to another keeps the user typing throughout.
+    moved = nextLocation();
+    first.focus();
+    await moved;
+    const entered = heard.length;
+    moved = nextLocation();
     second.focus();
     await moved;
-    assert.equal(isTyping(), true);
-    assert.equal(ended.runs, 0);
+    assert.equal(typed(), true);
+    assert.equal(heard.slice(entered).includes(false), false);
 
-    // IME composition holds even if focus leaves before compositionend.
-    second.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
     moved = nextLocation();
     button.focus();
     await moved;
-    assert.equal(isTyping(), true);
-    assert.equal(ended.runs, 0);
-
-    second.dispatchEvent(new window.Event("compositionend", { bubbles: true }));
-    await within(ended.ran, "the reader's run after compositionend");
-    assert.equal(isTyping(), false);
-    assert.equal(ended.runs, 1);
+    assert.equal(typed(), false);
+    assert.equal(heard.at(-1), false);
   } finally {
+    stop();
     button.blur();
-    first.remove();
-    second.remove();
-    button.remove();
-  }
-});
-
-test("detaching a composing node releases typing state and fires whenNotTyping", async () => {
-  const field = document.createElement("textarea");
-  const button = document.createElement("button");
-  document.body.append(field, button);
-
-  try {
-    field.focus();
-    field.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
-    const ended = typingEnd();
-    assert.equal(isTyping(), true);
-    assert.equal(ended.runs, 0);
-
-    field.remove();
-    button.focus();
-    await within(ended.ran, "the reader's run after the field left");
-    assert.equal(isTyping(), false);
-    assert.equal(ended.runs, 1);
-  } finally {
-    button.blur();
-    field.remove();
-    button.remove();
-  }
-});
-
-test("notifyTypingEnded skips cancelled callbacks and pauses if an earlier callback re-focuses a text input", async () => {
-  const first = document.createElement("input");
-  first.type = "text";
-  const second = document.createElement("input");
-  second.type = "text";
-  const button = document.createElement("button");
-  document.body.append(first, second, button);
-
-  try {
-    const ran = [];
-    first.focus();
-    let cancelSkipped = () => {};
-    const firstReader = typingEnd(() => {
-      ran.push("first");
-      cancelSkipped();
-      second.focus();
-    });
-    cancelSkipped = whenNotTyping(() => {
-      ran.push("skipped");
-    });
-    const thirdReader = typingEnd(() => {
-      ran.push("third");
-    });
-
-    // The pass that runs the first reader stops in the same task, once that reader has
-    // put the user back in a text input, so the third has not run by the first's end.
-    button.focus();
-    await within(firstReader.ran, "the first reader's run");
-    assert.deepEqual(ran, ["first"]);
-    assert.equal(isTyping(), true);
-
-    button.focus();
-    await within(thirdReader.ran, "the third reader's run");
-    assert.deepEqual(ran, ["first", "third"]);
-  } finally {
-    button.blur();
+    prefocused.remove();
     first.remove();
     second.remove();
     button.remove();

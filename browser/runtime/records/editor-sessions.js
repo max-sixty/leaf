@@ -53,6 +53,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
@@ -147,6 +153,7 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+
 
 
 
@@ -319,6 +326,8 @@ export class EditorSessions extends Context.Service
         for (const { draft, undo, redo } of session.steps.splice(0))
           if (draft === to.draft) to.field.record(undo, redo);
       };
+      // Moves as the field presenting a session changes, for a reading of `field`.
+      const presentedFields = invalidation();
       const present = (session         , field              ) => {
         const at = session.fields.indexOf(field);
         if (at >= 0 && at === session.fields.length - 1) return;
@@ -327,6 +336,7 @@ export class EditorSessions extends Context.Service
         session.fields.push(field);
         session.last = field;
         session.released = false;
+        invalidate(presentedFields);
       };
       const publish = (session         ) =>
         registry.set(sessionAtom(session.key), readingOf(session));
@@ -380,6 +390,7 @@ export class EditorSessions extends Context.Service
                     carry(session, field, next);
                     session.last = next;
                     session.released = false;
+                    invalidate(presentedFields);
                   }
                   stopUnshown(session);
                 }),
@@ -726,7 +737,8 @@ export class EditorSessions extends Context.Service
 
       return {
         attach,
-        field: (key) => {
+        field: (key, get = readAtom) => {
+          get(presentedFields);
           const session = live.get(key);
           return session
             ? ((presenting(session) ?? session.last)?.field ?? null)

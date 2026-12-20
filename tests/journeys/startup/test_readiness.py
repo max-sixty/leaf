@@ -4,18 +4,32 @@ import re
 
 import pytest
 from browser.startup.test_readiness import (
+    EARLY_THROW,
+    EVERY_EDITABLE,
     NAME_AND_TOWN,
+    TYPED_KEPT,
     answer_as_another_runtime,
+    check_interrupted_script,
     reload_before_leaf_starts,
     reload_with_its_answers_held,
+    restart_under_another_runtime,
     scroll_away,
+    type_everywhere,
     writing_a_reply,
 )
 from browser.threads import PANEL_REPLY, open_panel_thread
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import leaf_page, open_page, write
+from render_harness import (
+    hold_routes,
+    holding,
+    leaf_page,
+    open_page,
+    panel_field,
+    take_browser_errors,
+    write,
+)
 
 from leaf.source.render_probes import wait_until_ready
 
@@ -203,3 +217,101 @@ def test_a_value_carried_to_an_entry_left_by_back_rides_another_reload(
 
     reload_before_leaf_starts(page, serve, back, by_leaf=reloads == "Leaf")
     expect(page.locator("#who")).to_have_value("Ada")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_that_starts_after_an_early_error_takes_typing(request, serve, engine):
+    """An error thrown before Leaf starts shows the page's content while Leaf still
+    loads, but takes no typing there, since the page Leaf draws once it starts replaces
+    that content. Leaf starts all the same, running the page's own script, and its page
+    takes typing in its fields and boxes, and a reload keeps the words."""
+    source = leaf_page(
+        "Restarted",
+        EVERY_EDITABLE + "<script>document.title = 'Ran';</script>",
+    )
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(source)),
+        init_script=EARLY_THROW,
+    )
+    with hold_routes(page, "**/runtime/base/rendering.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "a module Leaf's entry imports")
+        expect(page.locator("#town")).to_be_disabled()
+        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
+    wait_until_ready(page)
+    expect(page).to_have_title("Ran")
+    type_everywhere(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    take_browser_errors(page)
+
+
+@pytest.mark.parametrize("reload", ["the user's", "Leaf's"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_once(
+    request, serve, engine, reload
+):
+    """A reload, the user's or one Leaf asks for, puts the words typed into a field with
+    an id back in it, and moves those typed into a field only a name names and into a
+    box to the page's own draft, line by line as they read, once: a later reload adds
+    nothing. Each engine reads the words as the user types them, so two run the case."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+    )
+    type_everywhere(page)
+    if reload == "Leaf's":
+        restart_under_another_runtime(page, serve)
+    else:
+        page.reload()
+        wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator('[name="who"]')).to_have_value("")
+    expect(page.locator("#notes p")).to_have_text(["Notes", "Two"])
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
+    request, serve, engine
+):
+    """The user's reload of a document a reload Leaf asked for brought, while that
+    document still waits on a page script and so hasn't put back what it carried, carries
+    those words on, after the user stepped into the field put back: the next document
+    puts the named field's back and moves the rest to the page's own draft, once, though
+    Firefox's departing document delivered them as its script stopped."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted", EVERY_EDITABLE + '<script src="page/held.js"></script>'
+                ),
+                page_files={"held.js": ""},
+            )
+        ),
+    )
+    type_everywhere(page)
+    answer_as_another_runtime(page)
+    with hold_routes(page, "**/held.js") as held:
+        with page.expect_navigation(wait_until="commit"):
+            append_carried_log_record(
+                serve.page_dir,
+                {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+            )
+        holding(page, held, 1, "the page's script")
+        interrupted = held[0].request.url
+        expect(page.locator("#town")).to_have_value("Paris")
+        page.locator("#town").click()
+        page.reload(wait_until="commit")
+        holding(page, held, 2, "the next document's script")
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    check_interrupted_script(page, interrupted)

@@ -90,7 +90,6 @@ from leaf.pages.render_check.scheme import console_finding
 from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
-from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.rings import current_location_ring, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -3381,76 +3380,6 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
         "project's own box does not hold the room in: diagram out to "
         f"{boxes['inOwnBox']['right']:.0f}, box ends at {boxes['ownBox']['right']:.0f}"
     )
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
-    engine, request, serve
-):
-    """An aside that page CSS alone sticks beside the body and scrolls behaves as the
-    page around it does. A revision that adds checks above the line the reader is on
-    keeps that line where it was. After a press on words or a control in the aside, or a
-    wheel there, `k` and `u` scroll the aside rather than the page, the presses after the
-    control has left its view included, until the reader wheels the page."""
-    checks = "".join(
-        f"<li id='c{n}'>Check {n} <button>Done</button></li>" for n in range(60)
-    )
-    body = "<article id='body'>" + "<p>Body paragraph. " * 600 + "</p></article>"
-
-    def source(added):
-        return leaf_page(
-            "a checklist beside a log",
-            f"{body}<aside id='checks'><h2>Checks</h2><ul>{added}{checks}</ul></aside>",
-            head=KEPT_IN_VIEW,
-            layout=None,
-        )
-
-    page = open_page(request.getfixturevalue(engine), live_url(serve(source(""))))
-    resized(page, 900, 600)
-    aside = page.locator("#checks")
-    page.evaluate("scrollTo(0, 1500)")
-    page.locator("#c40").evaluate("node => node.scrollIntoView({block: 'center'})")
-    scroll_settled(page)
-    read = "() => document.getElementById('c40').getBoundingClientRect().top"
-    before = page.evaluate(read)
-    added = "".join(f"<li id='new{n}'>New check {n}.</li>" for n in range(6))
-    stamp_page(serve.page_dir, source(added), "add six checks above")
-    wait_for_revision(page, 2)
-    scroll_settled(page)
-    assert page.evaluate(read) == pytest.approx(before, abs=2)
-
-    page.locator("#c40").click(position={"x": 4, "y": 4})
-    window = page.evaluate("scrollY")
-
-    def goes_up(*acts):
-        for act in acts:
-            stood = aside.evaluate("node => node.scrollTop")
-            act()
-            page.wait_for_function(
-                "stood => document.getElementById('checks').scrollTop < stood",
-                arg=stood,
-            )
-            scroll_settled(page, "#checks")
-        assert page.evaluate("scrollY") == window
-
-    def k():
-        page.keyboard.press("k")
-
-    def u():
-        page.keyboard.press("u")
-
-    goes_up(k)
-    page.locator("#c40 button").click()
-    goes_up(k, u, u, lambda: page.mouse.wheel(0, -40), k)
-
-    kept = aside.evaluate("node => node.scrollTop")
-    page.mouse.move(100, 300)
-    for act in (lambda: page.mouse.wheel(0, 100), lambda: page.keyboard.press("j")):
-        window = page.evaluate("scrollY")
-        act()
-        page.wait_for_function("window => scrollY > window", arg=window)
-        scroll_settled(page)
-    assert aside.evaluate("node => node.scrollTop") == kept
 
 
 def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve):

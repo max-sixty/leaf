@@ -3,17 +3,15 @@
 import re
 
 import pytest
-from browser.test_render_reactions import hint_code, painted
+from browser.test_render_reactions import hint_code, painted, select_paragraph
 from in_page import focus
 from playwright.sync_api import expect
+from render_cases_interaction import PANEL_PAGE
 from render_cases_layout import MARK
 from render_cases_navigation import (
     TARGETS_PAGE,
 )
-from render_harness import (
-    open_page,
-    sending,
-)
+from render_harness import open_page, sending, told
 
 from leaf.log import event_log as events_model
 
@@ -58,3 +56,27 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     focus.release_focus(page)
     expect(page.locator("[data-lf-mark]")).to_have_count(0)
     assert painted(page, ["prose"])["washed"] == ""
+
+
+def test_an_open_picker_shows_a_reaction_another_tab_puts_on(browser, serve):
+    """The picker's chips say what a press does while it stays open. A reaction another
+    tab puts on the same words shows pressed as it arrives, so a press here takes it
+    back, as the chip says."""
+    url = serve(PANEL_PAGE)
+    here, there = open_page(browser, url), open_page(browser, url)
+    thumbs = []
+    for page in (here, there):
+        select_paragraph(page, "#how-store")
+        bar = page.locator(".lf-anchored-comment-box")
+        expect(bar).to_be_visible()
+        focus.release_focus(page)
+        page.keyboard.press("e")
+        thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
+        expect(thumb).to_have_attribute("aria-pressed", "false")
+        thumbs.append(thumb)
+    with sending(there, "the other tab's reaction"):
+        thumbs[1].click()
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert sent["kind"] == "comment" and sent["emoji"] == "👍", sent
+    told(here)
+    expect(thumbs[0]).to_have_attribute("aria-pressed", "true")

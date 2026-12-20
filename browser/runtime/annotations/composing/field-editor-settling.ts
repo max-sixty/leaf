@@ -1,7 +1,8 @@
-/* Input settling for typed and pasted text in a field's editor: keeping pasted lines in
- * their containers, parting words typed on blank lines from adjacent blocks (`gapAround`),
- * keeping fence marks as marks (`fenceBreak`), and routing words typed after a hard
- * break's backslash before the break.
+/* Input settling for typed, pasted and composed text in a field's editor: keeping pasted
+ * lines in their containers, parting words typed on blank lines from adjacent blocks
+ * (`gapAround`), keeping fence marks as marks (`fenceBreak`), and routing words typed after
+ * a hard break's backslash before the break. Words an input method composes settle once
+ * it ends (`composed`).
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
  * end, which leaves the next words in the code and misreads an agent's code whose line
@@ -20,12 +21,18 @@ import {
   type FieldReading,
   type LineParts,
 } from "./field-editor-reading.js";
-import type { ChangeSet, ChangeSpec, EditorState, Text } from "@codemirror/state";
+import type {
+  ChangeSet,
+  ChangeSpec,
+  EditorState,
+  Text,
+  Transaction,
+} from "@codemirror/state";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
 /** Build the input-settling transaction filter for typed and pasted text. */
 export function createFieldSettling(
-  { ChangeSet, EditorState, isolateHistory }: typeof CodeMirror,
+  { ChangeSet, EditorState, EditorView, isolateHistory }: typeof CodeMirror,
   { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }: FieldReading,
 ) {
   // Where words put at `at`, on a line of a body that held none past its markers, need a
@@ -287,5 +294,65 @@ export function createFieldSettling(
       return changes.length ? [tr, ...changes] : tr;
     });
 
-  return { filter };
+  // Words an input method composes go in untouched while it composes, since a line put
+  // beside them would land on the line it is editing, and settle as typed words do once
+  // it ends. The settling is its own undo step, as for typed words. The end is read
+  // from the content element's `compositionend`, after CodeMirror's own handling of
+  // the event has taken the last composed words in; under EditContext the end fires on
+  // the EditContext instead, and the words stay as composed.
+  const composed = (oneLine: () => boolean) => {
+    let start: { state: EditorState; changes: ChangeSet } | null = null;
+    const isComposed = (tr: Transaction) =>
+      tr.docChanged && tr.isUserEvent("input.type.compose");
+    return [
+      EditorView.updateListener.of(({ view, transactions, changes }) => {
+        if (start && !view.composing && !transactions.some(isComposed)) start = null;
+        if (start) {
+          start.changes = start.changes.compose(changes);
+          return;
+        }
+        const first = transactions.findIndex(
+          (tr) => isComposed(tr) && tr.startState.selection.main.empty,
+        );
+        if (first < 0) return;
+        const { startState } = transactions[first]!;
+        start = {
+          state: startState,
+          changes: transactions
+            .slice(first)
+            .reduce(
+              (all, tr) => all.compose(tr.changes),
+              ChangeSet.empty(startState.doc.length),
+            ),
+        };
+      }),
+      EditorView.domEventHandlers({
+        compositionend(_event, view) {
+          queueMicrotask(() => {
+            const begun = start;
+            start = null;
+            if (!begun || oneLine() || view.state.readOnly || view.composing) return;
+            const { state, changes } = begun;
+            const { from, empty } = state.selection.main;
+            let put = "";
+            let only = true;
+            changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+              only &&= put === "" && fromA === from && toA === from;
+              put = inserted.toString();
+            });
+            if (!empty || !only || !put) return;
+            const settling = settled(state, put, false, from, view.state.doc);
+            if (!settling.empty)
+              view.dispatch({
+                changes: settling,
+                annotations: isolateHistory.of("full"),
+              });
+          });
+          return false;
+        },
+      }),
+    ];
+  };
+
+  return { filter, composed };
 }

@@ -107,9 +107,14 @@ user's authority; nothing yet keeps such a frame from covering the page's contro
 its own. On framed loopback arrivals (`Sec-Fetch-Dest`
 of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server sets a `Partitioned`
 `SameSite=None; Secure` key cookie so embedded frames keep their own partitioned cookie
-jar; all other arrivals receive `SameSite=Strict`. Every response carries
-`X-Content-Type-Options: nosniff`, and the data and media routes serve only JSON and
-admitted image types, so neither can become a script module.
+jar; all other arrivals receive `SameSite=Lax`, since iOS WebKit sends the request that
+restores a tab after a relaunch as another site's and would withhold a `Strict` one. So
+another site can open a live page in a window or its own tab, and the page then does
+what any visit does: it marks the messages and revision it shows as read and seen, and
+records that window's size as the reader's. The other site can't read the page or post
+to it itself, since fetches, frames and form posts from another site carry no `Lax`
+cookie. Every response carries `X-Content-Type-Options: nosniff`, and the data and media
+routes serve only JSON and admitted image types, so neither can become a script module.
 
 ## Browser validation
 

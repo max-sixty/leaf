@@ -3614,8 +3614,8 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     the address bar on arrival. The user's arrival runs the page once and leaves one
     history entry at the bare address. The cookie admits both the page's relative
     polling requests and a reload of that bare address. Follow the link from another
-    site, as from a chat or an issue, since a browser can withhold a Strict cookie
-    from a reload of a page another site opened."""
+    site, as from a chat or an issue, since a browser counts a reload of a page another
+    site opened as another site's request."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3641,7 +3641,6 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.click("a")
     page.wait_for_url(bare)
     wait_until_ready(page)
-    assert TOKEN not in page.evaluate("document.referrer")
     assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     # The poll is the page's own fetch, relative and query-less: it answers only if the

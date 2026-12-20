@@ -29,14 +29,6 @@ import type {
   const marks = ["_leaf-revision", "_leaf-recovered", "t"];
   if (marks.some((mark) => arrived.searchParams.has(mark))) {
     for (const mark of marks) arrived.searchParams.delete(mark);
-    // A toolbar reload inherits a cross-site arrival even after replaceState,
-    // so Firefox withholds the Strict cookie. Open the clean address from this
-    // site instead, before the parser reaches Leaf's entry or the page's scripts.
-    if (window === window.top && root.hasAttribute("data-lf-handover")) {
-      window.stop();
-      location.replace(arrived);
-      return;
-    }
     rename(arrived);
   }
   const script = (() => {

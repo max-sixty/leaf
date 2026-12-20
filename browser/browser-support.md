@@ -217,22 +217,6 @@ Recheck: in a blank page opened by `leaf_dev.browser.launch("chromium")`, build
 row, then again with a forced full collection after each walk. The gap stands
 while the first run ends in `Target crashed` and the second passes all 100.
 
-### Tab underline travel between anchors
-
-The selected-tab underline in `packages/default/styles/tabs.css` follows its
-label with CSS anchors. Playwright Firefox 155.0, build 1543, moved directly to
-the new anchor on 2026-10-26, without a transition or `transitionrun` event;
-Chromium 153.0.8010.12 interpolated its position and width. On 2026-12-18
-Playwright Firefox 162.0 (build 1586) still started no transition when an
-`anchor()` position changed, where Chromium 160.0.8195.19 did. Instant selection
-is an accepted visual difference: the selected label, panel, keyboard routes
-and nested strips remain usable. Recheck by opening `code-comparison` with
-`leaf-dev probe --browser firefox --motion no-preference`, selecting the adjacent tab
-with the pointer and inspecting `.lf-tab-selection` across animation frames.
-The Chromium behavior and interruption contract are covered by
-`test_pointer_tab_underline_moves_without_delaying_the_view` in
-`tests/browser/widgets/test_tabs.py`.
-
 ### Baseline content-alignment
 
 Option cards laid across align their titles with `align-content: first baseline`

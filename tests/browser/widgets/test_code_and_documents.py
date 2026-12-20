@@ -83,33 +83,16 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     preview = document.get_by_role("tab", name="Preview", exact=True)
     source = document.get_by_role("tab", name="Source", exact=True)
     expect(preview).to_have_attribute("aria-selected", "true")
-    strip_read = """el => {
-      const strip = el.querySelector('.lf-tabstrip');
-      const style = getComputedStyle(strip);
-      const selected = strip.querySelector('.lf-tab-btn[aria-selected="true"] > .lf-tab-name');
-      const underline = strip.querySelector('.lf-tab-selection').getBoundingClientRect();
-      const name = selected.getBoundingClientRect();
-      return {
-        topRadius: [style.borderTopLeftRadius, style.borderTopRightRadius],
-        underlineWidth: underline.width,
-        underlineLeft: underline.left,
-        nameWidth: name.width,
-        nameLeft: name.left,
-      };
-    }"""
-    preview_strip = document.evaluate(strip_read)
-    assert preview_strip["topRadius"] == ["0px", "0px"], preview_strip
-    assert preview_strip["underlineWidth"] == pytest.approx(
-        preview_strip["nameWidth"], abs=1
-    ), preview_strip
-    assert preview_strip["underlineLeft"] == pytest.approx(
-        preview_strip["nameLeft"], abs=1
-    ), preview_strip
+    strip = document.locator(".lf-tabstrip")
+    expect(strip).to_have_css("border-top-left-radius", "0px")
+    expect(strip).to_have_css("border-top-right-radius", "0px")
+    underlined = """strip => [...strip.querySelectorAll('.lf-tab-name')].map(name => {
+      const style = getComputedStyle(name);
+      return parseFloat(style.borderBottomWidth) > 0 && style.borderBottomColor === style.color;
+    })"""
+    assert strip.evaluate(underlined) == [True, False]
     # A comment aimed at the strip is about the document it switches.
-    assert (
-        widgets_code_and_documents.aimed_section(document.locator(".lf-tabstrip"))
-        == "document"
-    )
+    assert widgets_code_and_documents.aimed_section(strip) == "document"
     expect(document.get_by_role("heading", name="A rendered document")).to_be_visible()
     expect(document.get_by_role("link", name="the details")).to_have_attribute(
         "href", "https://example.com/details"
@@ -125,20 +108,7 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     source.click()
     expect(source).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(
-        "document.querySelector('#document .lf-tab-selection').getAnimations().length === 0"
-    )
-    source_strip = document.evaluate(strip_read)
-    assert source_strip["underlineWidth"] == pytest.approx(
-        source_strip["nameWidth"], abs=1
-    ), source_strip
-    assert source_strip["underlineLeft"] == pytest.approx(
-        source_strip["nameLeft"], abs=1
-    ), source_strip
-    assert source_strip["underlineLeft"] > preview_strip["underlineLeft"], (
-        preview_strip,
-        source_strip,
-    )
+    assert strip.evaluate(underlined) == [False, True]
     expect(document.locator("pre")).to_be_visible()
     assert document.locator("code").text_content() == text
     # Numbering stays in its own visible column and outside the exact source text.

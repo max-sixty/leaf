@@ -19,8 +19,7 @@
  *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
  *   committed DOM. `FollowStrip` on `.lf-tabstrip` follows `viewsOf(host).reveals`, reads
  *   inherited `:dir(rtl)`, and watches horizontal strip width changes; a side list's bar
- *   is watched while its thin-width drawer is open, and the selection underline hears its
- *   travel end while it travels.
+ *   is watched while its thin-width drawer is open.
  * - `TabViews` owns the strip, keys, and view synchronization; `Tabs` wraps it for
  *   authored `<lf-tabs>` widgets and `inlineTabs` wraps it for embedded tab views inside
  *   other widgets (such as `lf-text-document`).
@@ -145,8 +144,6 @@ const TabsModel = Schema.Struct({
   // The open panel, and the tab focus was last on, by their panels' ids.
   open: Schema.NullOr(Schema.String),
   focused: Schema.NullOr(Schema.String),
-  // Whether the selection underline travels to the open tab.
-  travel: Schema.Boolean,
   // Whether the set reads right-to-left (`dir="rtl"` or an ancestor `:dir(rtl)`).
   rtl: Schema.Boolean,
   // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
@@ -158,7 +155,7 @@ const TabsModel = Schema.Struct({
 type TabsModel = typeof TabsModel.Type;
 
 export const TabsMessage = UiSchema.TaggedEnum({
-  PressedTab: { id: Schema.String, pointer: Schema.Boolean },
+  PressedTab: { id: Schema.String },
   FocusedTab: { id: Schema.String },
   SteppedToTab: { id: Schema.String },
   DrawerChanged: { open: Schema.Boolean },
@@ -166,8 +163,6 @@ export const TabsMessage = UiSchema.TaggedEnum({
   RevealedPanel: { id: Schema.String },
   SyncedOpen: { id: Schema.String },
   PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
-  ScrolledStrip: {},
-  EndedTravel: {},
   Revised: {},
   DirectionRead: { rtl: Schema.Boolean },
   ResizedStrip: {},
@@ -459,41 +454,22 @@ export const PageStrip = Command.make(
 );
 
 function opened(
-  panels: readonly TabsPanel[],
+  { panels, flow, activeView }: typeof TabViewsProps.Type,
   model: TabsModel,
-  opts: {
-    side: boolean;
-    flow: boolean;
-    activeView: string | null | undefined;
-  },
   id: string,
   how: typeof Opening.Type,
-  pointer: boolean,
 ) {
-  const ids = panels.map((panel) => panel.id);
-  const to = ids.indexOf(id);
-  if (to < 0) return null;
-  const currentOpen =
-    model.open !== null && ids.includes(model.open)
-      ? model.open
-      : opts.activeView && ids.includes(opts.activeView)
-        ? opts.activeView
-        : (ids[0] ?? null);
-  const from = currentOpen === null ? -1 : ids.indexOf(currentOpen);
-  const travel =
-    to === from
-      ? model.travel
-      : !opts.side && pointer && from >= 0 && Math.abs(to - from) === 1;
+  if (!panels.some((panel) => panel.id === id)) return null;
   const command = OpenPanel.make({
-    opens: panels[to]?.id ?? null,
-    left: panels[from]?.id ?? null,
+    opens: id,
+    left: resolveEffectiveOpen(model.open, activeView, panels),
     how,
-    flow: opts.flow,
+    flow,
   });
   // A key's step stands on the tab it opens; any other opening leaves the place the
   // last step said.
   const walked = how === "step" ? { id, step: (model.walked?.step ?? 0) + 1 } : null;
-  return { model: { ...model, open: id, travel, walked }, command };
+  return { model: { ...model, open: id, walked }, command };
 }
 
 // The counts of a panel whose markup asks the user nothing.
@@ -606,7 +582,7 @@ function tabKeys(
         // command's control, so a click on one says so as the key does.
         travels: true,
         ...(focused !== null && (focused !== open || model.drawerOpen)
-          ? { message: TabsMessage.PressedTab({ id: focused, pointer: false }) }
+          ? { message: TabsMessage.PressedTab({ id: focused }) }
           : { when: false }),
       },
       ...(model.drawerOpen
@@ -707,9 +683,7 @@ const Tab = (
     .attr("aria-selected", open ? "true" : "false")
     .attr("aria-description", description || undefined)
     .attr("tabindex", open ? "0" : "-1")
-    .on("click", ({ pointerType }) =>
-      TabsMessage.PressedTab({ id: panel.id, pointer: pointerType !== "" }),
-    )
+    .on("click", () => TabsMessage.PressedTab({ id: panel.id }))
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
     .children(
       (side ? h.span : h.span.ref(TabNameRef.at(panel.id)))
@@ -720,7 +694,6 @@ const Tab = (
           panel.face === null
             ? panel.label
             : h.span.class("lf-tab-face").prop("innerHTML", panel.face),
-          side ? null : h.span.class("lf-tab-mark").attr("aria-hidden", "true"),
         ),
       summarized
         ? h.span
@@ -769,9 +742,9 @@ const Tab = (
 
 // Mounted on `.lf-tabstrip` (whose parent is `<lf-tabs>`): reads inherited `:dir(rtl)`
 // once on mount, follows Leaf's reveals for `<lf-tabs>`, and watches inline width
-// changes on horizontal strips so the open tab stays in view and underline travel ends.
+// changes on horizontal strips so the open tab stays in view.
 // A side list's bar is watched only while its thin-width drawer is open so widening past
-// 41.5rem closes it; the selection underline hears its travel end while travelling.
+// 41.5rem closes it.
 export const FollowStrip = Mount.makeStream(
   "FollowTabStrip",
   { args: { watchWidth: Schema.Boolean } },
@@ -827,26 +800,6 @@ export const WatchDrawerBar = Mount.makeStream(
       sizes.observe(host);
       return () => sizes.disconnect();
     }),
-);
-
-export const TrackTravel = Mount.makeStream(
-  "TrackTabTravel",
-  {},
-  (selection: HTMLElement) =>
-    listenEvents<TabsMessage>((send, signal) =>
-      selection.addEventListener(
-        "transitionend",
-        () => {
-          const moving = selection
-            .getAnimations()
-            .some(
-              (anim) => anim.playState === "running" || anim.playState === "paused",
-            );
-          if (!moving) send(TabsMessage.EndedTravel());
-        },
-        { signal },
-      ),
-    ),
 );
 
 // ---------------------------------------------------------------------------
@@ -932,7 +885,6 @@ export const TabViews = Html.component({
     return $.set({
       open: initialOpen,
       focused: null,
-      travel: false,
       rtl: false,
       drawerOpen: false,
       walked: null,
@@ -949,28 +901,12 @@ export const TabViews = Html.component({
   onPropsChange: (props, previous) =>
     samePanelIds(props.panels, previous.panels) ? undefined : TabsMessage.Revised(),
   update: {
-    PressedTab: ($, { id, pointer }) => {
-      const { panels, side, flow, activeView } = $.props;
-      const next = opened(
-        panels,
-        $.model,
-        { side, flow, activeView },
-        id,
-        "press",
-        pointer,
-      );
+    PressedTab: ($, { id }) => {
+      const next = opened($.props, $.model, id, "press");
       return next ? $.set(next.model).run(next.command) : $.model;
     },
     SteppedToTab: ($, { id }) => {
-      const { panels, side, flow, activeView } = $.props;
-      const next = opened(
-        panels,
-        $.model,
-        { side, flow, activeView },
-        id,
-        "step",
-        false,
-      );
+      const next = opened($.props, $.model, id, "step");
       return next ? $.set(next.model).run(next.command) : $.model;
     },
     DrawerChanged: ($, { open }) => {
@@ -979,15 +915,7 @@ export const TabViews = Html.component({
     },
     LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
     RevealedPanel: ($, { id }) => {
-      const { panels, side, flow, activeView } = $.props;
-      const next = opened(
-        panels,
-        $.model,
-        { side, flow, activeView },
-        id,
-        "reveal",
-        false,
-      );
+      const next = opened($.props, $.model, id, "reveal");
       return next ? $.set(next.model).run(next.command) : $.model;
     },
     SyncedOpen: ($, { id }) => ($.model.open === id ? $.model : $.evolve({ open: id })),
@@ -1000,15 +928,9 @@ export const TabViews = Html.component({
       return walked && !stands ? $.evolve({ walked: null }) : $.model;
     },
     PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
-    ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
-    EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     DirectionRead: ($, { rtl }) => (rtl === $.model.rtl ? $.model : $.evolve({ rtl })),
-    ResizedStrip: ($) => {
-      const next = $.model.travel ? $.evolve({ travel: false }) : $;
-      return $.model.open !== null
-        ? next.run(ShowTab.make({ id: $.model.open }))
-        : next;
-    },
+    ResizedStrip: ($) =>
+      $.model.open !== null ? $.run(ShowTab.make({ id: $.model.open })) : $.model,
     DrawerWidened: ($) =>
       $.run(
         HideDrawer.make(),
@@ -1163,7 +1085,6 @@ export const TabViews = Html.component({
                       press.on("click", () =>
                         TabsMessage.PressedTab({
                           id: stepPanelId(panels, openId, -1)!,
-                          pointer: false,
                         }),
                       ),
                   ),
@@ -1177,7 +1098,6 @@ export const TabViews = Html.component({
                       press.on("click", () =>
                         TabsMessage.PressedTab({
                           id: stepPanelId(panels, openId, 1)!,
-                          pointer: false,
                         }),
                       ),
                   ),
@@ -1194,13 +1114,6 @@ export const TabViews = Html.component({
       regions: Component.Headless.Parts<typeof ReadingRegions>,
       keys: ScopeKeysParts,
     ) => {
-      const selection = () => {
-        const el = h.span
-          .key("selection")
-          .class("lf-tab-selection")
-          .attr("aria-hidden", "true");
-        return model.travel ? el.onMount(TrackTravel()) : el;
-      };
       const baseStrip = keys
         .control(keys.scope(regions.region(h.div, { name: side ? "list" : "" })))
         .ref(StripRef)
@@ -1212,21 +1125,16 @@ export const TabViews = Html.component({
         .attr("aria-orientation", side ? "vertical" : undefined)
         .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-root-header", flow && !side ? "" : undefined)
-        .attr("data-lf-selection-travel", model.travel ? "" : undefined)
         .onMount(FollowStrip({ watchWidth: !side }))
         .children(
           side ? null : Edge(h, "start"),
           tabsWith(keys),
           side ? null : Edge(h, "end"),
-          side ? null : selection(),
         );
 
-      const stripWithBehavior = side
+      return side
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))
         : baseStrip;
-      return model.travel
-        ? stripWithBehavior.on("scroll", () => TabsMessage.ScrolledStrip())
-        : stripWithBehavior;
     };
 
     // The panel `activeView` names stays drawn until `OpenPanel`'s

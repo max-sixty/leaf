@@ -229,6 +229,14 @@ def start_claude_code(
     return found[1] if found else None
 
 
+def leaf_pages() -> list[dict]:
+    """The pages `leaf page list` lists, as the Leaf running this script reads them."""
+    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
+    if listed.returncode:
+        raise failure("leaf page list", listed)
+    return json.loads(listed.stdout)["pages"]
+
+
 def claude_agents(env: dict[str, str], *flags: str) -> list[dict]:
     """The sessions `claude agents --json` lists: each running interactive or background
     session, and with `--all` each background one that completed too."""
@@ -393,39 +401,37 @@ def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> d
         return json.loads(response.read())
 
 
-def antigravity_folders() -> tuple[dict[str, Path], dict[str, Path]]:
-    """The folders the Antigravity app's conversations open in: each project's folder,
-    a git folder or a plain one, by the project's id, and each of its environments, a
-    worktree of it, by the environment's id."""
-    projects: dict[str, Path] = {}
-    environments: dict[str, Path] = {}
+def antigravity_folders() -> dict[str, list[Path]]:
+    """The folders the Antigravity app's conversations open in, by the id of what they
+    open in: each project's folders, git folders or plain ones, and each of its
+    environments' worktree. Project and environment ids are UUIDs alike."""
+    folders: dict[str, list[Path]] = {}
     for path in sorted(ANTIGRAVITY_PROJECTS.glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             places = [
-                (projects, data["id"], resource.get("gitFolder", resource)["folderUri"])
+                (data["id"], resource.get("gitFolder", resource)["folderUri"])
                 for resource in data["projectResources"]["resources"]
-            ][:1] + [
-                (
-                    environments,
-                    item["id"],
-                    item["resources"]["resources"][0]["folderUri"],
-                )
+            ] + [
+                (item["id"], item["resources"]["resources"][0]["folderUri"])
                 for item in (data.get("environments") or {}).get("environments", [])
             ]
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             continue
-        for folders, place, uri in places:
+        for place, uri in places:
             parsed = urllib.parse.urlparse(uri)
             if parsed.scheme == "file":
-                folders[place] = Path(urllib.parse.unquote(parsed.path)).resolve()
-    return projects, environments
+                folder = Path(urllib.parse.unquote(parsed.path)).resolve()
+                folders.setdefault(place, []).append(folder)
+    return folders
 
 
 def antigravity_project(main: Path) -> str | None:
-    """The Antigravity project whose folder is the repository's main worktree."""
-    projects, _ = antigravity_folders()
-    return next((project for project, git in projects.items() if git == main), None)
+    """The Antigravity project one of whose folders is the repository's main worktree."""
+    return next(
+        (place for place, folders in antigravity_folders().items() if main in folders),
+        None,
+    )
 
 
 def start_antigravity(

@@ -42,11 +42,11 @@ The script ends the session the way its harness does and prints its result as JS
 
 Fleet shows a session only through a page it can read, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists. Some never opened a page, some hold a page whose server stopped, and some hold a page that Fleet's Leaf can't read: a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and each Leaf reads only what a Leaf of its own record format wrote. A row that leaves Fleet while its session still runs, as the order watcher may report, moves there too, and needs nothing from you until the user asks.
 
-Ask for a page, beside each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness` and its id there (`session`). Find what keeps it off Fleet: `leaf page list` gives each page the session holds (`claim_session`) and whether the page serves (`url`), and `leaf package run fleet sessions.py list` the session's name and directory. Then write the session a short message, which says it comes from Fleet at the user's request:
+Ask for a page, beside each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness` and its id there (`session`). `leaf package run fleet sessions.py list` gives its name and directory.
 
-- holding no page, ask it to show its work on a Leaf page, as the leaf skill says;
-- holding a page that no longer serves, ask it to serve the page again;
-- holding a page that serves, ask it to load the Leaf update, such as `/reload-plugins` in Claude Code; where Fleet's own Leaf is the older one, tell the user instead that Fleet needs the update.
+Many sessions there at once usually means Fleet's own server runs an older Leaf than theirs. `leaf package run fleet start.py --page <page>` restarts Fleet's server under your own Leaf where another one serves it, and prints the Leaf serving it (`leaf --version` prints yours). Where your own is the older, ask the user in a thread to load the update in your session, such as `/reload-plugins` in Claude Code.
+
+Then write the session a short message, which says it comes from Fleet at the user's request and asks it to make its work show in Fleet. Only the session knows which way it lacks a page Fleet shows, and a page on another Leaf is no more readable to your `leaf page list` than to Fleet, so the message covers each: to show its work on a Leaf page, as the leaf skill says, where it has none; to serve its page again where its server stopped; and to load the Leaf update, such as `/reload-plugins` in Claude Code, where its page serves.
 
 Send the message through the session's harness:
 
@@ -54,7 +54,7 @@ Send the message through the session's harness:
 printf '%s' "<message>" | leaf package run fleet sessions.py send <harness> <session>
 ```
 
-The script prints its result as JSON. Answer in a thread as for a launch, with how it sent the message (`sent`), or with its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and nothing tells the sender, so a Claude Code session still listed a few minutes later may hold it behind a prompt in its terminal. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
+The script prints its result as JSON. Answer in a thread as for a launch, with how it sent the message (`sent`), or with its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and otherwise holds it behind a prompt in its terminal, which nothing tells the sender. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
 
 ## Ordering the sidebar
 

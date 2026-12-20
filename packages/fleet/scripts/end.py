@@ -50,6 +50,7 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
+    leaf_pages,
     run,
 )
 
@@ -67,10 +68,7 @@ EXIT_DEADLINE = 60
 
 def listed_page(page_key: str) -> dict:
     """The page `leaf page list` lists under `page_key`."""
-    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
-    if listed.returncode:
-        raise failure("leaf page list", listed)
-    for page in json.loads(listed.stdout)["pages"]:
+    for page in leaf_pages():
         if page.get("page_key") == page_key:
             return page
     raise HarnessError(f"Leaf lists no page with the key {page_key}")

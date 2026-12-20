@@ -124,6 +124,7 @@ import {
   isParked,
   isTerminalBlocked,
 
+  HARNESS_NAMES,
   needsAttention,
   normalizePages,
   onMeTotal,
@@ -134,12 +135,12 @@ import {
   priorityCounter,
 
 
-  repoLocation,
   rowSubtitle,
   rowTooltipDetail,
   nextSweepStop,
 
   sweepStopAnswered,
+  sessionPlace,
   sessionsWithoutPage,
   sweepStops,
   syncRailOrder,
@@ -190,6 +191,7 @@ const AgentPlaceSchema = Schema.Struct({
   waiting: WaitingSchema,
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
+const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
 const CollapsibleSectionSchema = Schema.Literals([
   "quiet",
   "stranded",
@@ -277,7 +279,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   PopoverToggled: { pageKey: Schema.String, open: Schema.Boolean },
   TogglePark: { pageKey: Schema.String },
   EndSession: { pageKey: Schema.String },
-  AskForPage: { session: Schema.String },
+  AskForPage: { harness: HarnessSchema, session: Schema.String, name: Schema.String },
   ToggleSweep: {},
   StepSweep: { delta: Schema.Number },
   FocusPage: {},
@@ -407,9 +409,7 @@ const LAUNCH_FIELDS = ["repo", "harness", "branch", "model"]         ;
 
 const HARNESS_ITEMS                                                             = [
   { id: "", label: "Fleet’s agent picks" },
-  { id: "claude-code", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "antigravity", label: "Antigravity" },
+  ...Object.entries(HARNESS_NAMES).map(([id, label]) => ({ id, label })),
 ];
 
 const launchFields = (payload         )               =>
@@ -568,6 +568,14 @@ function keepValue(
     ? Kept.set({ id: props.id, name, scope: props.scope }, value)
     : undefined;
 }
+
+/** A request of Fleet's agent, which the `verb` asks its attention for: the action
+ *  that records it, and the notice that says where its answer arrives. */
+const askAgent = (verb        , detail                        , says        ) =>
+  [
+    RecordAction.make({ verb, detail, says }).pipe(Command.asNoop),
+    Announce.make({ words: `${says}. The answer arrives in Threads.`, shown: true }),
+  ]         ;
 
 const recordPark = (parked           , page           , nowParked         ) =>
   RecordAction.make({
@@ -1162,21 +1170,17 @@ function renderSessions(
                   h.div.class("lf-fleet-session-sub").children(
                     h.span
                       .class("lf-fleet-session-where")
-                      .children(
-                        [
-                          HARNESS_ITEMS.find((item) => item.id === session.harness)
-                            ?.label,
-                          repoLocation(session.cwd),
-                        ]
-                          .filter(Boolean)
-                          .join(" · "),
-                      ),
+                      .children(sessionPlace(session)),
                     h.button
-                      .attrs(pressAttributes("word", "lf-fleet-ask-btn"))
+                      .attrs(pressAttributes("inline", "lf-fleet-ask-btn"))
                       .attr("disabled", exhibit ? "" : undefined)
                       .on(
                         "click",
-                        FleetMessage.AskForPage({ session: session.session }),
+                        FleetMessage.AskForPage({
+                          harness: session.harness,
+                          session: session.session,
+                          name: sessionName(session),
+                        }),
                       )
                       .children("Ask for a page"),
                   ),
@@ -1538,27 +1542,14 @@ const Fleet = Html.component({
         popoverSection: null,
       }),
     ToggleSection: ($, { section }) => {
-      if (section === "quiet") {
-        const quietOpen = !$.model.quietOpen;
-        const step = $.evolve({ quietOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "quietOpen", quietOpen);
-        return write ? step.run(write) : step;
-      }
-      if (section === "parked") {
-        const parkedOpen = !$.model.parkedOpen;
-        const step = $.evolve({ parkedOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "parkedOpen", parkedOpen);
-        return write ? step.run(write) : step;
-      }
-      if (section === "sessions") {
-        const sessionsOpen = !$.model.sessionsOpen;
-        const step = $.evolve({ sessionsOpen, popoverKey: null, popoverSection: null });
-        const write = keepValue($.props, "sessionsOpen", sessionsOpen);
-        return write ? step.run(write) : step;
-      }
-      const strandedOpen = !$.model.strandedOpen;
-      const step = $.evolve({ strandedOpen, popoverKey: null, popoverSection: null });
-      const write = keepValue($.props, "strandedOpen", strandedOpen);
+      const name = `${section}Open`         ;
+      const open = !$.model[name];
+      const step = $.evolve({
+        ...({ [name]: open }                                          ),
+        popoverKey: null,
+        popoverSection: null,
+      });
+      const write = keepValue($.props, name, open);
       return write ? step.run(write) : step;
     },
     PopoverToggled: ($, { pageKey, open }) => {
@@ -1587,41 +1578,20 @@ const Fleet = Html.component({
         (entry) => entry.page_key === pageKey,
       );
       if (!page) return $.model;
-      return $.evolve({})
-        .run(
-          RecordAction.make({
-            verb: "end",
-            detail: { page_key: pageKey },
-            says: `Asked to end ${page.title}`,
-          }).pipe(Command.asNoop),
-        )
-        .run(
-          Announce.make({
-            words: `Asked to end ${page.title}. The answer arrives in Threads.`,
-            shown: true,
-          }),
-        );
-    },
-    AskForPage: ($, { session }) => {
-      const asked = ($.props.sessions?.value?.sessions ?? []).find(
-        (entry) => entry.session === session,
+      const [record, said] = askAgent(
+        "end",
+        { page_key: pageKey },
+        `Asked to end ${page.title}`,
       );
-      if (!asked) return $.model;
-      const name = sessionName(asked);
-      return $.evolve({})
-        .run(
-          RecordAction.make({
-            verb: "ask",
-            detail: { harness: asked.harness, session },
-            says: `Asked ${name} for a page`,
-          }).pipe(Command.asNoop),
-        )
-        .run(
-          Announce.make({
-            words: `Asked ${name} for a page. The answer arrives in Threads.`,
-            shown: true,
-          }),
-        );
+      return $.evolve({}).run(record).run(said);
+    },
+    AskForPage: ($, { harness, session, name }) => {
+      const [record, said] = askAgent(
+        "ask",
+        { harness, session },
+        `Asked ${name} for a page`,
+      );
+      return $.evolve({}).run(record).run(said);
     },
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });

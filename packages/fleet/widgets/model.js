@@ -108,6 +108,13 @@
 
 
 
+/** Each harness Fleet starts, lists and messages sessions of, by its name. */
+export const HARNESS_NAMES                                                    = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
+
 
 
 
@@ -601,11 +608,19 @@ export function buildRailSections(
   return sections;
 }
 
+/** Where a session runs: its harness, and its repository and worktree. */
+export function sessionPlace(session              )         {
+  const where = repoLocation(session.cwd);
+  return where
+    ? `${HARNESS_NAMES[session.harness]} · ${where}`
+    : HARNESS_NAMES[session.harness];
+}
+
 /** The running sessions that hold none of the pages Fleet lists, in the order
  *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
- *  the session's name, harness or directory. Each harness lists its sessions apart from
- *  any Leaf, so this shows a session whose page Fleet's Leaf can't read beside one that
- *  never opened a page. */
+ *  the session's name, where it runs or its directory. Each harness lists its sessions
+ *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
+ *  beside one that never opened a page. */
 export function sessionsWithoutPage(
   sessions                         ,
   pages                      ,
@@ -616,7 +631,7 @@ export function sessionsWithoutPage(
   return sessions.filter(
     (session) =>
       !session.pages.some((key) => listed.has(key)) &&
-      [session.name, session.harness, session.cwd ?? ""].some((text) =>
+      [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
         text.toLowerCase().includes(needle),
       ),
   );

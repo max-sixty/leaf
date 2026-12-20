@@ -67,6 +67,7 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
+    leaf_pages,
     run,
 )
 
@@ -148,13 +149,16 @@ def antigravity_sessions() -> list[dict]:
         raise HarnessError(
             f"Antigravity's ListConversations failed: {error}"
         ) from error
-    projects, environments = antigravity_folders()
+    folders = antigravity_folders()
     sessions = []
     for conversation in conversations:
         metadata = conversation.get("metadata") or {}
-        folder = environments.get(metadata.get("environmentId", "")) or projects.get(
-            metadata.get("projectId", "")
+        places = (
+            folders.get(metadata.get("environmentId", ""))
+            or folders.get(metadata.get("projectId", ""))
+            or []
         )
+        folder = places[0] if places else None
         sessions.append(
             {
                 "harness": "antigravity",
@@ -164,13 +168,6 @@ def antigravity_sessions() -> list[dict]:
             }
         )
     return sessions
-
-
-def leaf_pages() -> list[dict]:
-    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
-    if listed.returncode:
-        raise failure("leaf page list", listed)
-    return json.loads(listed.stdout)["pages"]
 
 
 def running_sessions(page: Path | None = None) -> list[dict]:
@@ -224,7 +221,7 @@ def cmd_watch(page: Path) -> int:
                 [
                     os.environ["LEAF_BIN"],
                     *("data", "set", str(page), "fleet-sessions"),
-                    *("--contract", "fleet-sessions", "--text", json.dumps(value)),
+                    *("--text", json.dumps(value)),
                 ],
                 dict(os.environ),
             )
@@ -313,20 +310,22 @@ def send_antigravity(session: str, text: str, env: dict[str, str]) -> str:
     return "Sent the message into the conversation."
 
 
+SENDERS = {
+    "claude-code": send_claude_code,
+    "codex": send_codex,
+    "antigravity": send_antigravity,
+}
+
+
 def cmd_send(harness: str, session: str) -> int:
     text = sys.stdin.read().strip()
-    env = launch_environment(dict(os.environ))
     try:
         if not text:
             raise HarnessError("the message on standard input is empty")
-        if harness == "claude-code":
-            result = {"ok": True, "sent": send_claude_code(session, text, env)}
-        elif harness == "codex":
-            result = {"ok": True, "sent": send_codex(session, text, env)}
-        elif harness == "antigravity":
-            result = {"ok": True, "sent": send_antigravity(session, text, env)}
-        else:
+        if harness not in SENDERS:
             raise HarnessError(f"Fleet can't message a session of {harness}")
+        sent = SENDERS[harness](session, text, launch_environment(dict(os.environ)))
+        result = {"ok": True, "sent": sent}
     except HarnessError as error:
         result = {"ok": False, "error": str(error)}
     held = {"harness": harness, "session_id": session}

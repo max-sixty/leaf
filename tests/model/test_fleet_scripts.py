@@ -927,17 +927,12 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     assert sessions.cmd_watch(page) == 0
 
     written = [
-        (run["argv"][:6], json.loads(run["argv"][-1]))
+        (run["argv"][:5], json.loads(run["argv"][-1]))
         for run in runs(tmp_path / "bin", "leaf")
     ]
-    data_set = [
-        "data",
-        "set",
-        str(page),
-        "fleet-sessions",
-        "--contract",
-        "fleet-sessions",
-    ]
+    # The page's own `<lf-fleet sessions="fleet-sessions">` binds the source, so a
+    # page without it refuses the write and the watcher says so.
+    data_set = ["data", "set", str(page), "fleet-sessions", "--text"]
     assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
 
 

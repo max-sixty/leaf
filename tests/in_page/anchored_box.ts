@@ -15,5 +15,5 @@ export function heldEdge(): "left" | "right" {
 /** Bring the surface holding `node` back into the window at once, as Resume writing does
  *  for the anchored comment box (readings/off-flow.ts, `bringBackSurfaceOf`). */
 export function bringBack(node: Element): void {
-  bringBackSurfaceOf(node, "instant");
+  bringBackSurfaceOf(node);
 }

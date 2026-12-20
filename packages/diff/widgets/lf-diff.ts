@@ -1699,7 +1699,7 @@ function placeWords(noun: string, stops: readonly Element[], stop: Element) {
 // place. A file step aligns the file's box rather than its header: a header
 // pinned at the window's top is already where it is going.
 function land(box: Element, node: Element) {
-  scrollIntoView(box, { block: "start", behavior: "smooth", sideways: false });
+  scrollIntoView(box, { block: "start", sideways: false });
   focusDestination(node, "move");
 }
 

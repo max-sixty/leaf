@@ -710,17 +710,17 @@ export function createFloatingResponsePlacement({
       away: () => boxWithheld.peek(),
       standing,
       box: boxField,
-      bringBack: (behavior                ) => {
+      bringBack: () => {
         const found = response.resolved;
         const anchor = response.anchor;
         const target = response.target;
         const point = response.pointIn(target);
-        if (point) return scrollToElement(point, behavior, "nearest");
+        if (point) return scrollToElement(point, "nearest");
         if (anchor?.quote && targetRange(found))
-          return scrollToPassage(targetSegments(found), behavior);
+          return scrollToPassage(targetSegments(found));
         const selected = anchor?.quote && selectedRange(anchor);
-        if (selected) return scrollToRange(selected, behavior);
-        if (target) scrollToElement(target, behavior, "nearest");
+        if (selected) return scrollToRange(selected);
+        if (target) scrollToElement(target, "nearest");
       },
     });
   }

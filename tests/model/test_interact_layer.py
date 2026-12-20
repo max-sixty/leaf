@@ -4156,8 +4156,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     listener on the window, the first place a key arrives, and in capture on the
     document stops the key that let go and hands it to the keyboard, so the key is heard
     from where the user lands; that listener also hands over a key aimed at the page
-    while a surface standing over it claims every key, as Go-to does, and lands the
-    glides under way for Tab and the paging keys. Escape's
+    while a surface standing over it claims every key, as Go-to does. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
     modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a

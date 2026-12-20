@@ -1210,12 +1210,8 @@ def test_c_in_a_thread_reaches_that_threads_own_box(browser, serve):
     )
 
 
-def test_c_pressed_as_a_walk_glides_to_a_card_replies_in_it(browser, serve):
-    """The thread walk focuses the card it reaches, then glides the page to the words
-    the card stands by. `c` pressed on the way is meant for that card, so it writes in
-    the card's reply rather than letting go of the card and commenting on the words at
-    the window's top, and the page lands where the walk lands it alone: bringing the
-    card back as it arrived stopped the page short of that landing."""
+def test_c_immediately_after_a_walk_replies_in_the_card(browser, serve):
+    """A quick reply stays at the passage the walk reached."""
     alone = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     alone.keyboard.press("t")
     expect(alone.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
@@ -1232,11 +1228,7 @@ def test_c_pressed_as_a_walk_glides_to_a_card_replies_in_it(browser, serve):
 
 
 def test_keys_pressed_as_g_g_sets_off_act_where_g_g_lands(browser, serve):
-    """`g g` glides the page to its top, carrying the control the user stood on out of
-    view. A key pressed as it sets off, with the control still on screen, acts as it
-    does once the glide has landed: `c` opens the panel's comment at the top, rather
-    than a comment box on the control that the glide carries off screen with focus in
-    it, and Tab carries on from the page's top, rather than from the control."""
+    """After `g g`, both comment and Tab start at the top of the page."""
     page = open_page(
         browser,
         serve(

@@ -5,7 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import focus, threads_seated_threads
+from in_page import focus, public_api, threads_seated_threads
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
@@ -1935,15 +1935,11 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reor
     expect(field).not_to_have_js_property(
         "value", "Keep this draft while the case order changes"
     )
-    # Revealing a hidden case via `beforematch` hides the leaving case synchronously so
-    # Leaf's travel observes `replacedView` immediately.
+    # The newly revealed case replaces the one we left.
     second = RECORDS_RUN["cases"][1]["id"]
-    assert threads_seated_threads.reveal_replaces(
-        page.locator(f'#review .test-case[data-lf-datum="{second}"]')
-    )
-    expect(
-        page.locator(f'#review .test-case[data-lf-datum="{second}"]')
-    ).to_be_visible()
+    next_case = page.locator(f'#review .test-case[data-lf-datum="{second}"]')
+    public_api.reveal(next_case)
+    expect(next_case).to_be_visible()
     expect(case).to_have_attribute("hidden", "until-found")
 
 

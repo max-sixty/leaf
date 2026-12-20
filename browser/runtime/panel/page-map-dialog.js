@@ -127,7 +127,6 @@ import {
 } from "../features/contribution-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
-
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
@@ -908,7 +907,6 @@ export const PageMap = Html.component({
         ? shown.run(
             HtmlCommand.scrollIntoView(GroupRef.at(group), noop, {
               block: "nearest",
-              behavior: "instant",
             }),
           )
         : shown;

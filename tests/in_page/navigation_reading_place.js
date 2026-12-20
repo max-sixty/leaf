@@ -435,7 +435,7 @@ export function landInMirroredPane() {
  *  its foot and height, and the landing band and scroll of each box `boxes` names,
  *  then the page's band. */
 export function landEnd(target         , boxes                   ) {
-  scrollIntoView(target, { block: "end", behavior: "instant" });
+  scrollIntoView(target, { block: "end" });
   const { bottom, height } = target.getBoundingClientRect();
   const around = boxes.map((selector) => find(selector));
   return {
@@ -472,7 +472,7 @@ export function scrollAcrossAndFocus(target             ) {
 
 /** Land `target` by `block`, as Leaf lands a destination. */
 export function landBy(target         , block                       )       {
-  scrollIntoView(target, { block, behavior: "instant" });
+  scrollIntoView(target, { block });
 }
 
 /** Where `target` stands and the page's band, each box around `target` but the page's

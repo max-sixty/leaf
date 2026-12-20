@@ -88,12 +88,7 @@ export {
   // The Mount `asReadingRegion` puts on a box, for a box a test draws itself.
   ReadingRegion,
 } from "./readings/reading-regions.js";
-export {
-  carriersOf,
-  glideTravel,
-  scrollersOf,
-  seenLanded,
-} from "./readings/scroll-containers.js";
+export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
 export {
   layoutBox,
   pageDocument,
@@ -140,8 +135,7 @@ export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js"
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
-export { glideTo, pageScroller } from "./dom/scrolling.js";
-export { anchorName } from "./dom/css-anchors.js";
+export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
   blocksOnScreen,
@@ -196,7 +190,7 @@ export {
   scrollAxes,
 } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
-export { holdScroll, scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
+export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {
   chromeSheet,
   chromeSharedClasses,

@@ -680,8 +680,7 @@ function footCover(
 // box is drawn, in Chromium and Firefox alike. Where a scroll goes on past it, a box's
 // own place coming back to its line or its holder's end reaching it carries the box on,
 // which only a view timeline would let a reading compute and Firefox
-// can't read one; where a glide leaves a node is read there instead (scrolling.js,
-// `whereGlidesLand`). A box on its line reads as stuck there, as `stuckBox` reads it,
+// can't read one. A box on its line reads as stuck there, as `stuckBox` reads it,
 // though it may stand there in its own place and leave the line when the scroll goes
 // the other way.
 export function carried(node                 , box         , by        ) {
@@ -1154,6 +1153,10 @@ export function seenRect(
   const shown = clippedPlace(item, clips, box);
   return shown ? inFront(shown, holder, rest) : null;
 }
+// For keyboard targeting, count chrome where it comes to rest.
+export const seenAtRest = (node                 ) =>
+  Boolean(seenRect(node, new Map(), placeBox(node), true));
+
 // Whether `box` stands wholly above or below the visible viewport, where none of it is
 // in front of the user. It answers for a box with no height too, such as an empty
 // outlet a comment box would stand in (annotations/composing/surface.js, `admits`).

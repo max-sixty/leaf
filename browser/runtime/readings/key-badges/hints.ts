@@ -1272,8 +1272,7 @@ export function createHintSession<C extends { code: string }>(
     );
   }
 
-  // The map stands on the scene arming draws. A scroll the runtime has just written, as
-  // `g` writes landing the glides under way, leaves a box anchored to what it moved where
+  // A recent scroll, such as the preceding walk's, leaves an anchored box where
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
   // cover, and Tab would walk to it. Arming changes the scene too, in the frame it

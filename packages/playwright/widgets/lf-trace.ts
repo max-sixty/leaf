@@ -140,7 +140,6 @@ import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
   fitted,
@@ -158,7 +157,6 @@ import {
   type TimelineFrame,
   type TimelineMarks,
 } from "./timeline.js";
-
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
 
 type Recording = DataPlaywrightTrace;
@@ -2025,7 +2023,7 @@ const LandOnRow = Command.make(
       const tree = Option.getOrNull(yield* refs.lookup(TreeRef));
       const node = Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
       if (tree && !tree.open) tree.open = true;
-      if (node) scrollIntoView(node, { block: "nearest", behavior: "smooth" });
+      if (node) scrollIntoView(node, { block: "nearest" });
       return Component.noop;
     }),
 );
@@ -3507,7 +3505,6 @@ export const Trace = Html.component({
         ? $.run(
             HtmlCommand.scrollIntoView(StageRef, noop, {
               block: "center",
-              behavior: "smooth",
             }),
           )
         : $;

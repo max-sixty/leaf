@@ -725,7 +725,6 @@ const WatchDeck = Mount.makeStream(
                   layoutChanged(host);
                   if (above && canMove())
                     scrollIntoView(host, {
-                      behavior: move.rapid ? "instant" : "smooth",
                       block: "start",
                     });
                   yield* FiberHandle.run(

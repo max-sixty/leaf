@@ -1,19 +1,11 @@
 /* Compiled from lf-test-review.ts by build/typescript.mjs; edit that file. */ /* A run's cases, one shown at a time: the fixture for threads seated on a datum
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
- * browser's find open it, hiding the case it leaves before the handler returns.
+ * browser's find open it.
  * The shown case renders `ThreadCards({ datum })`, seating threads and the comment box
  * on it; hidden cases render no thread seat, so their threads stay in the margin. A
  * case titled `Cannot be drawn` makes its view throw, as a widget's code can. */
-import {
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
@@ -22,7 +14,6 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
-import { keepsHidden } from "/runtime/lib/keeps.js";
 
 // Shows the first case once the shown one leaves the run.
 const ShowTarget = Mount.makeStream(
@@ -35,42 +26,12 @@ const ShowTarget = Mount.makeStream(
     ),
 );
 
-// Own `hidden="until-found"` in one place so `beforematch` hides leaving siblings
-// synchronously (letting Leaf's travel observe `replacedView` immediately) and Effect UI
-// reconciles via `keepsHidden` without redundant attribute writes.
-const CaseVisibility = Mount.makeStream(
-  "TestReviewCaseVisibility",
-  { args: { id: Schema.String, active: Schema.Boolean } },
-  (article             , initial, changes) =>
-    Stream.callback        ((queue) =>
-      Effect.gen(function* () {
-        keepsHidden(article, initial.active ? false : "until-found");
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const onMatch = (event       ) => {
-              if (event.target !== article) return;
-              for (const sibling of article.parentElement?.children ?? []) {
-                if (
-                  sibling instanceof HTMLElement &&
-                  sibling !== article &&
-                  sibling.classList.contains("test-case")
-                )
-                  keepsHidden(sibling, "until-found");
-              }
-              keepsHidden(article, false);
-              Queue.offerUnsafe(queue, initial.id);
-            };
-            article.addEventListener("beforematch", onMatch);
-            return () => article.removeEventListener("beforematch", onMatch);
-          }),
-          (stop) => Effect.sync(stop),
-        );
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ active }) =>
-          Effect.sync(() => {
-            keepsHidden(article, active ? false : "until-found");
-          }),
-        );
-      }),
+const RevealCase = Mount.makeStream(
+  "TestReviewRevealCase",
+  {},
+  (article             ) =>
+    Stream.fromEventListener       (article, "beforematch").pipe(
+      Stream.filter((event) => event.target === article),
     ),
 );
 
@@ -124,11 +85,8 @@ const TestReview = Html.component({
                   label: title,
                 }),
               )
-              .onMount(
-                CaseVisibility({ id, active }).pipe(
-                  Mount.map((matched) => Message.ShowCase({ id: matched })),
-                ),
-              )
+              .attr("hidden", active ? undefined : "until-found")
+              .onMount(RevealCase({}).pipe(Mount.map(() => Message.ShowCase({ id }))))
               .children(
                 h.h3.key("heading").children(title),
                 active

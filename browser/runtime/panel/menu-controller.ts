@@ -2,6 +2,7 @@
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
 import { Atom } from "/vendor/effect-ui.js";
+import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
@@ -141,13 +142,8 @@ export function createMenuController({
     return row;
   }
 
-  const groupValue = (group: string, all: readonly PageControlEntry[]): string =>
-    group === "annotate"
-      ? all.find((entry) => entry.key === "command:annotations.toggle")?.label ===
-        "Show annotations"
-        ? "Hidden"
-        : ""
-      : "";
+  const groupValue = (group: string, get: AtomRead): string =>
+    group === "annotate" && get(annotationsHiddenAtom) ? "Hidden" : "";
 
   function offeredMenuRows(
     all: readonly PageControlEntry[],
@@ -183,7 +179,7 @@ export function createMenuController({
         key: `group:${group.name}`,
         name: group.name,
         label: group.label,
-        value: groupValue(group.name, all),
+        value: groupValue(group.name, get),
         disabled: false,
       })),
       { kind: "rule", key: "rule" },

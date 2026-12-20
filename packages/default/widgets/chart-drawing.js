@@ -24,6 +24,7 @@
  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
  * whole chart's. */
 
+import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
   boxPoint,
@@ -197,7 +198,7 @@ function drawPlot(bundle            , body          , width        , height     
   // face and paper remain stylesheet-owned; authored Plot style options keep
   // their inline priority, including legend styles.
   for (const style of built.querySelectorAll("style"))
-    style.textContent = `@layer lf-base {\n${style.textContent}\n}`;
+    style.textContent = inBaseLayer(style.textContent ?? "");
   // Plot writes a mark's `title` channel as each shape's <title>, the platform's
   // tooltip, which would stand beside the chart's own.
   for (const title of drawing.querySelectorAll("title")) title.remove();

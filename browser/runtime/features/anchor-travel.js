@@ -66,6 +66,7 @@ import { backgroundFlash } from "../dom/motion.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stepping } from "../records/current-target.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import {
@@ -207,7 +208,10 @@ function drawForLanding(box         ) {
   );
 }
 
-function placeScroll({ at, align, block = "center", when }                 ) {
+function placeScroll(
+  { at, align, block = "center", when }                 ,
+  walk = false,
+) {
   if (when && !when()) return;
   if (block === "fragment") scrollToFragment(at);
   else {
@@ -215,6 +219,7 @@ function placeScroll({ at, align, block = "center", when }                 ) {
     if (skippable) drawForLanding(skippable);
     landTarget(at, {
       ...(align && { alignment: align }),
+      walk,
       block,
     });
   }
@@ -312,13 +317,15 @@ export function createAnchorTravel({
     if (!holder) return false;
     // What takes focus is shown too, as a message a closed fold holds in a thread
     // whose place the arrival lands on.
-    await Promise.all(
-      [
-        holder,
-        ...(first.focus ? [focusElement(first.focus)] : []),
-        ...(first.reveal ?? []),
-      ].map((target) => reveal(target, intent).ready),
-    );
+    const targets = [
+      holder,
+      ...(first.focus ? [focusElement(first.focus)] : []),
+      ...(first.reveal ?? []),
+    ];
+    // A newly opened view first paints at its question. Only a walk through
+    // the view already on screen has a route the reader can follow.
+    const walk = stepping() && targets.every((target) => showsContents(target));
+    await Promise.all(targets.map((target) => reveal(target, intent).ready));
     if (!intent()) return false;
     if (present && (await present()) === false) return false;
     if (!intent()) return false;
@@ -363,7 +370,7 @@ export function createAnchorTravel({
         const tail                 = [range.endContainer, range.endOffset];
         selectEnds(backward ? tail : head, backward ? head : tail);
       }
-      for (const placement of current.scroll) placeScroll(placement);
+      for (const placement of current.scroll) placeScroll(placement, walk);
       completed = true;
     });
     return completed;

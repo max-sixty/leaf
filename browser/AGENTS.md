@@ -312,8 +312,10 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list or holding a repeating key, shows
   each result at once, since motion would trail every step after the first.
-  Finish layout before asking Leaf to scroll. Steps, walks and reveals land
-  immediately, so the next command reads the position on screen. Wheel, touch and
+  Finish layout before asking Leaf to scroll. Page walks glide so the reader sees
+  which way they went. The next key finishes the walk before acting, and a wheel
+  or touch takes over where the page stands. Reading steps, other reveals and
+  reduced-motion walks land immediately. Wheel, touch and
   native paging keep the browser's motion. A control
   revealed on hover may fade in, and hides at once on leave. Typing never tweens a
   field, its box or a filtered list (check:

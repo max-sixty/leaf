@@ -64,6 +64,7 @@
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
+import { interruptWalk } from "../readings/landing-scroll.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { ListNavigation } from "/vendor/effect-ui.js";
 import { answers } from "../dom/keyboard/bindings.js";
@@ -406,12 +407,14 @@ onCurrentLocation((node) => {
   );
   cursor.set(onLocationEvent(cursor.peek(), hasTarget));
 });
+export const stepping = () => cursor.peek().tag === "stepping";
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
  *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root
  *  stands. */
 export const currentTargetInputsLayer = userInputLayer((event) => {
   const isKeydown = event instanceof KeyboardEvent && event.type === "keydown";
+  interruptWalk(isKeydown);
   const modifier = isKeydown && MODIFIER_KEYS.includes(event.key);
   const was = cursor.peek();
   const keepsWalk =

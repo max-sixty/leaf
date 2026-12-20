@@ -24,8 +24,8 @@
  * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
  * Finish drawing the destination and the content around it before asking to
- * scroll. A landing uses the layout at the call and moves each box immediately.
- * The next key and Back can then read the actual position.
+ * scroll. A page walk glides through its reading regions together. The next
+ * key finishes that glide before reading the page. Other reveals move at once.
  *
  * Room and being shown are this module's too, so a landing that asks whether to move
  * reads the same arithmetic the move then does. A destination's room (`landingRoom`) is
@@ -118,6 +118,7 @@ import {
   placeBox,
   placeHolder,
   scrollContainer,
+  seenAtRest,
   seenRect,
   shownWindow,
   visibleBand,
@@ -127,7 +128,10 @@ import { scrollMoves } from "../lib/scroll-range.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
-import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { motion } from "../dom/motion.js";
+import { motionTime } from "../lib/motion-timing.js";
+import { inputCount } from "../dom/user-inputs.js";
+import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import {
   nativeLayerHolding,
   nativeLayerKind,
@@ -136,7 +140,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { setScroll } from "../dom/arrivals.js";
+import { scrollDrawn, setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 import {
   landingNode,
@@ -520,22 +524,100 @@ export function landedBox(target: LandingTarget) {
   return new DOMRect(rect.x, rect.y - moved, rect.width, rect.height);
 }
 
+// A walk moves the actual scrollports on one timeline. Native smooth scrolling
+// sets its own pace, which can leave a long walk in flight for most of a second.
+// Scroll offsets cannot be animated by CSS, so sample the theme's curve each frame.
+// A key finishes the move before it reads focus or geometry. A hand takes the
+// page where it stands, and Back supersedes the move without a key (inputCount).
+let glide: {
+  focus: Element | null;
+  stop: (finish: boolean) => void;
+  land: () => void;
+} | null = null;
+export const interruptWalk = (finish: boolean) => glide?.stop(finish);
+// The walk focuses its stop before scrolling there. Its anchored card can
+// still be offscreen until the browser draws even the last scroll (scrollDrawn).
+export const walkingTo = (node: Element) => glide?.focus === node;
+
+function glideWalk(moves: ScrollMove[], remaining: () => ScrollMove[]) {
+  const clock = motion(pageScroller, [], motionTime("--lf-motion-mark"));
+  if (!clock) return false;
+  const started = inputCount();
+  for (const { box } of moves) startScroll(box);
+  // The destination can move while the page draws. Each frame takes the
+  // eased share of the distance still to go, from where the browser stands.
+  let last = 0;
+  const draw = (progress: number) => {
+    const fraction = progress === 1 ? 1 : (progress - last) / (1 - last);
+    last = progress;
+    for (const { box, local } of remaining())
+      setScroll(box, { top: box.scrollTop + local * fraction });
+  };
+  const stop = (finish: boolean) => {
+    if (glide?.stop !== stop) return;
+    if (frame === null) {
+      if (!finish) glide = null;
+      return;
+    }
+    cancelRender(frame);
+    frame = null;
+    clock.cancel();
+    if (finish) draw(1);
+    const drawn = finish && scrollDrawn();
+    if (drawn)
+      void drawn.then(() => {
+        if (glide?.stop === stop) glide = null;
+      });
+    else glide = null;
+  };
+  const tick = () => {
+    if (inputCount() !== started) return stop(false);
+    const progress = clock.effect!.getComputedTiming().progress ?? 1;
+    if (progress >= 1) return stop(true);
+    draw(progress);
+    frame = nextFrame(tick);
+  };
+  let frame: number | null = nextFrame(tick);
+  glide = { focus: deepFocus(), stop, land: () => draw(1) };
+  clock.finished.then(
+    () => stop(inputCount() === started),
+    () => {
+      if (frame !== null) stop(false);
+    },
+  );
+  return true;
+}
+
 function scrollIntoReadingBand(
   target: LandingTarget,
   block: ScrollLogicalPosition,
   {
     kept = false,
     held = false,
+    walk = false,
     through,
   }: {
     kept?: boolean;
     held?: boolean;
+    walk?: boolean;
     through?: Destination | undefined;
   } = {},
 ) {
-  const { moves } = readingBandMoves(target, block, through);
-  for (const { box, local, moved } of moves)
-    if (Math.abs(moved) >= 1) land(box, { top: local }, { kept, held });
+  const remaining = () =>
+    readingBandMoves(target, block, through).moves.filter(
+      ({ moved }) => Math.abs(moved) >= 1,
+    );
+  const moving = remaining();
+  if (!moving.length) return;
+  interruptWalk(false);
+  if (
+    walk &&
+    glideWalk(moving, () =>
+      placeHolder(landingNode(target))?.isConnected ? remaining() : [],
+    )
+  )
+    return;
+  for (const { box, local } of moving) land(box, { top: local }, { kept, held });
 }
 
 // Reveal inner overflow before aligning its owning reading region. The ancestry
@@ -574,6 +656,7 @@ export function landTarget(
     within = null,
     sideways = true,
     kept = false,
+    walk = false,
     including = null,
   }: {
     alignment?: Destination;
@@ -581,6 +664,7 @@ export function landTarget(
     within?: Element | null;
     sideways?: boolean;
     kept?: boolean;
+    walk?: boolean;
     including?: Destination | null;
   } = {},
 ) {
@@ -603,12 +687,12 @@ export function landTarget(
     // The box it stands at stands in no page popover, so its own landing goes no
     // further than the page.
     const stand = pageStand(shown);
-    if (stand && !shownHere(stand)) landTarget(stand, { block, kept });
+    if (stand && !shownHere(stand)) landTarget(stand, { block, kept, walk });
     return;
   }
   if (!targetScroller) return;
   const through = aligned === intended ? undefined : where;
-  scrollIntoReadingBand(aligned, block, { kept, through });
+  scrollIntoReadingBand(aligned, block, { kept, through, walk });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
@@ -720,6 +804,11 @@ export function landArrival() {
 }
 onCurrentLocation((node: Element | null, cause: string | null) => {
   if (cause !== "step" || !node) return;
+  // Entering the stop with Tab can make the browser scroll for where its
+  // anchored card stood before the key landed the walk. Keep the stop in
+  // place while the browser catches up, then reveal the control within it.
+  if (glide?.focus && renderedUnder(node, glide.focus) && !seenAtRest(node))
+    glide.land();
   if (arrival) cancelRender(arrival.render);
   arrival = { node, render: nextRender(landArrival) };
 });

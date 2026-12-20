@@ -180,7 +180,8 @@ const pickerMode = createStateAtom<{
 const pickerShows = (get: AtomRead) =>
   selectModeOpen(get) ? get(pickerMode.atom).shows : null;
 // Whether the picker's map stands: a direct slash opens the mode for search alone, and
-// the map stands while the mode shows the hints.
+// the map stands while the mode shows the hints. The aim reads it to arm the page and
+// hand the map a press (aim.js).
 export const choosingTarget = (get: AtomRead) => pickerShows(get) === "hints";
 // A member of the picker's map: a target, the box it shows, and its code.
 type PickerCandidate = PickerTarget & {
@@ -1403,7 +1404,6 @@ export function createSelectMode({
   return {
     visibleTargets,
     chooseTarget,
-    choosing: choosingTarget,
     pageChanged,
     measureHints: hints.measure,
     selectModeOpen,

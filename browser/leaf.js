@@ -54,7 +54,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
-import { leafIconLayer } from "./runtime/panel/panel-host.js";
 import {
 
   noMarginChrome,
@@ -190,14 +189,15 @@ async function boot() {
       app.overlay ? app.overlay.chrome.pipe(Layer.provide(withSeats)) : noMarginChrome
     )                                                    ;
     // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-    // the icon draws the panel's props and tells the panel's controller of its press,
-    // which the app provides.
+    // the icon draws the panel's props and tells the panel's controller of its press
+    // (panel/panel-host.js, `panelFeatures`).
     const icon = (
-      offlineInteractive
-        ? hiddenLeafIconLayer
-        : leafIconLayer.pipe(Layer.provide(app.layer))
+      offlineInteractive ? hiddenLeafIconLayer : app.leafIcon
     )                                                       ;
-    const rootLayer = Layer.mergeAll(withSeats, margin, AgeElement, icon).pipe(
+    // The floating panel (panel/panel-host.js, `panelFeatures`), which draws threads and
+    // the comment box and so needs what the app provides.
+    const panel = app.panel.pipe(Layer.provide(app.layer));
+    const rootLayer = Layer.mergeAll(withSeats, margin, panel, AgeElement, icon).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
     const { floatingPanel } = app;

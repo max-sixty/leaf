@@ -324,9 +324,10 @@ have landed. "Completed items" below lists the PRs.
        document's and window's listeners, the keys it offers and its rows of the page's
        controls, which the root lets go of as its scope closes
        (`tests/runtime/application-scope.test.mjs`). A controller a Layer reaches is a
-       service the application provides from the controller it made: the panel's
-       (`panel/panel-host.ts`, `PanelController`), the response surface's, Select
-       mode's, the On Me walk's, Go-to's and the reactions'. A port a lower module
+       service the application provides from the controller it made: the response
+       surface's, Select mode's, the On Me walk's, Go-to's and the reactions'; the
+       panel and Leaf's icon are Features the application makes from the panel's
+       controller (`panel/panel-host.ts`, `panelFeatures`). A port a lower module
        names, such as `CommandHintsHost`, the application fills from the controllers
        themselves. A Layer built before the root mounts hears no flush
        (`effect/src/ui/internal/flushes.ts`), so work on what a view draws binds where
@@ -456,7 +457,7 @@ have landed. "Completed items" below lists the PRs.
   - **An owner's keep: done (#10380).** An owner keeps a session in its own scope
     (`records/editor-sessions.ts`, `keep`): the comment surface keeps the comment's for
     the root's life (`annotations/composing/surface.ts`, `layer`), and the floating
-    panel the page draft's (`panel/panel-host.ts`, `panelControllerLayer`). _Case:_ undo
+    panel the page draft's (`panel/panel-host.ts`, `panelFeatures`). _Case:_ undo
     and dictation in a draft survive the box moving; uploads keep their owner.
   - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
     placement follows the page moving under it only through `inkAtom`, which reads
@@ -507,19 +508,20 @@ have landed. "Completed items" below lists the PRs.
     the open options and the rail's entries, and the walk reads its rows as its key is
     pressed, so nothing invalidates them as rows move or near the window
     (`annotations/annotation-overlay/margin-roving.ts`).
-  - **The panel's props pointer.** The panel's view, icon and flush draw from a
-    module-level pointer to the controller's props, which the controller's Layer sets
-    as it builds (`panel/panel-host.ts`, `propsSource`). Made in a factory from the
-    controller's props, with the panel a Feature the root draws in its slot as the
-    margin's chrome is (`document-root.ts`), the pointer and its throw go. The panel
-    keeps the page draft's editing session for the root's life (`keep(PAGE_DRAFT)`).
-  - **Two controller cycles that only forward a reading.** The aim and the comment
-    surface hear whether Draw mode, Capture area and Select mode's map stand through
-    the application's closures (`application.ts`), though their owners publish each as
-    a reading (`dom/page-modes.ts`; `annotations/composing/select-mode.ts`,
-    `choosingTarget`); read there, the closures go. Every ordered action, such as
-    clearing a covering panel before landing focus, stays a call, since shared state
-    would reach its subscriber only once the outer batch ends.
+  - **The panel's props pointer: done (#10427).** The panel's view, Leaf's icon and the
+    panel's flush are made from the controller's own props atom (`panel/panel-host.ts`,
+    `panelFeatures`), and the panel is a Feature the root draws in its slot
+    (`FloatingPanel`, `document-root.ts`), which the entry module provides with the
+    application's Layer, as it does the margin's chrome (`leaf.ts`). Like the margin's
+    chrome, its Layer brings Effect UI's sync Scheduler, so what the user types in the
+    field reaches its draft in the task they type in. The panel keeps the page draft's
+    editing session for the root's life (`keep(PAGE_DRAFT)`).
+  - **Two controller cycles that only forward a reading: done (#10427).** The aim and the
+    comment surface read whether Draw mode, Capture area and Select mode's map stand
+    from their owners (`annotations/composing/drawing.ts`, `drawModeStands`;
+    `capture-area.ts`, `captureStands`; `select-mode.ts`, `choosingTarget`). Every
+    ordered action, such as clearing a covering panel before landing focus, stays a
+    call, since shared state would reach its subscriber only once the outer batch ends.
   - _Not cut:_ reach's end-of-script reads (`dom/reach.ts`), since each has a caller no
     observer callback sees: a Mount holding a surface as a draw commits, Leaf's own
     `setScroll`, a widget's layout signal and a host moved within one script. The root

@@ -47,16 +47,28 @@ import {
 } from "/runtime/document-root.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
+// The floating panel these roots draw in its slot: none, as a story stands in for a
+// Feature's implementation (panel/panel-host.js, `FloatingPanel`).
+const noPanel = FloatingPanel.toLayer(
+  Html.component({
+    name: "NoPanel",
+    props: FloatingPanel.props,
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({ init: () => null, update: ($) => $, view: (h) => h.span }),
+);
+
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
-// (annotations/margin-chrome.js), and what the reactions' and Capture area's Commands
-// act through, which the document's root provides (document-root.js, `mountDocument`);
-// these roots use neither.
+// (annotations/margin-chrome.js), the floating panel, none here, and what the
+// reactions' and Capture area's Commands act through, which the document's root
+// provides (document-root.js, `mountDocument`); these roots use neither.
 const withChrome = (layer) =>
   Layer.mergeAll(
     layer,
     noMarginChrome,
+    noPanel,
     Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
     Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
   );
@@ -67,6 +79,7 @@ const unframed = {
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { FloatingPanel } from "/runtime/panel/panel-host.js";
 import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
 import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
@@ -1492,10 +1505,11 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
 
   const baseAndEnv = Context.merge(coreContext, envContext);
   const appLayer = app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
-  // The overlay's margin chrome, which boot provides as leaf.ts does.
+  // The overlay's margin chrome and the floating panel, which boot provides as leaf.ts
+  // does.
   assert.ok(app.overlay);
   closeDocument = await mountDocument(
-    app.overlay.chrome.pipe(Layer.provideMerge(appLayer)),
+    Layer.merge(app.overlay.chrome, app.panel).pipe(Layer.provideMerge(appLayer)),
     unframed,
     Layer.empty,
     scope,

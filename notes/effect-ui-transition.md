@@ -368,11 +368,13 @@ have landed. "Completed items" below lists the PRs.
        boot's `startPage` and `presentPage`, `lf-presentation` with its two dispatches
        and its listeners, the reader snapshot's hand-run build, `buildReactBox` with the
        `reactionCommands` atom, and `buildBulkAnswers`.
-     - **G, only if an entry above gives it a form.** A seat holds its region a
-       microtask past publishing its outputs, so its consumers' claims join it
-       (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay
-       keeps, since a consumer can claim a flush later. It goes only with a wait that
-       follows each consumer's own claim.
+     - **G. A seat's hold as it publishes stays.** The producer's region reopens as it
+       publishes its outputs (`host/widget-seat.ts`, `PublishOutputs`), so a consumer
+       that claims a flush after taking the value joins before a whole-app wait ends,
+       as the replay's hop lets a widget that answers its copy a flush later join
+       (`replayWidgets`). Both stay, since Leaf can't know a widget's later claim is
+       coming without a registry of its Commands in flight, and Effect UI exposes no
+       idle signal.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

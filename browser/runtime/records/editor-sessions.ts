@@ -17,9 +17,10 @@
    (`data-lf-session`, `sessionAt`), so a listener finds the session a node belongs to
    from the node, even a Send a draw has taken out of the page.
 
-   A session lives while anything holds it (`RcMap`): a field presenting it (`attach`),
-   the user engaged in it, an upload running in it, or an owner keeping it (`keep`), as
-   the comment box keeps its own for the page's life. It holds nothing once the last of those lets go, and a
+   A session lives while anything holds it (`RcMap`): a field presenting it, in its
+   Mount's scope (`attach`), the user engaged in it, an upload running in it, or an owner
+   keeping it (`keep`), as the comment box keeps its own for the page's life. It holds
+   nothing once the last of those lets go, and a
    batch of arrivals takes the old field away before it connects the new one
    (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
    no caret or history: a box the user is writing in is engaged. A dictation holds
@@ -179,8 +180,12 @@ type Session = {
 };
 
 export type EditorSessionsService = Readonly<{
-  /** Present the session `key` in `field` until the function given back is called. */
-  attach: (key: SessionKey, field: SessionField) => () => void;
+  /** Present the session `key` in `field` for as long as the caller's scope stands, as
+   *  a field's Mount's does. */
+  attach: (
+    key: SessionKey,
+    field: SessionField,
+  ) => Effect.Effect<void, never, Scope.Scope>;
   /** The field presenting the session now, or the last that did, standing or gone. */
   field: (key: SessionKey) => InputField | null;
   /** Whether the user is in the session's field, or was as a draw took it away. */
@@ -266,27 +271,24 @@ export class EditorSessions extends Context.Service<
           ),
       });
 
-      // Each hold on a session is a fiber that holds it while it runs, under a name of
-      // its own, and lets go as it ends or is removed.
+      // Each hold on a session holds its entry in a scope: a field's in its Mount's
+      // (`attach`), an upload's while it runs, and the user's engagement and an
+      // owner's keep in a fiber that holds it, under a name of its own, until removed.
+      const entry = (key: SessionKey) => RcMap.get(sessions, key);
       const holders = yield* FiberMap.make<string>();
       const runHolder = yield* FiberMap.runtime(holders)<never>().pipe(
         Effect.map(unhandledKeyedRunner),
       );
-      const runUpload = yield* FiberMap.runtimePromise(holders)<never>();
+      const runUpload = yield* FiberSet.makeRuntimePromise<never>();
       const runTask = yield* FiberSet.makeRuntime<never>().pipe(
         Effect.map(unhandledRunner),
       );
       const holding = <A, E>(
         key: SessionKey,
         use: (session: Session) => Effect.Effect<A, E, Scope.Scope>,
-      ) =>
-        Effect.scoped(
-          RcMap.get(sessions, key).pipe(
-            Effect.flatMap((session) => use(session as Session)),
-          ),
-        );
+      ) => Effect.scoped(Effect.flatMap(entry(key), use));
       const letGoOf = (holder: string) => runTask(FiberMap.remove(holders, holder));
-      let holds = 0;
+      let keepers = 0;
 
       // The field presenting the session, which the user writes in: the one they came
       // into or acted in last among those standing, else the one standing longest.
@@ -330,11 +332,9 @@ export class EditorSessions extends Context.Service<
       const publish = (session: Session) =>
         registry.set(sessionAtom(session.key), readingOf(session));
 
-      const attach = (key: SessionKey, field: SessionField) => {
-        const holder = `field:${++holds}`;
-        runHolder(
-          holder,
-          holding(key, (session) =>
+      const attach = (key: SessionKey, field: SessionField) =>
+        entry(key).pipe(
+          Effect.flatMap((session) =>
             Effect.acquireRelease(
               Effect.sync(() => {
                 if (presenting(session)) session.fields.unshift(field);
@@ -384,11 +384,10 @@ export class EditorSessions extends Context.Service<
                   }
                   stopUnshown(session);
                 }),
-            ).pipe(Effect.andThen(Effect.never)),
+            ),
           ),
+          Effect.asVoid,
         );
-        return () => letGoOf(holder);
-      };
 
       // ---------- engagement ----------
       const engagement = (key: string) => `engaged:${key}`;
@@ -477,7 +476,6 @@ export class EditorSessions extends Context.Service<
       const upload = (key: SessionKey, images: readonly Blob[]) => {
         const mayReveal = retainUserIntent();
         return runUpload(
-          `upload:${++holds}`,
           holding(key, (session) =>
             Effect.gen(function* () {
               yield* Effect.acquireRelease(
@@ -750,7 +748,7 @@ export class EditorSessions extends Context.Service<
         end,
         engaged,
         keep: (key) => {
-          const holder = `keep:${++holds}`;
+          const holder = `keep:${++keepers}`;
           runHolder(
             holder,
             holding(key, (session) =>

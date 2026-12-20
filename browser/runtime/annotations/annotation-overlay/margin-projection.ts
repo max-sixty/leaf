@@ -177,6 +177,7 @@ import {
   type AtomRead,
 } from "../../base/state-atom.js";
 import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 
 import {
   markControl,
@@ -1388,37 +1389,40 @@ export function createMarginProjection({
     "margin-options": optionsRung,
   } as const;
   const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] =>
-      (["card", "margin-options"] as const).flatMap((place) => {
-        const step = steps[place](get);
-        return step
-          ? [
-              {
-                scope: place,
-                stands: "page" as const,
-                title: null,
-                rows: [
-                  {
-                    command: COMMANDS[place],
-                    keys: ["Escape"],
-                    title: step.title,
-                    does: "runs" as const,
-                  },
-                ],
-              },
-            ]
-          : [];
-      }),
-    ).pipe(Atom.withEquality(Equal.equals)),
-    (row, { scope }, binding) => {
-      const step =
-        scope === "card" || scope === "margin-options" ? steps[scope](readAtom) : null;
-      if (!step || row.does !== "runs") return;
-      step.out();
-      sayRan(row, binding);
-    },
-  );
+  const declareCardKeys = () =>
+    declareKeys(
+      Atom.make((get): readonly KeyScope[] =>
+        (["card", "margin-options"] as const).flatMap((place) => {
+          const step = steps[place](get);
+          return step
+            ? [
+                {
+                  scope: place,
+                  stands: "page" as const,
+                  title: null,
+                  rows: [
+                    {
+                      command: COMMANDS[place],
+                      keys: ["Escape"],
+                      title: step.title,
+                      does: "runs" as const,
+                    },
+                  ],
+                },
+              ]
+            : [];
+        }),
+      ).pipe(Atom.withEquality(Equal.equals)),
+      (row, { scope }, binding) => {
+        const step =
+          scope === "card" || scope === "margin-options"
+            ? steps[scope](readAtom)
+            : null;
+        if (!step || row.does !== "runs") return;
+        step.out();
+        sayRan(row, binding);
+      },
+    );
 
   // A press on a margin control, which stands only where its entry has a margin host;
   // the Page Map runs its own rows' acts (panel/page-map-dialog.js, `PressMapItem`). The
@@ -1916,7 +1920,11 @@ export function createMarginProjection({
     },
     mountRail: (toolbar, nav) => {
       railNav = nav;
-      mountMarginLayer(toolbar, nav);
+      const unmount = mountMarginLayer(toolbar, nav);
+      return () => {
+        unmount();
+        if (railNav === nav) railNav = null;
+      };
     },
     registration,
     follow,
@@ -2171,35 +2179,59 @@ export function createMarginProjection({
   );
   const chrome: MarginCardChrome = card.chrome(drawnRail.MarginRail, follows);
 
-  function mount() {
-    document.addEventListener(MARGIN_LAYOUT, () => {
-      roving.noteRowsChanged();
-      accompanyShownRow();
-      card.place();
-    });
-    // A drop is the change's own to put right: the margin follows where the user is.
-    onCurrentLocation((_node, cause) => {
-      if (cause !== "drop") followCurrentLocation();
-    });
-    // Ahead of the document, where a mode claims its presses before anyone else hears
-    // them: whatever a press becomes, it is still the user's attention moving. A press
-    // away from the card, or from the cluster whose options stand unfolded, puts it away.
-    onPressAway(pressedAway, () => closePreview());
-    const unfolded = () => {
-      const key = optionsOpen.peek();
-      return key === null ? null : (rows.get(key)?.element ?? null);
-    };
-    onPressAway(
-      (path) => {
-        const element = unfolded();
-        return (
-          element !== null && !path.includes(element) && !path.some(inRetainedContext)
+  // The margin's keys and where the user is in it, for as long as the document's root
+  // stands (margin-roving.js).
+  const layer = Layer.merge(
+    roving.layer,
+    Layer.effectDiscard(registered(declareCardKeys)),
+  );
+  // What the margin follows on a live page, for as long as its root stands: the margin's
+  // layout, where the user is, presses away from the card and its options, and the room.
+  const unfolded = () => {
+    const key = optionsOpen.peek();
+    return key === null ? null : (rows.get(key)?.element ?? null);
+  };
+  const following = Layer.merge(
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        document.addEventListener(
+          MARGIN_LAYOUT,
+          () => {
+            roving.noteRowsChanged();
+            accompanyShownRow();
+            card.place();
+          },
+          { signal },
         );
-      },
-      () => setOptionsOpen(null, false),
-    );
-    roving.mount();
-  }
+        // A drop is the change's own to put right: the margin follows where the user is.
+        yield* registered(() =>
+          onCurrentLocation((_node, cause) => {
+            if (cause !== "drop") followCurrentLocation();
+          }),
+        );
+        // Ahead of the document, where a mode claims its presses before anyone else
+        // hears them: whatever a press becomes, it is still the user's attention moving.
+        // A press away from the card, or from the cluster whose options stand unfolded,
+        // puts it away.
+        yield* registered(() => onPressAway(pressedAway, () => closePreview()));
+        yield* registered(() =>
+          onPressAway(
+            (path) => {
+              const element = unfolded();
+              return (
+                element !== null &&
+                !path.includes(element) &&
+                !path.some(inRetainedContext)
+              );
+            },
+            () => setOptionsOpen(null, false),
+          ),
+        );
+      }),
+    ),
+    roving.watching,
+  );
   return {
     releaseForMap: (entry: Entry) => {
       closeOtherOptions(entry);
@@ -2262,7 +2294,8 @@ export function createMarginProjection({
     marginEntryChoices,
     captureCurrentLocation,
     restoreCurrentLocation,
-    mount,
+    layer,
+    following,
   };
 }
 

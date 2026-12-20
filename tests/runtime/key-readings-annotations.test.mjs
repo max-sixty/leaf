@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, Layer, Scope, Stream } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import {
@@ -37,6 +37,13 @@ function follow(read) {
 }
 const { registry } = documentRuntime;
 const read = (atom) => registry.get(atom);
+// What `layer` holds, such as an owner's keys, for the length of the test, as the
+// document's root holds it for the page.
+function hold(t, layer) {
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(Layer.buildWithScope(layer, scope));
+  t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+}
 
 // The keyboard as the document's root hosts it, for the length of the test, with `view`
 // and the services `layer` gives it: what each key runs and what Escape closes, read as
@@ -75,6 +82,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     openAnchoredDrawing() {},
     replaceDrawing() {},
   });
+  hold(t, drawing.layer);
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
     Atom.make(() => [
@@ -141,10 +149,11 @@ test("the annotations toggle's words follow the layer", async (t) => {
   }
 });
 
-test("Restore selection follows the first passage remembered", () => {
+test("Restore selection follows the first passage remembered", (t) => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
-  const { remember } = createPassageSelection({ restore: async () => true });
+  const { remember, layer } = createPassageSelection({ restore: async () => true });
+  hold(t, layer);
   const restores = follow((get) => pageRow(get, "selection.restore")?.does === "runs");
   pageScriptsRan.set(true);
   try {

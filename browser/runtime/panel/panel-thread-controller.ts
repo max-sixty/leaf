@@ -269,7 +269,7 @@ export function createPanelThreadController({
   // The press holds the view's height and reads the messages drawn before the news shows,
   // since the card draws what it held in the press's own task: the view lands at the
   // first message the news showed (`setNewsLanding`), and the presses beside the notice
-  // stay under the pointer (box-motion-controller.ts, `headPress`).
+  // stay under the pointer (box-motion-controller.ts, header).
   function showNews(id: string) {
     const top = getTrail().at(-1);
     const view = openView();
@@ -285,8 +285,8 @@ export function createPanelThreadController({
   // the card it resolves or reopens, after holding the view's height: resolving moves on to the
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
-  // in the field. `r` runs the thread's command with no click, so the command holds the
-  // view here as a press on the head line does (box-motion-controller.ts, `headPress`).
+  // in the field. A press of Resolve or Reopen and `r` run this one command, which holds
+  // the view (box-motion-controller.ts, header).
   function resolving(key: string, reopen: boolean) {
     holdThread(heightOf(openView()));
     return {

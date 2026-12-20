@@ -19,8 +19,10 @@
    shows: before it, the page shows nothing, and an input acts on nothing. Its window
    listeners go with the root's scope. A listener that reads the count as an input goes
    down, as one retaining an intent at a press would, finds that input counted only
-   where it listens after the Layer, as every listener the root's scope starts does; the
-   readers modules start as they load read no count.
+   where it listens after the Layer: on the document, which an input reaches after the
+   window, or on the window from a Layer the root builds after this one, as the keys
+   Leaf hears in capture do (document-root.js, `rootLayers`). The readers modules start
+   as they load read no count.
 
    The Layer also brings focus into a framed document on a trusted press or key. A
    framed document places focus only while it holds input (dom/focus-targets.js,

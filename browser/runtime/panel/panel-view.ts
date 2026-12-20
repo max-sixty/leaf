@@ -24,8 +24,8 @@
    joins come.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
-   native search field for every scope. Native comment editors retain their caret, words
-   and undo history in an `Adopt` seat. */
+   native search field for every scope. A comment box drawn afresh takes up the caret,
+   words and undo history of its draft's editing session (records/editor-sessions.js). */
 import {
   LandResolution,
   ResolutionPress,

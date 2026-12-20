@@ -138,6 +138,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { syncScheduler } from "../../base/effect-runtime.js";
 import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
 import { registerDraftHost } from "../draft-editors.js";
@@ -384,12 +385,13 @@ export function createThreadDestinations({
     lastIn.set(last);
     before.set(earlier);
   };
-  onCurrentLocation((node) => {
-    const here = drawnThreadId(threadIn(node));
-    if (!here) return;
-    const last = lastIn.peek();
-    keep(here, names(last, here) ? before.peek() : last);
-  });
+  const followLast = () =>
+    onCurrentLocation((node) => {
+      const here = drawnThreadId(threadIn(node));
+      if (!here) return;
+      const last = lastIn.peek();
+      keep(here, names(last, here) ? before.peek() : last);
+    });
   // Whether `name` names the thread drawn as `here`, under either name.
   const names = (name               , here               ) =>
     name !== null &&
@@ -404,41 +406,46 @@ export function createThreadDestinations({
   // Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
   // through its passage or a row of Threads, so it has no touch row: opening the Leaf icon's
   // menu takes the user out of the thread, so a menu row could only reopen it.
-  declareKeys(
-    Atom.make((get)                      => {
-      const here = drawnThreadId(heldThread(get));
-      const name = returnName(here, get(lastIn.atom), get(before.atom));
-      return [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: [
-            {
-              command: "thread.return",
-              title: "Back to last thread",
-              keys: [],
-              through: { command: GO_TO_OPEN, binding: "b" },
-              does: !savedReadingSettled(get)
-                ? "pending"
-                : name !== null && threadNamed(name, get(threadStateAtom)) !== null
-                  ? "runs"
-                  : "unavailable",
-              travels: true,
-            },
-          ],
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      const name = returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
-      if (name === null) return;
-      sayRan(row, binding);
-      leavePageModes();
-      void openPageThread(name, { part: "thread" });
-    },
-  );
+  const declareReturnKeys = () =>
+    declareKeys(
+      Atom.make((get)                      => {
+        const here = drawnThreadId(heldThread(get));
+        const name = returnName(here, get(lastIn.atom), get(before.atom));
+        return [
+          {
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "thread.return",
+                title: "Back to last thread",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "b" },
+                does: !savedReadingSettled(get)
+                  ? "pending"
+                  : name !== null && threadNamed(name, get(threadStateAtom)) !== null
+                    ? "runs"
+                    : "unavailable",
+                travels: true,
+              },
+            ],
+          },
+        ];
+      }).pipe(Atom.withEquality(Equal.equals)),
+      (row, _scope, binding) => {
+        if (row.does !== "runs") return;
+        const name = returnName(
+          currentLocationThreadId(),
+          lastIn.peek(),
+          before.peek(),
+        );
+        if (name === null) return;
+        sayRan(row, binding);
+        leavePageModes();
+        void openPageThread(name, { part: "thread" });
+      },
+    );
   const threadHere = (get          ) => threadAt(get, focused(get));
   const threadAtCurrentLocation = (get          , active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
@@ -1243,6 +1250,9 @@ export function createThreadDestinations({
            = null;
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
+      // The last thread the user was in, and Go-to's way back to it.
+      yield* registered(followLast);
+      yield* registered(declareReturnKeys);
       runSeat = yield* FiberSet.makeRuntimePromise                           ();
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {

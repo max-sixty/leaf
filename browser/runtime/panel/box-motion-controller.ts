@@ -10,13 +10,14 @@
      `transport/notifications.js` emits a moment.
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
-   - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
+   - View-height holds (`holdThread`, `holdRoom`, `refit`, a click in the view and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
      heights while news arrives. Each hold of a thread's view takes the height the
      view stood at before the change it guards, and `holdThread` writes it at once,
-     before any frame shows that change; a press on the head line holds before the
-     draw it causes, so a landing after that draw scrolls the view at the height it
-     holds. `syncRoom` is the one writer of a view's height.
+     before any frame shows that change; a head-line control that grows the view holds
+     it in its own command before the draw it causes (panel-thread-controller.js,
+     `showNews`, `resolving`), so a landing after that draw scrolls the view at the
+     height it holds. `syncRoom` is the one writer of a view's height.
 
    The panel makes it as its box mounts and ends it as the box goes (floating-panel.js,
    `bind`): every listener, observer and declaration it makes goes with it (`release`). */
@@ -156,7 +157,6 @@ export interface BoxMotionControllerOptions {
   restBox: HTMLElement;
   host: HTMLElement;
   card: HTMLElement;
-  head: HTMLElement;
   getTop: () => PanelRoute | undefined;
   getOpening: () => Opening;
   listed: (top: PanelRoute) => boolean;
@@ -174,7 +174,6 @@ export function createBoxMotionController({
   restBox,
   host,
   card,
-  head,
   getTop,
   getOpening,
   listed,
@@ -571,8 +570,8 @@ export function createBoxMotionController({
   // inside the view, revealed by scrolling. A press whose growth leaves it in place, as
   // Show on progress, which opens above it, holds nothing, so the view grows to show
   // what opened; nor does a press that grows nothing, so an answer the user waits for
-  // still grows the view. A press on the head line, which every growth carries, holds
-  // the view whatever it grows (below). The caret in a rewrite, which a key can open
+  // still grows the view. The head line's presses, which every growth carries, hold the
+  // view in the commands they run (below). The caret in a rewrite, which a key can open
   // from the field, holds the view while it stays there, so typing carries none of the
   // rewrite's own presses, the rewrite's lower lines revealed by scrolling
   // (records/thread/reply-landing.js, `revealEditor`). A card grows down from the same
@@ -609,25 +608,18 @@ export function createBoxMotionController({
       holdThread(heightOf(openView()));
   };
 
-  // The view's head line stands on the edge its growth carries, so a press on any of
-  // its controls holds the view's height as it comes, and what the press opens goes on
-  // inside the view, brought into sight as the press takes the user there: Next unread
-  // to a reply a summary held, and the held news's notice to the first message it
-  // showed (`landing`); news that changed messages in place shows in place. The
-  // presses beside it stay under the pointer.
-  // A press on the name holds nothing, as words in the view don't, and Expand lets the
-  // view refit its height at the new width, moving the panel as the header says. A
-  // press that leaves the thread, as Back does, holds the view it leaves, which goes
-  // before any frame shows it.
+  // The view's head line stands on the edge its growth carries. Its controls that grow
+  // the view hold its height in their own commands, and what they open goes on inside
+  // the view, brought into sight as they take the user there: the held news's notice to
+  // the first message it showed, and Resolve and Reopen to where the thread goes on
+  // (panel-thread-controller.js, `showNews`, `resolving`). Next unread reaches a reply
+  // only out of sight in a view at its cap, as a fold the view showed whole would have
+  // read it, so what it opens grows the view no taller. The presses beside them stay
+  // under the pointer. A press that leaves the thread, as Back does, takes the view it
+  // leaves away before any frame shows it, and Expand lets the view refit its height at
+  // the new width, moving the panel as the header says.
   // Rejected: the news growing the view, which carried Resolve and Close up from beside
   // the notice.
-  function headPress(target: EventTarget | null) {
-    const press = target instanceof Element ? target.closest("button") : null;
-    const route = getTop();
-    if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
-      return;
-    holdThread(heightOf(openView()));
-  }
 
   // The press being judged: the control pressed, where it stood in the view's content,
   // how tall the view and what it holds stood, and its hold on screen
@@ -674,18 +666,14 @@ export function createBoxMotionController({
     }
     press.keep();
   }
-  // A click on the head line or in the view, a key's included, is read where it stood
-  // before the views' own handlers draw what it changes, which they do in its task
-  // (`headPress`, `pressAt`): on the document as the click comes down to the panel,
+  // A click in the view, a key's included, is read where it stood before the views' own
+  // handlers draw what it changes, which they do in its task (`pressAt`): on the
+  // document as the click comes down to the panel,
   // ahead of the listener of the root drawing the panel by where the document stands,
   // whatever order the listeners were added in.
   const readPress = (event: MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Node) || !host.contains(target)) return;
-    if (head.contains(target)) {
-      headPress(target);
-      return;
-    }
     const press = pressAt(target);
     pressed = press;
     if (press)

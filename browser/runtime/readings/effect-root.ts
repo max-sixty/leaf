@@ -69,20 +69,15 @@ import {
   Exit,
   Html,
   Layer,
-  Mount,
   Scheduler,
-  Schema,
   Scope,
-  Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
 import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { TooltipDismissal } from "../dom/tooltip-keys.js";
 import { focusDestination } from "../dom/focus.js";
-import { leadChildren } from "../dom/dom-children.js";
 import { move } from "../dom/dom-move.js";
-import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
 // A focus never scrolls, so `preventScroll` changes nothing, and a reveal moves the
@@ -253,55 +248,3 @@ export function mountChrome<Props, Model, Msg, Events, R = never>(
     },
   };
 }
-
-const Nodes = Schema.Array(Schema.declare(isNode));
-const takeOut = (element: Element, nodes: readonly Node[]) => {
-  for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
-};
-
-const adoptNodes = (
-  element: Element,
-  changes: Stream.Stream<{ readonly nodes: readonly Node[] }>,
-  failed: (error: unknown) => void,
-) => {
-  // Each node an arg names, and what it put in the element: itself, or a fragment's
-  // children, which leave the fragment as they are placed.
-  let held = new Map<Node, readonly Node[]>();
-  const placedBy = (node: Node) =>
-    held.get(node) ??
-    (node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]);
-  return Stream.runForEach(changes, ({ nodes }) =>
-    Effect.sync(() => {
-      const next = new Map(nodes.map((node) => [node, placedBy(node)] as const));
-      takeOut(
-        element,
-        [...held].flatMap(([node, placedNodes]) => (next.has(node) ? [] : placedNodes)),
-      );
-      held = next;
-      const ordered = [...next.values()].flat();
-      try {
-        leadChildren(element, ordered);
-      } catch (error) {
-        failed(error);
-      }
-    }),
-  ).pipe(
-    Effect.ensuring(Effect.sync(() => takeOut(element, [...held.values()].flat()))),
-    Effect.as(Component.noop),
-  );
-};
-
-/** Places `nodes`, which the caller made and keeps, as the leading children of the
- *  element a view draws it on, ahead of whatever the view draws there:
- *  `h.div.onMount(Adopt({ nodes: [editor] }))`. A node keeps its place, and whatever
- *  it holds, such as an editor's words, caret and history, as long as the view issues
- *  it, and a fragment places its children. It follows the nodes as each draw changes
- *  them, and takes a node out of the element once no draw names it or the view stops
- *  issuing it. It places them before the draw commits, so focus the draw places finds
- *  them standing. A node that can't stand there is reported, and the view draws on. */
-export const Adopt = Mount.make(
-  "Adopt",
-  { args: { nodes: Nodes }, beforeCommit: true },
-  (element: Element, _args, changes) =>
-    adoptNodes(element, changes, (error) => queueMicrotask(() => reportError(error))),
-);

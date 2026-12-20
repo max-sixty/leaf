@@ -2,12 +2,14 @@
    acts from the page; typing and Escape keep the control (panel/page-keys/controller.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mountCapturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
+import { capturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 
-mountCapturedKeys();
+// The keys Leaf hears in capture, for the file's length, as a page's root holds them.
+Effect.runSync(Layer.buildWithScope(capturedKeys, Scope.makeUnsafe()));
 // Whether the key's default survived, as `dispatchEvent` reports it, once what the
 // press asked for has run.
 /** @param {Element} target @param {string} key */

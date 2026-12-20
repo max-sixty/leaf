@@ -1,17 +1,17 @@
 /* Seated widgets draw projection origin marks (`data-lf-restated`,
    `data-lf-user-override`, `data-lf-reported`) and quiet spoken words reactively from
-   `unitOriginsAtom` alongside Page Map rows, and `createProjectionPresentation` stamps
+   `unitOriginsAtom` alongside Page Map rows, and `projectionStamp` stamps
    `data-lf-applied` once affected widget regions settle. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Effect, Html, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { createProjectionPresentation } from "/runtime/records/projection/presentation.js";
+import { projectionStamp } from "/runtime/records/projection/presentation.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -110,7 +110,7 @@ applicationState.captureDocument({
   ]),
   descriptors: new Map(),
 });
-createProjectionPresentation();
+Effect.runSync(Layer.buildWithScope(projectionStamp, Scope.makeUnsafe()));
 
 test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words, Page Map rows, and data-lf-applied", async () => {
   const inventory = createAnnotationInventory();

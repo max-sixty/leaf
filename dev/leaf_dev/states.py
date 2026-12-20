@@ -4012,6 +4012,22 @@ def fleet_row_popover(page: Page) -> None:
     settle(page)
 
 
+def fleet_composer_picture(page: Page) -> None:
+    """Fleet's New session dialog with a screenshot pasted into its prompt, standing
+    under the prompt and above the fields the agent may fill in."""
+    new = page.get_by_role("button", name="New session")
+    if not new.is_visible():
+        # A phone folds the sidebar, and New with it, behind Fleet's title.
+        page.get_by_role("button", name=re.compile(r"^Fleet \(\d+\)")).click()
+    new.click()
+    field = text_field(
+        page.get_by_role("dialog", name="New session"), "Prompt", exact=True
+    )
+    field.click()
+    page.keyboard.insert_text("Make the empty state look like this")
+    paste_screenshot(page, field)
+
+
 def fleet_agent_order(page: Page) -> None:
     """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
     the user answers above the one whose agent works with a question waiting and the
@@ -4057,6 +4073,12 @@ STATES = (
         region=".lf-fleet-popover:visible",
     ),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State(
+        "fleet-composer-picture",
+        "fleet",
+        fleet_composer_picture,
+        region=".lf-fleet-composer",
+    ),
     State(
         "dynamic-request-preview",
         "dynamic-widgets",

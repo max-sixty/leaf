@@ -30,7 +30,7 @@ const send = {
 const props = {
   send,
   words: true,
-  sentMedia: false,
+  shelf: "over",
   dictation: null,
   error: null,
   alternate: null,

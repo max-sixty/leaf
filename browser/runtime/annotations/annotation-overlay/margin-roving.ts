@@ -41,7 +41,8 @@ import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
@@ -315,10 +316,17 @@ export function createMarginRoving({
     return focusDestination(control, cause, options);
   }
 
-  onCurrentLocation((node) => {
-    if (node && revealed && !revealed.contains(node) && !under(node, revealedTarget()))
-      revealHost(null);
-  });
+  // A row revealed for the user is hidden again once they leave it.
+  const leaveRevealed = () =>
+    onCurrentLocation((node) => {
+      if (
+        node &&
+        revealed &&
+        !revealed.contains(node) &&
+        !under(node, revealedTarget())
+      )
+        revealHost(null);
+    });
 
   // A cluster the user enters. Any arrival there outranks a pointer parked on
   // the previous target, which real pointer movement can take back without a press. The
@@ -363,31 +371,34 @@ export function createMarginRoving({
         control === row.more ? (standsFoldedNow && !back ? "first" : "last") : null,
     });
   }
-  onCurrentLocation((node, cause, left) => {
-    if (!node) return;
-    const row = rowOf(node);
-    if (row) arriveAtCluster(row, node, cause, left);
-  });
+  const enterCluster = () =>
+    onCurrentLocation((node, cause, left) => {
+      if (!node) return;
+      const row = rowOf(node);
+      if (row) arriveAtCluster(row, node, cause, left);
+    });
   // Leaving the rail reads its stop again at once. While focus stood on a row the stop
   // stayed there (`syncRoving`), and a scroll may have carried that row half past an
   // edge since, where a Shift+Tab straight back would land on it. Focus coming to
   // another marker than the one the stop holds moves the stop to it.
-  onCurrentLocation((node, _cause, left) => {
-    const rail = nav();
-    if (left && under(left, rail) && !(node && under(node, rail))) syncRoving();
-    else if (focusedRow() !== rovedRow) scheduleRoving();
-  });
+  const followStop = () =>
+    onCurrentLocation((node, _cause, left) => {
+      const rail = nav();
+      if (left && under(left, rail) && !(node && under(node, rail))) syncRoving();
+      else if (focusedRow() !== rovedRow) scheduleRoving();
+    });
   // Leaving a cluster folds what it unfolded, unless the user went into a surface that
   // keeps its context (`inRetainedContext`). A node hidden under the user leaves it too,
   // as its blur did. A node removed from under them is in no cluster any more, and the
   // render that removed it hands them on to its replacement, often a frame later, so it
   // folds nothing. A window losing focus moves no one.
-  onCurrentLocation((node, _cause, left) => {
-    if (!left) return;
-    const row = rowOf(left);
-    if (!row || (node && under(node, row.element))) return;
-    if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
-  });
+  const leaveCluster = () =>
+    onCurrentLocation((node, _cause, left) => {
+      if (!left) return;
+      const row = rowOf(left);
+      if (!row || (node && under(node, row.element))) return;
+      if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
+    });
 
   // The margin's keys, as the keyboard reads where the user is (key-location.ts): the
   // rail carries the margin's scope, each row one of its own (margin-rail.js,
@@ -456,13 +467,14 @@ export function createMarginRoving({
       },
     ];
   }).pipe(Atom.withEquality(Equal.equals));
-  declareKeys(scopes, (row, { scope, of }, binding) => {
-    if (row.does !== "runs") return;
-    const key = binding ?? row.keys[0] ?? "";
-    if (scope === MARKER_SCOPE) walk(key);
-    else stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
-    sayRan(row, binding);
-  });
+  const declareMarginKeys = () =>
+    declareKeys(scopes, (row, { scope, of }, binding) => {
+      if (row.does !== "runs") return;
+      const key = binding ?? row.keys[0] ?? "";
+      if (scope === MARKER_SCOPE) walk(key);
+      else stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
+      sayRan(row, binding);
+    });
 
   function observeMarker(marker: HTMLElement) {
     // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
@@ -491,9 +503,19 @@ export function createMarginRoving({
     revealHost(null);
   }
 
-  function mount() {
-    watchRoom(() => scheduleRoving());
-  }
+  // Where the user is, and the margin's keys, followed for as long as the document's
+  // root stands.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      for (const follow of [leaveRevealed, enterCluster, followStop, leaveCluster])
+        yield* registered(follow);
+      yield* registered(declareMarginKeys);
+    }),
+  );
+  // The room moving reads the rows again, for as long as a live page's root stands.
+  const watching = Layer.effectDiscard(
+    registered(() => watchRoom(() => scheduleRoving())),
+  );
 
   return {
     focusedRow,
@@ -502,6 +524,7 @@ export function createMarginRoving({
     noteRowsChanged,
     clearReveal,
     focusForNavigation,
-    mount,
+    layer,
+    watching,
   };
 }

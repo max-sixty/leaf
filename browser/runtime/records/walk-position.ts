@@ -8,8 +8,9 @@
    can finish the step, even when both presses target the same stop. Visiting a
    waiting widget question explicitly joins On Me. Focus alone starts no walk.
 
-   Lifetime. Commands use the live list. The panel publishes the latest reading
-   once per frame, so a momentary loss of focus within a move is harmless. Keep
+   Lifetime. Commands use the live list. The panel publishes the reading in the
+   frame's pass after it moves, so a momentary loss of focus within a move made before
+   the frame is harmless (`walkPublication`). Keep
    the strip while parked, with no stop selected. A replacement, explicit close
    or missing reading at publication ends that walk. An open comparison supplies
    its changes whenever no other walk applies. The user chose to keep thread
@@ -368,7 +369,14 @@ const liveWalk = Atom.make((get) => walkPosition(get));
  *  (header). It reads the walk afresh in that pass, since a reader reads some facts
  *  where they stand, and one can move before the event that invalidates it: a click
  *  puts the caret on a stop a task before `selectionchange` says so. A retirement the
- *  frame makes is published in that same frame. */
+ *  frame makes is published in that same frame.
+ *
+ *  What it publishes is the reading as the pass's round that runs it finds it. Steps a
+ *  gesture takes before the frame show only their end, as a resolve's state and then
+ *  the landing its draw issues, or a widget's walk stop let go before the next one
+ *  stands, do. The pass can run more than one round in a frame (lib/frame-pass.js), so
+ *  a step taken in a later round of it publishes again in that frame, and a null read
+ *  in an earlier round retires the walk before that step replaces it. */
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;

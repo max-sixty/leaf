@@ -2990,11 +2990,11 @@ def test_a_thread_s_view_opens_on_the_summary_holding_its_first_unread_reply(
 def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve, press):
     """Next unread reaching a reply a closed fold holds opens the fold in the view and
     lands on the reply inside it, by a pointer as by Enter. The press stands on the
-    view's head line, which the view's growth would carry, so the view holds its
-    height, and in no frame do the press and the head move while what opened goes on
-    inside the view. The fold is taller than the view, since a fold seen whole reads
-    the replies it folds. Back from there leaves the hold with the thread: Threads
-    stands as tall as the one thread it lists."""
+    view's head line, which the view's growth would carry, and in no frame do the press
+    and the head move while what opened goes on inside the view. The fold is taller
+    than the view, since a fold seen whole reads the replies it folds, so the view
+    stands at its cap. Back from there leaves the thread's height with the thread:
+    Threads stands as tall as the one thread it lists."""
     from browser.threads import summarize_thread
 
     url = serve(LONG_PAGE)
@@ -3016,8 +3016,6 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve,
         press_on(page, unread, press)
         expect(reply).to_be_focused()
         expect(reply).to_be_in_viewport(ratio=1)
-    held = page.locator(panel_view("thread")).evaluate("view => view.style.height")
-    assert held, "the press held no height"
 
     press_on(page, ".lf-fp-head .lf-fp-back", press)
     listed = page.locator(panel_view("threads"))
@@ -3029,7 +3027,7 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve,
           return [view.getBoundingClientRect().bottom - row.bottom, row.height];
         }"""
     )
-    assert below < row, f"Threads stands {below:.0f}px under its row, held at {held}"
+    assert below < row, f"Threads stands {below:.0f}px under its row"
 
 
 def test_next_unread_never_shows_for_a_reply_the_opening_reads(browser, serve):

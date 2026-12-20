@@ -96,6 +96,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -179,7 +180,7 @@ export type RailHost<Registered = unknown> = {
   readonly asked: Atom.Atom<AskedRow | null>;
   // Puts the user on a contributed control the rail draws, the margin's way.
   readonly placeControl: PlaceControl;
-  readonly mountRail: (toolbar: HTMLElement, nav: HTMLElement) => void;
+  readonly mountRail: (toolbar: HTMLElement, nav: HTMLElement) => () => void;
   // What a drawn row registers, read through `get`, which the row follows (`RowMount`).
   readonly registration: (key: string) => Atom.Atom<Registered>;
   // Takes a drawn row up, until the release it returns, registering it again as what
@@ -447,18 +448,20 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   );
 
-  // The rail's lanes and the margin's layout, once the rail's nav and toolbar stand.
-  const RailMount = Mount.make(
+  // The rail's lanes and the margin's layout, from when the rail's nav and toolbar stand
+  // until they go.
+  const RailMount = Mount.makeStream(
     "MarginRail.nav",
     { args: {}, beforeCommit: true },
     (nav: HTMLElement) =>
-      Effect.sync(() => {
-        host.mountRail(
-          nav.querySelector<HTMLElement>(":scope > .lf-margin-toolbar")!,
-          nav,
-        );
-        return Component.noop;
-      }),
+      Stream.callback<never>(() =>
+        registered(() =>
+          host.mountRail(
+            nav.querySelector<HTMLElement>(":scope > .lf-margin-toolbar")!,
+            nav,
+          ),
+        ),
+      ),
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks

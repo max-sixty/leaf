@@ -106,7 +106,7 @@ import { invalidation, readAtom } from "./base/state-atom.js";
 import { mountChrome } from "./readings/effect-root.js";
 import { afterDraw } from "./base/presentation.js";
 import { askWidget } from "./readings/widget-reveals.js";
-import { documentStage } from "./state/semantic-state.js";
+import { attachApplicationPresentation } from "./state/semantic-state.js";
 import { elementRef, strictRef } from "./lib/effect-helpers.js";
 
 export const placed = (node) => place(readAtom, node);
@@ -120,7 +120,7 @@ export const handed = (registry = documentRuntime.registry) => watch(registry.su
 export const fromMap = (registry: Map<string, number>) => registry.get("x");
 export const shadowed = (documentRuntime) => documentRuntime.registry.get("x");
 export const mounted = (el) => mountChrome(el, {});
-export const staged = () => documentStage("x", () => {});
+export const staged = () => attachApplicationPresentation("x");
 export const waited = () => afterDraw();
 export const waitedWhole = (widget) => askWidget(widget, null);
 export const askedPart = (widget) => askWidget(widget, "part");

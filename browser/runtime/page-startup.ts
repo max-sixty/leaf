@@ -107,9 +107,9 @@ export function reportStartupFailure(
     );
     try {
       if (serverClient) serverClient.reportPageError(error, "page failed to start");
-      else if (typeof reportError === "function") reportError(error);
+      else reportError(error);
     } catch {
-      if (typeof reportError === "function") reportError(error);
+      reportError(error);
     }
     applicationState.setReach({ reach: "broken" });
   });

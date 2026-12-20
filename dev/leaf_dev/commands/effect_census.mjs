@@ -48,11 +48,6 @@ const OPEN_EVENTS = new Set([
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
-const STAGES = new Set([
-  "documentStage",
-  "presentDocument",
-  "attachApplicationPresentation",
-]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
 const REF_ESCAPES = new Set(["strictRef", "elementRef", "callbackRef"]);
 const MOUNTS = /^Mount\.make(Stream)?$/;
@@ -318,7 +313,6 @@ for (const file of modules) {
       : node.callee.type === "Identifier"
         ? calleeName
         : null;
-    const receiver = member ? node.callee.object : null;
     if (name === "mountChrome" && !member) add("chrome-root", node);
     else if (
       DRAW_WAITS.has(name) ||
@@ -331,11 +325,7 @@ for (const file of modules) {
       add("draw-wait", node);
     else if (calleeName === "Scope.makeUnsafe" || RUNS.test(calleeName))
       add("hand-runtime", node);
-    else if (
-      STAGES.has(name) ||
-      (name === "stage" && receiver && canonical(receiver) === "documentPass")
-    )
-      add("stage", node);
+    else if (name === "attachApplicationPresentation") add("stage", node);
     else if (
       !member &&
       REF_ESCAPES.has(name) &&

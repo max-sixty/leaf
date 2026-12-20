@@ -13,7 +13,12 @@
  * ranked `BlockWrapper` box instead.
  */
 import { hangColumns } from "../../lib/syntax-tokens.js";
-import { formulaElement, formulasReady, loadFormulas } from "../../lib/formulas.js";
+import {
+  formulaElement,
+  formulasReady,
+  hasFormulaClass,
+  loadFormulas,
+} from "../../lib/formulas.js";
 import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
@@ -322,9 +327,7 @@ export function createFieldPreview(
   const validFormulas = new Map                 ();
   const isInlineFormula = (token                    ) =>
     token.type === "code_inline" &&
-    String(token.attrGet("class") ?? "")
-      .split(/\s+/)
-      .includes("language-math");
+    hasFormulaClass(String(token.attrGet("class") ?? ""));
   const isDisplayFormula = (token                    ) =>
     token.type === "fence" && token.info.trim().split(/\s+/)[0] === "math";
 

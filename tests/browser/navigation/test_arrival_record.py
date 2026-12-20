@@ -500,32 +500,29 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
     assert abs(lead.evaluate("el => el.getBoundingClientRect().top") - top) <= 40
 
 
-# A page whose margin holds a suggestion's Accept and a thread's marker, far enough down
+# A page whose margin holds a suggestion's Accept and threads' markers, far enough down
 # that the window reads from them: a control stands before and after them in the page,
 # so Tab tells where the page's reading place leaves the user.
+SUGGESTED = """<lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion>"""
 FILLER_ABOVE = "".join(f"<p>Earlier note {n}.</p>" for n in range(30))
 MARGIN_PAGE = leaf_page(
     "Margin controls",
     f"""<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>{FILLER_ABOVE}
-<p id="lead">The camera survey found two dead zones.
-  <lf-suggestion id="sug-refill">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
-  </lf-suggestion></p>
-<p id="fence">The feeders stand along the north fence.</p>
+<p id="lead">The camera survey found two dead zones. {SUGGESTED}</p>
+<p id="fence">The north fence holds the feeders, and the south fence the baths.</p>
 <button id="next-stop">Next</button>{FILLER}""",
 )
-SUGGESTED = MARGIN_PAGE[
-    MARGIN_PAGE.index("<lf-suggestion") : MARGIN_PAGE.index("</lf-suggestion>")
-    + len("</lf-suggestion>")
-]
 
 
-def margin_page(serve, browser, thread):
-    """MARGIN_PAGE, live, with a user's thread on the element `thread` names, read from
-    `#lead` at the window's top."""
+def margin_page(serve, browser, *anchors):
+    """MARGIN_PAGE, live, with a user's thread on each anchor, read from `#lead` at the
+    window's top."""
     url = live_url(serve(MARGIN_PAGE))
-    panel_comment(serve.page_dir, "Why here?", {"element": thread})
+    for anchor in anchors:
+        panel_comment(serve.page_dir, "Why here?", anchor)
     page = open_page(browser, url)
     page.locator("#lead").evaluate(
         "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
@@ -539,15 +536,24 @@ def margin_page(serve, browser, thread):
 def test_a_revision_that_reloads_keeps_the_user_on_a_margin_control(
     request, serve, engine, control
 ):
-    """A user on a control the margin draws for a page element, a suggestion's Accept or
-    a thread's marker, stands on it again after a revision that reloads the page."""
-    page = margin_page(serve, request.getfixturevalue(engine), "fence")
-    on = (
-        margin_control(page, suggestion_owner("sug-refill"), "accept")
-        if control == "accept"
-        else page.locator('[data-lf-margin-for="fence"] .lf-margin-marker')
+    """A user on a control the margin draws for a page element stands on it again after
+    a revision that reloads the page: a suggestion's Accept, or the marker of the second
+    of two threads on passages of one paragraph, which stand in rows of their own."""
+    page = margin_page(
+        serve,
+        request.getfixturevalue(engine),
+        {"element": "fence", "quote": "north fence"},
+        {"element": "fence", "quote": "south fence"},
     )
-    on.focus()
+    markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker')
+    if control == "accept":
+        on = margin_control(page, suggestion_owner("sug-refill"), "accept")
+        on.focus()
+    else:
+        expect(markers).to_have_count(2)
+        markers.first.focus()
+        page.keyboard.press("ArrowDown")
+        on = markers.nth(1)
     expect(on).to_be_focused()
     revise(page, serve, MARGIN_PAGE, "margin control")
     wait_for_revision(page, 2)
@@ -562,7 +568,7 @@ def test_a_reload_lands_a_user_whose_margin_control_it_no_longer_shows_at_the_re
     user on again, because it removed the control's target or because the control is a
     thread's option behind More, which a reload folds, the user lands where any focus the
     page no longer draws lands: on nothing, with Tab going on from the place they read."""
-    page = margin_page(serve, browser, "sug-refill")
+    page = margin_page(serve, browser, {"element": "sug-refill"})
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="sug-refill"]')
     if gone == "target":
         on = margin_control(page, suggestion_owner("sug-refill"), "accept")

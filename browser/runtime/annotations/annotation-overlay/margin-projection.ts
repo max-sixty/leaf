@@ -202,14 +202,16 @@ import type { UserIntent } from "../../dom/user-intent.js";
 
 type PreviewDependencies = Parameters<typeof createMarginCard>[0];
 type ShowPreview = ReturnType<typeof createMarginCard>["show"];
-type SavedFocus =
-  | { kind: "entry"; key: string | undefined; owner: string | null }
-  | { kind: "preview"; key: FocusKey | null };
+type SavedEntry = { key: string | undefined; owner: string | null };
 type SavedPreview = { thread: string; accompanies: boolean };
+// An open card a revision installed in place carries across (`captureCurrentLocation`):
+// its entry's key, its thread and whether it accompanied its target, and whether the
+// user was in it and where, by the key history names it by.
 type MarginLocation = {
   entry: string;
-  preview: SavedPreview | null;
-  focus: SavedFocus | null;
+  preview: SavedPreview;
+  inCard: boolean;
+  focus: FocusKey | null;
 };
 // A row the rail drew, with the entry it last registered for and that entry's target,
 // which the row keeps until it goes, after its entry may have left the inventory.
@@ -1730,83 +1732,50 @@ export function createMarginProjection({
     if (under(node, preview())) return targetFor(card.selection(get)?.entry);
     return null;
   });
-  // A live revision may replace the browser document, and DOM identity cannot carry a
-  // user in margin chrome across that. Carry the target and margin-entry keys
-  // instead; this owner alone can revalidate those keys against the new projection. An
-  // open card's thread opens again where any thread opens (records/thread/destination.js),
-  // which takes the card only while the arriving revision draws its passage. A card
-  // that accompanied the target the user was on, with the user outside the card,
-  // comes back only beside that target's marker (`openInlineThread`, `unfold: false`).
-  // A reply being written in the card carries its thread back itself (features/version.js,
-  // `restoreEditingContinuity`), so the card is left to it.
-  const savedEntry = (control: Element) => ({
-    kind: "entry" as const,
+  // The entry a margin control stands for, by its contribution's key and owner, which a
+  // redrawn row finds it again by (`restoreEntryFocus`).
+  const savedEntry = (control: Element): SavedEntry => ({
     key: contributionEntryRecord(control).key,
     owner: contributionEntryRecord(control).owner ?? null,
   });
-  function captureCurrentLocation() {
+  // An open card across a revision installed in place, which keeps the margin's chrome
+  // and the rows' controls, so the rail puts back a user its draw dropped
+  // (margin-rail.js, `Restore`): the card's thread opens again where any thread opens
+  // (records/thread/destination.js) where the revision took the card's place, as when it
+  // hid the passage in a closed tab, with a user who was in the card in it, by the key
+  // history names it by (records/carry.js). A card that accompanied the target the user
+  // was on, with the user outside the card, comes back only beside that target's marker
+  // (`openInlineThread`, `unfold: false`). A reply being written in the card carries its
+  // thread back itself (features/version-continuity.js, `restoreEditingContinuity`), so
+  // the card is left to it.
+  function captureCurrentLocation(): MarginLocation | null {
     const active = focused(readAtom);
-    const row = rowOf(active);
-    const control = active?.closest(".lf-margin-entry");
     const selected = card.selection(readAtom);
-    const entry = selected?.entry ?? row?.entry;
-    if (!entry) return null;
-    const currentLocation: MarginLocation = {
-      entry: entry.key,
-      preview:
-        selected && previewOpen() && !card.replying()
-          ? {
-              thread: selected.item.id,
-              accompanies: selected.intent.accompanies,
-            }
-          : null,
-      // Where the user is in the card, by the key history names it by (records/carry.js).
-      focus: under(active, preview())
-        ? { kind: "preview", key: focusKey(active) }
-        : control && row?.element.contains(control)
-          ? savedEntry(control)
-          : null,
+    if (!selected || !previewOpen() || card.replying()) return null;
+    const inCard = under(active, preview());
+    return {
+      entry: selected.entry.key,
+      preview: { thread: selected.item.id, accompanies: selected.intent.accompanies },
+      inCard,
+      focus: inCard ? focusKey(active) : null,
     };
-    return currentLocation.preview || currentLocation.focus?.kind === "entry"
-      ? currentLocation
-      : null;
   }
 
   async function restoreCurrentLocation(
     currentLocation: MarginLocation | null,
     intent: UserIntent = retainUserIntent(),
   ): Promise<boolean> {
-    if (!currentLocation || typeof currentLocation.entry !== "string" || !intent())
-      return false;
+    if (!currentLocation || !intent()) return false;
     const entries = pageInventory();
-    const entryByKey = entries.find(
-      (candidate) => candidate.key === currentLocation.entry,
-    );
-    const previewEntry =
-      (currentLocation.preview
-        ? findThreadEntry(entries, currentLocation.preview.thread)?.entry
-        : undefined) ?? entryByKey;
-    const shown =
-      currentLocation.preview && previewEntry
-        ? restoreCard(
-            previewEntry,
-            currentLocation.preview,
-            currentLocation.focus,
-            intent,
-          )
-        : false;
-    if (currentLocation.focus?.kind === "entry" && entryByKey) {
-      const focusedEntry = restoreEntryFocus(entryByKey, currentLocation.focus, intent);
-      await shown;
-      return focusedEntry;
-    }
-    return await shown;
+    const entry =
+      findThreadEntry(entries, currentLocation.preview.thread)?.entry ??
+      entries.find((candidate) => candidate.key === currentLocation.entry);
+    return entry ? await restoreCard(entry, currentLocation, intent) : false;
   }
 
   function restoreCard(
     entry: Entry,
-    { thread, accompanies }: SavedPreview,
-    focus: SavedFocus | null,
+    { preview: { thread, accompanies }, inCard, focus }: MarginLocation,
     intent: UserIntent,
   ): boolean | Promise<boolean> {
     const items = threadReading(entry)?.items ?? [];
@@ -1819,7 +1788,6 @@ export function createMarginProjection({
     const kept = selected !== null && selected.threadId === id;
     if (kept && card.hasPlacement()) return true;
     if (kept) card.close();
-    const inCard = focus?.kind === "preview";
     if (accompanies && !inCard)
       return Boolean(openInlineThread(id, { unfold: false, reader: "card" }));
     // Where the page no longer shows the passage, as when a revision closed a tab or
@@ -1836,11 +1804,10 @@ export function createMarginProjection({
       intent,
     });
     return opened.then((destination) => {
-      const key = focus?.kind === "preview" ? focus.key : null;
-      if (key && destination)
+      if (focus && destination)
         intent.handoff(() =>
           focusByKey(
-            key,
+            focus,
             () => destination,
             (named) => named !== destination && intent(),
           ),
@@ -1852,11 +1819,7 @@ export function createMarginProjection({
   // Puts the user back on the entry `focus` names in `entry`'s row, by its contribution's
   // key and owner, now where it stands, else as the row draws it again (`landing`),
   // while the intent holds.
-  function restoreEntryFocus(
-    entry: Entry,
-    focus: Extract<SavedFocus, { kind: "entry" }>,
-    intent: UserIntent,
-  ) {
+  function restoreEntryFocus(entry: Entry, focus: SavedEntry, intent: UserIntent) {
     const control = clusterMarginEntries(rows.get(entry.key)?.element).find(
       (candidate) =>
         contributionEntryRecord(candidate).key === focus.key &&

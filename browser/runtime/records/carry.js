@@ -58,10 +58,12 @@
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  *
- * A control the margin draws for a page element is named by what its row stands for
- * (`data-lf-margin-for`) and its entry's key and owner (`data-lf-margin-entry-key`,
- * `data-lf-margin-entry-owner`, features/contribution-controls.js, `entryAttributes`),
- * and found again as the one the margin draws for them, where it shows. The return finds
+ * A control the margin draws for a page element is named by its row's key
+ * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
+ * row standing for one element tells apart) and its entry's key and owner
+ * (`data-lf-margin-entry-key`, `data-lf-margin-entry-owner`,
+ * features/contribution-controls.js, `entryAttributes`), and found again as the one
+ * the margin draws for them, where it shows. The return finds
  * the row drawn because it runs once the page has presented (history.js,
  * `returnToRecord`), by which the margin has drawn its rows. Nothing promises that order:
  * the margin claims no presentation region, so a row drawn later finds the return gone
@@ -155,8 +157,8 @@ export function putControlState(node         , state              ) {
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
-// drawing; or a margin control by `margin`, what its row stands for, and `entry` and
-// `owner`, its entry's key and owner. `at` is an unnamed element's place in its holder,
+// drawing; or a margin control by `margin`, its row's key, and `entry` and `owner`,
+// its entry's key and owner. `at` is an unnamed element's place in its holder,
 // and `revision` the page's as the key was read, which a place in the page needs (the
 // header).
 
@@ -234,13 +236,13 @@ export function focusKey(active                )                  {
     const named = turn === active ? {} : nameIn(turn, active);
     return withCaret({ thread, on: "message", message, ...named });
   }
-  // A margin control, by what its row stands for and its entry (the header).
+  // A margin control, by its row and its entry (the header).
   const entry = closestAcross(active, "[data-lf-margin-entry-key]");
-  const row = entry && closestAcross(entry, "[data-lf-margin-for]");
+  const row = entry && closestAcross(entry, "[data-lf-margin-row]");
   if (entry && row) {
     const owner = entry.getAttribute("data-lf-margin-entry-owner");
     return {
-      margin: row.getAttribute("data-lf-margin-for") ,
+      margin: row.getAttribute("data-lf-margin-row") ,
       entry: entry.getAttribute("data-lf-margin-entry-key") ,
       ...(owner !== null && { owner }),
     };
@@ -264,7 +266,7 @@ function focusedBy(
   drawing                                    ,
 )                 {
   if (key.margin !== undefined && key.entry !== undefined) {
-    const drawn = `[data-lf-margin-for="${CSS.escape(key.margin)}"] [data-lf-margin-entry-key="${CSS.escape(key.entry)}"]`;
+    const drawn = `[data-lf-margin-row="${CSS.escape(key.margin)}"] [data-lf-margin-entry-key="${CSS.escape(key.entry)}"]`;
     return (
       [...document.querySelectorAll(drawn)].find(
         (control) =>

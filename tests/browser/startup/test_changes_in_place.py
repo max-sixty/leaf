@@ -23,10 +23,12 @@ from render_harness import (
     open_page,
     panel_field,
     resized,
+    select_words,
     show_changes,
     stamp_page,
     told,
     wait_for_revision,
+    write,
 )
 
 from leaf.log import event_log as events_model
@@ -901,3 +903,78 @@ def test_the_bar_beside_a_list_item_stands_clear_of_its_marker(browser, serve):
             f"#{target}'s bar stands off the list's start or across its marker"
         )
     assert placed["beside"], "a grid card's bar stands away from its own card"
+
+
+def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serve):
+    """A revision that arrives while the user compares versions reads the comparison
+    again without taking it down first: a user on a removal gap's stand-in that the
+    revision keeps stays on it, and the gap's bar stands throughout."""
+    url = live_url(serve(PAGE))
+    revise(serve.page_dir, ('<p id="c">Gamma stays as it was.</p>\n', ""))
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    stand_in = page.get_by_role("button", name="1 paragraph removed since v1", exact=True)
+    stand_in.focus()
+    expect(stand_in).to_be_focused()
+    page.evaluate(
+        """() => {
+          window.lfGapLost = 0;
+          new MutationObserver(() => {
+            if (!document.querySelector('.lf-change-bar[data-lf-gap]')) window.lfGapLost++;
+          }).observe(document.body, { childList: true, subtree: true });
+        }"""
+    )
+    revise(serve.page_dir, ("Alpha stays as it was.", "Alpha reads another way."))
+    wait_for_revision(page, 3)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
+    expect(stand_in).to_be_focused()
+    assert page.evaluate("window.lfGapLost") == 0, "the comparison went down"
+
+
+def test_a_comparison_asked_for_as_a_revision_arrives_reads_the_revision(
+    browser, serve
+):
+    """A comparison still loading when a revision installs marks what the revision
+    changed: the comparison reads the page as drawn once its base is in."""
+    url = live_url(serve(PAGE))
+    revise(serve.page_dir, BETA)
+    page = open_page(browser, url)
+    held = []
+    page.route("**/api/view?*", held.append)
+    compare_with(page, 1)
+    wait_for(lambda: len(held), bool, failure="the comparison asked for no base")
+    revise(serve.page_dir, DELTA)
+    wait_for_revision(page, 3)
+    page.unroute("**/api/view?*")
+    for route in held:
+        route.continue_()
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
+    assert marked_ids(page) == ["b", "d"]
+
+
+def test_words_typed_while_comparing_stay_through_a_revision(browser, serve):
+    """A revision that keeps the passage a comment box is open on installs while the
+    user compares versions, as it does when they don't: the words in the box and its
+    caret stay, and the comparison reads the revision."""
+    url = live_url(serve(PAGE))
+    revise(serve.page_dir, BETA)
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
+    select_words(page, "#a")
+    expect(page.get_by_role("group", name="Comment on the selection")).to_be_visible()
+    page.keyboard.press("c")
+    box = page.locator(".lf-response-control")
+    words = "Keep this while the page changes."
+    write(box, words)
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowRight")
+    expect(box).to_have_js_property("selectionStart", 1)
+    revise(serve.page_dir, DELTA)
+    wait_for_revision(page, 3)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", words)
+    expect(box).to_have_js_property("selectionStart", 1)
+
+

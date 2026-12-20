@@ -22,7 +22,11 @@
  * `comparisonBaseAtom` names the current base. `comparisonChanges(get, owner)` selects the
  * changes inside `owner` from the same comparison reading. Its signal advances after
  * the marked DOM and comparison selection have changed together; a pending picker
- * choice stays separate from that committed reading.
+ * choice stays separate from that committed reading. The base asked for has two
+ * writers: the user's ask (`showComparison`, `endComparison`) and a load that fails,
+ * which ends the comparison. A revision leaves the comparison standing: the comparison
+ * reads the page again once the root has drawn the revision, and its marks stand until
+ * the new reading replaces them.
  *
  * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
  * selection, page declarations, module graph and script elements permit an in-place
@@ -45,10 +49,11 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead, Layer, Stream } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import type { PresentationTicket } from "../base/presentation.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
@@ -59,12 +64,12 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
   authoredRootAtom,
   authoredRootOf,
   pageSourceAtom,
+  pageSourceDrawn,
   readPageSource,
   sourceParentsOf,
   type SourceElement,
@@ -396,16 +401,23 @@ const diffPaired = new Map<Element, number | null>();
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two revisions hold.
 const diffWordsOf: Map<Element, ComparisonWords> = new Map();
-// The comparison being loaded, from its fetches to its marks. Writing a base starts
-// loading it, and a later write interrupts the load before it, which aborts its fetches
-// and lets go of its rendering hold (`comparing`).
-const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
-  const clearComparison = () =>
+// The comparison being loaded, from its fetches to its marks: a reading of the base the
+// user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
+// (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
+// revision the root draws, reads it again, and the read before it is interrupted, which
+// aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
+// marks until the new reading replaces them (`commitDiff`). A load that fails ends the
+// comparison, so no later revision reads it again. It is an effect atom rather than an
+// `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
+// through `get` changes, so a revision could not read it again.
+const comparisonLoad = Atom.make((get) => {
+  const base = get(selectedBaseAtom);
+  if (!base) return Effect.void;
+  const drawn = get(pageSourceDrawn.atom);
+  const failed = (report: () => void) =>
     Effect.sync(() => {
-      const current = comparisonState.peek();
-      if (current.pendingBase !== null)
-        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("changes");
+      setDiff(false);
+      report();
     });
   return Effect.scoped(
     Effect.gen(function* () {
@@ -419,7 +431,7 @@ const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
         loaded.doc,
         loaded.baseAuthored,
         loaded.baseDocument,
-        readPageSource(get),
+        drawn,
       );
       commitDiff(diff);
       setDiff(true, base, null, diff.changes);
@@ -441,23 +453,14 @@ const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
     ),
     Effect.asVoid,
     Effect.catch(() =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => getService(Errors).raiseError(`${base.name} not loaded`)),
-        ),
-      ),
+      failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
     ),
     Effect.tapDefect((defect) =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => reportFault("Version comparison failed", defect)),
-        ),
-      ),
+      failed(() => reportFault("Version comparison failed", defect)),
     ),
   );
-}).pipe(Atom.keepAlive);
-const comparing = (base: ComparisonBase | null) =>
-  documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
+});
+documentRuntime.registry.mount(comparisonLoad);
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -471,13 +474,19 @@ export function servedElements() {
   return served;
 }
 
-// Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
+// Put a comparison's reading on the page in place of the one it stood on, if any: a
+// revision's comparison read again marks what the revision left marked once.
 function commitDiff({ marked, paired, words }: ReturnType<typeof diffWith>) {
+  for (const block of diffMarked)
+    if (!marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  diffMarked.clear();
   for (const block of marked) {
     keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
     diffMarked.add(block);
   }
+  diffPaired.clear();
   for (const [block, at] of paired) diffPaired.set(block, at);
+  diffWordsOf.clear();
   for (const [block, readings] of words) diffWordsOf.set(block, readings);
 }
 
@@ -552,7 +561,6 @@ function setDiff(
   changes: readonly Change[] = NO_CHANGES,
 ) {
   if (!on) {
-    comparing(null);
     if (pendingBase === null) leavePageMode("changes");
     diffWordsOf.clear();
     diffPaired.clear();
@@ -572,8 +580,8 @@ function setDiff(
   );
 }
 
-// The one way a comparison starts, from a row's Compare, from the return notice's Show
-// changes (host/since-seen.js), or from an activation putting back the one it dropped. It states a base rather than toggling
+// The one way a comparison starts, from a row's Compare or from the return notice's Show
+// changes (host/since-seen.js). It states a base rather than toggling
 // one — the toggle is each press's own reading of it. Everything touching the live page
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
@@ -588,7 +596,6 @@ export function showComparison(base: ComparisonBase) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  comparing(base);
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -712,6 +719,10 @@ export function createVersionController({
   let authoredRoot = layerRoot(document);
   const seenAssetRoots: string[] = authoredRoot ? [authoredRoot] : [];
   let cancelReloadWait: (() => void) | null = null;
+  // The revision whose source the root has yet to draw, with the region its draw holds
+  // until the root says it has (`followDrawn`).
+  let drawing: { nodes: readonly SourceNode[]; ticket: PresentationTicket } | null =
+    null;
 
   const continuity = createVersionContinuity({
     openThread,
@@ -757,8 +768,6 @@ export function createVersionController({
       .map((keep) => keep())
       .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
-    const comparedFrom = readAtom(selectedBaseAtom);
-    if (comparedFrom !== null) setDiff(false);
     const live = pageDocument();
     const outgoing = authoredSource;
     const outgoingNodes = readPageSource(readAtom);
@@ -833,16 +842,18 @@ export function createVersionController({
           doc.documentElement.getAttribute("data-lf-layout"),
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
+        // The revision's region presents once the root says it has drawn the revision's
+        // source (`drawing`).
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
+          if (pageSourceDrawn.peek() === plan.nodes) ticket.resolve(undefined);
+          else drawing = { nodes: plan.nodes, ticket };
           documentRuntime.registry.set(
             authoredRootAtom,
             authoredRootOf(doc.documentElement),
           );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
-          await afterDraw(() => {});
-          ticket.resolve(undefined);
           await ticket.ready;
           placeAgain();
         } finally {
@@ -869,7 +880,6 @@ export function createVersionController({
               void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
-          if (comparedFrom !== null) showComparison(comparedFrom);
           const widgets = readApplication().effective.widgets;
           const outgoingSource = paintedSource(outgoingNodes, widgets);
           const current = paintedSource(readPageSource(readAtom), widgets);
@@ -966,7 +976,6 @@ export function createVersionController({
       activates: () =>
         activates(
           (node) =>
-            readAtom(selectedBaseAtom) === null &&
             retains(outgoingNodes, incomingNodes, node, {
               held: authoredRoot,
               arriving: layerRoot(doc),
@@ -994,9 +1003,24 @@ export function createVersionController({
     return new Promise<never>(() => {});
   };
 
-  // The picker's commands, and its failed save's error, for as long as a live page's
-  // root stands.
-  const layer = Layer.merge(
+  // A revision's region presents as the root says it has drawn the revision's source.
+  const followDrawn = Layer.effectDiscard(
+    Atom.toStream(pageSourceDrawn.atom).pipe(
+      Stream.runForEach((drawn) =>
+        Effect.sync(() => {
+          if (drawing?.nodes !== drawn) return;
+          drawing.ticket.resolve(undefined);
+          drawing = null;
+        }),
+      ),
+      Effect.forkScoped,
+    ),
+  );
+
+  // The picker's commands, its failed save's error, and what a revision's draw waits
+  // on, for as long as a live page's root stands.
+  const layer = Layer.mergeAll(
+    followDrawn,
     holdFailedSave,
     Layer.effectDiscard(
       registered(() =>

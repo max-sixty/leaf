@@ -145,7 +145,7 @@ export const bindComparisonSelection = (selection: {
 // The closed control is a destination, not the menu's account of the working document.
 // Keep it to one stable version token (or Draft) through disclosure and comparison;
 // those states remain in the menu, class, title, and accessible name. A state arriving
-// on the poll therefore cannot resize this control and displace controls to its left.
+// with the news therefore cannot resize this control and displace controls to its left.
 // The visible label prefixes this token with Showing; comparisons keep the bare token.
 export const versionToken = (currentStamp: number | null) =>
   currentStamp === null ? "Draft" : `v${currentStamp}`;

@@ -1,6 +1,5 @@
 import type {
   ServedDraftsResponse,
-  ServedNewsResponse,
   ServedState,
 } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
@@ -389,16 +388,14 @@ describe("durable website page records", () => {
       };
       const commit = async () => {
         const publication = page("/", []);
+        const news = { reading: "r1", drafts: { store: "store-1", version: 1 } };
         for (const [path, body] of [
-          ["api/drafts", captured],
-          ["api/news", { reading: "r1", drafts: { store: "store-1", version: 1 } }],
+          ["api/drafts", JSON.stringify(captured)],
+          ["api/news", `event: news\ndata: ${JSON.stringify(news)}\n\n`],
         ] as const)
           publication.responses[path] = {
             headers,
-            chunks: await capture(
-              new TextEncoder().encode(JSON.stringify(body)),
-              blobs,
-            ),
+            chunks: await capture(new TextEncoder().encode(body), blobs),
           };
         store.publish(await stage(store, publication, blobs));
       };
@@ -415,10 +412,10 @@ describe("durable website page records", () => {
       expect(await drafts.json()).toEqual(latest);
       expect(drafts.headers.has("Content-Length")).toBe(false);
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
-      expect(await (await get("api/news"))!.json<ServedNewsResponse>()).toEqual({
-        reading: "r1",
-        drafts: { store: "store-1", version: 3 },
-      });
+      const news = { reading: "r1", drafts: { store: "store-1", version: 3 } };
+      expect(await (await get("api/news"))!.text()).toBe(
+        `event: news\ndata: ${JSON.stringify(news)}\n\n`,
+      );
       // A page whose only write is a draft has no saved document to serve, and its
       // store still restores.
       const other = reading(1, "Typed on a page never sent to");

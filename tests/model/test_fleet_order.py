@@ -124,7 +124,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         say({"kind": "read", "author": "user", "messages": reading})
 
     def changed():
-        rows = order.fetch(f"{server.origin}/?t={TOKEN}", "/api/pages")["pages"]
+        rows = next(order.pages_listings(f"{server.origin}/?t={TOKEN}"))["pages"]
         return order.changed_rows(order.read_state(fleet)["read"], rows, set())
 
     try:
@@ -195,7 +195,7 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     ]
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (pages[0], pages))
     monkeypatch.setattr(
-        order, "fetch", lambda _url, _path, after: {"reading": "r1", "pages": rows}
+        order, "pages_listings", lambda _url: iter([{"reading": "r1", "pages": rows}])
     )
     order.cmd_watch(page)
     assert capsys.readouterr().out == (

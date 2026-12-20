@@ -14,6 +14,7 @@ from in_page import tab_drafts
 from playwright.sync_api import expect
 from render_harness import (
     holding,
+    nudge,
     open_latest,
     open_page,
     panel_field,
@@ -90,11 +91,10 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
             )
             # The tab has read the state naming the newer revision.
             told(page)
-    # A second of news from the replaced server, which is where a token the tab
-    # refused would have sent it to reload.
-    for _ in range(4):
-        with page.expect_response("**/api/news*"):
-            pass
+    # News from the replaced server, which is where a token the tab refused would have
+    # sent it to reload: the tab takes in what its stream says once a stamp moves.
+    nudge(page_dir)
+    told(page)
     assert page.evaluate("performance.timeOrigin") == birth
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", words)

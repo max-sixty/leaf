@@ -174,14 +174,14 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     )
     assert not any(
         row.get("source") == "server"
-        and row["path"] in {"/api/interaction", "/api/reader", "/api/pages"}
+        and row["path"] in {"/api/interaction", "/api/reader", "/api/news"}
         and row["status"] < 400
         for row in rows
     )
     assert not any(
         row.get("source") == "client"
         and row.get("type") == "resource"
-        and row.get("path") in {"/api/news", "/api/reader", "/api/pages"}
+        and row.get("path") in {"/api/news", "/api/reader"}
         for row in rows
     )
 

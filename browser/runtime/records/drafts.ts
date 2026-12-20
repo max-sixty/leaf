@@ -28,10 +28,11 @@
    user moving to another tab or device. This document holds its copy of each
    (`draftCache`), which every box here reads and writes at once, and the copy goes on
    to the server behind the keystroke (`writeDraft`); a page going away sends what is
-   still waiting, and a reload of its tab starts from its copy of it. Words typed while
-   the server is out of reach stay in the tab until a look reaches it again, and
-   leaving the page before then asks first (`beforeunload`), as it does over a
-   comment's drawing. The server's store names itself, and within
+   still waiting, and a reload of its tab starts from its copy of it. Words a write
+   didn't land, as while the server is out of reach, stay in the tab and go again
+   whenever the page's news arrives and at each tick of its clock (`sendWaiting`,
+   host/state-feed.js), and leaving the page before they land asks first
+   (`beforeunload`), as it does over a comment's drawing. The server's store names itself, and within
    one store nothing this document heard goes back (`drafts.py`). A store that
    replaced the one this document heard from, as a new leaf.page release starts one,
    gets this document's words: alone where it holds nothing for their draft, and
@@ -40,10 +41,10 @@
    has no server, so its drafts last as long as its tab. No failed write disables the
    live Send or Save action.
 
-   Another tab or device hears a draft change through the look that tells it of the
-   log: the look's `drafts` version moves, and the tab reads `/api/drafts`
+   Another tab or device hears a draft change through the news that tells it of the
+   log: the news's `drafts` version moves, and the tab reads `/api/drafts`
    (`hearDrafts`). A served document arrives with the drafts it was served with
-   (`lf-drafts`), so a box opens on its words before any look.
+   (`lf-drafts`), so a box opens on its words before any news.
 
    A draft generation has an attempt, its text and any payload. A reply the draft
    holds carries its own attempt (`heldAttempt`), which a settlement carries with
@@ -76,7 +77,7 @@
    joined generation to record which generations it drew from. Words written over a generation another tab
    sent start the draft again, since they are newer than anything sent. The
    log answers which generations were sent, so the server settles one at its first
-   reading after the event, which every tab hears at its next look, and turns a write
+   reading after the event, which every tab hears in its news, and turns a write
    of it that arrives later into its settlement (`drafts.py`).
 
    Settlement is generation-specific. `activeDraftRecord` filters settled records and
@@ -136,7 +137,7 @@ import type {
   ServedDraft,
   ServedDraftWriteResponse,
   ServedDraftsResponse,
-  ServedNewsResponse,
+  ServedNewsEvent,
 } from "../../types/contract.js";
 import type { Caret } from "../base/held-place.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
@@ -162,7 +163,7 @@ type SettledDraft = {
 type DraftRecord = ActiveDraft | SettledDraft;
 type DraftsReading = ServedDraftsResponse;
 type DraftWriteResponse = ServedDraftWriteResponse;
-type DraftsNews = ServedNewsResponse["drafts"];
+type DraftsNews = ServedNewsEvent["drafts"];
 type DraftCopy = {
   record: DraftRecord;
   stored: string | null;
@@ -415,12 +416,13 @@ class DraftTransferError extends Schema.TaggedError<
 export type DraftsService = Readonly<{
   readDrafts: () => void;
   hearDrafts: (news: DraftsNews) => void;
+  sendWaiting: () => void;
   writeDraft: (ctx: string) => void;
 }>;
 
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
-// heard none until its first look.
+// heard none until its news first arrives.
 let heard: { store: string | null; version: number } = { store: null, version: 0 };
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
@@ -605,10 +607,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         for (const ctx of draftCache.keys()) writeDraftInLayer(ctx);
       }
 
-      // What a look at the server heard of the drafts: their store and its version, which
-      // moves with every write. Another store, or a later version of this one, is read
-      // again, though a store at version 0 holds no drafts to read. A look that reaches the
-      // server also sends on the words waiting for it.
+      // What the news says of the drafts: their store and its version, which moves with
+      // every write. Another store, or a later version of this one, is read again,
+      // though a store at version 0 holds no drafts to read. News that reaches the page
+      // also sends on the words waiting for the server.
       const hearDraftsInLayer = ({ store, version }: DraftsNews) => {
         flushWaiting();
         if (store === heard.store && version <= heard.version) return;
@@ -671,7 +673,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // The drafts start from the copies the page this tab reloaded left waiting
       // (`takeWaitingDrafts`), then those the document was served with (`lf-drafts`), heard
       // as any reading is (`hearReading`). A document served without them, as a release's
-      // or an export's, hears them at its first look, or has none.
+      // or an export's, hears them in its first news, or has none.
       takeWaitingDrafts(registry.get(waitingDrafts));
       registry.set(waitingDrafts, undefined);
       const served = document.getElementById("lf-drafts")?.textContent;
@@ -688,6 +690,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       return {
         readDrafts: readDraftsInLayer,
         hearDrafts: hearDraftsInLayer,
+        sendWaiting: flushWaiting,
         writeDraft: writeDraftInLayer,
       };
     }),
@@ -742,7 +745,7 @@ function heardWrite(
     return;
   }
   // A write that was the only change since the reading this document took leaves it
-  // holding the next one, which a look need not read again.
+  // holding the next one, which its news need not have it read again.
   if (written && store === heard.store && version === heard.version + 1)
     heard = { store, version };
   // A late write of sent or discarded words settles this copy unless it was edited

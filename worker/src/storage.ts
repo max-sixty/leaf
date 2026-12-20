@@ -15,8 +15,8 @@
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
- * or `api/news` answer is served with the stored drafts in place of those it was
- * captured with. Each drafts store is kept under the `format` of the drafts record it
+ * answer, or the one news event a saved `api/news` stream says, is served with the
+ * stored drafts in place of those it was captured with. Each drafts store is kept under the `format` of the drafts record it
  * was written at (the manifest's `drafts_format`), and a release reads and replaces
  * only the stores at its own format, as a local Leaf reads only the
  * `drafts@<since>.json` of its own shape (`state.Record`). So a release whose Leaf
@@ -54,11 +54,12 @@
  * (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`).
  */
 
+import * as Sse from "effect/encoding/Sse";
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type {
   ServedDraftsResponse,
-  ServedNewsResponse,
+  ServedNewsEvent,
   ServedState,
 } from "../../browser/types/contract.js";
 import { hex, type SiteManifest } from "./routing";
@@ -489,9 +490,19 @@ export class PageStore {
     }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
-      const news = (await new Response(body).json()) as ServedNewsResponse;
+      // A captured page's news stream says its one reading and ends (`news.py`), so the
+      // tab hears it and asks again a tick later.
+      const said: Sse.Event[] = [];
+      Sse.makeParser((each) => {
+        if (each._tag === "Event") said.push(each);
+      }).feed(await new Response(body).text());
+      const event = said.find((each) => each.event === "news");
+      if (event === undefined) throw new Error("a saved news stream said no news");
+      const news = JSON.parse(event.data) as ServedNewsEvent;
       news.drafts = { store: drafts.store, version: drafts.version };
-      return Response.json(news, { headers });
+      return new Response(Sse.encoder.write({ ...event, data: JSON.stringify(news) }), {
+        headers,
+      });
     }
     if (path === "api/state" || path.startsWith("api/state?")) {
       const state = (await new Response(body).json()) as ServedState;

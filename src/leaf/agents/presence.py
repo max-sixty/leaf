@@ -62,8 +62,8 @@ class _Neighbors:
 
 
 def neighbor_reading(page_dir: Path) -> list:
-    """The page's reading of its neighbours (`other_pages`), which `/api/pages`
-    answers beside its `pages_reading`. Nothing the page's own state
+    """The page's reading of its neighbours (`other_pages`), which a `pages` event
+    of the news stream sends beside its `pages_reading` (`serving/news.py`). Nothing the page's own state
     or reading holds takes it, so a neighbour's change moves only this list, and a
     tab reads this page's state again for its own changes alone.
 
@@ -83,9 +83,8 @@ def neighbor_reading(page_dir: Path) -> list:
 
 
 def pages_reading(pages: list) -> str:
-    """The token naming a list of other pages (`neighbor_reading`), which `/api/pages`
-    answers beside the list and a tab names back to wait for the next
-    (`http_routes.pages_route`)."""
+    """The token naming a list of other pages (`neighbor_reading`), which a `pages`
+    event of the news stream sends beside the list (`serving/news.py`)."""
     return hashlib.sha256(
         json.dumps(pages, sort_keys=True, default=str).encode()
     ).hexdigest()[:8]

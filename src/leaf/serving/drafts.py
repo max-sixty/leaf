@@ -3,8 +3,8 @@
 A draft is what the user typed or drew into a message box and hasn't sent: a comment,
 a reply, a rewrite or a widget's edit (`browser/runtime/records/drafts.js` names each by its
 context). The page's server keeps one record of each, so a draft written in one tab
-or on one device stands in every other, which they hear through the same freshness
-look that tells them of the log (`/api/news`'s `drafts`, then `/api/drafts`). Drafts
+or on one device stands in every other, which they hear through the same news that
+tells them of the log (the `drafts` of `news.py`'s events, then `/api/drafts`). Drafts
 are neither events nor state: nothing here enters the log, a reading of the page or
 what the agent reads, because sending is when the user says them.
 

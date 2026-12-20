@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from interact_support import serving
 from playwright.sync_api import expect
-from render_harness import leaf_page
+from render_harness import _traffic, leaf_page
 
 from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
@@ -17,9 +17,10 @@ FLEET = (
 )
 
 
-def test_another_pages_listing_reaches_the_reader_with_no_news_look(browser, serve):
-    """A page that starts serving reaches `<lf-fleet>`'s list while every news look
-    the reading page makes goes unanswered: the list's own request carries it."""
+def test_another_pages_listing_reaches_the_reader_on_its_news(browser, serve):
+    """A page that starts serving reaches `<lf-fleet>`'s list on the news stream of the
+    page reading it, and the reading page asks for none of its own state: another
+    page's change moves only the list."""
     arrived_url = serve(
         leaf_page("Arrived elsewhere", "<h1>Arrived elsewhere</h1><p>Words.</p>")
     )
@@ -31,12 +32,10 @@ def test_another_pages_listing_reaches_the_reader_with_no_news_look(browser, ser
     wait_until_ready(page)
     expect(page.locator("lf-fleet")).not_to_contain_text("Arrived elsewhere")
 
-    unanswered = []
-    page.route("**/api/news*", unanswered.append)
-    with page.expect_request("**/api/news*"):
-        pass
+    asked = _traffic(page).asked
     serving(arrived, port)
     PageListingPublisher(arrived, "fixture-server").refresh()
 
     expect(page.locator("lf-fleet")).to_contain_text("Arrived elsewhere")
-    assert unanswered, "a news look was answered"
+    # News of the page's own reading would come on the stream before the list.
+    assert _traffic(page).asked == asked, "another page's listing moved this page"

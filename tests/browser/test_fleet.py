@@ -3,10 +3,10 @@ reload or a copied address comes back to it; the rail's keys go on working from 
 the user picked; a Sweep steps through what waits on the user across pages, opening
 each at its question; and a row's End session asks Fleet's agent to end its session.
 
-The test answers the page's first request for the machine's pages with fixture pages,
-each framed as a blank document, and holds each later request, as the server holds one
-until the list changes (`http_routes.pages_route`)."""
+The test answers each news stream that asks for the machine's pages with fixture pages,
+each framed as a blank document, as one `pages` event (`serving/news.py`)."""
 
+import json
 import re
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -60,17 +60,21 @@ def _listed(origin, key, title, *, questions=(), **activity):
 
 
 def _listing(browser, pages):
-    """A tab whose Fleet reads `pages` as the machine's other live pages."""
+    """A tab whose Fleet reads `pages` as the machine's other live pages. The stream
+    ends after the list, and the page asks again a tick later and hears the same list,
+    which changes nothing."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    held = []
+    listing = json.dumps({"reading": "fixture", "pages": pages})
 
-    def listing(route):
-        if "after=fixture" in route.request.url:
-            held.append(route)
-        else:
-            route.fulfill(json={"reading": "fixture", "pages": pages})
+    def news(route):
+        if "pages=1" not in route.request.url:
+            route.continue_()
+            return
+        route.fulfill(
+            body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
+        )
 
-    page.route("**/api/pages*", listing)
+    page.route("**/api/news*", news)
     page.route(
         "**/fleet-fixture/**",
         lambda route: route.fulfill(

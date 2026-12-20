@@ -16,8 +16,8 @@ the read that wake prompts finds nothing moved for an entry rewritten in place.
 A served reading names one served view of a page: the page's file stamp
 (`page_reading`, or a snapshot's own) followed by a fingerprint of who is present
 (`presence.presence_fingerprint`), which moves on its own clock. `/api/state` answers
-with one, finite `/api/news` reads name one without rebuilding state, and the browser
-compares them whole. `join_reading` builds that form; nothing else spells it. Only the
+with one, the news stream names one without rebuilding state (`news.py`), and the
+browser compares them whole. `join_reading` builds that form; nothing else spells it. Only the
 page's own inputs move it: the machine's other pages have a reading of their own
 (`presence.pages_reading`).
 """

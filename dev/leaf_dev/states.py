@@ -3911,8 +3911,8 @@ def deck_card_by_keyboard(page: Page) -> None:
 
 
 def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
-    """One row of a fixture listing of Fleet's other live pages, as `/api/pages` serves
-    it, framed as a blank document (`serve_fleet_listing`)."""
+    """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
+    the news stream sends it, framed as a blank document (`serve_fleet_listing`)."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
@@ -3953,18 +3953,21 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
 
 def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
-    answers the page's first request for the list and holds each later one, as the
-    server holds a request until the list changes (host/live-pages.js)."""
+    answers each news stream that asks for the list with that list alone, as one
+    `pages` event (`serving/news.py`). The stream ends there, and the page asks again
+    a tick later and hears the same list, which changes nothing (host/live-pages.js)."""
+    listing = json.dumps({"reading": "fixture", "pages": pages})
 
-    held = []
+    def news(route):
+        if "pages=1" not in route.request.url:
+            route.continue_()
+            return
+        route.fulfill(
+            body=f"event: pages\ndata: {listing}\n\n",
+            content_type="text/event-stream",
+        )
 
-    def listing(route):
-        if "after=fixture" in route.request.url:
-            held.append(route)
-        else:
-            route.fulfill(json={"reading": "fixture", "pages": pages})
-
-    page.route("**/api/pages*", listing)
+    page.route("**/api/news*", news)
     page.route(
         "**/fleet-listing/**",
         lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),

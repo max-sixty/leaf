@@ -1,8 +1,8 @@
-"""How a page keeps its state current: freshness reads, hidden pages, coalesced
+"""How a page keeps its state current: its news stream, hidden pages, coalesced
 state reads and what ends one, offline authored state and recovery, and reloads."""
 
 import re
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import pytest
 from in_page import startup_freshness
@@ -11,6 +11,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     declare_work,
+    news,
     record_claim,
 )
 from playwright.sync_api import expect
@@ -30,6 +31,7 @@ from render_harness import (
     open_threads,
     panel_field,
     refuse,
+    sending,
     told,
     watched,
     write,
@@ -44,32 +46,65 @@ pytestmark = pytest.mark.shifts_unsurveyed
 OFFLINE = re.compile(r"^Lost the connection")
 
 
-# Counts, in the page, each freshness look and each state read it asks, and each look
-# that has ended, answered or canceled, so a count is current when an ordered event has
-# come and gone: Playwright hands a request or a route to Python on its own schedule,
-# after the page's call.
+# Counts, in the page, each news stream and each state read it asks, keeps a record of
+# each stream, whether the page ended it, and each reading a stream says as its bytes
+# arrive: Playwright hands a request or a route to Python on its own schedule, after
+# the page's call, and can't hand over a stream that never ends.
 COUNT_ASKS = """
-window.__lfAsked = {news: 0, newsEnded: 0, state: 0};
+window.__lfAsked = {news: 0, state: 0, streams: [], heard: []};
 const nativeFetch = window.fetch.bind(window);
-window.fetch = (...args) => {
+window.fetch = async (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
   if (url.includes("api/state")) window.__lfAsked.state += 1;
   if (!url.includes("api/news")) return nativeFetch(...args);
   window.__lfAsked.news += 1;
-  const asked = nativeFetch(...args);
-  asked.finally(() => { window.__lfAsked.newsEnded += 1; }).catch(() => {});
-  return asked;
+  const stream = {ended: false};
+  window.__lfAsked.streams.push(stream);
+  const response = await nativeFetch(...args);
+  if (!response.body) return response;
+  const source = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  const body = new ReadableStream({
+    async pull(controller) {
+      const {done, value} = await source.read();
+      if (done) return controller.close();
+      text += decoder.decode(value, {stream: true});
+      const events = text.split("\\n\\n");
+      text = events.pop();
+      for (const event of events)
+        for (const said of event.matchAll(/"reading":"([^"]+)"/g))
+          window.__lfAsked.heard.push(said[1]);
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      stream.ended = true;
+      return source.cancel(reason);
+    },
+  });
+  return new Response(body, response);
 };
 """
 
 
-def looked_since(page):
-    """Wait until the page has handled a freshness look asked after this call.
+def heard(page):
+    """Wait until the page's news stream has said the reading its server names now,
+    and the page's clock has come round since, so the page has handled it."""
+    origin = urlsplit(page.url)
+    reading = news(f"{origin.scheme}://{origin.netloc}")["news"]["reading"]
+    page.wait_for_function("r => window.__lfAsked.heard.includes(r)", arg=reading)
+    ran_its_clock(page)
 
-    The page asks each look only once it has handled the one before, so the second look
-    asked after this call starts once the first has been handled."""
-    since = page.evaluate("window.__lfAsked.news")
-    page.wait_for_function("since => window.__lfAsked.news >= since + 2", arg=since)
+
+# Hides or shows the page, as the platform does for a tab in the background: Chromium's
+# headless shell can't, since all its tabs report visible.
+SHOW = """visibility => {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
 
 
 # The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
@@ -78,26 +113,25 @@ TICK_MS = 2000
 
 
 def ran_its_clock(page):
-    """Wait until the page's shared clock has come round, and every look it had due.
+    """Wait until the page's shared clock has come round.
 
     A timer the page sets now, for longer than one round of the clock, fires after each
     timer that falls due before it, since the page runs its timers in deadline order:
-    the clock's next round and any freshness look still scheduled come first, however
-    slowly the machine runs them."""
+    the clock's next round comes first, however slowly the machine runs it."""
     page.evaluate(
         "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
     )
 
 
-def test_a_quiet_page_reads_only_freshness_and_hears_changes(browser, serve):
-    """Quiet freshness looks do not rebuild state; an external append does."""
+def test_a_quiet_page_asks_nothing_and_hears_changes_on_its_news(browser, serve):
+    """A quiet page holds one news stream and asks nothing more; an external append
+    reaches it through the stream."""
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS)
     open_threads(page)
     asked = _traffic(page).asked
-    # A round of the clock, and a look handled after it.
     ran_its_clock(page)
-    looked_since(page)
     assert _traffic(page).asked == asked, "a quiet page asked for state on a timer"
+    assert page.evaluate("window.__lfAsked.news") == 1, "a quiet page asked news again"
 
     append_carried_log_record(
         serve.page_dir,
@@ -109,6 +143,29 @@ def test_a_quiet_page_reads_only_freshness_and_hears_changes(browser, serve):
     expect_preview_words(notice, "1 new thread")
     notice.click()
     expect(page.locator(".lf-fp-thread", has_text="News.")).to_have_count(1)
+
+
+def test_a_gesture_s_own_news_asks_for_no_state_its_answer_brings(browser, serve):
+    """The news of a write this tab made can arrive before the write's answer, which
+    carries the reading the news names, so the page waits for the answer rather than
+    reading state again."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A pick",
+                '<h1>A pick</h1><lf-group id="ask" label="Which?"><h2>Which?</h2>'
+                '<lf-options id="options"><lf-option id="one">First</lf-option>'
+                '<lf-option id="two">Second</lf-option></lf-options></lf-group>',
+            )
+        ),
+        init_script=COUNT_ASKS,
+    )
+    asked = _traffic(page).asked
+    with sending(page, "the pick"):
+        page.locator("#two").click()
+    heard(page)
+    assert _traffic(page).asked == asked, "the page read again the state its pick brought"
 
 
 def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):
@@ -133,25 +190,19 @@ def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):
         "el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]"
     )
     page.evaluate("window.__originalDocument = true")
-    reading = page.locator("body").get_attribute("data-lf-reading")
-    # A poll already in flight can finish after the route is registered without
-    # passing through it. Read the response that actually identifies the new server.
+    # The page hears the new server on the next answer it takes, the state read the
+    # news of a moved stamp asks for.
     with page.expect_response(
         lambda response: (
-            response.url.endswith("/api/news")
+            urlparse(response.url).path == "/api/state"
             and response.headers.get("leaf-server") == "replacement-server"
         ),
-    ) as restarted:
+    ):
         serve.httpd.server_id = "replacement-server"
-    assert restarted.value.json()["reading"] == reading
-    # The page asks its next look only once it has handled the one that heard the new
-    # server, so a reload it decided on is under way by then; a document it reloaded
-    # into ends the wait at once.
-    since = page.evaluate("window.__lfAsked.news")
-    page.wait_for_function(
-        "since => !window.__originalDocument || window.__lfAsked.news >= since + 2",
-        arg=since,
-    )
+        nudge(serve.page_dir)
+    # The page takes the answer in only on the document that asked for it, so a
+    # reload it decided on is under way by then.
+    told(page)
     assert page.evaluate("window.__originalDocument === true")
     expect(editor).to_be_focused()
     assert (
@@ -161,47 +212,27 @@ def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):
     expect(editor).to_have_js_property("value", "An unfinished durable draft")
 
 
-def test_a_hidden_page_stops_its_freshness_reads_until_it_is_visible(browser, serve):
-    """Hidden documents stop attention checks; visibility immediately catches up.
-
-    The overridden platform reading is the lifecycle input Chromium's headless
-    shell cannot otherwise produce: all its tabs report visible.
-    """
+def test_a_hidden_page_ends_its_news_stream_until_it_is_visible(browser, serve):
+    """A hidden document ends its news stream; shown, it opens another and catches up."""
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS)
+    page.wait_for_function("() => window.__lfAsked.news === 1")
     asked = _traffic(page).asked
 
-    looks = page.evaluate(
-        """() => {
-          window.__lfTestVisibility = 'hidden';
-          Object.defineProperty(document, 'visibilityState', {
-            configurable: true,
-            get: () => window.__lfTestVisibility,
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-          return window.__lfAsked.news;
-        }"""
-    )
-    # Once the look hiding canceled has ended, news arrives while the tab is hidden.
-    page.wait_for_function("() => window.__lfAsked.newsEnded === window.__lfAsked.news")
+    page.evaluate(SHOW, "hidden")
+    page.wait_for_function("() => window.__lfAsked.streams.at(-1).ended")
     append_carried_log_record(
         serve.page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "While away."},
     )
-    # A look the page failed to cancel was due before the clock's next round, which
-    # would also ask for the news it missed.
+    # The clock's next round would ask for news a hidden page had heard.
     ran_its_clock(page)
-    assert page.evaluate("window.__lfAsked.news") == looks, (
-        "a hidden page still looked for news"
+    assert page.evaluate("window.__lfAsked.news") == 1, (
+        "a hidden page opened another news stream"
     )
-    assert _traffic(page).asked == asked, "a hidden page still polled for state"
+    assert _traffic(page).asked == asked, "a hidden page still asked for state"
 
     with page.expect_request("**/api/news"):
-        page.evaluate(
-            """() => {
-              window.__lfTestVisibility = 'visible';
-              document.dispatchEvent(new Event('visibilitychange'));
-            }"""
-        )
+        page.evaluate(SHOW, "visible")
     told(page)
     assert _traffic(page).asked == asked + 1
     open_threads(page)
@@ -215,7 +246,7 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
 
     The state read sees the lease held, and once it is released the page comes back
     to the current lease. This page is unclaimed, so its wait lease is a file in the
-    page directory: taking it moves the news token, and the look asks again.
+    page directory: taking it moves the news token, and the page asks again.
     """
     url = live_url(serve(LONG_PAGE))
     lease_path = waiter_lease_path(serve.page_dir, None)
@@ -223,8 +254,8 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
     with take_wait_lease(lease_path) as lease:
         page = open_page(browser, url, init_script=COUNT_ASKS)
         assert startup_freshness.listening(page) is True
-        # Let the freshness reader observe the original held lease too.
-        looked_since(page)
+        # The news stream names the original held lease too, so its release is news.
+        heard(page)
         crossed = []
 
         def crossing(route):
@@ -256,12 +287,14 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
 def test_status_changes_coalesce_behind_one_state_read(browser, serve):
     """Rapid starts do not build a queue of state requests.
 
-    Freshness looks may announce several new readings while the container is still
-    answering one. They collapse into one trailing read, which takes the newest state.
+    The news may announce several new readings while the container is still answering
+    one. They collapse into one trailing read, which takes the newest state.
     """
     page = open_page(browser, serve(LONG_PAGE), init_script=COUNT_ASKS)
     d = serve.page_dir
     record_claim(d)
+    # The claim is news too, and its read comes before those the test counts.
+    told(page)
     status = panel_field(page)
 
     def declare(detail):
@@ -280,11 +313,11 @@ def test_status_changes_coalesce_behind_one_state_read(browser, serve):
     while not held:
         page.wait_for_timeout(20)
     first = held[0]
-    # An answer taken before the writes the looks hear next.
+    # An answer taken before the writes the news says next.
     older = first.fetch().json()
     declare("second")
     declare("third")
-    looked_since(page)
+    heard(page)
     assert reads() == before + 1
 
     # The news the answer doesn't name earns exactly one follow-up read, not one read
@@ -298,7 +331,7 @@ def test_status_changes_coalesce_behind_one_state_read(browser, serve):
     trailing = held[1]
     trailing.fulfill(json=trailing.fetch().json())
     expect(status).to_have_attribute("placeholder", re.compile(r"third"))
-    looked_since(page)
+    ran_its_clock(page)
     assert reads() == before + 2
 
 
@@ -354,17 +387,18 @@ window.__lfOutlast = (ms) => window.__lfBounds.reads
 """
 
 
-def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
+def test_a_state_read_waits_while_its_news_stands_and_ends_when_the_news_fails(
     browser, serve
 ):
-    """A state read waits for its answer while the server answers the page's news
-    looks, and ends as offline once a look goes unanswered.
+    """A state read waits for its answer while the page's news stream stands, and ends
+    as offline once the news fails.
 
     A container that has just run a turn can answer its next state read in seconds
     rather than milliseconds. A bound inside that spread does not delay such a read, it
     ends it: an expiry is a completed offline answer, so the page takes the container
     for gone while the answer it asked for is still on its way. A slow container still
-    answers news, so the looks, not a deadline on the read, say when the server is gone.
+    holds the news stream, so the stream, not a deadline on the read, says when the
+    server is gone.
     """
     url = serve(LONG_PAGE)
     record_claim(serve.page_dir)
@@ -380,7 +414,6 @@ def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
         assert page.evaluate("ms => window.__lfOutlast(ms)", 40_000) == [], (
             "a read the server was still answering ended on time"
         )
-        looked_since(page)
         held.pop(0).continue_()
         notice = page.locator(".lf-fp-joined .lf-thread-news")
         expect_preview_words(notice, "1 new thread")
@@ -390,7 +423,11 @@ def test_a_state_read_waits_while_news_answers_and_ends_when_a_look_fails(
             {"kind": "comment", "author": "user", "revision": 1, "text": "Gone."},
         )
         holding(page, held, 1, "the read the next news asked for")
+        # Hidden and shown again, the page asks for its news of a server that no
+        # longer answers.
         page.route("**/api/news*", refuse)
+        page.evaluate(SHOW, "hidden")
+        page.evaluate(SHOW, "visible")
         expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
 
 
@@ -497,8 +534,8 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
 
 
 def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
-    """A wake-up the page could not act on is not lost. A freshness answer says when the
-    page has moved wakes state once per changed reading, so a read that failed — refused here, a
+    """A wake-up the page could not act on is not lost. The news says when the
+    page has moved, waking state once per changed reading, so a read that failed — refused here, a
     dropped request in the world — is asked again on the page's own tick, the
     spacing a failed exchange has. Without that a page would sit under
     an offline status until something else happened to it."""
@@ -515,12 +552,12 @@ def test_a_page_whose_read_failed_asks_again_on_its_own(browser, serve):
             {"kind": "comment", "author": "user", "revision": 1, "text": "Missed."},
         )
     expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
-    # A failed answer does not turn every unchanged freshness look into another
-    # expensive state read: over eight looks the page asks at most once for each round
-    # of its clock, by the page's own time, and once more for a round under way.
+    # A failed answer does not turn into a stream of expensive state reads: over two
+    # rounds of its clock the page asks at most once for each round, by the page's own
+    # time, and once more for a round under way.
     asked, began = page.evaluate("[window.__lfAsked.state, performance.now()]")
-    for _ in range(4):
-        looked_since(page)
+    for _ in range(2):
+        ran_its_clock(page)
     reads, ended = page.evaluate("[window.__lfAsked.state, performance.now()]")
     assert reads - asked <= (ended - began) // TICK_MS + 1
     page.unroute("**/api/state*")

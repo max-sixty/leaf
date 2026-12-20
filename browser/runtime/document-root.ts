@@ -145,7 +145,6 @@ import {
   type AuthoredRoot,
 } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { livePagesLayer } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -676,20 +675,16 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
- *  the drafts and the sessions editing them (`EditorSessions`), the machine's other
- *  live pages (`livePagesLayer`), the walk of the page's words (`PageWalk`) and where
- *  its blocks stand on screen
+ *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
+ *  words (`PageWalk`) and where its blocks stand on screen
  *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
  *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(
-    Drafts.layer,
-    EditorSessions.layer,
-    PageWalk.layer,
-    livePagesLayer,
-  ).pipe(Layer.provideMerge(coreClientLayer)),
+  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(coreClientLayer),
+  ),
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,

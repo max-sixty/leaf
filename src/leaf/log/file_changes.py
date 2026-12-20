@@ -49,7 +49,9 @@ the server writes wake the page's followers.
 
 A page server is a process per page, so a subscription there would still be one
 per retained page; its maintenance keeps its liveness timers (`page_listing_publisher`,
-`server_lifetime.stop_when_service_ends`) instead.
+`server_lifetime.stop_when_service_ends`) instead. It subscribes to its page only while
+a tab follows the page's news (`serving/news.py`), and waits on that from its serving
+loop (`changed`).
 
 Native watches are rationed among every program the user runs: inotify's limits are
 per user, and macOS's fseventsd caps its streams for each process and for the whole
@@ -58,12 +60,13 @@ refuses one because a limit ran out, that directory is polled instead, and a not
 names the limit, so the process notices its changes later rather than exiting.
 """
 
+import contextlib
 import errno
 import os
 import sys
 import threading
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -140,19 +143,55 @@ def wait(marks: Iterable[tuple[FileChanges, int]], timeout: float | None) -> boo
     marks = list(marks)
     condition = marks[0][0].native.condition
     with condition:
-        moved = condition.wait_for(
-            lambda: any(
-                changes.error is not None
-                or changes.closed
-                or changes.generation != generation
-                for changes, generation in marks
-            ),
-            timeout=timeout,
-        )
-        for changes, _generation in marks:
-            if changes.error:
-                raise changes.error
+        moved = condition.wait_for(lambda: _moved(marks), timeout=timeout)
+        _raise(marks)
         return moved
+
+
+async def changed(marks: Iterable[tuple[FileChanges, int]]) -> None:
+    """`wait`, for an owner on an event loop: return once any of these subscriptions
+    has heard a change since its generation or was closed. No thread waits meanwhile:
+    the observer's thread wakes the loop as it hands out each event
+    (`_Native.notify`). Cancel it to stop waiting."""
+    # Imported here: hooks and `leaf` commands load this module and never wait on a loop.
+    import asyncio
+
+    marks = list(marks)
+    native = marks[0][0].native
+    loop = asyncio.get_running_loop()
+    woken = asyncio.Event()
+
+    def wake() -> None:
+        # A loop that closed with this wait still registered has nothing to wake.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(woken.set)
+
+    with native.condition:
+        native.wakers.add(wake)
+    try:
+        while True:
+            with native.condition:
+                if _moved(marks):
+                    _raise(marks)
+                    return
+            await woken.wait()
+            woken.clear()
+    finally:
+        with native.condition:
+            native.wakers.discard(wake)
+
+
+def _moved(marks: list[tuple[FileChanges, int]]) -> bool:
+    return any(
+        changes.error is not None or changes.closed or changes.generation != generation
+        for changes, generation in marks
+    )
+
+
+def _raise(marks: list[tuple[FileChanges, int]]) -> None:
+    for changes, _generation in marks:
+        if changes.error:
+            raise changes.error
 
 
 class _Watch:
@@ -203,6 +242,9 @@ class _Native:
         # since a finalizer can release a subscription on a thread that already
         # holds it.
         self.condition = threading.Condition(threading.RLock())
+        # What `changed` waits on from an event loop, each called, holding
+        # `condition`, whenever the threads waiting on it are woken (`notify`).
+        self.wakers: set[Callable[[], None]] = set()
         self.subscriptions: list[FileChanges] = []
         self.watches: dict[tuple[Path, bool], _Watch] = {}
         # The native observer, and the polling one, each by whether it polls.
@@ -310,7 +352,7 @@ class _Native:
             if subscription in self.subscriptions:
                 self.subscriptions.remove(subscription)
             subscription.closed = True
-            self.condition.notify_all()
+            self.notify()
 
     def sweep(self) -> None:
         with self.subscribing:
@@ -345,7 +387,14 @@ class _Native:
                     subscription.generation += 1
                     if subscription.pending is not None:
                         subscription.pending.update(accepted)
-            self.condition.notify_all()
+            self.notify()
+
+    def notify(self) -> None:
+        """Wake every wait to check its marks again, on a thread (`wait`) or a loop
+        (`changed`). Called holding `condition`."""
+        self.condition.notify_all()
+        for wake in self.wakers:
+            wake()
 
 
 def _native_observer() -> "BaseObserver":

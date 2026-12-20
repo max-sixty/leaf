@@ -511,46 +511,43 @@ const PickerScopes = UiAtom.share(pickerScopes, { name: "PickerScopes" });
 export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
   args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 }) {}
-/** The picker's Command and the measuring of its map's scene, which the application
- *  provides from the picker it makes with the chrome's other controllers
- *  (`createSelectMode`), asked for as each runs; it becomes a service this Layer
- *  requires (notes/effect-ui-transition.md, C1b). */
-export const pickerLayer = (
-  picker: () =>
-    | Pick<ReturnType<typeof createSelectMode>, "pressRow" | "measureHints">
-    | undefined,
-) =>
-  Layer.mergeAll(
-    Layer.succeed(PickerMeasure, {
-      drawn: () => picker()?.measureHints.drawn(),
-      moved: () => picker()?.measureHints.moved(),
+/** Select mode and the page search, as the application makes them with the chrome's
+ *  other controllers, which the Layers that reach them require. */
+export class SelectMode extends Context.Service<
+  SelectMode,
+  ReturnType<typeof createSelectMode>
+>()("leaf/SelectMode") {}
+/** The picker's Command and the measuring of its map's scene, from Select mode
+ *  (`SelectMode`). */
+export const pickerLayer = Layer.mergeAll(
+  Layer.effect(
+    PickerMeasure,
+    Effect.map(SelectMode, (picker) => PickerMeasure.of(picker.measureHints)),
+  ),
+  PressPicker.toLayer(
+    Effect.gen(function* () {
+      const picker = yield* SelectMode;
+      const say = yield* Notifications;
+      return ({ command, binding }) =>
+        Effect.sync(() => picker.pressRow(command, binding, say));
     }),
-    PressPicker.toLayer(
-      Effect.gen(function* () {
-        const say = yield* Notifications;
-        return ({ command, binding }) =>
-          Effect.sync(() => picker()?.pressRow(command, binding, say));
-      }),
-    ),
-  );
+  ),
+);
 /** The search's marks (`searchMarks`), and the open search finding its matches again as
  *  the walk hears the page's words change (readings/passages.js, `PageWalk`), which can
- *  take its matches' words away, which the application provides from its picker
- *  (`createSelectMode`), as `pickerLayer` is. */
-export const searchLayer = (
-  picker: () => Pick<ReturnType<typeof createSelectMode>, "pageChanged"> | undefined,
-) =>
-  Layer.mergeAll(
-    searchMarks,
-    Layer.effectDiscard(
-      Effect.gen(function* () {
-        const walk = yield* PageWalk;
-        yield* Stream.runForEach(walk.changes, () =>
-          Effect.sync(() => picker()?.pageChanged()),
-        ).pipe(Effect.forkScoped({ startImmediately: true }));
-      }),
-    ),
-  );
+ *  take its matches' words away. */
+export const searchLayer = Layer.mergeAll(
+  searchMarks,
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const picker = yield* SelectMode;
+      const walk = yield* PageWalk;
+      yield* Stream.runForEach(walk.changes, () =>
+        Effect.sync(() => picker.pageChanged()),
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
+    }),
+  ),
+);
 // Whether Select mode stands, which `PickerKeys` reads to hear the mode close.
 const PickerStands = UiAtom.share(Atom.make(selectModeOpen), {
   name: "PickerStands",
@@ -1346,15 +1343,16 @@ export function createSelectMode({
     chooseMatch();
   }
 
-  function mount() {
-    const mouseEvents: readonly ("mousedown" | "mouseup" | "click")[] = [
-      "mousedown",
-      "mouseup",
-      "click",
-    ];
-    for (const type of mouseEvents) document.addEventListener(type, pressMatch, true);
-    document.addEventListener(LAYOUT, refreshMatchWalk);
-  }
+  // A press on a marked match chooses it, and the page saying what it holds moved finds
+  // the open search's matches again, for as long as a live page's root stands.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      for (const type of ["mousedown", "mouseup", "click"] as const)
+        document.addEventListener(type, pressMatch, { capture: true, signal });
+      document.addEventListener(LAYOUT, refreshMatchWalk, { signal });
+    }),
+  );
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
   function pressRow(
     command: string,
@@ -1414,7 +1412,7 @@ export function createSelectMode({
     pageSearchOpen,
     search,
     closeSelectMode,
-    mount,
+    layer,
     pressRow,
   };
 }

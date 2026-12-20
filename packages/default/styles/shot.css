@@ -67,10 +67,6 @@ lf-shot {
   grid-area: after;
   justify-self: end;
 }
-.lf-shot-comment {
-  flex: none;
-  min-inline-size: var(--lf-aim-floor);
-}
 .lf-shot-scale {
   flex: none;
   min-inline-size: var(--lf-aim-floor);

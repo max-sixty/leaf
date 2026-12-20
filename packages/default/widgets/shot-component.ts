@@ -1148,10 +1148,7 @@ function toolbar(
       }),
       h.div.attrs(offer("div", "lf-shot-tools")).children(
         !props.exhibit && props.surface !== "message"
-          ? ThreadMark(h, {
-              key: "comment",
-              props: { role: "symbol", class: "lf-shot-comment" },
-            })
+          ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
           : null,
         actionPress(
           h,

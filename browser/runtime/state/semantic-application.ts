@@ -30,7 +30,12 @@ import {
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
-import { foldThreads, readThreadRecords, threadNames } from "./thread/model.js";
+import {
+  foldThreads,
+  readThreadRecords,
+  threadNames,
+  versionKey,
+} from "./thread/model.js";
 import {
   threadForAttempt,
   editForAttempt,
@@ -1213,15 +1218,12 @@ export function createSemanticApplication({
       });
     },
     settleMarkRead(items: ContentVersion[]) {
-      const remaining = publisher
-        .peek()
-        .markingRead.filter(
-          (item) =>
-            !items.some(
-              (done) => done.message === item.message && done.version === item.version,
-            ),
-        );
-      return publishFold({ markingRead: remaining });
+      const done = new Set(items.map(versionKey));
+      return publishFold({
+        markingRead: publisher
+          .peek()
+          .markingRead.filter((item) => !done.has(versionKey(item))),
+      });
     },
     captureDocument(document: SemanticDocument) {
       if (publisher.peek().authoritative)

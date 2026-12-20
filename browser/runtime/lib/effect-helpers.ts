@@ -46,6 +46,12 @@ export const listenEvents = <Msg>(
     }),
   );
 
+/** Holds what `register` registers, such as a reader of the document's events, for as
+ *  long as the scope stands, and withdraws it through what `register` returns as the
+ *  scope closes. */
+export const registered = (register: () => () => unknown) =>
+  Effect.acquireRelease(Effect.sync(register), (withdraw) => Effect.sync(withdraw));
+
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
 

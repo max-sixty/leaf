@@ -89,15 +89,18 @@ import {
   Atom,
   AtomRegistry,
   Command,
+  Context,
   Effect,
   Equal,
   Html,
+  Layer,
   ListNavigation,
   Schema,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { registered } from "../lib/effect-helpers.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
@@ -299,24 +302,26 @@ const OnListWalkScope = UiAtom.share(
 class WalkOnMe extends Command.Service          ()("leaf/WalkOnMe", {
   args: { dir: Schema.Literals([1, -1]) },
 }) {}
-/** The On Me walk's Command, which the application provides from the walk it makes
- *  with the chrome's other controllers (`createOnListWalk`), asked for at the press; it
- *  becomes a service this Layer requires (notes/effect-ui-transition.md, C1b). */
-export const walkOnMeLayer = (
-  walks                                                         ,
-) =>
-  WalkOnMe.toLayer(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const notifications = yield* Notifications;
-      return ({ dir }) =>
-        Effect.sync(() => {
-          const reading = registry.get(onListsAtom);
-          if (reading.on_user.length) void walks().walk(dir);
-          else notifications.notice(emptyOnList(reading.phase, "me"));
-        });
-    }),
-  );
+/** The On Me walk, as the application makes it with the chrome's other controllers,
+ *  which the Layers that reach it require. */
+export class OnListWalk extends Context.Service
+
+
+ ()("leaf/OnListWalk") {}
+/** The On Me walk's Command, from the walk (`OnListWalk`). */
+export const walkOnMeLayer = WalkOnMe.toLayer(
+  Effect.gen(function* () {
+    const walks = yield* OnListWalk;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
+    return ({ dir }) =>
+      Effect.sync(() => {
+        const reading = registry.get(onListsAtom);
+        if (reading.on_user.length) void walks.walk(dir);
+        else notifications.notice(emptyOnList(reading.phase, "me"));
+      });
+  }),
+);
 const OnListWalkKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String },
 });
@@ -870,25 +875,29 @@ export function createOnListWalk({
   // stop across Tab to a tally's Next On Me button (for anchored threads and resends as
   // well as widget questions).
   let wentTo                                                       = null;
-  onCurrentLocation((node, cause) => {
-    if (cause === "step" || !node) return;
-    const place = placeOf(readAtom, node);
-    const stop = currentLocationStop(readAtom(pageStopsAtom), locationAt(node, place));
-    if (stop) {
-      wentTo = { key: stop.key, place: stop.place };
-      return;
-    }
-    if (wentTo?.key && place && place === wentTo.place) return;
-    const inventory = readWork(readAtom);
-    const held = place && questionHolding(inventory, place);
-    wentTo = held
-      ? {
-          key: null,
-          place: questionPlace(held, inventory, closestAcross(place, MESSAGE_BODY))
-            .source,
-        }
-      : null;
-  });
+  const followLocation = () =>
+    onCurrentLocation((node, cause) => {
+      if (cause === "step" || !node) return;
+      const place = placeOf(readAtom, node);
+      const stop = currentLocationStop(
+        readAtom(pageStopsAtom),
+        locationAt(node, place),
+      );
+      if (stop) {
+        wentTo = { key: stop.key, place: stop.place };
+        return;
+      }
+      if (wentTo?.key && place && place === wentTo.place) return;
+      const inventory = readWork(readAtom);
+      const held = place && questionHolding(inventory, place);
+      wentTo = held
+        ? {
+            key: null,
+            place: questionPlace(held, inventory, closestAcross(place, MESSAGE_BODY))
+              .source,
+          }
+        : null;
+    });
 
   // The walk within a region that a widget's `Navigate` steps.
   function nextWithin({ within }                     ) {
@@ -943,5 +952,8 @@ export function createOnListWalk({
     },
   });
 
-  return { arriveAtItem, goToQuestion, onMe, nextWithin, walk };
+  // The stop the user last went to, followed for as long as the document's root stands.
+  const layer = Layer.effectDiscard(registered(followLocation));
+
+  return { arriveAtItem, goToQuestion, onMe, nextWithin, walk, layer };
 }

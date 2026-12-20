@@ -9,6 +9,7 @@ import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { getService } from "/runtime/base/document-context.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
+import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { mountField, type } from "./comment-fields.mjs";
 import {
   clearDraft,
@@ -252,11 +253,16 @@ test("an unchanged rewrite survives surface release while focused and closes whe
   // (records/comment-field.js, `AttachEditor`), in an editor this world moves focus into.
   const input = document.createElement("textarea");
   document.body.append(input);
-  const detach = getService(EditorSessions).attach(rewriteContext(id), {
-    field: input,
-    draft: rewriteContext(id),
-    land: () => {},
-  });
+  const standing = Scope.makeUnsafe();
+  Effect.runSync(
+    getService(EditorSessions)
+      .attach(rewriteContext(id), {
+        field: input,
+        draft: rewriteContext(id),
+        land: () => {},
+      })
+      .pipe(Scope.provide(standing)),
+  );
   try {
     input.focus();
     editing.releaseRewrite(id, "surface-a");
@@ -268,7 +274,7 @@ test("an unchanged rewrite survives surface release while focused and closes whe
     editing.releaseRewrite(id, "surface-b");
     assert.equal(editing.claimReleasedRewrite(id, "surface-c"), false);
   } finally {
-    detach();
+    Effect.runSync(Scope.close(standing, Exit.void));
     input.remove();
     editing.closeRewrite(id, { discard: true });
   }

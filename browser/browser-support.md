@@ -74,6 +74,36 @@ simulator or device by opening
 box, and opening an anchored comment box to verify the panel, thumbnail, Send, and
 single-line anchored field stay above the keyboard.
 
+### A grid item's height after its grid changes width, in Safari
+
+Playwright WebKit build `2359` (WebKit 626.1.6) reuses the height a grid item had at its
+grid's previous width when the item sits in an `auto` row and its `min-block-size` isn't
+`auto` ([bug 326939](https://bugs.webkit.org/show_bug.cgi?id=326939)). After a widening
+the item stands as tall as before, blank under its words; after a narrowing its last
+lines run over the item below. A change to the item itself, such as a pick on an option
+card, has it measured again. WebKit fixed this in `324127@main` on 2026-10-19, and the
+Safari 27.3 release notes don't list that fix (rdar://190192125).
+
+On 2026-12-19 a two-line `lf-option` card stood at least 450 px tall on the user's iPhone,
+in Firefox for iOS 162.1 inside Fleet's frame. Firefox for iOS draws with the system's
+WebKit, and its user agent doesn't give the iOS version. In build `2359`, that page loaded
+200 px wide and widened to 402 px keeps its three cards 191, 148 and 295 px tall, where
+builds `2388` (627.1.5) and `2405` (627.1.10) draw them 107, 85 and 127 px tall. Across
+`examples/`, laid out at 402 px and shown at 900 px and the reverse, the cells that kept a
+stale height in build `2359` were option cards and `.lf-row`s in `.lf-rows` lists. Mobile
+Safari on the Xcode 26.1 simulator, started through the stub the entry above describes,
+lays the cards out correctly.
+
+Disposition: worked around. The live `lf-options` grid
+(`packages/default/styles/options.css`) and `.lf-rows` lists and their row wrappers
+(`browser/styles/components/controls.css`) size their rows as `minmax(min-content, auto)`,
+which reads each cell's content rather than its minimum and is the same as `auto` for a
+grid of `auto` height. Recheck once a Safari release notes the fix: with those rules
+removed, load a page with a titled `lf-options` group 200 px wide in that release, widen
+it to 402 px, and compare its card heights with a fresh load at 402 px. The minimal
+reproduction is WPT's
+`css/css-grid/grid-items/grid-item-min-block-size-dynamic-container-shrink-001.html`.
+
 ### Select width under Antigravity
 
 On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a
@@ -557,7 +587,7 @@ page for that reason.
 
 Leaf keeps the rule on the root whenever either mode stands. Stating it only under
 `(any-pointer: coarse)` removed the cost on a computer without a touchscreen, but
-Firefox on Linux can report no touchscreen while it receives touch events, so
+Firefox on the Steam Deck reports no touchscreen while it receives touch events, so
 `any-pointer: coarse` doesn't match there
 ([Mozilla bug 1870900](https://bugzilla.mozilla.org/show_bug.cgi?id=1870900)), and
 one finger would pan the page rather than draw. Recheck with Playwright's Firefox on

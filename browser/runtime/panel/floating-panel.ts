@@ -105,9 +105,9 @@
  *   mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
  *   and its head line moves with it: news, such as an answer growing a thread, carries
- *   the thread's presses up with its name. A press on the head line holds the view's
- *   height as it acts, so the presses there stay under the pointer for the next press,
- *   as a press in the view holds it (`judgePress`); Resolve, which takes the thread
+ *   the thread's presses up with its name. A press on the head line that grows the view
+ *   holds its height as it acts, so the presses there stay under the pointer for the
+ *   next press, as a press in the view holds it (`judgePress`); Resolve, which takes the thread
  *   away, opens the next one at its own height (`resolveLanding`). It lasts while it
  *   is used: Escape, a press on the page, entering the page's field (for any
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a
@@ -183,8 +183,8 @@
  * mode-specific controls beside it. Content opens in a view; response choices
  * use a picker. Features contribute to those surfaces rather than adding strips.
  *
- * A list's tabs stand at its foot, the presses on a thread's head line hold its view's
- * height as they act, the Leaf menu holds what it showed while it stands, and a
+ * A list's tabs stand at its foot, a press on a thread's head line that grows its view
+ * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
  * page holds still under the user's aim"). Resolving a thread opened from Threads moves the user on to the next
  * one (`resolveLanding`), a view of its own as tall as what it holds, so its head line
@@ -300,7 +300,7 @@ import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { isNews, threadCounts } from "../state/thread/model.js";
+import { hasUnread, isNews, threadCounts } from "../state/thread/model.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { wordsText } from "../base/voice.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
@@ -337,6 +337,7 @@ import {
   standsFor,
 } from "../dom/press.js";
 import { counted } from "../lib/words.js";
+import { holds } from "../lib/rect.js";
 import { listenEvents } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -367,7 +368,6 @@ const CLEARED_MS = 1200;
 
 type OnListWalk = ReturnType<typeof createOnListWalk>;
 type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
-type RunPress = { control: WeakRef<Element> | null; draws: number };
 type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 // The shell the panel's view draws in its box (panel-view.js), which the panel works on
 // while the box stands (`bind`).
@@ -392,13 +392,17 @@ export type FloatingPanelOptions = {
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
   onMe: OnListWalk["onMe"];
-  openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
-  showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
   threadOpening: Pick<
     ReturnType<typeof createThreadDestinations>,
-    "drawn" | "handedOn" | "primaryOwner" | "record" | "leave"
+    | "drawn"
+    | "handedOn"
+    | "primaryOwner"
+    | "record"
+    | "leave"
+    | "showElement"
+    | "showsOnPage"
   >;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
@@ -416,8 +420,6 @@ export function createFloatingPanel({
   onListActions,
   onMe,
   withdraw,
-  openThreadSubject,
-  showsOnPage,
   threadOpening,
   resumeDraft,
   messageCommands,
@@ -589,8 +591,8 @@ export function createFloatingPanel({
         const top = getTrail().at(-1);
         const thread = threadOf(top, readAtom(threadStateAtom));
         if (!thread) return;
-        if (placedThread(readAtom, thread.id)?.message)
-          void openThreadSubject(thread.id, { intent: retainUserIntent() });
+        const target = placedThread(readAtom, thread.id)?.messageTarget;
+        if (target) void threadOpening.showElement(target, retainUserIntent());
         else showOnPage(thread.key);
         return;
       }
@@ -767,45 +769,6 @@ export function createFloatingPanel({
       callbacks: panelCallbacks,
     };
   }
-  // A press that changes the view brings other controls under a pointer that hasn't
-  // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
-  // menu's Undo comes. No control in the panel means anything by a second click, so a
-  // click that goes on a run of clicks presses nothing and takes no focus where it lands
-  // on another control than the run's last press did and the panel has drawn since that
-  // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
-  // Next match, each press it. The run is the browser's, which counts every press into it,
-  // one whose click never came included, so the panel hears each press as it begins
-  // rather than the clicks it receives.
-  const pressed = (event: Event) =>
-    event.target instanceof Element ? event.target.closest("button") : null;
-  // The control a press lands on and how many times the panel has drawn as it began
-  // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
-  // run judged by the press before it, so a triple click's third presses nothing either.
-  // The press is judged as its mousedown comes, which carries the run's count, and its
-  // click goes unheard where dom/press.js refuses a claimed click: on the document,
-  // ahead of the handlers of the root drawing the panel, so the judge needs no place in
-  // their order.
-  let draws = 0;
-  let pressNow: RunPress | null = null;
-  let pressBefore: RunPress | null = null;
-  const pressDown = (event: PointerEvent) => {
-    if (pressNow) pressBefore = pressNow;
-    const control = pressed(event);
-    pressNow = { control: control && new WeakRef(control), draws };
-  };
-  const pressRun = (event: MouseEvent) => {
-    const control = pressed(event);
-    if (
-      event.detail > 1 &&
-      control &&
-      control !== pressBefore?.control?.deref() &&
-      pressNow?.draws !== pressBefore?.draws
-    ) {
-      event.preventDefault();
-      claimReleaseClick();
-      pressNow = null;
-    }
-  };
   let committedOpening = "";
   let pendingLeaveReply: UserIntent | null = null;
   // Where the user stood as a draw of the panel began, and whether it draws new props
@@ -1314,7 +1277,6 @@ export function createFloatingPanel({
       restBox: at.restBox,
       host: at.host,
       card: at.card,
-      head: at.head,
       getTop: () => getTrail().at(-1),
       getOpening,
       listed: (top) => VIEWS[top.view].listed?.(readAtom) ?? true,
@@ -1601,8 +1563,8 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
     if (thread?.anchor) {
-      const inMessage = Boolean(placedThread(get, thread.id)?.message);
-      if (inMessage || showsOnPage(get, thread.key))
+      const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
+      if (inMessage || threadOpening.showsOnPage(get, thread.key))
         onPage = {
           inMessage,
           says:
@@ -1618,7 +1580,7 @@ export function createFloatingPanel({
         resolved: shown.resolved,
         news: shown.news,
         resolution: resolutionProps(shown),
-        unread: state.unreadSeat ? shown.source.unread.length > 0 : null,
+        unread: state.unreadSeat ? hasUnread(shown.source) : null,
       },
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
@@ -1715,7 +1677,6 @@ export function createFloatingPanel({
   }
 
   function afterCommit() {
-    draws += 1;
     committedOpening = store.peek().opening;
     pendingLeaveReply = null;
     syncRoom();
@@ -2107,8 +2068,35 @@ export function createFloatingPanel({
       searchInput,
     };
     nodes = at;
-    host.addEventListener("pointerdown", pressDown, { capture: true });
-    host.addEventListener("mousedown", pressRun, { capture: true });
+    // Back can expose a menu command or the page itself. The browser counts
+    // clicks at mousedown. A continuation still aimed inside the old button
+    // can press that button again (Next match), never its replacement. Moving
+    // to a different target or starting a new run hands the pointer back.
+    let run: { button: WeakRef<Element>; box: DOMRect } | null = null;
+    const pressRun = (event: MouseEvent) => {
+      const button =
+        event.button === 0 &&
+        event.target instanceof Element &&
+        host.contains(event.target)
+          ? event.target.closest("button")
+          : null;
+      if (
+        event.button === 0 &&
+        event.detail > 1 &&
+        run &&
+        button !== run.button.deref() &&
+        holds(run.box, event.clientX, event.clientY)
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        claimReleaseClick();
+        return;
+      }
+      run = button
+        ? { button: new WeakRef(button), box: button.getBoundingClientRect() }
+        : null;
+    };
+    document.addEventListener("mousedown", pressRun, true);
     host.addEventListener("pointermove", pointerMoved);
     host.addEventListener("pointerleave", pointerLeft);
     lengthWatch.observe(at.field);
@@ -2129,8 +2117,7 @@ export function createFloatingPanel({
     );
     return () => {
       for (const stop of stops) stop();
-      host.removeEventListener("pointerdown", pressDown, { capture: true });
-      host.removeEventListener("mousedown", pressRun, { capture: true });
+      document.removeEventListener("mousedown", pressRun, true);
       host.removeEventListener("pointermove", pointerMoved);
       host.removeEventListener("pointerleave", pointerLeft);
       host.removeEventListener("pointerdown", holdFromPointer, true);

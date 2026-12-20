@@ -73,7 +73,8 @@
      action is (`data-lf-kinds="change"`). One in force (`aria-pressed`), as a reaction the
      user left in the margin is, wears the ok wash and edge, and a row standing as a pin over
      its block (`data-lf-place="pin"`) fills its entries with the pin's attention
-     colour.
+     colour. A widget's Thread button (`ThreadMark`, threads.js) wears it too, so a
+     thread's mark looks the same on the widget as in the margin.
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
      an action's symbol, quiet until hovered and marked in the ok tone while in force
      (`aria-pressed="true"`), as a chosen answer is.

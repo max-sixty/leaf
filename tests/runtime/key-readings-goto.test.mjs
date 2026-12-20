@@ -10,6 +10,7 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
   PickerKeys,
+  SelectMode,
   createSelectMode,
   pickerLayer,
 } from "/runtime/annotations/composing/select-mode.js";
@@ -22,26 +23,26 @@ import { Notifications } from "/runtime/transport/notifications.js";
 applicationState.setPhase("ready");
 
 test("Select mode's way out says where it goes as search opens over the hints", async (t) => {
-  // The keyboard as the document's root hosts it, with the picker's keys as the chrome
-  // draws them.
-  let picker;
-  const keys = await hostKeyboard(
-    t,
-    PickerKeys,
-    pickerLayer(() => picker).pipe(
-      Layer.provide(Notifications.layer(() => false)),
-      Layer.provide(documentRuntime.layer),
-    ),
-  );
-  pageScriptsRan.set(true);
   const control = () => document.createElement("button");
-  picker = createSelectMode({
+  const picker = createSelectMode({
     commentOnTarget: () => {},
     updateBox: () => {},
     readTargets: () => [],
     armChanged: () => {},
     searchPanel: { previous: control(), next: control(), present: () => {} },
   });
+  // The keyboard as the document's root hosts it, with the picker's keys as the chrome
+  // draws them.
+  const keys = await hostKeyboard(
+    t,
+    PickerKeys,
+    pickerLayer.pipe(
+      Layer.provide(Layer.succeed(SelectMode, picker)),
+      Layer.provide(Notifications.layer(() => false)),
+      Layer.provide(documentRuntime.layer),
+    ),
+  );
+  pageScriptsRan.set(true);
   t.after(async () => {
     picker.closeSelectMode();
     pageScriptsRan.set(false);

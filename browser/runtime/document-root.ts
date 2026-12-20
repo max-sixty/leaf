@@ -102,6 +102,7 @@ import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
+import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import {
@@ -740,9 +741,17 @@ const chromeCommands = Layer.mergeAll(
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's
- *  Commands, the readers of the user's inputs and a live sample's port. */
+ *  Commands, the readers of the user's inputs, the keys Leaf hears in capture and a
+ *  live sample's port. Each is built in this order, so the captured keys listen on the
+ *  window after the readers of the inputs, and a key one lets go of is counted, its
+ *  caret read and its scroll aimed before it moves the user (dom/user-inputs.js). */
 const rootLayers = (port: MessagePort | undefined) =>
-  Layer.mergeAll(chromeCommands, pageInputsLayer, hostedSampleLayer(port));
+  Layer.mergeAll(
+    chromeCommands,
+    pageInputsLayer,
+    capturedKeys,
+    hostedSampleLayer(port),
+  );
 
 /** What the root's views and its own Layers ask of the page's application, beyond the
  *  document's registry: each requirement of every component the root draws, as its

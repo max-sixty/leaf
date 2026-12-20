@@ -57,6 +57,7 @@ from leaf.base.state import record_name, state_home
 from leaf.log.file_changes import FileChanges, changed, page_changes
 from leaf.serving.served_state.service import PageSource
 
+
 class NewsServer(Protocol):
     """What a stream reads of the server holding it."""
 

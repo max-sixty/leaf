@@ -31,16 +31,17 @@
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 
-   The first unread destination belongs to this reading too: a row of the page's that
-   Go-to reaches (`g u`, `through`), waiting for the saved reading and running while a
-   message of the page's reading is still unread. It and a thread's Next unread
-   (thread-card.js), which goes to that thread's first, share the same exact-message
-   arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
-   in. */
-import { documentRuntime } from "../../base/effect-runtime.js";
+   Go to first unread (`g u`) waits for the saved reading and runs while the page
+   has unread messages. It and a thread's Next unread open the exact message
+   `firstUnreadIn` selects, even inside a fold. Ordinary `u` stays paired with `d`
+   in the current reading region.
+
+   Its Layers hold what it hears in the document's scope: `layer` the first unread's
+   row, which every page offers, and `watching` the passes' watches, which a live page
+   keeps. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { type AtomRead, readAtom } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
@@ -48,8 +49,18 @@ import { ServerClient } from "../../transport/server-client.js";
 import { getService } from "../../base/document-context.js";
 import { reachAtom } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
-import { moved } from "../../state/thread/model.js";
-import { threadCollectionAtom, type ThreadCollection } from "./state.js";
+import {
+  firstUnreadIn,
+  hasUnread,
+  moved,
+  versionKey,
+} from "../../state/thread/model.js";
+import {
+  threadList,
+  threadNamed,
+  threadStateAtom,
+  type ThreadCollection,
+} from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
 import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
@@ -65,7 +76,8 @@ import type { createThreadDestinations } from "./destination.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 import type { SampleVisibility } from "../../base/frame-visibility.js";
 
 type Interval = [number, number];
@@ -87,7 +99,6 @@ type Exposure = {
   contentHeight: number;
   intervals: Interval[];
 };
-const keyOf = (item: ContentVersion) => `${item.message}\u0000${item.version}`;
 const EPSILON = 1;
 
 function mergeIntervals(intervals: Interval[]) {
@@ -168,7 +179,6 @@ export function createReadTracking({
   const crossings = new IntersectionObserver(() => scheduleScan(), {
     threshold: [0, 1],
   });
-  const frameWatches: (() => void)[] = [];
   let visitGeneration = 0;
   let scheduled = false;
   // What waits for the next pass over the bodies drawn (`afterPass`).
@@ -182,72 +192,85 @@ export function createReadTracking({
     unreached.clear();
   }
 
+  // A body is read only in the version it draws. The thread's reading
+  // already excludes versions this tab is marking read.
   const unreadIn = (threads: ThreadCollection["threads"]) =>
-    threads.flatMap((thread) => {
-      const unread = new Map(thread.unread.map((item) => [item.message, item]));
-      return thread.msgs.flatMap((message) => {
-        const item = unread.get(message.id);
-        return item ? [{ thread, item, message }] : [];
-      });
-    });
-  // Unread in the current reading: a version this tab is marking read, or another tab
-  // or update already did, is not offered again. A body is read only in the version it
-  // draws (`observeBody`), so a version no view has drawn yet waits for one to.
-  const actionableUnread = (get: AtomRead) =>
-    unreadIn(get(threadCollectionAtom).threads);
+    new Set(threads.flatMap(({ unread }) => unread.map(versionKey)));
 
-  // The first unread message on the page, or in the thread keyed `thread`.
-  function firstUnread(thread: string | null = null) {
-    const target = actionableUnread(readAtom)
-      .filter((each) => thread === null || each.thread.key === thread)
-      .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq))[0];
-    return target
-      ? openThread(target.item.message, { part: "message" })
-      : Promise.resolve();
+  // Across threads, the oldest unread version picks the conversation.
+  // Within it, open the same message as an ordinary visit.
+  function longestWaiting(threads: ThreadCollection["threads"]) {
+    let first = null;
+    let earliest = Infinity;
+    for (const thread of threads) {
+      if (!hasUnread(thread)) continue;
+      for (const message of thread.msgs) {
+        if (!message.unread) continue;
+        const seq = moved(message).seq ?? Infinity;
+        if (seq < earliest) {
+          earliest = seq;
+          first = thread;
+        }
+      }
+    }
+    return first;
   }
 
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => [
-      {
-        scope: "page",
-        stands: "page",
-        title: null,
-        rows: [
+  function firstUnread(thread: string | null = null) {
+    const state = readAtom(threadStateAtom);
+    const target = firstUnreadIn(
+      thread === null
+        ? longestWaiting(state.collection.threads)
+        : threadNamed(thread, state),
+    );
+    return target ? openThread(target.id, { part: "message" }) : Promise.resolve();
+  }
+
+  // The first unread's row, for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(
+        Atom.make((get): readonly KeyScope[] => [
           {
-            command: "thread.unread.first",
-            title: "first unread",
-            keys: [],
-            through: { command: GO_TO_OPEN, binding: "u" },
-            does: !savedReadingSettled(get)
-              ? "pending"
-              : actionableUnread(get).length > 0
-                ? "runs"
-                : "unavailable",
-            travels: true,
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "thread.unread.first",
+                title: "first unread",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "u" },
+                does: !savedReadingSettled(get)
+                  ? "pending"
+                  : threadList(get).some(hasUnread)
+                    ? "runs"
+                    : "unavailable",
+                travels: true,
+              },
+            ],
           },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      sayRan(row, binding);
-      leavePageModes();
-      void firstUnread();
-    },
+        ]).pipe(Atom.withEquality(Equal.equals)),
+        (row, _scope, binding) => {
+          if (row.does !== "runs") return;
+          sayRan(row, binding);
+          leavePageModes();
+          void firstUnread();
+        },
+      ),
+    ),
   );
 
-  // What a pass reads of the page's reading (`mount`).
+  // What a pass reads of the page's reading (`watching`).
   const readingAtom = Atom.make((get) => ({
-    threads: get(threadCollectionAtom).threads,
+    threads: threadList(get),
     reached: get(reachAtom).reach === "reached",
   })).pipe(Atom.withEquality(sameFields));
 
   function scan(sampleBand?: SampleVisibility | null) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
-    const candidates = new Map(
-      actionableUnread(readAtom).map(({ item }) => [item.message, item]),
-    );
+    const candidates = unreadIn(threadList(readAtom));
     const mayRead =
       readAtom(reachAtom).reach === "reached" &&
       document.hasFocus() &&
@@ -274,18 +297,18 @@ export function createReadTracking({
         }
       }
       const owed = mayRead
-        ? items.flatMap(({ message, version }) => {
-            const item = candidates.get(message);
-            return item?.version === version &&
-              !completed.has(keyOf(item)) &&
-              !refusedThisVisit.has(keyOf(item)) &&
-              !unreached.has(keyOf(item))
-              ? [item]
-              : [];
+        ? items.filter((item) => {
+            const key = versionKey(item);
+            return (
+              candidates.has(key) &&
+              !completed.has(key) &&
+              !refusedThisVisit.has(key) &&
+              !unreached.has(key)
+            );
           })
         : [];
       if (!owed.length) continue;
-      const key = owed.map(keyOf).join("\u0001");
+      const key = owed.map(versionKey).join("\u0001");
       const visible = visibleInterval(body, clips, band);
       if (!visible) continue;
       let tracked = coverage.get(body);
@@ -312,7 +335,7 @@ export function createReadTracking({
           ([start, end]) => start <= EPSILON && end >= visible.height - EPSILON,
         )
       ) {
-        for (const item of owed) completed.set(keyOf(item), item);
+        for (const item of owed) completed.set(versionKey(item), item);
       }
     }
     if (unseenWords.length) passAfterFades(unseenWords);
@@ -325,9 +348,9 @@ export function createReadTracking({
       void markRead(items).then((outcome) => {
         if (visit !== visitGeneration) return;
         if (outcome === "refused")
-          for (const item of items) refusedThisVisit.add(keyOf(item));
+          for (const item of items) refusedThisVisit.add(versionKey(item));
         else if (outcome === "unreached")
-          for (const item of items) unreached.add(keyOf(item));
+          for (const item of items) unreached.add(versionKey(item));
       });
     }
     const waiting = passWaiters;
@@ -384,47 +407,66 @@ export function createReadTracking({
     });
   }
 
-  function mount() {
-    frameWatches.push(watchRoom(scheduleScan));
-    addEventListener("focus", scheduleScan);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState !== "visible") resetExposure();
-      else scheduleScan();
-    });
-    addEventListener("blur", resetExposure);
-    addEventListener("load", scheduleScan, true);
-    frameWatches.push(getService(ServerClient).onSessionActive(scheduleScan));
-    frameWatches.push(
-      onFrameVisibility((visibility) => {
-        if (!visibility || visibility.visible) scheduleScan();
-        else resetExposure();
-      }),
-    );
-    // A pass runs as the reading moves what one reads, the threads and their unread
-    // versions or whether the server is reached. A version refused this visit and no
-    // longer unread is let go, and the server coming back within reach lets a version it
-    // couldn't take be sent again.
-    let reached = false;
-    frameWatches.push(
-      documentRuntime.registry.subscribe(readingAtom, (now) => {
-        const current = new Set(unreadIn(now.threads).map(({ item }) => keyOf(item)));
-        for (const key of refusedThisVisit)
-          if (!current.has(key)) refusedThisVisit.delete(key);
-        if (now.reached && !reached) unreached.clear();
-        reached = now.reached;
-        scheduleScan();
-      }),
-    );
-    // A page kept for back and forward comes back with its watches.
-    addEventListener("pagehide", (event) => {
-      exposureGeneration++;
-      if (event.persisted) return;
-      sizes.disconnect();
-      crossings.disconnect();
-      for (const unwatch of frameWatches) unwatch();
-      frameWatches.length = 0;
-    });
-  }
+  // The passes' watches, for as long as a live page's root stands.
+  const watching = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const server = yield* ServerClient;
+      const signal = yield* Effect.abortSignal;
+      const frameWatches: (() => void)[] = [];
+      const unwatchAll = () => {
+        for (const unwatch of frameWatches) unwatch();
+        frameWatches.length = 0;
+      };
+      yield* Effect.addFinalizer(() => Effect.sync(unwatchAll));
+      frameWatches.push(watchRoom(scheduleScan));
+      addEventListener("focus", scheduleScan, { signal });
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState !== "visible") resetExposure();
+          else scheduleScan();
+        },
+        { signal },
+      );
+      addEventListener("blur", resetExposure, { signal });
+      addEventListener("load", scheduleScan, { capture: true, signal });
+      frameWatches.push(server.onSessionActive(scheduleScan));
+      frameWatches.push(
+        onFrameVisibility((visibility) => {
+          if (!visibility || visibility.visible) scheduleScan();
+          else resetExposure();
+        }),
+      );
+      // A pass runs as the reading moves what one reads, the threads and their unread
+      // versions or whether the server is reached. A version refused this visit and no
+      // longer unread is let go, and the server coming back within reach lets a version
+      // it couldn't take be sent again.
+      let reached = false;
+      frameWatches.push(
+        registry.subscribe(readingAtom, (now) => {
+          const current = unreadIn(now.threads);
+          for (const key of refusedThisVisit)
+            if (!current.has(key)) refusedThisVisit.delete(key);
+          if (now.reached && !reached) unreached.clear();
+          reached = now.reached;
+          scheduleScan();
+        }),
+      );
+      // A page kept for back and forward comes back with its watches.
+      addEventListener(
+        "pagehide",
+        (event) => {
+          exposureGeneration++;
+          if (event.persisted) return;
+          sizes.disconnect();
+          crossings.disconnect();
+          unwatchAll();
+        },
+        { signal },
+      );
+    }),
+  );
 
   function observeBody(body: Element, reading: BodyReading) {
     if (!renderedBodies.has(body)) {
@@ -480,7 +522,8 @@ export function createReadTracking({
   }
 
   return {
-    mount,
+    layer,
+    watching,
     observeMessage,
     observeFeedback,
     observeSummary,

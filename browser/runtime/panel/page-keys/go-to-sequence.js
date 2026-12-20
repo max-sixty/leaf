@@ -109,7 +109,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import {
   GO_TO_OPEN,
@@ -570,41 +570,41 @@ class PressGoTo extends Command.Service           ()("leaf/PressGoTo", {
     binding: Schema.NullOr(Schema.String),
   },
 }) {}
-/** The sequence's Command and the measuring of its map's scene, which the application
- *  provides from the sequence it makes with the chrome's other controllers
- *  (`createGoToSequence`), asked for as each runs; it becomes a service this Layer
- *  requires (notes/effect-ui-transition.md, C1b). A key a row holds while its input
- *  arrives, as `g V` before the saved reading, is no miss. */
-export const goToLayer = (
-  sequence
+/** The Go-to sequence, as the application makes it with the chrome's other
+ *  controllers, which the Layers that reach it require. */
+export class GoToSequence extends Context.Service
 
-               ,
-) =>
-  Layer.mergeAll(
-    Layer.succeed(GoToMeasure, {
-      drawn: () => sequence()?.measureHints.drawn(),
-      moved: () => sequence()?.measureHints.moved(),
+
+ ()("leaf/GoToSequence") {}
+/** The sequence's Command and the measuring of its map's scene, from the sequence
+ *  (`GoToSequence`). A key a row holds while its input arrives, as `g V` before the
+ *  saved reading, is no miss. */
+export const goToLayer = Layer.mergeAll(
+  Layer.effect(
+    GoToMeasure,
+    Effect.map(GoToSequence, (sequence) => GoToMeasure.of(sequence.measureHints)),
+  ),
+  PressGoTo.toLayer(
+    Effect.gen(function* () {
+      const sequence = yield* GoToSequence;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const say = yield* Notifications;
+      return ({ scope, command, binding }) =>
+        Effect.sync(() => {
+          const held = registry
+            .get(goToScopes)
+            .some(({ rows }) =>
+              rows.some(
+                ({ does, keys }) =>
+                  does === "pending" && binding !== null && keys.includes(binding),
+              ),
+            );
+          if (command === GO_TO_MISS && held) return;
+          sequence.pressRow(scope, command, binding, say);
+        });
     }),
-    PressGoTo.toLayer(
-      Effect.gen(function* () {
-        const registry = yield* AtomRegistry.AtomRegistry;
-        const say = yield* Notifications;
-        return ({ scope, command, binding }) =>
-          Effect.sync(() => {
-            const held = registry
-              .get(goToScopes)
-              .some(({ rows }) =>
-                rows.some(
-                  ({ does, keys }) =>
-                    does === "pending" && binding !== null && keys.includes(binding),
-                ),
-              );
-            if (command === GO_TO_MISS && held) return;
-            sequence()?.pressRow(scope, command, binding, say);
-          });
-      }),
-    ),
-  );
+  ),
+);
 const GoToKeysMessage = UiSchema.TaggedEnum({
   Pressed: {
     scope: Schema.String,
@@ -1397,20 +1397,27 @@ export function createGoToSequence({
   // The sequence rests where a letter would be a word, once focus enters a box, and
   // where the document loses the keyboard. A chrome placement handing the user straight
   // back to the node it moved moves no one, so it publishes nothing to rest it
-  // (dom/focus.js, `onCurrentLocation`).
-  function mountGoToSequence() {
-    onCurrentLocation(() => {
-      if (armed.peek() && takesLetters(focused(readAtom))) setGoToSequence(false);
-    });
-    onDocumentKeyboardFocus((held) => {
-      if (!held && armed.peek()) setGoToSequence(false);
-    });
-  }
+  // (dom/focus.js, `onCurrentLocation`). It hears both for as long as a live page's root
+  // stands.
+  const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* registered(() =>
+        onCurrentLocation(() => {
+          if (armed.peek() && takesLetters(focused(readAtom))) setGoToSequence(false);
+        }),
+      );
+      yield* registered(() =>
+        onDocumentKeyboardFocus((held) => {
+          if (!held && armed.peek()) setGoToSequence(false);
+        }),
+      );
+    }),
+  );
 
   return {
     setGoToSequence,
     measureHints: hints.measure,
-    mountGoToSequence,
+    layer,
     pressRow,
   };
 }

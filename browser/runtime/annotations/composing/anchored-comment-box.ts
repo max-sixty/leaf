@@ -108,7 +108,7 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { drawingThumbnail } from "./drawing-context.js";
+import { drawingPicture } from "./drawing-context.js";
 
 /** The comment's editing session, which the anchored comment box keeps whatever passage the box
  *  stands on (selection.js; records/editor-sessions.js). */
@@ -204,9 +204,6 @@ export const optionsOpen = createStateAtom<OptionsOpen | null>(null);
 // which the reactions hold (reactions.js, `buildReactBox`): the box offers reactions
 // while they stand.
 export const reactionCommands = createStateAtom<ReactionCommands | null>(null);
-// Whether the anchored comment box stands, once the response surface that acts for the box has
-// mounted (surface.js), so a surface draws no box before something can act on it.
-export const anchoredCommentBoxStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, which the anchored comment box keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
@@ -455,26 +452,18 @@ const readBox = (get: AtomRead): BoxReading => {
 };
 const boxAtom = Atom.make(readBox).pipe(Atom.withEquality(Equal.equals));
 
-// The comment's drawing as its field's shelf draws it: a thumbnail of the ink over the
+// The comment's drawing as its field's shelf draws it: a picture of the ink over the
 // page behind it, made once for each drawing and target (drawing-context.js,
-// `drawingThumbnail`), which says how far it has got with the page as it settles. Each
-// new picture carries a number of its own, so a reader of the shelf tells its ink from
-// the last picture's.
-let thumbnails = 0;
+// `drawingPicture`), which says how far it has got with the page as it settles.
 const drawingShelf = Atom.make((get): ShelfDrawing | null => {
   const drawing = get(pendingDrawing.atom);
   if (!drawing) return null;
   const anchor = get(pendingAnchor.atom);
-  const target = anchor ? exactTarget(resolveAnchor(anchor)) : null;
-  const made: ShelfDrawing = {
-    strokes: drawing.strokes.length,
-    context: "pending",
-    canvas: drawingThumbnail(drawing, target, (context, detail) =>
-      get.setSelf({ ...made, context, ...(detail && { detail }) }),
-    ),
-  };
-  (made.canvas as HTMLElement).dataset.lfDrawingVersion = String(++thumbnails);
-  return made;
+  return drawingPicture(
+    get,
+    drawing,
+    anchor ? exactTarget(resolveAnchor(anchor)) : null,
+  );
 });
 const DrawingShelf = UiAtom.share(drawingShelf, { name: "AnchoredCommentBox.drawing" });
 const AnchoredCommentBoxReading = UiAtom.share(boxAtom, {
@@ -494,10 +483,8 @@ const home = offlineInteractive
 /** Where the comment box stands: in the outlet whose element wears this id
  *  (`commentSeatAtom`), which draws the box (threads.ts, `ThreadCards`), else at its
  *  home, `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"`
- *  (panel/panel-view.ts), or nowhere, before the anchored comment box stands. */
-export const commentSeat = Atom.make((get) =>
-  get(anchoredCommentBoxStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
-);
+ *  (panel/panel-view.ts), or nowhere, on a page offline. */
+export const commentSeat = Atom.make((get) => get(commentSeatAtom)?.outlet ?? home);
 export const CommentSeat = UiAtom.share(commentSeat, {
   name: "CommentSeat",
   schema: Schema.NullOr(Schema.String),

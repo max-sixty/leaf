@@ -71,7 +71,6 @@ import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
 import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
-  Adopt,
   mountChrome,
   mountRoot,
   withDevToolsFrame,
@@ -522,45 +521,6 @@ test("mountChrome follows a derived props atom and waits across Atom.batch", asy
   await Promise.resolve();
   assert.equal(box.querySelector(".count"), null);
   assert.deepEqual(heard, []);
-});
-
-test("Adopt keeps adopted leading nodes when the element's own drawn children clear", async (t) => {
-  const AdoptedView = Html.component({
-    name: "AdoptedView",
-    props: Schema.Struct({
-      node: Schema.declare(isNode),
-      extras: Schema.Array(Schema.String),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      h.div
-        .class("adopt-box")
-        .onMount(Adopt({ nodes: [h.props.node] }))
-        .children(h.props.extras.map((text) => h.span.key(text).children(text))),
-  });
-
-  const adopted = document.createElement("em");
-  adopted.textContent = "kept";
-  const box = document.createElement("div");
-  const props = createStateAtom({ node: adopted, extras: ["a", "b"] });
-  const view = mountChrome(AdoptedView, box, props.atom);
-  t.after(() => {
-    view.close();
-    props.dispose();
-  });
-  const host = box.querySelector(".adopt-box");
-  assert.equal(host?.firstChild, adopted);
-  assert.equal(host?.childNodes.length, 3);
-
-  props.set({ node: adopted, extras: [] });
-  await view.committed();
-  assert.equal(host?.firstChild, adopted);
-  assert.equal(adopted.parentNode, host);
-  assert.equal(host?.childNodes.length, 1);
 });
 
 test("Node runtime tests load Effect UI dev checks and reject duplicate sibling keys", () => {
@@ -1539,10 +1499,6 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   const publishedEntry = captureDocumentEntry(document);
   assert.ok(publishedEntry);
   assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
-
-  app.overlay?.mount();
-
-  assert.equal(captureDocumentEntry(document), publishedEntry);
   assert.ok(
     mountedPaths.some(
       (path) =>

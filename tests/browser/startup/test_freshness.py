@@ -165,7 +165,9 @@ def test_a_gesture_s_own_news_asks_for_no_state_its_answer_brings(browser, serve
     with sending(page, "the pick"):
         page.locator("#two").click()
     heard(page)
-    assert _traffic(page).asked == asked, "the page read again the state its pick brought"
+    assert _traffic(page).asked == asked, (
+        "the page read again the state its pick brought"
+    )
 
 
 def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):

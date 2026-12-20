@@ -1824,8 +1824,7 @@ def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):
         assert search.get_by_role("searchbox").bounding_box()["width"] >= 60
     following.click()
     expect(count).to_have_text("2 of 11")
-    previous.click()
-    previous.click()
+    previous.dblclick()
     expect(count).to_have_text("11 of 11")
     page.keyboard.type("0")
     expect(count).to_have_text("1 of 1")
@@ -2990,11 +2989,11 @@ def test_a_thread_s_view_opens_on_the_summary_holding_its_first_unread_reply(
 def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve, press):
     """Next unread reaching a reply a closed fold holds opens the fold in the view and
     lands on the reply inside it, by a pointer as by Enter. The press stands on the
-    view's head line, which the view's growth would carry, so the view holds its
-    height, and in no frame do the press and the head move while what opened goes on
-    inside the view. The fold is taller than the view, since a fold seen whole reads
-    the replies it folds. Back from there leaves the hold with the thread: Threads
-    stands as tall as the one thread it lists."""
+    view's head line, which the view's growth would carry, and in no frame do the press
+    and the head move while what opened goes on inside the view. The fold is taller
+    than the view, since a fold seen whole reads the replies it folds, so the view
+    stands at its cap. Back from there leaves the thread's height with the thread:
+    Threads stands as tall as the one thread it lists."""
     from browser.threads import summarize_thread
 
     url = serve(LONG_PAGE)
@@ -3016,8 +3015,6 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve,
         press_on(page, unread, press)
         expect(reply).to_be_focused()
         expect(reply).to_be_in_viewport(ratio=1)
-    held = page.locator(panel_view("thread")).evaluate("view => view.style.height")
-    assert held, "the press held no height"
 
     press_on(page, ".lf-fp-head .lf-fp-back", press)
     listed = page.locator(panel_view("threads"))
@@ -3029,7 +3026,7 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve,
           return [view.getBoundingClientRect().bottom - row.bottom, row.height];
         }"""
     )
-    assert below < row, f"Threads stands {below:.0f}px under its row, held at {held}"
+    assert below < row, f"Threads stands {below:.0f}px under its row"
 
 
 def test_next_unread_never_shows_for_a_reply_the_opening_reads(browser, serve):
@@ -5711,6 +5708,35 @@ def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
     expect(page.get_by_role("combobox", name="Search menu")).to_be_focused()
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] != "undo"
+
+
+def test_back_does_not_pass_a_triple_click_to_the_page(browser, serve):
+    """Back shrinks the panel between presses. The rest of the click run
+    neither selects the newly exposed paragraph nor dismisses Threads."""
+    words = "The review asks whether the second option is the right one. "
+    url = serve(leaf_page("review", f'<p id="copy">{words * 150}</p>'))
+    panel_comment(serve.page_dir, words * 25, author="agent")
+    page = floating(browser, url)
+    open_threads(page)
+    row = page.locator(".lf-fp-thread")
+    row.click()
+    panel_settled(page, view="thread")
+    box = page.locator(".lf-fp-head .lf-fp-back").bounding_box()
+    point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.click(*point)
+    panel_settled(page, view="threads")
+    assert (
+        page.evaluate("([x,y]) => document.elementFromPoint(x,y).id", point) == "copy"
+    )
+    for count in (2, 3):
+        page.mouse.down(click_count=count)
+        page.mouse.up(click_count=count)
+    assert not page.evaluate("getSelection().toString()")
+    expect(row).to_be_focused()
+    # A fresh run on the same spot belongs to the page.
+    page.mouse.click(*point, click_count=3)
+    assert page.evaluate("getSelection().toString()").startswith(words)
+    expect(row).to_be_hidden()
 
 
 def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):

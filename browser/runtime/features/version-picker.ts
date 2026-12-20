@@ -16,13 +16,12 @@
  * This owner never fetches a document, chooses a revision, or decides what a
  * comparison means. `versionsOffered` controls the destination and the Versions row.
  */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
-import { Errors, type ErrorsService } from "../transport/errors.js";
-import { getService } from "../base/document-context.js";
+import { Errors } from "../transport/errors.js";
 import type { ServedReading, ServedState } from "../../types/contract.js";
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
@@ -52,10 +51,14 @@ class VersionPicker {
   #compare: VersionCommands["compare"] | null = null;
   #latest: VersionCommands["latest"] | null = null;
 
+  // Holds the commands until what this returns lets them go.
   configure({ activate, compare, latest }: VersionCommands) {
     this.#activate = activate;
     this.#compare = compare;
     this.#latest = latest;
+    return () => {
+      this.#activate = this.#compare = this.#latest = null;
+    };
   }
 
   activate(entry: Shown) {
@@ -111,18 +114,12 @@ export type ComparisonSelection = Readonly<{
 const NO_COMPARISON: ComparisonSelection = Object.freeze({ base: null, on: false });
 
 // Live comparison selection, bound by `features/version.js` so the picker reads the
-// active comparison without a cycle back into it. `versionsAtom` reads `atom` directly;
-// the picker's own paint (`paintPicker`) calls `read`.
-let readComparisonSelection: () => ComparisonSelection = () => NO_COMPARISON;
+// active comparison without a cycle back into it.
 const boundComparisonAtom = Atom.make<Atom.Atom<ComparisonSelection> | null>(null).pipe(
   Atom.keepAlive,
 );
-export const bindComparisonSelection = (selection: {
-  read: () => ComparisonSelection;
-  atom: Atom.Atom<ComparisonSelection>;
-}) => {
-  readComparisonSelection = selection.read;
-  documentRuntime.registry.set(boundComparisonAtom, selection.atom);
+export const bindComparisonSelection = (selection: Atom.Atom<ComparisonSelection>) => {
+  documentRuntime.registry.set(boundComparisonAtom, selection);
 };
 
 // The version picker: a press that says which revision this is, and a menu that says
@@ -346,32 +343,36 @@ function pickerModel(inputs: PickerInputs) {
 // older than the one being read; null where none is older.
 export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.offered;
 
-const currentPickerInputs = (): PickerInputs => ({
-  state: runtime.state,
-  active: runtime.active,
-  browser: runtime.browser,
-  revision: runtime.currentRevision,
-  currentStamp: runtime.currentStamp,
-  currentLabel: runtime.currentLabel,
-  versions: runtime.versions,
-  revisionLabels: runtime.state?.revision_labels,
-  lastSeen: lastSeen.peek(),
-  comparison: readComparisonSelection(),
-});
-
 // The page before its first accepted state has a null `runtime.state`. Version controls
 // read the immutable document revision and the accepted root.
 // The agent's latest save failing its check is an error the user should see wherever
-// they are (transport/errors.js), held while the page shows the last one that passed; Versions
-// says what the check found.
-let holdFailedSave: ReturnType<ErrorsService["holdingError"]> | null = null;
-export function paintPicker(model = pickerModel(currentPickerInputs())) {
-  (holdFailedSave ??= getService(Errors).holdingError())(
-    model.latest.failed
-      ? "Latest edit not shown: it failed its check (see Versions)"
-      : null,
-  );
-}
+// they are (transport/errors.js), held while the page shows the last one that passed and
+// for as long as a live page's root stands; Versions says what the check found.
+export const holdFailedSave = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const hold = (yield* Errors).holdingError();
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        registry.subscribe(
+          versionsAtom,
+          (model) =>
+            hold(
+              model.latest.failed
+                ? "Latest edit not shown: it failed its check (see Versions)"
+                : null,
+            ),
+          { immediate: true },
+        ),
+      ),
+      (stop) =>
+        Effect.sync(() => {
+          stop();
+          hold(null);
+        }),
+    );
+  }),
+);
 
 // The picker's reading for another presentation of the same versions, the floating
 // panel's Versions view, derived where it is read so that paint follows its inputs.

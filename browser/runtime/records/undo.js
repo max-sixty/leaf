@@ -28,14 +28,13 @@
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
    user at its place: the thread a resolution or reaction is in, the message a rewrite
-   changed or a reply the user sent, the message holding a widget an agent sent, the
-   element changed, or the passage a comment was on, since taking a comment back may
-   remove its thread. Where the place was out of view when the user pressed, the page
-   shows it once it presents the withdrawal. A thread opens where every route opens it.
-   An element is revealed where it stands, opening what hides it, such as the deck card
-   an answer moved on from, and the user is put on it; the page scrolls it to its start
-   only where it isn't shown there already, as a widget's datum is landed
-   (features/anchor-travel.js, `navigateToDatum`). Neither adds a Back step. Rejected:
+   changed or a reply the user sent, the element changed on the page or in a message,
+   or the passage a comment was on, since taking a comment back may remove its thread.
+   If that place was out of view when the user pressed, the page shows it once it
+   presents the withdrawal, without adding a Back step. A widget can be hidden even
+   when its thread is visible or a closed disclosure leaves the widget a layout box.
+   Undo reveals the widget itself, opening its message if needed, as Show in message
+   does (thread/destination.js, `showElement`). Rejected:
    travelling to the element as a link to its fragment does, with a Back step. That
    landing puts the element's start at the window's top even where it already shows, so
    undoing an answer in a deck scrolled the card coming back where it stood up by most
@@ -145,16 +144,10 @@ import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
   readApplication,
-  selectPart,
   stateApplying,
 } from "../state/semantic-state.js";
-import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
-import {
-  pageSourceIndexAtom,
-  sourceParentsOf,
-
-} from "../state/page-source.js";
-import { holdsForAttrs, registry } from "../state/registry.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
+import { pageSourceIndexAtom } from "../state/page-source.js";
 import {
   Atom,
   Command,
@@ -174,7 +167,7 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
-import { contents } from "../lib/effect-helpers.js";
+import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -183,8 +176,8 @@ import { addressableLabelWith, kindWordWith } from "../readings/addressable-name
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
+import { visibleTargetParts } from "../readings/visible-target-parts.js";
 import { seenLanded } from "../readings/scroll-containers.js";
-import { alreadyShown } from "../readings/landing-scroll.js";
 import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
 import { threadDestination } from "./thread/placement.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
@@ -265,14 +258,9 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 
 
 
-
 /** The fields a withdrawal reads, shared by an admitted event and a locally drawn
  *  gesture, with the definition an action stands under (`declaredWords`), which
  *  admission stamps and a drawn action carries from its widget's registry. */
-
-
-
-
 
 
 
@@ -398,8 +386,8 @@ function gestureWords(
 }
 
 // Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
-// message a rewrite changed or a reply the user sent, a widget an agent sent in a
-// message (its message is its place), or the element it changed or a comment was on.
+// message a rewrite changed or a reply the user sent, or the element it changed or
+// a comment was on, wherever the page or a message draws that element.
 // A rewrite changes only its message's words, so the thread's passage or marker in view
 // doesn't show it. Taking a comment back removes its thread unless an answer stands on
 // it, which only the server's reading says, so its place is its passage, never the
@@ -434,11 +422,11 @@ function placeOf(event           )                   {
   const held = messageHolding(id);
   if (held)
     return {
-      thread: held.thread,
+      id,
       message: held.message,
       nodes: [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)],
     };
-  return { fragment: id, nodes: [elementById(id)] };
+  return { id, nodes: [elementById(id)] };
 }
 
 // The draft a message the user wrote was written in, holding what taking it back gives
@@ -491,7 +479,12 @@ function writtenIn(
 // under way leave it, past whatever covers it where it comes to rest.
 const seen = (where                                    ) => {
   const holder = where && placeHolder(where);
-  return Boolean(where && holder && seenLanded(holder, placeBox(where), true));
+  return Boolean(
+    where &&
+    holder &&
+    visibleTargetParts(holder).length &&
+    seenLanded(holder, placeBox(where), true),
+  );
 };
 
 const UNDO_KEYS = ["Mod+z"];
@@ -619,108 +612,6 @@ const local = (get          ) => newestDiscard(get) ?? travelling(get);
 // The gesture the next press takes.
 const next = (get          ) => local(get) ?? head(get);
 
-// TODO(2026-12-16): This whole region-undo / group-corner-controls area needs a review
-// and rationalization — reconciling region-scoped `readUndo` / `TakeBack`, per-widget
-// undo controls, `lf-group`'s corner toolbar, and the projection/question retirement
-// checks below into one simpler model.
-const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
-const projectionPart = selectPart((root) => root.effective.projection);
-const recordsByIdPart = selectPart((root) => root.effective.work.byId);
-
-
-
-
-const NO_REGION_UNDO                                       = new Map();
-
-const declarationForTag = (
-  docRegistry                                                            ,
-  tag        ,
-) => docRegistry[tag] ?? registry[tag];
-
-// A widget that previously registered a question (`widget:<id>` in the server
-// inventory) and whose `awaits.when` no longer matches (such as `<lf-options settled>`)
-// has been retired. Optional interactive widgets whose `awaits.when` never matched (such
-// as optional `<lf-draft>` or `<lf-playground explore>`) register no question and stay
-// active for region undo.
-const activeWidgetForRegionUndo = (
-  widget                           ,
-  doc                                                ,
-  recordsById                              ,
-)          => {
-  if (!widget || widget.inExhibit) return false;
-  const awaits = declarationForTag(doc.registry, widget.tag)?.awaits
-
-               ;
-  return !(
-    awaits?.when &&
-    recordsById.has(`widget:${widget.attrs.id}`) &&
-    !holdsForAttrs(widget.attrs, { when: awaits.when })
-  );
-};
-
-// File each undoable user widget action under the named elements above it, newest
-// first, stopping at the innermost named group (`reading-role: group`) so a nested
-// group owns its own Undo control and never duplicates it onto an enclosing group.
-// Only `action` events belong here: comments, replies, edits, resolves and reactions
-// already carry their own thread cards, margin pins or reaction chips.
-const regionUndoIndexAtom                                                  = Atom.make(
-  (get)                                       => {
-    if (offlineInteractive || !get(hostAvailablePart.atom)) return NO_REGION_UNDO;
-    const sourceIndex = get(pageSourceIndexAtom);
-    if (!sourceIndex.size) return NO_REGION_UNDO;
-    const parents = sourceParentsOf(sourceIndex);
-    const doc = get(runtimeAtoms.document);
-    const projection = get(projectionPart.atom);
-    const recordsById = get(recordsByIdPart.atom);
-    const byRegion = new Map                         ();
-    const file = (event           , action                               ) => {
-      if (event.kind !== "action" || !event.widget) return;
-      if (projection.pendingWithdrawals.has(event.id)) return;
-      const widget = sourceIndex.get(event.widget);
-      if (!activeWidgetForRegionUndo(widget, doc, recordsById)) return;
-      for (let cur                            = widget; cur; cur = parents.get(cur)) {
-        const id = cur.attrs.id;
-        if (id && !byRegion.has(id)) byRegion.set(id, { event, action });
-        if (
-          id &&
-          declarationForTag(doc.registry, cur.tag)?.["reading-role"] === "group"
-        )
-          break;
-      }
-    };
-    const unresolved = get(runtimeAtoms.unresolved);
-    for (let i = unresolved.length - 1; i >= 0; i--) {
-      const entry = unresolved[i] ;
-      if (entry.event.kind !== "action" || !applicationState.drawnLocally(entry))
-        continue;
-      if (!entry.projection || entry.projection.kind === "undo") continue;
-      if (projection.actions.get(entry.projection.coordinate)?.e.id !== entry.localId)
-        continue;
-      file(
-        {
-          ...entry.event,
-          id: entry.localId,
-          ts: entry.timestamp,
-          meaning: { state: entry.projection.e.meaning.state },
-        },
-        undefined,
-      );
-    }
-    for (const { event, action } of get(runtimeAtoms.undo)) file(event, action);
-    return byRegion;
-  },
-).pipe(Atom.keepAlive);
-
-const regionUndoEntry = (get          , region        )                         =>
-  region ? (get(regionUndoIndexAtom).get(region) ?? null) : null;
-
-/** The undo label for the latest undoable user widget action standing inside `region`
- *  (excluding actions inside a nested named group, non-widget thread gestures, retired
- *  asking widgets, exhibits, and offline pages), or null when none stands. */
-export const readUndo = (get          , region        )                => {
-  const entry = regionUndoEntry(get, region);
-  return entry ? `Undo: ${inlineText(said(get, entry.event, entry.action))}` : null;
-};
 // Whether taking back this exact gesture now takes back what the user sees. The
 // ordered ledger sends the undo behind everything already queued, the target's own
 // unanswered send included, and the server remains final admission. Two things it
@@ -866,7 +757,7 @@ export const UndoKeys = Html.component({
 export function createUndo({
   post,
   openThread,
-  arrive,
+  showElement,
   resumeDraft,
 }
 
@@ -920,12 +811,10 @@ export function createUndo({
     surfaceFocusTarget(readAtom, id, { part: "thread" }),
   ];
   const inView = (place           ) =>
-    [
-      ...(place.thread
-        ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
-        : []),
-      ...place.nodes,
-    ].some(seen);
+    (place.thread
+      ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
+      : place.nodes
+    ).some(seen);
 
   // Whether `event`'s place stands out of view, so taking it back travels there.
   function outOfView(event           ) {
@@ -962,6 +851,7 @@ export function createUndo({
   // adds a Back step, and an element is arrived at where it stands (the header).
   function show(event           , intent            , travel          = true) {
     const place = placeOf(event);
+    if (place?.id) return showElement(place, intent);
     if (place?.message)
       return openThread(place.message, {
         part: "message",
@@ -970,27 +860,6 @@ export function createUndo({
         history: false,
       });
     if (place?.thread) return returnToThread(place.thread, intent, { travel });
-    const id = place?.fragment;
-    if (id === undefined) return;
-    return arrive(
-      () => {
-        const where = elementById(id);
-        return (
-          where && {
-            where,
-            focus: where,
-            scroll: [
-              {
-                at: where,
-                block: "start",
-                when: () => !alreadyShown(where, { block: "start" }),
-              },
-            ],
-          }
-        );
-      },
-      { intent },
-    );
   }
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the
@@ -1129,39 +998,35 @@ export function createUndo({
   // Its row among the page's controls says how long ago the gesture it takes was made,
   // read where the menu paints, so it follows the clock; the menu's row cuts long words,
   // so the age stands at its end rather than after them.
-  registerPageControl({
-    key: `command:${UNDO.command}`,
-    rank: PAGE_CONTROL_RANK.commands,
-    command: UNDO.command,
-    label: (get) => {
-      const event = next(get);
-      return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
-    },
-    value: (get) => {
-      const event = next(get);
-      return event ? ago(get, event.ts) : "";
-    },
-    group: "page",
-    offered: () => true,
-    disabled: (get) => !savedReadingSettled(get) || !available(get),
-    press: () => askKey(UNDO),
-  });
-
-  const takeBackInRegion = (get          , region        ) => {
-    const entry = regionUndoEntry(get, region);
-    return entry ? withdraw(entry.event) : null;
-  };
+  const registerRow = () =>
+    registerPageControl({
+      key: `command:${UNDO.command}`,
+      rank: PAGE_CONTROL_RANK.commands,
+      command: UNDO.command,
+      label: (get) => {
+        const event = next(get);
+        return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
+      },
+      value: (get) => {
+        const event = next(get);
+        return event ? ago(get, event.ts) : "";
+      },
+      group: "page",
+      offered: () => true,
+      disabled: (get) => !savedReadingSettled(get) || !available(get),
+      press: () => askKey(UNDO),
+    });
 
   return {
-    // ⌘Z's Commands, which the application provides.
+    // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
+      Layer.effectDiscard(registered(registerRow)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),
     offerUndo,
     returnToThread,
     retainGesture,
-    takeBackInRegion,
     undoLast,
     withdraw,
   };

@@ -566,11 +566,14 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   background: var(--lf-paper);
   color: var(--lf-ink-2);
 }
+/* The draft's ink is unsent, so the canvas paints it in the user's ink, as the page
+   does, from its own colour (records/comment-field.js, `PaintDrawing`). */
 .lf-compose-drawing > .lf-compose-media-open > canvas {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  color: var(--lf-ok);
   background: var(--lf-paper);
 }
 

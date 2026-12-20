@@ -598,25 +598,9 @@ class PageEndpoint:
         """Serve one immutable document under the current delivery boundary."""
         artifact = executing(artifact)
         self.response_layer = artifact.registry["$layer"]["identity"]
-        delivery = self._delivery(artifact, revision)
-        # Plain HTTP away from loopback carries no Fetch Metadata. In that case
-        # the bootstrap can still tell a tab from an embedded page.
-        handover = (
-            self.keyed
-            and "t" in self.query
-            and self.headers.get("Sec-Fetch-Site") in {None, "cross-site"}
-            and self.headers.get("Sec-Fetch-Dest") in {None, "document"}
+        return compose_served_document(
+            artifact, revision, version, self._delivery(artifact, revision)
         )
-        if handover:
-            delivery = replace(
-                delivery,
-                html_attributes={**delivery.html_attributes, "data-lf-handover": ""},
-            )
-        response = compose_served_document(artifact, revision, version, delivery)
-        if handover:
-            # Keep the key out of the same-origin navigation's Referer.
-            response.headers["Referrer-Policy"] = "no-referrer"
-        return response
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""

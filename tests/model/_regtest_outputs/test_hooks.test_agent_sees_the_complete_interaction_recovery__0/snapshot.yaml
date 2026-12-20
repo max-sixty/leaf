@@ -18,7 +18,7 @@ delivered at prompt:
   instruction: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   delivery:
-    format: leaf-delivery/81
+    format: leaf-delivery/82
     id: <delivery>
     created_at: <time>
     ack: confirmed

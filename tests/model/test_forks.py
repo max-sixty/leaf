@@ -642,16 +642,29 @@ def test_a_failed_summary_fork_hands_the_range_to_the_agent(claimed):
     assert summaries_written(claimed) == []
 
 
-def test_a_summary_written_meanwhile_drops_the_forks_summary(claimed):
-    """A later summary wins even when the fork chose a disjoint range."""
+@pytest.mark.parametrize("overlap", ["none", "edge", "replaced"])
+def test_a_fork_yields_only_to_a_summary_overlapping_its_choice(claimed, overlap):
+    """The fork chooses a smaller range than the hint. Only a shared message
+    in the chosen range would displace newer work."""
     opened, later, _, summary = summary_beside(claimed)
     thread_model.cmd_summarize(claimed, later[3]["id"], later[5]["id"], "The agent's.")
+    if overlap == "replaced":
+        # The agent uncovered message 3 again. Don't fold it back up.
+        thread_model.cmd_summarize(claimed, later[4]["id"], later[5]["id"], "Shorter.")
     answer = {
         "from": opened["id"],
-        "through": later[0]["id"],
+        "through": later[2 if overlap == "none" else 3]["id"],
         "text": "The fork's.",
     }
-    assert summarized(summary, answer) == {"outcome": "dropped"}
+    outcome = summarized(summary, answer)
+    if overlap == "none":
+        assert outcome["outcome"] == "summarized"
+        assert [text for *_, text in summaries_written(claimed)] == [
+            "The agent's.",
+            "The fork's.",
+        ]
+        return
+    assert outcome == {"outcome": "dropped"}
     assert "The fork's." not in [text for *_, text in summaries_written(claimed)]
     assert agent_queue_model.queued("s1") == []
 

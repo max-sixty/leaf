@@ -1,5 +1,5 @@
-"""A fork of a Claude Code session's conversation that folds a long thread's earlier
-discussion into one summary, written as the agent's own, beside the line fork that
+"""A fork of a Claude Code session's conversation that summarizes an earlier
+stretch of a thread as the agent's own, beside the line fork that
 answers the user's newest message in it (`forks.py`). It runs only in Claude Code,
 where the line fork does.
 
@@ -53,7 +53,7 @@ once, in the reference.
 
 Leaf writes the summary as the agent's (`thread.cmd_summarize`), and the user never
 meets the fork. It writes nothing once the page is no longer the session's, or where
-a newer summary arrived in the same thread (`_fence`). The agent hears what Leaf
+a newer summary overlaps the chosen range (`_fence`). The agent hears what Leaf
 wrote, with its id, range and words, as `agent_queue.py` says. The page's diagnostics note
 each outcome (`summary_fork`), with the fork's usage, time and what it resent, as
 `forks` notes the line fork's.
@@ -135,7 +135,7 @@ def prompt(thread: str, hint: dict) -> str:
         for paragraph in guidance((RANGE, GUIDANCE))
     )
     return f"""{OPENING}
-This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to fold the thread's earlier discussion into one summary, as the session would, so the user reads one account of it above the current exchange. Every tool call is denied here, so don't call tools.
+This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to summarize an earlier stretch of the discussion as the session would. Every tool call is denied here, so don't call tools.
 
 The whole thread, as Leaf delivers it but with every message; "events" are the user's newest messages, which the main session answers:
 
@@ -208,31 +208,34 @@ def take_answer(session_id: str, payload: dict) -> dict:
 
 def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) -> bool:
     """Whether the fork may still write its summary `chosen` of the thread `basis`
-    names. The page must still belong to the session and no summary may have
-    arrived in this thread since the fork started. A range must run forward over
+    names. The page must still belong to the session and no overlapping
+    summary may have arrived since the fork started. A range must run forward over
     spoken messages and end before the newest inputs that still stand."""
     claim = page.active_claim
     if claim is None or claim["id"] != session_id:
         return False
-    if any(
-        event["seq"] > basis["seq"]
-        and event["kind"] == "summary"
-        and event["thread"] == basis["thread"]
-        for event in page.events
-    ):
-        return False
     thread = active_threads(page.page_dir, page.events).get(basis["thread"])
     if thread is None:
         return False
-    at = {message["id"]: index for index, message in enumerate(spoken_messages(thread))}
+    positions = {m["id"]: i for i, m in enumerate(thread["msgs"])}
+    at = {m["id"]: positions[m["id"]] for m in spoken_messages(thread)}
     start, end = at.get(chosen["from"]), at.get(chosen["through"])
-    newest = min((at[i] for i in basis["inputs"] if i in at), default=len(at))
+    newest = min((at[i] for i in basis["inputs"] if i in at), default=len(positions))
     if start is None or end is None or not start <= end < newest:
         raise Refused(
             f"its range, {chosen['from']} through {chosen['through']}, isn't spoken "
             "messages of the thread in order, ending before the user's newest"
         )
-    return True
+    # Even a summary the agent has since shortened supersedes the fork
+    # over its original range. Don't fold those messages back up.
+    return not any(
+        event["seq"] > basis["seq"]
+        and event["kind"] == "summary"
+        and event["thread"] == basis["thread"]
+        and positions.get(event["from"], len(positions)) <= end
+        and positions.get(event["through"], -1) >= start
+        for event in page.events
+    )
 
 
 def _told(page_dir: Path, record: dict) -> str:

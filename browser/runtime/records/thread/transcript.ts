@@ -282,11 +282,8 @@ export function transcriptRows(
   summaries: readonly ThreadReading["summaries"][number][],
   working: WorkingMessage | null,
 ): TranscriptRow[] {
-  // A step of the agent's work is drawn only as a face (`faceView`), never as a
-  // message a fold holds, so only the conversation's turns enter `summaryRanges`.
-  const messages = allMessages.filter((message) => !message.progress);
   const steps = allMessages.filter((message) => message.progress);
-  const ranges = summaryRanges(messages, summaries);
+  const ranges = summaryRanges(allMessages, summaries);
   const place = facePlaces(ranges);
   const workingAt = working ? place(working.position) : null;
   const standing = steps.map((step) => ({ step, at: place(step.sequence) }));

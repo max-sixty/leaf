@@ -104,7 +104,7 @@ import {
   placeKept,
   scrollChoices,
 } from "../dom/scrolling.js";
-import { walkingTo } from "./landing-scroll.js";
+import { movingIntoView } from "./landing-scroll.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -162,7 +162,7 @@ export function focusPlace() {
   if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (walkingTo(node) || seenAtRest(shown) || slides(node)) return node;
+  if (seenAtRest(shown) || movingIntoView(node)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&
@@ -204,21 +204,6 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get          , node         ) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node`, as the slide a moved card makes
-// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
-// one held paused and one on a box's pseudo-element bring the user nowhere.
-const slides = (node         ) =>
-  document.getAnimations().some((animation) => {
-    const effect = animation.effect                         ;
-    return (
-      animation.playState === "running" &&
-      effect?.target != null &&
-      !effect.pseudoElement &&
-      effect.getComputedTiming().endTime !== Infinity &&
-      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
-      under(node, effect.target)
-    );
-  });
 
 // How far down the window the page shows (dom/geometry.js, `shownWindow`) the reader is
 // taken to read where nothing they hold marks their place.

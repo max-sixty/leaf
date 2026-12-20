@@ -468,6 +468,43 @@ which this discussion is about.</p>
     ).to_be_focused()
 
 
+def test_a_walk_to_an_inline_draft_shows_the_same_subject_with_reduced_motion(
+    browser, serve
+):
+    """The walk centers the file before revealing its draft at the nearest edge."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft",
+                '<h1>Review</h1><div style="height:2500px"></div>'
+                '<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n'
+                "--- /dev/null\n+++ b/app.py\n@@ -0,0 +1 @@\n+print(True)\n"
+                '</pre></lf-diff><div style="height:2500px"></div>',
+            )
+        ),
+    )
+    page.locator(".lf-diff-file-comment").click()
+    draft = page.locator("lf-diff .lf-anchored-comment-box")
+    write(draft.locator("leaf-text"), "About this file")
+    page.keyboard.press("Escape")
+
+    def walk(preference):
+        page.emulate_media(reduced_motion=preference)
+        page.locator("h1").click()
+        scroll_settled(page)
+        page.keyboard.press("t")
+        box = draft.locator(".lf-compose-field")
+        expect(box).to_be_focused()
+        scroll_settled(page)
+        expect(box).to_be_in_viewport()
+        return page.locator("#patch").bounding_box()["y"]
+
+    top = walk("no-preference")
+    page.keyboard.press("Escape")
+    assert walk("reduce") == pytest.approx(top, abs=2)
+
+
 @pytest.mark.parametrize("enters", ["c", "Enter"])
 def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     """A comment the user began and put away is a stop of the thread walk, in the page's

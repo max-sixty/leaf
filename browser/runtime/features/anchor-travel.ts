@@ -370,7 +370,11 @@ export function createAnchorTravel({
         const tail: [Node, number] = [range.endContainer, range.endOffset];
         selectEnds(backward ? tail : head, backward ? head : tail);
       }
-      for (const placement of current.scroll) placeScroll(placement, walk);
+      // Each placement measures from where the previous one left the page.
+      // Only the last can glide. A draft centers its subject before revealing
+      // the editor. A thread reveals its card before centering the passage.
+      for (const placement of current.scroll)
+        placeScroll(placement, walk && placement === current.scroll.at(-1));
       completed = true;
     });
     return completed;

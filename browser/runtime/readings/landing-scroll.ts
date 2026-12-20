@@ -130,7 +130,7 @@ import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { motion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { inputCount } from "../dom/user-inputs.js";
+import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import {
   nativeLayerHolding,
@@ -138,6 +138,7 @@ import {
   popoverOpener,
   renderedParent,
   renderedUnder,
+  under,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { scrollDrawn, setScroll } from "../dom/arrivals.js";
@@ -534,10 +535,24 @@ let glide: {
   stop: (finish: boolean) => void;
   land: () => void;
 } | null = null;
-export const interruptWalk = (finish: boolean) => glide?.stop(finish);
-// The walk focuses its stop before scrolling there. Its anchored card can
-// still be offscreen until the browser draws even the last scroll (scrollDrawn).
-export const walkingTo = (node: Element) => glide?.focus === node;
+
+// A walk brings its focused stop into view, as a sliding card brings a control
+// with it. An anchored card can stay offscreen until the browser draws the last
+// scroll (scrollDrawn). A fade, a paused or endless effect and motion on a
+// pseudo-element bring the user nowhere.
+export const movingIntoView = (node: Element) =>
+  glide?.focus === node ||
+  document.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    return (
+      animation.playState === "running" &&
+      effect?.target != null &&
+      !effect.pseudoElement &&
+      effect.getComputedTiming().endTime !== Infinity &&
+      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
+      under(node, effect.target)
+    );
+  });
 
 function glideWalk(moves: ScrollMove[], remaining: () => ScrollMove[]) {
   const clock = motion(pageScroller, [], motionTime("--lf-motion-mark"));
@@ -559,6 +574,7 @@ function glideWalk(moves: ScrollMove[], remaining: () => ScrollMove[]) {
       if (!finish) glide = null;
       return;
     }
+    release();
     cancelRender(frame);
     frame = null;
     clock.cancel();
@@ -577,6 +593,9 @@ function glideWalk(moves: ScrollMove[], remaining: () => ScrollMove[]) {
     draw(progress);
     frame = nextFrame(tick);
   };
+  // The window lands a pending arrival before reading a key (landArrival).
+  // Any other input takes the page at the position the reader sees.
+  const release = onUserInput(() => stop(false));
   let frame: number | null = nextFrame(tick);
   glide = { focus: deepFocus(), stop, land: () => draw(1) };
   clock.finished.then(
@@ -609,7 +628,7 @@ function scrollIntoReadingBand(
     );
   const moving = remaining();
   if (!moving.length) return;
-  interruptWalk(false);
+  glide?.stop(false);
   if (
     walk &&
     glideWalk(moving, () =>
@@ -794,8 +813,9 @@ export const keepInBand = (where: Destination) =>
 // pressed before the frame acts from the control rather than letting go of it. A
 // pointer press aims where things are drawn, so only a key lands an arrival early.
 let arrival: { node: Element; render: number } | null = null;
-/** Land the Tab's arrival that still waits for its render, if one does. */
+/** Finish a walk or a Tab reveal before the next key reads the page. */
 export function landArrival() {
+  glide?.stop(true);
   if (!arrival) return;
   const { node, render } = arrival;
   arrival = null;

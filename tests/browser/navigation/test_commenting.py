@@ -9,6 +9,7 @@ from in_page import focus, navigation_commenting
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    HOLD_MOTION,
     PANEL_PAGE,
     SEATED_QUESTION_LAYER,
     SEATED_QUESTION_WIDGETS,
@@ -1218,9 +1219,15 @@ def test_c_immediately_after_a_walk_replies_in_the_card(browser, serve):
     scroll_settled(alone)
     landing = alone.evaluate("scrollY")
 
-    page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
+    page = open_page(
+        browser,
+        serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]),
+        init_script=HOLD_MOTION,
+    )
     card = page.locator(".lf-margin-preview .lf-page-thread")
     page.keyboard.press("t")
+    expect(card).to_be_focused()
+    assert page.evaluate("scrollY") == 0 < landing
     page.keyboard.press("c")
     expect(card.locator("leaf-text")).to_be_focused()
     scroll_settled(page)

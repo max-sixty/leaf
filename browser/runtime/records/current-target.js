@@ -64,7 +64,6 @@
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
-import { interruptWalk } from "../readings/landing-scroll.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { ListNavigation } from "/vendor/effect-ui.js";
 import { answers } from "../dom/keyboard/bindings.js";
@@ -414,7 +413,6 @@ const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
  *  stands. */
 export const currentTargetInputsLayer = userInputLayer((event) => {
   const isKeydown = event instanceof KeyboardEvent && event.type === "keydown";
-  interruptWalk(isKeydown);
   const modifier = isKeydown && MODIFIER_KEYS.includes(event.key);
   const was = cursor.peek();
   const keepsWalk =

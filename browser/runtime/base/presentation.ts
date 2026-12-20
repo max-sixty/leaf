@@ -8,16 +8,15 @@
  * rejects stale completions without storing a second copy of semantic state.
  *
  * A departure stays pending for its microtask so a synchronous replacement cannot
- * briefly acknowledge the old view. Resolved tickets adopt asynchronous rendering;
- * superseding an unresolved hold releases it, while a started paint still reports
- * failures.
+ * briefly acknowledge the old view. A ticket ends when its owner resolves it, when a
+ * newer ticket of the same region supersedes it, or when the region's renderer
+ * disconnects; it never fails.
  */
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
 export type PresentationTicket = {
-  resolve: (completion?: unknown) => void;
-  reject: (reason: unknown) => void;
+  resolve: () => void;
   ready: Promise<void>;
 };
 export type PresentationHandle = {
@@ -31,11 +30,7 @@ type RegionRecord = {
   release: (() => void) | null;
 };
 
-export function createPresentationCoordinator({
-  reportFailure,
-}: {
-  reportFailure: (reason: unknown) => void;
-}) {
+export function createPresentationCoordinator() {
   const subscribers: Set<() => void> = new Set();
   let wake: PromiseWithResolvers<void> = Promise.withResolvers();
   let publication: PresentationPublication | null = null;
@@ -65,13 +60,6 @@ export function createPresentationCoordinator({
     const list = Array.isArray(wanted) ? wanted : [...wanted];
     return [...incomplete].filter((key) => matchesWanted(key, list));
   };
-  function notify(callback: () => void) {
-    try {
-      callback();
-    } catch (reason) {
-      reportFailure(reason);
-    }
-  }
   // Every change wakes the waiters, who each ask whether what they wait for is
   // presented now. Subscribers hear once for each pass, as the page is presented: the
   // publication sealed and every region claimed in it painted, a renderer's own region
@@ -122,9 +110,9 @@ export function createPresentationCoordinator({
     const active = () => record.active && regions.get(region) === record;
     changed();
     function present() {
-      const completion: PromiseWithResolvers<unknown> = Promise.withResolvers();
+      const completion: PromiseWithResolvers<void> = Promise.withResolvers();
       const previous = record.release;
-      record.release = () => queueMicrotask(() => completion.resolve(undefined));
+      record.release = () => queueMicrotask(() => completion.resolve());
       const ticket = {};
       if (active()) {
         record.latest = ticket;
@@ -132,27 +120,14 @@ export function createPresentationCoordinator({
         changed();
       }
       const current = () => active() && record.latest === ticket;
-      const ready = (async () => {
-        try {
-          await completion.promise;
-        } catch (reason) {
-          if (!active()) return;
-          reportFailure(reason);
-          if (!current()) return;
-          throw reason;
-        }
+      const ready = completion.promise.then(() => {
         if (current()) {
           stand(region, record, true);
           changed();
         }
-      })();
-      void ready.catch(() => {});
-      previous?.();
-      return Object.freeze({
-        resolve: completion.resolve,
-        reject: completion.reject,
-        ready,
       });
+      previous?.();
+      return Object.freeze({ resolve: () => completion.resolve(), ready });
     }
     function disconnect() {
       record.release?.();
@@ -206,14 +181,9 @@ export function createPresentationCoordinator({
     read,
     // Called once as it subscribes, with the page as it stands.
     subscribe: (callback: () => void) => {
-      const entry = () => notify(callback);
+      const entry = () => callback();
+      entry();
       subscribers.add(entry);
-      try {
-        entry();
-      } catch (reason) {
-        subscribers.delete(entry);
-        throw reason;
-      }
       return () => {
         subscribers.delete(entry);
       };

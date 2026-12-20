@@ -140,13 +140,13 @@ have landed. "Completed items" below lists the PRs.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
-- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits, D, C1 and C2 have landed, and the document pass, the repaint frame, the
-  chrome's setup after the draw and boot's startup sequence are gone. What remains, in
-  step 3's entries below: the `afterDraw`/`afterScript` callers outside `partView` that
-  stand in for a draw's commit. Keep
-  end-of-script coalescing for browser observers and delivery, as a refused gesture's
-  error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
+- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 to 3 are done: the
+  document pass, the repaint frame, the chrome's setup after the draw and boot's startup
+  sequence are gone. The end-of-script reads that stay (`dom/reach.ts`,
+  `dom/root-headers.ts`, `margin-layout.ts`, `readings/passages.ts`,
+  `anchor-placement.ts`, `host/delivery.ts`) serve calls made mid-script, which no
+  draw's commit covers, as a refused gesture's error waits for every answer listener
+  (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
   `host/presentation-claims.ts` consumed by `host/widget-seat.ts`;
   `host/pending-tasks.ts`) and root `ReadingPlace`. Whole-app presentation
@@ -427,11 +427,6 @@ have landed. "Completed items" below lists the PRs.
     of its own, since Chromium and Firefox end it as focus leaves. It deleted the
     heartbeat's admission check, `whenNotTyping` with `typingEndReaders` and the
     composition variable, and `cancelReloadWait`.
-  - **The `Faults` queue stays outside the runtime Layer.** `reportFault` has three
-    synchronous callers (`state/semantic-state.ts`, the presentation coordinator made
-    at module scope; `threads.ts`, a reader's paint; `features/version.ts`, the
-    comparison's defect), and the logger offers to the queue from `documentRuntimeFor`
-    before any Layer exists (`base/effect-runtime.ts`).
   - **`dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
     `watchReadingContinuity` stay.** `watchArrivals` serves four authored-content owners
     (native content, media, root headers, reach) and the shadow stages
@@ -491,8 +486,52 @@ have landed. "Completed items" below lists the PRs.
     narrows or a step moves the choice, and a step begins its walk once the search has
     published the command it chose. _Case:_ `?`, ↓, narrowing the search, and ↓ pressed
     again at the end, which says the place again.
+- **2e. What the kept list could still give up.** The maintainer approved its cuts on
+  20 Dec. Each removes a mechanism its owner or Effect already makes unnecessary, with
+  no visible change, and Gate 2 checks they went:
+  - **Faults' shortcut: done (#10415).** Leaf's own code reports a fault by logging it
+    (`base/effect-runtime.ts`), so the document's logger is the only writer of the
+    `Faults` queue: a package reader's failed paint from its Mount (`threads.ts`,
+    `PrimaryReader`) and the comparison's defect with the document's Layer
+    (`features/version.ts`, `comparisonLoad`). A presentation ticket ends by its
+    resolve, a newer ticket or its renderer's disconnect, and never fails
+    (`base/presentation.ts`). The queue and the logger's delayed check stay one per
+    document, since Notifications takes its runners before ServerClient exists.
+  - **Arrival watchers' unused modes: done (#10415).** A watch has one form, `arrive` and
+    `leave` (`dom/arrivals.ts`, `watchArrivals`), and the thread card follows its held
+    news with the parts' watch (`records/thread/message-part.ts`, `watchHeldParts`).
+    The watches stay: they hear what an author's script or a widget adds without a
+    draw, as Effect UI's `VirtualList` does with a `MutationObserver`.
+  - **Two script-end invalidations: done (#10415).** Registering or withdrawing a row moves
+    the page controls' reading at once, and touch controls register theirs in one
+    `Atom.batch` (`base/page-controls.ts`, `panel/page-keys/touch-controls.ts`); every
+    row's field reads through `get` or is a constant, so neither presentation nor the
+    rail tells the rows anything. The margin's keys read where the user is, the folds,
+    the open options and the rail's entries, and the walk reads its rows as its key is
+    pressed, so nothing invalidates them as rows move or near the window
+    (`annotations/annotation-overlay/margin-roving.ts`).
+  - **The panel's props pointer.** The panel's view, icon and flush draw from a
+    module-level pointer to the controller's props, which the controller's Layer sets
+    as it builds (`panel/panel-host.ts`, `propsSource`). Made in a factory from the
+    controller's props, with the panel a Feature the root draws in its slot as the
+    margin's chrome is (`document-root.ts`), the pointer and its throw go. The panel
+    keeps the page draft's editing session for the root's life (`keep(PAGE_DRAFT)`).
+  - **Two controller cycles that only forward a reading.** The aim and the comment
+    surface hear whether Draw mode, Capture area and Select mode's map stand through
+    the application's closures (`application.ts`), though their owners publish each as
+    a reading (`dom/page-modes.ts`; `annotations/composing/select-mode.ts`,
+    `choosingTarget`); read there, the closures go. Every ordered action, such as
+    clearing a covering panel before landing focus, stays a call, since shared state
+    would reach its subscriber only once the outer batch ends.
+  - _Not cut:_ reach's end-of-script reads (`dom/reach.ts`), since each has a caller no
+    observer callback sees: a Mount holding a surface as a draw commits, Leaf's own
+    `setScroll`, a widget's layout signal and a host moved within one script. The root
+    headers' (`dom/root-headers.ts`), which coalesces one batch's arrivals: dropping it
+    saves two lines, and a Mount on each view would need a name in the package
+    interface while a page script's header still needs the watch.
 
-_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
+_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's and 2e's
+cuts went.
 
 ## Out of scope
 

@@ -22,7 +22,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import {
+  documentRuntime,
+  documentRuntimeFor,
+  Faults,
+} from "/runtime/base/effect-runtime.js";
 import {
   completeReadingReturn,
   readingReturn,
@@ -94,7 +98,11 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   );
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);
-  const faults = Effect.runSync(Queue.takeAll(documentRuntimeFor(doc).faults));
+  const faults = Effect.runSync(
+    Effect.gen(function* () {
+      return yield* Queue.takeAll(yield* Faults);
+    }).pipe(Effect.provide(documentRuntimeFor(doc).layer)),
+  );
   assert.ok(
     faults.some(({ reason }) => reason === thrown),
     `reported: ${faults.map(({ label }) => label).join("; ")}`,

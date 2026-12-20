@@ -50,9 +50,17 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead, Layer, Stream } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Cause,
+  Effect,
+  Exit,
+  HtmlHead,
+  Layer,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
-import { documentRuntime, reportFault } from "../base/effect-runtime.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
@@ -422,10 +430,10 @@ const comparisonLoad = Atom.make((get) => {
   const base = get(selectedBaseAtom);
   if (!base) return Effect.void;
   const drawn = get(pageSourceDrawn.atom);
-  const failed = (report            ) =>
+  const failed = (report             ) =>
     Effect.sync(() => {
       setDiff(false);
-      report();
+      report?.();
     });
   return Effect.scoped(
     Effect.gen(function* () {
@@ -472,8 +480,15 @@ const comparisonLoad = Atom.make((get) => {
     Effect.catch(() =>
       failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
     ),
+    // The atom runs its effect without the document's Layer, so the report brings it,
+    // and with it the logger that tells the agent (base/effect-runtime.js). The report
+    // comes first, since ending the comparison reads this atom again, which interrupts
+    // this effect.
     Effect.tapDefect((defect) =>
-      failed(() => reportFault("Version comparison failed", defect)),
+      Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
+        Effect.provide(documentRuntime.layer),
+        Effect.andThen(failed()),
+      ),
     ),
   );
 });
@@ -868,7 +883,7 @@ export function createVersionController({
             Stream.filter((drawn) => drawn === plan.nodes),
             Stream.runHead,
           );
-          ticket.resolve(undefined);
+          ticket.resolve();
           yield* Effect.promise(() => ticket.ready);
           placeAgain();
         }).pipe(Effect.ensuring(Effect.sync(() => region.disconnect())));

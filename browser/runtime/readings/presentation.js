@@ -66,7 +66,6 @@ import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
-import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 import { createStateAtom } from "../base/state-atom.js";
 
@@ -89,7 +88,6 @@ const { promise: presented, resolve: resolvePresented }                         
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
   presentedState.set(true);
-  pageControlsChanged();
   resolvePresented();
 }
 

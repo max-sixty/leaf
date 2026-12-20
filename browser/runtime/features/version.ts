@@ -2,7 +2,8 @@
  *
  * `prepareActivation` installs a live revision; `goActive` also returns from a pinned
  * document, while `goVersion` opens a historical `?pin` address. The controller
- * receives application and travel capabilities before mount binds listeners;
+ * receives application and travel capabilities as it is made, and its Layer (`layer`)
+ * gives the picker its commands for as long as a live page's root stands;
  * `installArrival` (`features/version-continuity.js`) restores continuity once the
  * arriving geometry is ready.
  *
@@ -44,7 +45,8 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../lib/effect-helpers.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
@@ -115,11 +117,10 @@ import { createVersionContinuity } from "./version-continuity.js";
 import {
   bindComparisonSelection,
   bindVersionsShown,
-  paintPicker,
+  holdFailedSave,
   revisionBase,
   stamped,
   versionPicker,
-  versionsAtom,
   versionToken,
 } from "./version-picker.js";
 import type { ComparisonBase } from "./version-picker.js";
@@ -633,13 +634,7 @@ const pressComparison = (version: number | null) => {
     : showComparison(revisionBase(entry));
 };
 
-bindComparisonSelection({
-  read: () => {
-    const state = comparisonState.peek();
-    return { base: state.pendingBase ?? (state.on ? state.base : null), on: state.on };
-  },
-  atom: comparisonSelectionAtom,
-});
+bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
   node: SourceElement | null,
@@ -999,30 +994,34 @@ export function createVersionController({
     return new Promise<never>(() => {});
   };
 
-  function mount() {
-    versionPicker.configure({
-      activate: (entry) => {
-        if (entry.current) {
-          if (readAtom(selectedBaseAtom) !== null) endComparison();
-          if (entry.active && !LIVE_ROOT) goActive();
-          return;
-        }
-        if (entry.active) goActive();
-        else if (entry.version !== null) goVersion(entry.version);
-      },
-      compare: pressComparison,
-      latest: goActive,
-    });
-    documentRuntime.registry.subscribe(versionsAtom, (model) => paintPicker(model), {
-      immediate: true,
-    });
-  }
+  // The picker's commands, and its failed save's error, for as long as a live page's
+  // root stands.
+  const layer = Layer.merge(
+    holdFailedSave,
+    Layer.effectDiscard(
+      registered(() =>
+        versionPicker.configure({
+          activate: (entry) => {
+            if (entry.current) {
+              if (readAtom(selectedBaseAtom) !== null) endComparison();
+              if (entry.active && !LIVE_ROOT) goActive();
+              return;
+            }
+            if (entry.active) goActive();
+            else if (entry.version !== null) goVersion(entry.version);
+          },
+          compare: pressComparison,
+          latest: goActive,
+        }),
+      ),
+    ),
+  );
 
   return {
     prepareActivation,
     installArrival: continuity.installArrival,
     captureControls: () =>
       continuity.departing(pageState(pageDocument(), authoredSource)),
-    mount,
+    layer,
   };
 }

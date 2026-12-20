@@ -85,7 +85,8 @@ import type { Box } from "../../base/box.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import { heldDrawings } from "./anchored-comment-box.js";
 import { liveStroke } from "./drawing-ink.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
@@ -625,16 +626,22 @@ export function createDrawingController({
       },
     ];
   }).pipe(Atom.withEquality(Equal.equals));
-  declareKeys(drawKeys, (row, _scope, binding) => {
-    if (row.does !== "runs") return;
-    if (row.command === "draw.mode.enter") setDrawMode(true);
-    else if (row.command === "draw.mode.undo") undoStroke();
-    else if (row.command === "draw.mode.exit") setDrawMode(false);
-    else return;
-    sayRan(row, binding);
-  });
+  // Draw mode's keys, for as long as the document's root stands.
+  const layer = Layer.effectDiscard(
+    registered(() =>
+      declareKeys(drawKeys, (row, _scope, binding) => {
+        if (row.does !== "runs") return;
+        if (row.command === "draw.mode.enter") setDrawMode(true);
+        else if (row.command === "draw.mode.undo") undoStroke();
+        else if (row.command === "draw.mode.exit") setDrawMode(false);
+        else return;
+        sayRan(row, binding);
+      }),
+    ),
+  );
 
   return {
+    layer,
     pointer,
     drawModeActive,
     setDrawMode,

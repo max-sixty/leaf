@@ -100,7 +100,13 @@ import {
 } from "../../lib/controls.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
+import {
+  contents,
+  elementRef,
+  noop,
+  registered,
+  strictRef,
+} from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/keyboard.js";
 import {
@@ -121,6 +127,8 @@ import {
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
+import { Reactions } from "../../annotations/reactions.js";
+import { GoToSequence } from "./go-to-sequence.js";
 import { returnPlace } from "../../records/history.js";
 import {
   CaretSchema,
@@ -1240,49 +1248,57 @@ export const CommandReference = Html.component({
 // The doors
 // ---------------------------------------------------------------------------
 
-/** Declare the reference's doors: `?` from wherever a key reaches, and the page's
- *  Keyboard shortcuts row. `beforeOpening` ends what a press must end before the
- *  reference opens over it, such as an armed Go-to sequence or react mode, so the
- *  catalog lists what works once it has. */
-export function declareCommandReference({
-  beforeOpening,
-}: {
-  beforeOpening: () => unknown;
-}) {
-  // `?` answers through a modal and a scope that claims every key (`everywhere`), and
-  // the reference lists it for its key alone.
-  const open: KeyRow = {
-    command: "command.reference.open",
-    title: "Command reference",
-    keys: ["?"],
-    does: "runs",
-    everywhere: true,
-    listed: "keys",
-  };
-  declareKeys(
-    Atom.make((): readonly KeyScope[] => [
-      { scope: "page", stands: "page", title: null, rows: [open] },
-    ]),
-    (row, _scope, binding) => {
-      sayRan(row, binding);
-      beforeOpening();
-      openCommandReference();
-    },
-  );
-  // The row's press stands where the user pressed it, such as the Leaf icon,
-  // and is handed the location they had before stepping in. The reference opens from
-  // that place, so its commands act there, as `?` pressed there would; closing it unrun
-  // returns to the control that opened it.
-  registerPageControl({
-    key: "keyboard",
-    rank: PAGE_CONTROL_RANK.keyboard,
-    label: "Keyboard shortcuts",
-    keysOf: open.command,
-    group: "page",
-    press: (held) => {
-      const door = focused(readAtom);
-      beforeOpening();
-      openCommandReference({ held, returnTo: door });
-    },
-  });
-}
+/** The reference's doors, for as long as a live page's root stands: `?` from wherever a
+ *  key reaches, and the page's Keyboard shortcuts row. Opening first ends what a press
+ *  must end before the reference opens over it, an armed Go-to sequence or react mode
+ *  (`GoToSequence`, `Reactions`), so the catalog lists what works once it has. */
+export const commandReferenceDoors = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const goTo = yield* GoToSequence;
+    const reactions = yield* Reactions;
+    const beforeOpening = () => {
+      goTo.setGoToSequence(false);
+      reactions.setReact(false);
+    };
+    // `?` answers through a modal and a scope that claims every key (`everywhere`), and
+    // the reference lists it for its key alone.
+    const open: KeyRow = {
+      command: "command.reference.open",
+      title: "Command reference",
+      keys: ["?"],
+      does: "runs",
+      everywhere: true,
+      listed: "keys",
+    };
+    yield* registered(() =>
+      declareKeys(
+        Atom.make((): readonly KeyScope[] => [
+          { scope: "page", stands: "page", title: null, rows: [open] },
+        ]),
+        (row, _scope, binding) => {
+          sayRan(row, binding);
+          beforeOpening();
+          openCommandReference();
+        },
+      ),
+    );
+    // The row's press stands where the user pressed it, such as the Leaf icon,
+    // and is handed the location they had before stepping in. The reference opens from
+    // that place, so its commands act there, as `?` pressed there would; closing it
+    // unrun returns to the control that opened it.
+    yield* registered(() =>
+      registerPageControl({
+        key: "keyboard",
+        rank: PAGE_CONTROL_RANK.keyboard,
+        label: "Keyboard shortcuts",
+        keysOf: open.command,
+        group: "page",
+        press: (held) => {
+          const door = focused(readAtom);
+          beforeOpening();
+          openCommandReference({ held, returnTo: door });
+        },
+      }),
+    );
+  }),
+);

@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 
 import {
   GoToKeys,
+  GoToSequence,
   createGoToSequence,
   goToLayer,
 } from "/runtime/panel/page-keys/go-to-sequence.js";
@@ -41,12 +42,18 @@ after(
 );
 applicationState.setPhase("ready");
 
-// The keyboard, with Go-to's keys as the chrome draws them, which press the sequence
-// made below.
+const goTo = createGoToSequence({
+  heldByMode: () => false,
+  openPageMap: () => {},
+  marginEntries: null,
+  commentBox: () => null,
+});
+// The keyboard, with Go-to's keys as the chrome draws them, which press the sequence.
 await hostKeyboard(
   { after },
   GoToKeys,
-  goToLayer(() => goTo).pipe(
+  goToLayer.pipe(
+    Layer.provide(Layer.succeed(GoToSequence, goTo)),
     Layer.provide(Notifications.layer(() => false)),
     Layer.provide(documentRuntime.layer),
   ),
@@ -123,13 +130,6 @@ declareKeys(
     sayRan(row, binding);
   },
 );
-const goTo = createGoToSequence({
-  heldByMode: () => false,
-  openPageMap: () => {},
-  marginEntries: null,
-  commentBox: () => null,
-});
-
 /** @param {string} key @param {KeyboardEventInit} [init] */
 const press = async (key, init = {}) => {
   const event = new window.KeyboardEvent("keydown", { key, cancelable: true, ...init });

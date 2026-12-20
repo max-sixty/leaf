@@ -61,6 +61,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  Layer,
   Mount,
   Option,
   Renderer,
@@ -69,7 +70,13 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
+import {
+  contents,
+  elementRef,
+  noop,
+  registered,
+  strictRef,
+} from "../lib/effect-helpers.js";
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -1046,19 +1053,22 @@ export const PageMap = Html.component({
 // The door
 // ---------------------------------------------------------------------------
 
-/** Declare the map's row of the page's controls, offered under Navigate while the map
- *  has entries, which a keyboard reaches by `g P` (page-keys/go-to-sequence.js) and a
- *  pointer reaches from the menu whether or not the margin rail stands beside the page. */
-export function declarePageMap() {
-  registerPageControl({
-    key: "map",
-    rank: PAGE_CONTROL_RANK.map,
-    label: "Page Map",
-    value: (get) => String(get(annotationInventory.atom).entries.length),
-    command: "navigation.page-map",
-    offered: (get) => get(annotationInventory.atom).entries.length > 0,
-    group: "navigate",
-    // Go-to holds the map's door at the page, and opens it as any press of it would.
-    press: () => askKey({ scope: "page", command: "navigation.page-map" }),
-  });
-}
+/** The map's row of the page's controls, for as long as a live page's root stands:
+ *  offered under Navigate while the map has entries, which a keyboard reaches by `g P`
+ *  (page-keys/go-to-sequence.js) and a pointer reaches from the menu whether or not the
+ *  margin rail stands beside the page. */
+export const pageMapRow = Layer.effectDiscard(
+  registered(() =>
+    registerPageControl({
+      key: "map",
+      rank: PAGE_CONTROL_RANK.map,
+      label: "Page Map",
+      value: (get) => String(get(annotationInventory.atom).entries.length),
+      command: "navigation.page-map",
+      offered: (get) => get(annotationInventory.atom).entries.length > 0,
+      group: "navigate",
+      // Go-to holds the map's door at the page, and opens it as any press of it would.
+      press: () => askKey({ scope: "page", command: "navigation.page-map" }),
+    }),
+  ),
+);

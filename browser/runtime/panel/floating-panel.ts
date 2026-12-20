@@ -105,9 +105,9 @@
  *   mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
  *   and its head line moves with it: news, such as an answer growing a thread, carries
- *   the thread's presses up with its name. A press on the head line holds the view's
- *   height as it acts, so the presses there stay under the pointer for the next press,
- *   as a press in the view holds it (`judgePress`); Resolve, which takes the thread
+ *   the thread's presses up with its name. A press on the head line that grows the view
+ *   holds its height as it acts, so the presses there stay under the pointer for the
+ *   next press, as a press in the view holds it (`judgePress`); Resolve, which takes the thread
  *   away, opens the next one at its own height (`resolveLanding`). It lasts while it
  *   is used: Escape, a press on the page, entering the page's field (for any
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a
@@ -183,8 +183,8 @@
  * mode-specific controls beside it. Content opens in a view; response choices
  * use a picker. Features contribute to those surfaces rather than adding strips.
  *
- * A list's tabs stand at its foot, the presses on a thread's head line hold its view's
- * height as they act, the Leaf menu holds what it showed while it stands, and a
+ * A list's tabs stand at its foot, a press on a thread's head line that grows its view
+ * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
  * page holds still under the user's aim"). Resolving a thread opened from Threads moves the user on to the next
  * one (`resolveLanding`), a view of its own as tall as what it holds, so its head line
@@ -1314,7 +1314,6 @@ export function createFloatingPanel({
       restBox: at.restBox,
       host: at.host,
       card: at.card,
-      head: at.head,
       getTop: () => getTrail().at(-1),
       getOpening,
       listed: (top) => VIEWS[top.view].listed?.(readAtom) ?? true,

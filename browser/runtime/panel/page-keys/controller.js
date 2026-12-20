@@ -28,6 +28,7 @@
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
    they choose an option the user can't see. */
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { handKey } from "../../base/field-keys.js";
 import { readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -45,55 +46,59 @@ const claimedOver = () =>
     ({ stands, claims }) => stands === "over" && claims === "all",
   ) ?? false;
 
-export function mountCapturedKeys() {
-  // Whether `ev` lets go of focus the user can't see (see the header). The key's own
-  // target is where focus stands.
-  const letsGo = (ev               ) => {
-    if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
-      return false;
-    const at = ev.composedPath()[0];
-    if (!(at instanceof Element) || at === document.body) return false;
-    if (typesText(at) && ev.key !== "Tab") return false;
-    if (focusPlace()) return false;
-    if (controlNavigationKeys(at).includes(ev.key)) ev.preventDefault();
-    return true;
-  };
-  // A key lets go where it first arrives, on the window, and is heard on the document
-  // after it. Between the two the browser runs the microtasks the let-go queued, the
-  // root's draw among them (readings/effect-root.ts), so the keyboard hears the key with
-  // the reading of where the let-go left the user, as it hears a key pressed there. A
-  // key a script dispatches runs no microtasks between listeners, so it is heard before
-  // the views where the let-go left the user have drawn what they offer there.
-  let wentFrom                       = null;
-  window.addEventListener(
-    "keydown",
-    (ev) => {
-      // A Tab's arrival that still waits for its render lands first, so the let-go
-      // reads the page as it stands after the frame (readings/landing-scroll.js).
-      landArrival();
-      wentFrom = letsGo(ev) ? ev : null;
-      if (wentFrom) letGo();
-    },
-    { capture: true },
-  );
-  document.addEventListener(
-    "keydown",
-    (ev) => {
-      // Tab and the paging keys go on to the browser, which moves focus or scrolls from
-      // where the page stands, so the glides under way land first (dom/scrolling.js,
-      // `landForKey`), once the let-go has read where they were headed.
-      landForKey(ev);
-      if (wentFrom === ev) {
-        ev.stopPropagation();
-        handKey(ev);
-      } else if (
-        !ev.defaultPrevented &&
-        claimedOver() &&
-        !inChrome(ev.composedPath()[0]        ) &&
-        handKey(ev)
-      )
-        ev.stopPropagation();
-    },
-    { capture: true },
-  );
-}
+/** The listeners, for as long as the document's root stands. */
+export const capturedKeys = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    // Whether `ev` lets go of focus the user can't see (see the header). The key's own
+    // target is where focus stands.
+    const letsGo = (ev               ) => {
+      if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
+        return false;
+      const at = ev.composedPath()[0];
+      if (!(at instanceof Element) || at === document.body) return false;
+      if (typesText(at) && ev.key !== "Tab") return false;
+      if (focusPlace()) return false;
+      if (controlNavigationKeys(at).includes(ev.key)) ev.preventDefault();
+      return true;
+    };
+    // A key lets go where it first arrives, on the window, and is heard on the document
+    // after it. Between the two the browser runs the microtasks the let-go queued, the
+    // root's draw among them (readings/effect-root.ts), so the keyboard hears the key with
+    // the reading of where the let-go left the user, as it hears a key pressed there. A
+    // key a script dispatches runs no microtasks between listeners, so it is heard before
+    // the views where the let-go left the user have drawn what they offer there.
+    let wentFrom                       = null;
+    window.addEventListener(
+      "keydown",
+      (ev) => {
+        // A Tab's arrival that still waits for its render lands first, so the let-go
+        // reads the page as it stands after the frame (readings/landing-scroll.js).
+        landArrival();
+        wentFrom = letsGo(ev) ? ev : null;
+        if (wentFrom) letGo();
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "keydown",
+      (ev) => {
+        // Tab and the paging keys go on to the browser, which moves focus or scrolls from
+        // where the page stands, so the glides under way land first (dom/scrolling.js,
+        // `landForKey`), once the let-go has read where they were headed.
+        landForKey(ev);
+        if (wentFrom === ev) {
+          ev.stopPropagation();
+          handKey(ev);
+        } else if (
+          !ev.defaultPrevented &&
+          claimedOver() &&
+          !inChrome(ev.composedPath()[0]        ) &&
+          handKey(ev)
+        )
+          ev.stopPropagation();
+      },
+      { capture: true, signal },
+    );
+  }),
+);

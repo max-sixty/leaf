@@ -361,7 +361,9 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  let flushReload                      = null;
+  // The reload a forced delivery owes and what it tells the user, which the user
+  // stopping typing or a Send pays (`payReload`), whichever comes first.
+  let owedReload                = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }                             =
     Promise.withResolvers();
@@ -375,19 +377,19 @@ function createServerClient({
     location.reload();
   }
 
+  function payReload() {
+    const message = owedReload;
+    if (message === null) return;
+    owedReload = null;
+    notify(message);
+    reloadDocumentFn();
+  }
+
   function reloadNow(message        ) {
     if (layerReloading) return;
     layerReloading = true;
-    let fired = false;
-    const run = () => {
-      if (fired) return;
-      fired = true;
-      flushReload = null;
-      notify(message);
-      reloadDocumentFn();
-    };
-    flushReload = run;
-    afterTyping(run);
+    owedReload = message;
+    afterTyping(payReload);
   }
 
   function reloadDelivery(message        ) {
@@ -700,11 +702,7 @@ function createServerClient({
       },
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
-      flushDeliveryReload: () => {
-        const run = flushReload;
-        flushReload = null;
-        run?.();
-      },
+      flushDeliveryReload: payReload,
       layerHeaders: layerHeadersFn,
       requestJson: requestJsonFn,
       requestJsonEffect: requestJsonEffectFn,
@@ -772,11 +770,13 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing, or at once where they aren't.
+        // Acts once the user isn't typing, or at once where they aren't, read as each
+        // move is delivered, once the script that made it has ended, so focus a script
+        // passes through on its way to another editor ends nothing.
         afterTyping: (act) =>
           runAfterTyping(
             Atom.toStream(typingNow).pipe(
-              Stream.filter((typed) => !typed),
+              Stream.filter(() => !registry.get(typingNow)),
               Stream.runHead,
               Effect.andThen(Effect.sync(act)),
               Effect.provideService(AtomRegistry.AtomRegistry, registry),

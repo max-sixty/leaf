@@ -39,8 +39,10 @@ export function createEngagement({
   // or anchored comment also needs its complete authored anchor scope kept, since
   // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
   // of the page the user has written in and stands in needs kept whole, as the one unit
-  // a carry keeps or moves their words by (records/carry.js, `keepTyped`). Each fact is
-  // read through `get`, so a reading of this one reads again as any of them moves.
+  // a carry keeps or moves their words by (records/carry.js, `keepTyped`). Each fact
+  // that can end a hold is read through `get`, so a reading of this one reads again as
+  // any of them moves; a control the user changes stays changed, so it only ever starts
+  // one, and is read as the reading reads again.
   function midComposition(
     get          ,
     retains                                                = () => false,
@@ -67,7 +69,7 @@ export function createEngagement({
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
       (active !== null &&
         typesText(active) &&
-        getService(UserInputs).edited(active, get) &&
+        getService(UserInputs).edited(active) &&
         !retains(active)),
     );
   }

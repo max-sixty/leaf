@@ -100,11 +100,12 @@ import { Clock } from "../state/clock.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
+  applicationState,
   attachApplicationPresentation,
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { ServerClient } from "../transport/server-client.js";
+import { ServerClient, type CompletedState } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -131,7 +132,7 @@ import {
   versionToken,
 } from "./version-picker.js";
 import type { ComparisonBase } from "./version-picker.js";
-import type { ServedReading, ServedRevision } from "../../types/contract.js";
+import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
 
@@ -920,7 +921,7 @@ export function createVersionController({
   // (goActive) — the one override, spent by the install it forced or by a load that
   // failed, after which the lit chip asks for a new press. The hold that keeps it out is
   // the reading `heldBy` names.
-  async function prepareActivation(state: ServedReading) {
+  async function prepareActivation(state: CompletedState) {
     const target = state.active;
     if (
       !LIVE_ROOT ||
@@ -931,30 +932,29 @@ export function createVersionController({
       heldBy.set(null);
       return null;
     }
-    const activates = (engaged: Atom.Atom<boolean>) => {
+    // An answer a newer one has overtaken is dropped at the commit, so it says nothing
+    // of what the newest revision waits on.
+    const activates = (engaged: (get: AtomRead) => boolean) => {
       if (
         runtime.currentRevision === null ||
-        target.revision <= runtime.currentRevision
+        target.revision <= runtime.currentRevision ||
+        applicationState.overtaken(state)
       )
         return false;
-      const pending = Atom.make((get) => hasPending(get));
-      const hold = readAtom(pending)
-        ? pending
-        : !forceActivation && readAtom(engaged)
-          ? engaged
-          : null;
-      heldBy.set(hold);
-      return hold === null;
+      const force = forceActivation;
+      const hold = Atom.make((get) => hasPending(get) || (!force && engaged(get)));
+      const holds = readAtom(hold);
+      heldBy.set(holds ? hold : null);
+      return !holds;
     };
     // The revision either install leaves this document showing. State application reads
     // it to judge the answer before the install edits anything, and adopts the answer
     // against it afterwards, so the document's revision and the state that speaks for it
     // become current in one reading.
     if (!servedExecutable || target.executable !== servedExecutable) {
-      const engaged = Atom.make((get) => midComposition(get) || typing(get));
       return {
         revision: target.revision,
-        activates: () => activates(engaged),
+        activates: () => activates((get) => midComposition(get) || typing(get)),
         install: () => reloadInto(target),
       };
     }
@@ -978,19 +978,19 @@ export function createVersionController({
       );
       return null;
     }
-    const engaged = Atom.make((get) =>
-      midComposition(get, (node) =>
-        retains(outgoingNodes, incomingNodes, node, {
-          held: authoredRoot,
-          arriving: layerRoot(doc),
-          pageRoot: PAGE_ROOT,
-          priorRoots: seenAssetRoots,
-        }),
-      ),
-    );
     return {
       revision: target.revision,
-      activates: () => activates(engaged),
+      activates: () =>
+        activates((get) =>
+          midComposition(get, (node) =>
+            retains(outgoingNodes, incomingNodes, node, {
+              held: authoredRoot,
+              arriving: layerRoot(doc),
+              pageRoot: PAGE_ROOT,
+              priorRoots: seenAssetRoots,
+            }),
+          ),
+        ),
       install: () => {
         forceActivation = false;
         return activateRevision(doc, target, incomingNodes);
@@ -1011,13 +1011,16 @@ export function createVersionController({
 
   // A revision a hold keeps out installs as the hold ends: the page reads and applies
   // its state again, whose admission reads the candidate's hold afresh (`activates`).
+  // The hold is read as each move of it is delivered, once the script that moved it has
+  // ended, so focus a script passes through on its way to another editor ends none
+  // (dom/focus.js, `onCurrentLocation`).
   const installAsHoldEnds = Layer.effectDiscard(
     Atom.toStream(heldBy.atom).pipe(
       Stream.switchMap((hold) =>
         hold === null
           ? Stream.empty
           : Atom.toStream(hold).pipe(
-              Stream.filter((holds) => !holds),
+              Stream.filter(() => !readAtom(hold)),
               Stream.take(1),
             ),
       ),

@@ -53,7 +53,6 @@ import { Atom, Effect, Exit, HtmlHead, Layer, Stream } from "/vendor/effect-ui.j
 import { registered } from "../lib/effect-helpers.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import type { PresentationTicket } from "../base/presentation.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
@@ -731,10 +730,6 @@ export function createVersionController({
   let authoredRoot = layerRoot(document);
   const seenAssetRoots: string[] = authoredRoot ? [authoredRoot] : [];
   let cancelReloadWait: (() => void) | null = null;
-  // The revision whose source the root has yet to draw, with the region its draw holds
-  // until the root says it has (`followDrawn`).
-  let drawing: { nodes: readonly SourceNode[]; ticket: PresentationTicket } | null =
-    null;
 
   const continuity = createVersionContinuity({
     openThread,
@@ -832,7 +827,7 @@ export function createVersionController({
         authored: nextAuthored,
         descriptors,
       },
-      draw: async () => {
+      draw: Effect.gen(function* () {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
@@ -855,20 +850,23 @@ export function createVersionController({
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
         // The revision's region presents once the root says it has drawn the revision's
-        // source (`drawing`).
+        // source (`pageSourceDrawn`).
         const region = attachApplicationPresentation("document:revision");
-        try {
-          drawing = { nodes: plan.nodes, ticket: region.present() };
+        yield* Effect.gen(function* () {
+          const ticket = region.present();
           documentRuntime.registry.set(
             authoredRootAtom,
             authoredRootOf(doc.documentElement),
           );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
-          await drawing.ticket.ready;
+          yield* Atom.toStream(pageSourceDrawn.atom).pipe(
+            Stream.filter((drawn) => drawn === plan.nodes),
+            Stream.runHead,
+          );
+          ticket.resolve(undefined);
+          yield* Effect.promise(() => ticket.ready);
           placeAgain();
-        } finally {
-          region.disconnect();
-        }
+        }).pipe(Effect.ensuring(Effect.sync(() => region.disconnect())));
         restoreSelection();
         restoreCarryScroll = restoreCarry(
           carry.records,
@@ -877,7 +875,7 @@ export function createVersionController({
         );
         authoredSource = source;
         authoredRoot = arrivingRoot;
-      },
+      }),
       land: () =>
         continuity.landContinuity(async () => {
           continuity.releaseHolds();
@@ -1012,24 +1010,9 @@ export function createVersionController({
     return new Promise<never>(() => {});
   };
 
-  // A revision's region presents as the root says it has drawn the revision's source.
-  const followDrawn = Layer.effectDiscard(
-    Atom.toStream(pageSourceDrawn.atom).pipe(
-      Stream.runForEach((drawn) =>
-        Effect.sync(() => {
-          if (drawing?.nodes !== drawn) return;
-          drawing.ticket.resolve(undefined);
-          drawing = null;
-        }),
-      ),
-      Effect.forkScoped,
-    ),
-  );
-
-  // The picker's commands, its failed save's error, and what a revision's draw waits
-  // on, for as long as a live page's root stands.
-  const layer = Layer.mergeAll(
-    followDrawn,
+  // The picker's commands, and its failed save's error, for as long as a live page's
+  // root stands.
+  const layer = Layer.merge(
     holdFailedSave,
     Layer.effectDiscard(
       registered(() =>

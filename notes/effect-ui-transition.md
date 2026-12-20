@@ -508,7 +508,7 @@ have landed. "Completed items" below lists the PRs.
     the open options and the rail's entries, and the walk reads its rows as its key is
     pressed, so nothing invalidates them as rows move or near the window
     (`annotations/annotation-overlay/margin-roving.ts`).
-  - **The panel's props pointer: done (#PR2).** The panel's view, Leaf's icon and the
+  - **The panel's props pointer: done (#10427).** The panel's view, Leaf's icon and the
     panel's flush are made from the controller's own props atom (`panel/panel-host.ts`,
     `panelFeatures`), and the panel is a Feature the root draws in its slot
     (`FloatingPanel`, `document-root.ts`), which the entry module provides with the
@@ -516,7 +516,7 @@ have landed. "Completed items" below lists the PRs.
     chrome, its Layer brings Effect UI's sync Scheduler, so what the user types in the
     field reaches its draft in the task they type in. The panel keeps the page draft's
     editing session for the root's life (`keep(PAGE_DRAFT)`).
-  - **Two controller cycles that only forward a reading: done (#PR2).** The aim and the
+  - **Two controller cycles that only forward a reading: done (#10427).** The aim and the
     comment surface read whether Draw mode, Capture area and Select mode's map stand
     from their owners (`annotations/composing/drawing.ts`, `drawModeStands`;
     `capture-area.ts`, `captureStands`; `select-mode.ts`, `choosingTarget`). Every

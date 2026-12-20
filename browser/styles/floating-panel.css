@@ -1677,17 +1677,23 @@
     white-space: pre-wrap;
   }
   /* The errors the user has met (panel/floating-panel.js, `errorsList`): each says what
-     failed in the danger's ink, then what it concerns and when, with its presses. */
+     failed in the danger's ink, then what it concerns and when, with its presses. Its
+     presses end at the view's edge, where the head's Close ends, so its Dismiss stands
+     under that ✕ rather than nearly under it. */
   .lf-fp-error {
     display: flex;
     align-items: baseline;
     gap: 4px;
-    padding: 6px 4px 6px 8px;
+    padding: 6px 0 6px 8px;
   }
+  /* The words start half a press's spare height down, so the message's first line
+     centres on the presses beside it: a word press stands on its baseline, and a
+     symbol, which has no baseline of its own, at the row's top. */
   .lf-fp-error-words {
     flex: 1;
     min-width: 0;
     margin: 0;
+    padding-block-start: calc((var(--lf-fp-press) - 1lh) / 2);
   }
   .lf-fp-error-words b {
     display: block;
@@ -1701,14 +1707,12 @@
   .lf-fp-error {
     --lf-line: var(--lf-fp-press);
   }
-  .lf-fp-dismiss,
   .lf-fp-error-press {
     flex: none;
     font: var(--lf-font-small);
   }
-  /* A symbol has no baseline of its own, so it stands at the row's top, where the
-     dismissal's box does. */
-  .lf-fp-error-copy {
+  .lf-fp-error-copy,
+  .lf-fp-dismiss {
     flex: none;
     align-self: flex-start;
   }
@@ -1937,7 +1941,7 @@
   .lf-fp-answers > .lf-fp-commit {
     padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
   }
-  /* Discuss and Reply are words in the qualifying size, as Compare and Dismiss are,
+  /* Discuss and Reply are words in the qualifying size, as Compare is,
      which stands them the line's height exactly (`--lf-line`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);

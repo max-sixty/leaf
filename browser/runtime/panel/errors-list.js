@@ -105,7 +105,7 @@ const errorView =      (
             "symbol",
             "lf-fp-error-copy",
             `Copy with page details: ${named}`,
-            { key: `copy:${row.id}`, action: "copy" },
+            { key: `copy:${row.id}`, name: "Copy with page details", action: "copy" },
             (press) =>
               press.onMount(
                 PresentCopy({
@@ -117,16 +117,14 @@ const errorView =      (
           ),
       actionPress(
         h,
-        "word",
+        "symbol",
         "lf-fp-dismiss",
-        undefined,
-        { key: `dismiss:${row.id}` },
+        `Dismiss: ${named}`,
+        { key: `dismiss:${row.id}`, name: "Dismiss", action: "close" },
         (press) =>
           press
-            .attr("aria-label", `Dismiss: ${named}`)
             .disabled(!row.live)
-            .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id })))
-            .children("Dismiss"),
+            .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id }))),
       ),
     );
 };

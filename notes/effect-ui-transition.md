@@ -321,7 +321,7 @@ have landed. "Completed items" below lists the PRs.
          painter lists and the 27 `repaint()` calls, `commentHint`, the question view's
          pump (`items.mount()`), `repaintAsPageChanges` and the selection's repaint
          guard (`reflectSelection`).
-     - **C1. The chrome's controllers join the root's Layer: done (#10364, #NNNN).**
+     - **C1. The chrome's controllers join the root's Layer: done (#10364, #10369).**
        The application makes the chrome's controllers before the root draws, and its
        Layer holds what each hears in the root's scope (`application.ts`, `layer`): the
        document's and window's listeners, the keys it offers and its rows of the page's

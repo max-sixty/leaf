@@ -1542,14 +1542,27 @@ const Fleet = Html.component({
         popoverSection: null,
       }),
     ToggleSection: ($, { section }) => {
-      const name = `${section}Open`         ;
-      const open = !$.model[name];
-      const step = $.evolve({
-        ...({ [name]: open }                                          ),
-        popoverKey: null,
-        popoverSection: null,
-      });
-      const write = keepValue($.props, name, open);
+      if (section === "quiet") {
+        const quietOpen = !$.model.quietOpen;
+        const step = $.evolve({ quietOpen, popoverKey: null, popoverSection: null });
+        const write = keepValue($.props, "quietOpen", quietOpen);
+        return write ? step.run(write) : step;
+      }
+      if (section === "parked") {
+        const parkedOpen = !$.model.parkedOpen;
+        const step = $.evolve({ parkedOpen, popoverKey: null, popoverSection: null });
+        const write = keepValue($.props, "parkedOpen", parkedOpen);
+        return write ? step.run(write) : step;
+      }
+      if (section === "sessions") {
+        const sessionsOpen = !$.model.sessionsOpen;
+        const step = $.evolve({ sessionsOpen, popoverKey: null, popoverSection: null });
+        const write = keepValue($.props, "sessionsOpen", sessionsOpen);
+        return write ? step.run(write) : step;
+      }
+      const strandedOpen = !$.model.strandedOpen;
+      const step = $.evolve({ strandedOpen, popoverKey: null, popoverSection: null });
+      const write = keepValue($.props, "strandedOpen", strandedOpen);
       return write ? step.run(write) : step;
     },
     PopoverToggled: ($, { pageKey, open }) => {

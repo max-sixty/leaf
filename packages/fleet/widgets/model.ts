@@ -191,7 +191,7 @@ export function parseRepoWorktree(cwd: string | null): {
 }
 
 /** Where a session works, as its repository and worktree, or null where nothing says. */
-export function repoLocation(cwd: string | null): string | null {
+function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;

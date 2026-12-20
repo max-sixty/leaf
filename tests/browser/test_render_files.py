@@ -825,16 +825,47 @@ def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_wen
     widget = page.locator("lf-file-editor")
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
-    file.write_text("Notes.\n")
+    # The file's return starts a read of its own, which can go before the press does.
+    # Retry then stands busy, and that read's answer is the one that hides it.
     with hold_routes(page, "**/api/files/notes") as held:
         retry.focus()
+        file.write_text("Notes.\n")
         page.keyboard.press("Enter")
-        holding(page, held, 1, "the read the retry sends")
+        holding(page, held, 1, "the file's next read")
         # The reader moves on as a user does, by a press: the comment box resting
         # beside the focused place follows the focus, which only input may move.
         page.locator("#title").click()
     expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
     expect(page.locator("#title")).to_be_focused()
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_file_back_on_disk_returns_a_reader_on_retry_to_the_editor(
+    browser, serve, tmp_path
+):
+    """The reader stands on Retry when the file comes back on disk. The read its return
+    starts hides Retry, so they land in the editor, as after a Retry they pressed,
+    rather than on the page's body."""
+    file = tmp_path / "notes.md"
+    url = serve(
+        leaf_page(
+            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+        ),
+        packages=["file-editor"],
+    )
+    file.write_text("Notes.\n")
+    bind_file(serve.page_dir, "notes", file)
+    file.unlink()
+    page = open_page(browser, live_url(url))
+    widget = page.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    retry.focus()
+    file.write_text("Notes.\n")
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    expect(
+        widget.get_by_role("textbox", name="File contents", exact=True)
+    ).to_be_focused()
     consume_browser_errors(page, http_error_console(400))
 
 

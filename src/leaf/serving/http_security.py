@@ -234,10 +234,10 @@ def delivery_headers(
         # Lax, not Strict. A browser withholds a Strict cookie from a reload or a
         # restored tab whose entry another site opened, and iOS WebKit counts every
         # tab it restores after a relaunch as opened by another site, so a phone's
-        # tab would be refused each time iOS reclaims the browser. Lax still keeps
-        # the key off the requests another site's page makes itself: fetches,
-        # frames and form posts. What it lets through, another site opening a Leaf
-        # address in a tab, changes nothing that loading the page doesn't.
+        # tab would be refused each time iOS reclaims the browser. Lax keeps the
+        # key off the fetches, frames and form posts another site's page makes. It
+        # lets another site navigate a window to a Leaf page, which then runs with
+        # the user's authority as on any visit (`validation.md`, "Delivery policy").
         if framed_loopback:
             cookie_name = base_name
             cookie_policy = "HttpOnly; SameSite=None; Secure; Partitioned"

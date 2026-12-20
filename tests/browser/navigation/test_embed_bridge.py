@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import pytest
 from interact_support import append_carried_log_record, running_http_server, serving
 from playwright.sync_api import expect
-from render_harness import leaf_page
+from render_harness import leaf_page, ran_its_clock
 
 from leaf.log import event_log as events_model
 from leaf.serving.page_listing_publisher import PageListingPublisher
@@ -333,7 +333,7 @@ def test_a_page_in_a_hidden_frame_asks_nothing_until_its_page_changes(
         frame.evaluate("frame => { frame.style.display = 'none'; }")
         hidden = child.evaluate("window.__asked")
         # A round of the page's clock, which asks for nothing a page that stands needs.
-        child.evaluate("() => new Promise((resolve) => setTimeout(resolve, 2500))")
+        ran_its_clock(child)
         assert child.evaluate("document.visibilityState") == "visible"
         assert child.evaluate("window.__asked") == hidden
         append_carried_log_record(

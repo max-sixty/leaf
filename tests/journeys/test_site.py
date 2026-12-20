@@ -799,6 +799,48 @@ def test_published_typed_media_loads_from_its_page(served_example, browser):
     assert len(widths) > 1 and all(widths), widths
 
 
+def said_news(route, reading, **headers):
+    """Answer a request for the page's news with the head the page's server gives its
+    answer to `api/drafts` beside it, `headers` over that, and one `news` event naming
+    `reading` and the drafts that answer names. The stream ends there, and the page
+    asks again a tick after it has handled the event (`serving/news.py`)."""
+    address = urlsplit(route.request.url)
+    drafts_url = address._replace(
+        path=address.path.removesuffix("news") + "drafts", query=""
+    ).geturl()
+    answer = route.fetch(url=drafts_url)
+    drafts = answer.json()
+    data = json.dumps(
+        {
+            "reading": reading,
+            "drafts": {"store": drafts["store"], "version": drafts["version"]},
+        }
+    )
+    head = {
+        name: value
+        for name, value in answer.headers.items()
+        if name not in {"content-length", "content-type"}
+    }
+    route.fulfill(
+        headers={**head, **headers},
+        content_type="text/event-stream",
+        body=f"event: news\ndata: {data}\n\n",
+    )
+
+
+# Hides and shows the page, as the platform does for a tab in the background and back,
+# so the page ends its news stream and asks for another.
+HIDE_AND_SHOW = """() => {
+  let visibility = 'hidden';
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true, get: () => visibility,
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  visibility = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+
+
 def test_a_replaced_private_server_keeps_the_active_tab(served_example, browser):
     """Durable content keeps the current document when its serving process changes."""
     _, url = served_example("triage-board")
@@ -808,34 +850,23 @@ def test_a_replaced_private_server_keeps_the_active_tab(served_example, browser)
     replaced = []
 
     def replacement(route):
-        answer = route.fetch()
         if replaced:
-            route.fulfill(response=answer)
+            route.continue_()
             return
-        replaced.append(answer.json()["reading"])
-        route.fulfill(
-            response=answer,
-            headers={
-                **answer.headers,
-                "leaf-session": "active",
-                "leaf-server": "replacement-private-server",
-            },
+        replaced.append(route)
+        said_news(
+            route,
+            reading,
+            **{"leaf-session": "active", "leaf-server": "replacement-private-server"},
         )
 
     page.route("**/api/news", replacement)
-    with page.expect_response(
-        lambda response: (
-            response.url.endswith("/api/news")
-            and response.headers.get("leaf-server") == "replacement-private-server"
-        )
-    ) as response:
-        pass
-    assert response.value.json()["reading"] == reading
-    # The next poll starts after the runtime admitted the replacement response.
+    page.evaluate(HIDE_AND_SHOW)
+    holding(page, replaced, 1, "the news the page asked for as it showed")
+    # The page asks again once it has admitted and handled the replacement's answer.
     with page.expect_request("**/api/news"):
         pass
     page.unroute("**/api/news", replacement)
-    assert replaced == [reading]
     wait_until_ready(page)
     assert page.evaluate("window.__originalDocument === true")
 
@@ -1063,7 +1094,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         for page, address in zip(
             pages, (url, version_url, other_url, f"{url}?other-release"), strict=True
         ):
-            for pattern in ("**/api/state*", "**/registry.json", "**/api/news"):
+            for pattern in ("**/api/state*", "**/registry.json"):
                 page.route(pattern, passive_session)
             page.goto(address, wait_until="load")
             wait_until_ready(page)
@@ -1106,7 +1137,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         ]
 
 
-def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
+def test_news_preserves_session_activation_without_rebroadcasting(
     served_example, browser
 ):
     """Session activation wakes peers once; subsequent server changes stay quiet."""
@@ -1128,18 +1159,14 @@ def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
             headers={**answer.headers, "leaf-session": "passive"},
         )
 
-    looks = []
+    news = []
 
     def active(route):
-        answer = route.fetch()
-        looks.append(answer)
-        route.fulfill(
-            response=answer,
-            headers={
-                **answer.headers,
-                "leaf-session": "active",
-                "leaf-server": "private-server",
-            },
+        news.append(route)
+        said_news(
+            route,
+            "a private server's reading",
+            **{"leaf-session": "active", "leaf-server": "private-server"},
         )
 
     page.route("**/api/state*", passive)
@@ -1148,15 +1175,15 @@ def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
     page.goto(url, wait_until="load")
     wait_until_ready(page)
     # An active error envelope still establishes the session.
-    # Later freshness responses may come from another serving process, while the
-    # same durable record and browser session continue.
+    # Later news may come from another serving process, while the same durable record
+    # and browser session continue.
     site_page.count_activations(page)
     site_page.admit_active_session(page, 503)
     page.wait_for_function("window.__sessionBroadcasts.length===1")
-    for _ in range(4):
+    for _ in range(2):
         with page.expect_response("**/api/news"):
             pass
-    assert len(looks) >= 4
+    assert len(news) >= 2
     assert site_page.session_activations(page) == 1
     assert page.evaluate("window.__sessionBroadcasts") == [{"active": True}]
     assert site_page.session_is_active(page)

@@ -156,10 +156,9 @@ class PageEndpoint:
         # transport doesn't drain a body the peer may never finish sending.
         self.body_unread = False
         # Set by a route whose successful answer is housekeeping rather than
-        # interaction history, which `_record_response` leaves out of the trace: an
-        # attention check, which an untouched page makes four times a second, a
-        # resource's bytes, which a document load asks for a few hundred times, or a
-        # tab's own reports. A refusal or fault on any of these is still traced.
+        # interaction history, which `_record_response` leaves out of the trace: the
+        # news stream, which every visible page holds, a resource's bytes, which a
+        # document load asks for a few hundred times, or a tab's own reports. A refusal or fault on any of these is still traced.
         self.housekeeping = False
         self.event_refusal_codes: list[str] | None = None
         # Set when the route names a child capability, including a revoked one.
@@ -749,9 +748,8 @@ def page_app(endpoint, server):
     Every request becomes its own `PageEndpoint` and nothing else: no state crosses
     between two of them. The routes are ordinary blocking code — page transactions,
     log reads, atomic writes — so they run on the serving loop's worker threads.
-    Each answer completes rather than keeping a per-document HTTP connection open;
-    the one that waits, for the list of other pages to change, answers within
-    `http_routes.PAGES_HOLD_S`. The Leaf the server runs, and the browser runtime it serves, are read here, as
+    Each answer completes, apart from the news stream a visible document holds open
+    (`news.py`), which ends once the server begins to stop. The Leaf the server runs, and the browser runtime it serves, are read here, as
     it is built, rather than at its first request, after which its checkout may have
     moved on (`layer.running_leaf`, `runtime_selection.serving_runtime`).
     """

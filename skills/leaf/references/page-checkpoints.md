@@ -41,8 +41,8 @@ Keep test actions out of the user’s log. For recorded actions, use `leaf
 page init` with the same packages in a fresh directory, copy the authored
 files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
 Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
-A visible served page polls continuously for updates, so `networkidle` waits
-time out; pass `wait_until="domcontentloaded"` or use the default load state,
+A visible served page holds a request open for its updates, so `networkidle`
+waits time out; pass `wait_until="domcontentloaded"` or use the default load state,
 then wait for the rendered element you are checking.
 
 A fresh reader given just the request, captures and working page can spot

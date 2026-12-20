@@ -705,7 +705,8 @@ def page_list() -> dict:
     """Print each page on this machine in `pages`: every serving page, and every
     page a session claimed, served or not.
 
-    A page names its directory, its stable `page_key` (the one in `/api/pages`),
+    A page names its directory, its stable `page_key` (the one a tab's list of other
+    pages names),
     its title, its `url` (null when nothing serves it), whether its server is
     restarting or waiting for its first page listing
     (`restarting`), and the session that holds it: `claim_session`, the name its

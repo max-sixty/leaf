@@ -30,6 +30,10 @@ const {
 } = await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
+const { Atom } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { readLivePages } = await import("/runtime/widget-api.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
 const startFeed = (t, options, initialRead) => {
   const core = coreServicesLayer;
@@ -52,8 +56,59 @@ applicationState.captureDocument({
 
 let taken = 0;
 const state = (reading) => servedState({ taken: ++taken, reading });
-// The user's drafts, which no look here moves: a store that holds none.
+// The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
+
+// The page's news as its server holds it (news.py): each `/api/news` request opens a
+// stream that says `current()` at once and stays open; `say` sends the newest stream
+// a reading, `sayPages` the other live pages, and `drop` loses its connection.
+function newsServer(current) {
+  const encoder = new window.TextEncoder();
+  const streams = [];
+  const event = (name, data) =>
+    encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  const news = (reading) => event("news", { reading, drafts: DRAFTS });
+  return {
+    streams,
+    open(url, init) {
+      const stream = {
+        pages: new URL(url).searchParams.has("pages"),
+        signal: init?.signal,
+        controller: null,
+      };
+      streams.push(stream);
+      const body = new globalThis.ReadableStream({
+        start(controller) {
+          stream.controller = controller;
+          controller.enqueue(news(current()));
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    },
+    say: (reading) => streams.at(-1).controller.enqueue(news(reading)),
+    sayPages: (reading, pages) =>
+      streams.at(-1).controller.enqueue(event("pages", { reading, pages })),
+    drop: () =>
+      streams.at(-1).controller.error(new TypeError("network connection lost")),
+  };
+}
+
+// Each timer the feed sets, which a test runs by hand: the latest set for at most
+// `delay` and more than a second less.
+function heldTimers(t) {
+  const timers = [];
+  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
+    timers.push({ callback, delay });
+    return 1;
+  });
+  t.mock.method(globalThis, "clearTimeout", () => {});
+  return (delay) => {
+    const index = timers.findLastIndex(
+      (timer) => timer.delay <= delay && timer.delay > delay - 1000,
+    );
+    if (index >= 0) timers.splice(index, 1)[0].callback();
+  };
+}
 
 test("an earlier return cannot close a later absence", (t) => {
   let visible = "visible";
@@ -105,20 +160,15 @@ test("a return stays interrupted until its refreshed reading is actually present
       t.after(() => {
         for (const args of listeners) document.removeEventListener(...args);
       });
-      const looks = [];
-      t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-        if (delay === 250) looks.push(callback);
-        return 1;
-      });
-      t.mock.method(globalThis, "clearTimeout", () => {});
+      heldTimers(t);
       t.mock.method(console, "error", () => {});
 
       let news = "initial";
+      const server = newsServer(() => news);
       let reads = 0;
-      t.mock.method(globalThis, "fetch", async (url) => {
+      t.mock.method(globalThis, "fetch", async (url, init) => {
         const path = new URL(url).pathname;
-        if (path === "/api/news")
-          return Response.json({ reading: news, drafts: DRAFTS });
+        if (path === "/api/news") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
         if (path === "/api/interaction") return new Response(null, { status: 204 });
@@ -170,8 +220,7 @@ test("a return stays interrupted until its refreshed reading is actually present
         assert.equal(applicationState.peek().reach.reach, "broken");
         return;
       }
-      if (mode !== "painting") news = "second";
-      looks.at(-1)();
+      if (mode !== "painting") server.say((news = "second"));
       await setImmediate();
       assert.equal(reads, mode === "painting" ? 1 : 2);
       // A read that brings nothing says so to whatever reads the server's reach.
@@ -190,6 +239,66 @@ test("a return stays interrupted until its refreshed reading is actually present
   }
 });
 
+test("a return the news found current while a read was out closes on the clock", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  const visibility = (value) => {
+    visible = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  completeReadingReturn(readingReturn());
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  const run = heldTimers(t);
+  let news = "initial";
+  const server = newsServer(() => news);
+  const answer = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    return answer.promise;
+  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (state) => applicationState.adopt(state),
+      prepareActivation: async () => null,
+    },
+    Promise.resolve({ state: state("initial") }),
+  );
+  await setImmediate();
+  // A read goes out for news the page hears, and the reader looks away and back
+  // while it is out; the stream that opens on their return names the same reading.
+  server.say((news = "moved"));
+  await setImmediate();
+  visibility("hidden");
+  visibility("visible");
+  await setImmediate();
+  answer.resolve(Response.json(state("moved")));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(runtime.reading, "moved");
+  assert.equal(readingIsContinuous(), false);
+  run(2000);
+  await setImmediate();
+  await setImmediate();
+  assert.equal(readingIsContinuous(), true);
+});
+
 test("the page asks for no reading it already has in hand", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
@@ -201,21 +310,17 @@ test("the page asks for no reading it already has in hand", async (t) => {
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  const looks = [];
-  const clocks = [];
-  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250) looks.push(callback);
-    else if (delay === 2000) clocks.push(callback);
-    return 1;
-  });
-  t.mock.method(globalThis, "clearTimeout", () => {});
-  const clock = () => clocks.pop()();
+  const run = heldTimers(t);
+  const clock = () => run(2000);
   let news = "initial";
+  const server = newsServer(() => news);
+  // The news says `news` again, as a stream does whenever it connects.
+  const look = () => server.say(news);
   const answers = [];
   let answering = null;
-  t.mock.method(globalThis, "fetch", async (url) => {
+  t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return Response.json({ reading: news, drafts: DRAFTS });
+    if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     await answering?.promise;
     return Response.json(state(answers.shift()));
@@ -250,16 +355,16 @@ test("the page asks for no reading it already has in hand", async (t) => {
   await setImmediate();
   assert.equal(reads(), 0);
 
-  // A saved revision: the look asks once, and neither the clock nor the next look
-  // asks again while its answer is prepared.
+  // A saved revision: the news asks once, and neither the clock nor the news said
+  // again asks again while its answer is prepared.
   const revised = prepare("revised");
   news = "revised";
   answers.push("revised");
-  looks.at(-1)();
+  look();
   await setImmediate();
   assert.equal(reads(), 1);
   clock();
-  looks.at(-1)();
+  look();
   await setImmediate();
   assert.equal(reads(), 1, "the page asked again for the revision being prepared");
   revised();
@@ -270,7 +375,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   const applying = receiveState(state("posted"));
   news = "posted";
   clock();
-  looks.at(-1)();
+  look();
   await setImmediate();
   clock();
   await setImmediate();
@@ -281,25 +386,25 @@ test("the page asks for no reading it already has in hand", async (t) => {
   // A read that crossed a short-lived lease named a reading the news never did.
   answers.push("crossed", "leased");
   news = "leased";
-  looks.at(-1)();
+  look();
   await setImmediate();
   assert.equal(reads(), 2);
-  looks.at(-1)();
+  look();
   await setImmediate();
   clock();
   await setImmediate();
   assert.equal(reads(), 3, "the clock left a crossed reading standing");
 
   // A read still out when the next save lands can wait out its activation and answer
-  // with the newer revision, which the look heard of meanwhile.
+  // with the newer revision, which the news named meanwhile.
   answering = Promise.withResolvers();
   answers.push("saved again");
   news = "saved";
-  looks.at(-1)();
+  look();
   await setImmediate();
   assert.equal(reads(), 4);
   news = "saved again";
-  looks.at(-1)();
+  look();
   await setImmediate();
   answering.resolve();
   await setImmediate();
@@ -320,7 +425,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
     }),
   );
   news = "due";
-  looks.at(-1)();
+  look();
   await setImmediate();
   const aged = prepare("aged");
   answers.push("aged");
@@ -334,7 +439,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   await setImmediate();
 });
 
-test("a read waits while the news answers and ends when a look does not", async (t) => {
+test("a read waits while the news stream stands and ends when the stream fails", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
   const add = document.addEventListener.bind(document);
@@ -345,22 +450,13 @@ test("a read waits while the news answers and ends when a look does not", async 
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  // Only the looks end a read here: no bound comes due on its own.
+  // Only the stream ends a read here: no bound comes due on its own.
   t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
-  const looks = [];
-  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250 || delay === 2000) looks.push(callback);
-    return 1;
-  });
-  t.mock.method(globalThis, "clearTimeout", () => {});
-  let news = "initial";
-  let answering = true;
+  heldTimers(t);
+  const server = newsServer(() => "initial");
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") {
-      if (!answering) throw new TypeError("Failed to fetch");
-      return Response.json({ reading: news, drafts: DRAFTS });
-    }
+    if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
@@ -377,14 +473,12 @@ test("a read waits while the news answers and ends when a look does not", async 
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
-  news = "moved";
-  looks.at(-1)();
+  server.say("moved");
   await setImmediate();
-  looks.at(-1)();
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "reached");
-  answering = false;
-  looks.at(-1)();
+  server.drop();
+  await setImmediate();
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "unreachable");
 });
@@ -599,7 +693,7 @@ test("freshness transitions and tick action decisions stay pure across states", 
   );
 });
 
-test("stalled state and news response bodies abort on cancellation and free the read slot", async (t) => {
+test("a stalled state body aborts on cancellation and frees the read slot, and a silent stream connects again", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
   const add = document.addEventListener.bind(document);
@@ -617,12 +711,7 @@ test("stalled state and news response bodies abort on cancellation and free the 
     timeouts.push(controller);
     return controller.signal;
   });
-  const looks = [];
-  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250 || delay === 2000) looks.push(callback);
-    return 1;
-  });
-  t.mock.method(globalThis, "clearTimeout", () => {});
+  const run = heldTimers(t);
 
   const stalledBody = () =>
     new globalThis.ReadableStream({
@@ -632,18 +721,11 @@ test("stalled state and news response bodies abort on cancellation and free the 
     });
   /** @type {AbortSignal[]} */
   const stateSignals = [];
-  /** @type {AbortSignal[]} */
-  const newsSignals = [];
   let stallState = true;
-  let stallNews = false;
-  let newsReading = "initial";
+  const server = newsServer(() => "initial");
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") {
-      newsSignals.push(init.signal);
-      if (stallNews) return new Response(stalledBody(), { status: 200 });
-      return Response.json({ reading: newsReading, drafts: DRAFTS });
-    }
+    if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     stateSignals.push(init.signal);
     if (stallState) return new Response(stalledBody(), { status: 200 });
@@ -662,8 +744,7 @@ test("stalled state and news response bodies abort on cancellation and free the 
   await setImmediate();
 
   // Trigger a state read whose headers arrive immediately but body stalls.
-  newsReading = "moved";
-  looks.at(-1)();
+  server.say("moved");
   await setImmediate();
   await setImmediate();
   assert.equal(stateSignals.length, 1);
@@ -679,34 +760,145 @@ test("stalled state and news response bodies abort on cancellation and free the 
     "state body read aborted its wire signal",
   );
 
-  // Because the read slot was freed, a follow-up look starts another state read and recovers.
+  // Because the read slot was freed, the next news starts another state read and recovers.
   stallState = false;
-  newsReading = "recovered";
-  looks.at(-1)();
+  server.say("recovered");
   await setImmediate();
   await setImmediate();
   assert.equal(stateSignals.length, 2);
   assert.equal(runtime.reading, "recovered");
 
-  // Same for /api/news: a stalled body must abort its wire signal so later looks run.
-  stallNews = true;
-  looks.at(-1)();
-  await setImmediate();
-  await setImmediate();
-  const stalledNewsSignal = newsSignals.at(-1);
-  assert.equal(stalledNewsSignal.aborted, false);
-  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  // A stream that says nothing for its silence bound ends its request, and the page
+  // connects again a tick later.
+  const silent = server.streams.at(-1);
+  assert.equal(silent.signal.aborted, false);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 10_000);
+  run(10_000);
   await setImmediate();
   await setImmediate();
   assert.equal(
-    stalledNewsSignal.aborted,
+    silent.signal.aborted,
     true,
-    "news body read aborted its wire signal",
+    "the silent stream aborted its wire signal",
+  );
+  run(2000);
+  await setImmediate();
+  await setImmediate();
+  assert.equal(server.streams.length, 2);
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a reader of the other live pages follows them on the page's news stream", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  const show = (value) => {
+    visible = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  heldTimers(t);
+  const server = newsServer(() => "initial");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    // The read a lost stream asks for.
+    if (path === "/api/state") return Response.json(state("initial"));
+    return new Response(null, { status: 204 });
+  });
+  const neighbour = (title) => ({
+    page_key: title.toLowerCase(),
+    url: "http://127.0.0.1:9/",
+    title,
+    session_cwd: null,
+    agent: "Claude",
+    activity: {},
+    on_user_items: [],
+    threads: { open: 0, unread: 0 },
+    unread_threads: [],
+  });
+  const titles = () => readLivePages(readAtom)?.map((row) => row.title) ?? null;
+  const settle = async () => {
+    for (let step = 0; step < 4; step += 1) await setImmediate();
+  };
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    Promise.resolve({ state: state("initial") }),
+  );
+  await settle();
+
+  // A one-shot read asks for nothing, and before any list there is none.
+  assert.equal(titles(), null);
+  await settle();
+  assert.deepEqual(
+    server.streams.map((stream) => stream.pages),
+    [false],
   );
 
-  stallNews = false;
-  looks.at(-1)();
-  await setImmediate();
-  await setImmediate();
-  assert.equal(applicationState.peek().reach.reach, "reached");
+  // A reactive reader has the page follow its news on a stream that asks for the list.
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => readLivePages(get)),
+    () => {},
+  );
+  await settle();
+  assert.ok(
+    server.streams[0].signal.aborted,
+    "the stream without the list stayed open",
+  );
+  assert.equal(server.streams[1].pages, true);
+  server.sayPages("one", [neighbour("Arrived")]);
+  await settle();
+  assert.deepEqual(titles(), ["Arrived"]);
+
+  // The list said again as it stands, as a stream that connects again says it, keeps
+  // the list the reader has, and a lost stream leaves it standing.
+  const before = readLivePages(readAtom);
+  server.sayPages("one", [neighbour("Arrived")]);
+  await settle();
+  assert.equal(readLivePages(readAtom), before);
+  server.drop();
+  await settle();
+  assert.equal(readLivePages(readAtom), before);
+
+  // Hidden, the tab ends its stream and keeps its list; shown, it follows again.
+  show("hidden");
+  await settle();
+  assert.ok(server.streams.at(-1).signal.aborted, "a hidden tab kept its stream");
+  assert.deepEqual(titles(), ["Arrived"]);
+  const streams = server.streams.length;
+  show("visible");
+  await settle();
+  assert.equal(server.streams.length, streams + 1);
+  assert.equal(server.streams.at(-1).pages, true);
+  server.sayPages("two", [neighbour("Working")]);
+  await settle();
+  assert.deepEqual(titles(), ["Working"]);
+
+  // The last reader leaving drops the list, and the stream stops asking for it.
+  stop();
+  await settle();
+  assert.equal(titles(), null);
+  assert.ok(
+    server.streams.at(-2).signal.aborted,
+    "unsubscribing left the list's stream",
+  );
+  assert.equal(server.streams.at(-1).pages, false);
 });

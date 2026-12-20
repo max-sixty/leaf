@@ -3095,10 +3095,10 @@ def one_user(browser):
 
 @pytest.fixture
 def live_page(tmp_path, monkeypatch):
-    """Stands up a live page for `/api/pages` and cross-page framing tests: published,
-    served by a real handler, and written down under the state home the way `server run`
-    writes it — which is the whole of how one page learns another exists. Each claims to
-    be working, freshly, so its row has a judged state to show."""
+    """Stands up a live page for the list of other pages and cross-page framing tests:
+    published, served by a real handler, and written down under the state home the way
+    `server run` writes it — which is the whole of how one page learns another exists.
+    Each claims to be working, freshly, so its row has a judged state to show."""
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     served = []
     waiters = []

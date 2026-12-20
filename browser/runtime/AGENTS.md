@@ -37,8 +37,7 @@ Each DOM value has one writer, since two owners that set it in turn rewrite it w
 either paints. A page's state depends on its present conditions, not on the path that
 led there: resized back, it shows what it showed at that width; a surface opened and
 closed leaves no nodes or listeners behind; a page nobody touches writes nothing and
-requests no frames, apart from the one a framed page waits for before each look for news
-(`host/state-feed.ts`). So whatever sets a state clears it when the width or gesture
+requests no frames. So whatever sets a state clears it when the width or gesture
 behind it ends, and an absent value is a missing attribute. The margin departs from this
 by design, since a new row fits around the rows already there
 (`annotations/annotation-overlay/margin-layout.js`).

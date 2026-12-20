@@ -939,8 +939,6 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 # (`http_routes.POST_ROUTES` and its gates), so every answer a test reads holds
 # the schema the browser and the Worker are typed from.
 ROUTE_ANSWERS = {
-    r"/api/news": ("NewsResponse",),
-    r"/api/pages": ("PagesResponse",),
     r"/api/events": ("EventsResponse",),
     r"/api/drafts": ("DraftsResponse",),
     r"/api/draft": ("DraftWriteResponse", "Refusal", "LayerResponse"),
@@ -1701,6 +1699,64 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     if error := route_answer_error(url, body):
         raise AssertionError(f"{url} answered {status} outside its schema: {error}")
     return status, body
+
+
+# The schema each event of a page's news stream holds, by the event's name.
+NEWS_EVENTS = {"news": "NewsEvent", "pages": "PagesEvent"}
+
+
+@contextmanager
+def news_stream(url, *, pages=False, token=TOKEN, headers=None):
+    """A page's news stream (`serving/news.py`) under the server at `url`, held open as
+    a tab holds it: an iterator of its events as `(name, data)`, each checked against
+    its schema, which ends when the server ends the stream. Pass `pages` to follow
+    the other live pages too, as a tab with a reader of them does."""
+    query = {"t": token} if token else {}
+    if pages:
+        query["pages"] = "1"
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    )
+    request = urllib.request.Request(
+        f"{url}/api/news?{urllib.parse.urlencode(query)}", headers=headers or {}
+    )
+
+    def events(response):
+        # Its comment lines keep the read from timing out, so a missing event is
+        # bounded here.
+        deadline = time.monotonic() + STATED_TIMEOUT
+        name, data = None, []
+        for raw in response:
+            assert time.monotonic() < deadline, "the news stream said nothing new"
+            line = raw.decode().rstrip("\r\n")
+            if line.startswith("event:"):
+                name = line.removeprefix("event:").strip()
+            elif line.startswith("data:"):
+                data.append(line.removeprefix("data:").removeprefix(" "))
+            elif not line and data:
+                said = json.loads("\n".join(data))
+                against = NEWS_EVENTS.get(name or "")
+                assert against, f"the news stream sent an event named {name!r}"
+                if error := served_state_error(said, against):
+                    raise AssertionError(f"a {name} event broke its schema: {error}")
+                yield name, said
+                deadline = time.monotonic() + STATED_TIMEOUT
+                name, data = None, []
+
+    with opener.open(request, timeout=STATED_TIMEOUT) as response:
+        yield events(response)
+
+
+def news(url, *, pages=False, token=TOKEN) -> dict:
+    """What a page's news stream opens with, by event name: `news`, and `pages` where
+    `pages` asks for it (`news_stream`)."""
+    said = {}
+    with news_stream(url, pages=pages, token=token) as events:
+        for name, data in events:
+            said[name] = data
+            if len(said) == 1 + pages:
+                return said
+    raise AssertionError(f"the news stream ended having said only {sorted(said)}")
 
 
 HELD_LEASES = []

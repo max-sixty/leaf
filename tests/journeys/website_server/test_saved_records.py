@@ -177,10 +177,14 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         # container sleeps, with the store it holds in their place.
         drafts = json.loads(body("api/drafts"))
         assert drafts["drafts"] == {"general": {**draft, "version": 1}}
-        assert json.loads(body("api/news")) == {
+        # A capture's news never moves, so its stream says it once and ends.
+        news = {
             "reading": state["reading"],
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
+        assert body("api/news").decode() == (
+            f"event: news\ndata: {json.dumps(news, separators=(',', ':'))}\n\n"
+        )
         assert b"Revised plan" in body("")
         # A release's document carries no drafts (`http_assets.document_delivery`), so the one saved here
         # never shows words the drafts store has replaced since.

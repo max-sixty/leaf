@@ -1,7 +1,9 @@
 /* Shared FetchHttpClient transport layer and Web Request/Response bridge.
    Centralizes FetchHttpClient configuration (`TracerPropagationEnabled: false` so browser
    cross-origin preflights receive no unexpected `b3`/`traceparent` headers) and passes
-   `RequestInit` options such as `keepalive` and `credentials` through Effect context. */
+   `RequestInit` options such as `keepalive` and `credentials` through Effect context.
+   An answer the server holds open, such as the page's news, is read as a stream
+   (`streamHttp`). */
 import {
   Effect,
   FetchHttpClient,
@@ -13,6 +15,7 @@ import {
   HttpClientResponse,
   Layer,
   Option,
+  Stream,
 } from "/vendor/effect-ui.js";
 
 /** Shared browser HTTP layer using `globalThis.fetch` (passed string URLs so page-level
@@ -111,4 +114,31 @@ export function executeHttp<A, E = unknown>(
       }).pipe(Effect.mapError(unwrapClientError)),
     ),
   );
+}
+
+/** The body of an answer the server holds open, as it arrives. The request goes out when
+ *  the stream is first pulled, `admit` reads the answer's head before any of its body
+ *  and fails the stream with its own error where it refuses the answer, and ending the
+ *  stream aborts the request (`HttpClient.withScope`). */
+export function streamHttp<E>(
+  url: string,
+  init: RequestInit,
+  admit: (response: Response) => Effect.Effect<void, E>,
+): Stream.Stream<Uint8Array, unknown, HttpClient.HttpClient> {
+  const { request, fetchInit } = buildHttpRequest(url, init);
+  // `Stream.unwrap` runs the request in the stream's scope, which `HttpClient.withScope`
+  // ties the request's lifetime to.
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      const response = yield* client
+        .execute(request)
+        .pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, fetchInit),
+          Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+        );
+      yield* admit(toWebResponse(response));
+      return response.stream;
+    }),
+  ).pipe(Stream.mapError(unwrapClientError));
 }

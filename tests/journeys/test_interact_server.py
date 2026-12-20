@@ -28,6 +28,7 @@ from interact_support import (
     end_work,
     fetch,
     neighbour_page,
+    news,
     page_packages,
     read_record,
     record_claim,
@@ -793,7 +794,7 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
         pages / "unstamped", title="Nothing to link", stamped=False
     )
     # A neighbour something corrupted: its log no longer parses, and the fault
-    # stays its own — skipped, rather than 500ing every other page's poll.
+    # stays its own — skipped, rather than failing every other page's list.
     corrupt_url = neighbour_page(pages / "corrupt", title="A corrupted page")
     (pages / "corrupt" / "events.jsonl").write_text('{"kind": "version", "author"')
     # A page served from a session's scratch directory, plus the asking page
@@ -805,7 +806,7 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
 
     for directory in (pages / "live", scratch):
         publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
-    listed = json.loads(fetch(f"{server}/api/pages")[1])["pages"]
+    listed = news(server, pages=True)["pages"]["pages"]
     rows = {row["title"]: row for row in listed}
     assert list(rows) == [
         "A corrupted page",

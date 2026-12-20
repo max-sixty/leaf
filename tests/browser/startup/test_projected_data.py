@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 
 import pytest
 from in_page import anchors, page_words, startup_projected_data
-from interact_support import WIDGET_FIXTURES, append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, news
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
 from render_cases_navigation import (
@@ -773,7 +773,7 @@ def test_new_data_in_a_stale_event_response_is_still_accepted(browser, serve):
 def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     """A completed crossed state read must not recalibrate the displayed clock.
 
-    Keep freshness unchanged: an origin that advertises new state but returns an
+    Keep the news unchanged: an origin that advertises new state but returns an
     old reading forever asks for repair on every tick rather than aging paints.
     """
     url = serve(LONG_PAGE)
@@ -802,31 +802,42 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     )
     asked = []
     agreed = []
+    drafts = news(urljoin(page.url, "/").rstrip("/"))["news"]["drafts"]
 
     def crossed_state(route):
         asked.append(route)
         if len(asked) > 1:
             route.fulfill(json=stale["state"])
 
-    def news(route):
+    def said_news(route):
         if asked:
             agreed.append(route)
+        reading = stale["reading"] if asked else "crossed-state-reading"
+        data = json.dumps({"reading": reading, "drafts": drafts})
         route.fulfill(
-            json={
-                "reading": stale["reading"] if asked else "crossed-state-reading",
-                "drafts": route.fetch().json()["drafts"],
-            }
+            body=f"event: news\ndata: {data}\n\n", content_type="text/event-stream"
         )
 
-    # One transient freshness observation asks for the crossed read. Then the origin
-    # again advertises the reading the page holds, so the heartbeat ages the accepted
-    # state rather than repeatedly repairing a freshness mismatch. The shared clock
-    # repairs a mismatch only while no read is out, so the route holds the crossed read
-    # until a look has taken the agreement in, as the next look's request shows.
+    # One transient news reading asks for the crossed read. Then the origin again
+    # advertises the reading the page holds, so the heartbeat ages the accepted state
+    # rather than repeatedly repairing a freshness mismatch. The shared clock repairs
+    # a mismatch only while no read is out, so the route holds the crossed read until
+    # the page has taken the agreement in. Each stream here ends after its one event,
+    # and the page asks again a tick after it has handled one, as its next request
+    # for news shows. Hidden and shown, the page asks for its news through the route.
     page.route("**/api/state*", crossed_state)
-    page.route("**/api/news*", news)
+    page.route("**/api/news*", said_news)
+    page.evaluate("""() => {
+      let visibility = 'hidden';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true, get: () => visibility,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
     holding(page, asked, 1, "the crossed state read")
-    holding(page, agreed, 2, "a second look after the origin agreed")
+    holding(page, agreed, 2, "a second stream after the origin agreed")
     asked[0].fulfill(json=stale["state"])
     _until(
         page,

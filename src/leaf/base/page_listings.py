@@ -2,7 +2,7 @@
 in the state home, and the read that takes only the live server's own.
 
 `page_listing_publisher` writes it; `presence` reads the machine's page listings for
-a page's neighbours, `leaf page list`, and `/api/pages`."""
+a page's neighbours, `leaf page list`, and the `pages` events of a tab's news stream."""
 
 from collections.abc import Mapping
 from pathlib import Path

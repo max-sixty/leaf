@@ -84,7 +84,7 @@ class PageSource(Protocol):
         from, read together."""
 
     def news(self) -> str:
-        """The page's own reading, which a visible tab polls (`http_routes.news_route`)."""
+        """The page's own reading, which a visible tab follows (`news.py`)."""
 
     def drafts(self) -> dict:
         """The user's unsent drafts with the store's identity and version
@@ -92,8 +92,8 @@ class PageSource(Protocol):
         hasn't heard."""
 
     def other_pages(self) -> list[dict]:
-        """The machine's other live pages, which `/api/pages` answers apart from the
-        page's reading, with no consistency between the two."""
+        """The machine's other live pages, which the news stream sends apart from the
+        page's reading, with no consistency between the two (`news.py`)."""
 
     def state_read(
         self,
@@ -166,10 +166,8 @@ class LivePage:
         A look never takes the log's lease, which the page's transaction holds, so
         it never waits for another reader or writer of the page. A state read holds
         the transaction while it reads the whole log, which takes seconds on a large
-        page. A look that waited that long would tell the tab the server had gone
-        (`NEWS_TIMEOUT_MS` in `state-feed.ts`), and the tab would end its read and
-        ask again while the server, which can't cancel a read, still worked on the
-        first one.
+        page, and a look that waited that long would hold back every tab's news of
+        anything else that moved meanwhile (`news.py`).
 
         So the news activates nothing. A saved source moves the news by its own
         stamp. The state read that the news prompts activates the source and

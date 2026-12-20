@@ -164,18 +164,14 @@ test("↓ from the search chooses the first command, leaving the user typing", (
     // Each step has the panel say where the command it chose stands among the ones the
     // search shows (`SayPlace`), and from the search only the walk's reveal follows:
     // focus stays in the search.
-    const ends = { first: "page.next", last: "page.align" };
-    s.expectExact(
-      SayPlace.make({ chosen: "page.next", ...ends }),
-      HtmlCommand.ScrollIntoView,
-    )
+    s.expectExact(SayPlace.make({ chosen: "page.next" }), HtmlCommand.ScrollIntoView)
       .resolve(SayPlace, Component.noop)
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
     // From a command, ↓ skips what the reference can't run and moves the user on.
     s.shared(FocusedCommand, "page.next").send({ _tag: "Stepped", step: 1 });
     assert.equal(s.model.selectedCommandId, "page.align");
     s.expectExact(
-      SayPlace.make({ chosen: "page.align", ...ends }),
+      SayPlace.make({ chosen: "page.align" }),
       HtmlCommand.Focus,
       HtmlCommand.ScrollIntoView,
     )
@@ -186,7 +182,7 @@ test("↓ from the search chooses the first command, leaving the user typing", (
     s.shared(FocusedCommand, "page.align").send({ _tag: "Stepped", step: 1 });
     assert.equal(s.model.selectedCommandId, "page.align");
     s.expectExact(
-      SayPlace.make({ chosen: "page.align", ...ends }),
+      SayPlace.make({ chosen: "page.align" }),
       HtmlCommand.Focus,
       HtmlCommand.ScrollIntoView,
     )

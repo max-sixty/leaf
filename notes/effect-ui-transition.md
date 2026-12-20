@@ -278,8 +278,8 @@ have landed. "Completed items" below lists the PRs.
          that follows its matches as each slice adds to them, the match it stands on and
          its opening (`annotations/composing/select-mode.ts`, `searchMarks`), and the
          open search finds its matches again as the walk hears the page change
-         (`searchLayer`). The command reference publishes the commands its search shows
-         as state, which its walk reads (`shownCommands`). It deleted
+         (`searchLayer`). The command reference publishes the chosen command's place as
+         state, which its walk reads (`referencePlace`). It deleted
          `paintSearchMatches`, the Go-to and mode words of `paintStatusContext` and its
          store, `setNoticeContext`, the hint session's repaints for the Go-to words and
          its `offered`, and the field's `modeStands`.
@@ -442,11 +442,11 @@ have landed. "Completed items" below lists the PRs.
     (`records/thread/presentation.ts`, `registerChromeThreadPresentation`).
   - **The command reference's step: done (#10380).** ↑ and ↓ issue a Command that has
     the panel say the chosen command's place (`panel/page-keys/command-reference.ts`,
-    `SayPlace`), carrying the command the step chose from the Model, so ↓ at the end
-    says the place again. The search publishes the commands it shows for as long as it
-    stands (`WireSearch`, `shownCommands`), which the walk follows as the search narrows
-    them. _Case:_ `?`, ↓, narrowing the search, and ↓ pressed again at the end, which
-    says the place again.
+    `SayPlace`), so ↓ at the end says it again. The search publishes that place as its
+    draws commit (`WireSearch`, `referencePlace`), which the walk follows as the search
+    narrows or a step moves the choice, and a step begins its walk once the search has
+    published the command it chose. _Case:_ `?`, ↓, narrowing the search, and ↓ pressed
+    again at the end, which says the place again.
 
 _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
 

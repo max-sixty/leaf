@@ -188,15 +188,15 @@ export function createThreadPresentation({
   // place back where its paint fails (`fallBack`).
   const attachPackage = (entry: PackageEntry) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
-    const { held, laidOut, paint } = entry.spec;
+    const { spec } = entry;
     const reader = createPrimaryReader(
       entry.owner,
-      { ...(held && { held }), ...(laidOut && { laidOut }) },
+      spec,
       surfaceView,
-      () => paint?.() ?? Promise.resolve(),
+      () => spec.paint?.() ?? Promise.resolve(),
       { onFailure: () => nextRender(() => fallBack(entry)) },
     );
-    const release = attach(reader, entry.spec);
+    const release = attach(reader, spec);
     return {
       reader,
       detach: () => {
@@ -291,14 +291,11 @@ export function createThreadPresentation({
       const entry: ChromeEntry = { spec, reader: cardReader(owner), detach: null };
       chrome = entry;
       if (!authored) restoreChrome();
-      let active = true;
       return Object.freeze({
         get primary() {
           return Boolean(entry.detach);
         },
         unregister() {
-          if (!active) return;
-          active = false;
           entry.detach?.();
           entry.detach = null;
           if (chrome === entry) chrome = null;

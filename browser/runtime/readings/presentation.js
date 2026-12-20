@@ -1,6 +1,7 @@
-/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's readiness: the stamps written on body, the work an owner finishes after
-   presentation (`deferredArrival`), and the events startup dispatches to present the
-   page (`PRESENTATION`, `PAGE_INTERFACE`). The marks the runtime paints onto
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's readiness: the stamps written on body and the facts they stand for
+   (`upgradedAtom`, `presentedAtom`), the work an owner finishes after presentation
+   (`deferredArrival`), and the event that tells page scripts Leaf has drawn the page
+   (`PAGE_INTERFACE`). The marks the runtime paints onto
    page-owned elements are stamped as Leaf's root draws them (readings/authored-tree.js,
    `computeDeclaredMarks`).
 
@@ -78,12 +79,16 @@ export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
   upgraded.set(true);
 }
-// The stamp is written here and nowhere else, and never taken back, so the promise it
-// resolves answers every later waiter too.
+// Whether the page has presented, for a reading that follows it through `get`, as
+// comment notes do (annotations/comment-notes.js). The stamp is written here and nowhere
+// else, and never taken back, so the promise it resolves answers every later waiter too.
+const presentedState = createStateAtom(false);
+export const presentedAtom = presentedState.atom;
 const { promise: presented, resolve: resolvePresented }                             =
   Promise.withResolvers();
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
+  presentedState.set(true);
   pageControlsChanged();
   resolvePresented();
 }
@@ -278,14 +283,6 @@ export function pageReadiness(
     if (stage === through) return null;
   }
 }
-
-// The one initial turn in which box-derived page apparatus can read the complete
-// authoritative layout before semantic interaction opens. Widget upgrade gives
-// components enough geometry to build and paint from authored state, while presentation
-// adds replay, restored chrome, and fragment reveal. Components keep observing later
-// real layout changes through their ordinary ResizeObserver or layout signal; this event
-// exists only to replace a provisional startup reading synchronously.
-export const PRESENTATION = "lf-presentation";
 
 // Tell page scripts and widgets that Leaf has drawn the page, after startup and after
 // each in-place revision, so they can bind to the new DOM.

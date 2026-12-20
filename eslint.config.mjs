@@ -453,6 +453,7 @@ const runtimeLayers = [
       "shadow-stage.js",
       "age.js",
       "document-root.js",
+      "page-startup.js",
     ],
   },
   { name: "Floating panel, page dialogs and page keys", paths: ["panel/"] },

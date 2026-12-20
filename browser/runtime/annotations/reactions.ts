@@ -6,8 +6,9 @@
    target the user has named in that target's existing margin cluster. In a thread, `e`
    is the thread's: it opens the reactions of the agent's latest reply there
    (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
-   force on its target (composing/anchored-comment-box.js, `boxChoices`) once boot
-   offers them (`buildReactBox`), and a press of one reacts there (`reactOnBox`).
+   force on its target (composing/anchored-comment-box.js, `boxChoices`) on a page that
+   can post them, which the reactions are made with (`commands`), and a press of one
+   reacts there (`reactOnBox`).
 
    The reactions in the margin are state the reactions alone write
    (composing/anchored-comment-box.js, `marginReactions`), and everything else follows
@@ -401,7 +402,6 @@ export const MarginReactions = Html.component({
 type ReactionResponseSurface = Pick<
   ResponseSurface,
   | "putAwayBox"
-  | "syncResponseOptions"
   | "boxAnchorAt"
   | "boxTargetAt"
   | "hasPageSelectionTarget"
@@ -418,6 +418,7 @@ export function createReactionController({
   returnToCovered,
   designModeActive,
   response,
+  commands,
 }: {
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
@@ -426,10 +427,11 @@ export function createReactionController({
   returnToCovered: Margin["returnToCovered"] | undefined;
   designModeActive: () => boolean;
   response: ReactionResponseSurface;
+  // What the page's reactions post and take back by, none on a page that posts nothing.
+  commands: ReactionCommands | null;
 }) {
   const {
     putAwayBox,
-    syncResponseOptions,
     boxAnchorAt,
     boxTargetAt,
     hasPageSelectionTarget,
@@ -437,11 +439,9 @@ export function createReactionController({
     showBoxOptions,
     updateBox,
   } = response;
-  // The page offers its reactions in the box once it can post them (composing/anchored-comment-box.js).
-  function buildReactBox(commands: ReactionCommands) {
-    reactionCommands.set(commands);
-    syncResponseOptions();
-  }
+  // The box offers the page's reactions where it can post them
+  // (composing/anchored-comment-box.js).
+  reactionCommands.set(commands);
   // A press of a reaction in the box, which reacts on the box's target while the page's
   // reading has settled and reactions can be posted.
   function reactOnBox(emoji: string) {
@@ -658,7 +658,6 @@ export function createReactionController({
 
   return {
     layer,
-    buildReactBox,
     reactOnBox,
     reactInMargin,
     setReact,

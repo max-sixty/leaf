@@ -200,9 +200,9 @@ export const boxAnchor = (get: AtomRead) => get(boxSubject.atom).anchor;
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
 export const optionsOpen = createStateAtom<OptionsOpen | null>(null);
-// The commands the page's reactions post and take back by, once the page offers them,
-// which the reactions hold (reactions.js, `buildReactBox`): the box offers reactions
-// while they stand.
+// The commands the page's reactions post and take back by, none on a page that posts
+// nothing, which the reactions hold from when they are made (reactions.js, `commands`):
+// the box offers reactions while they stand.
 export const reactionCommands = createStateAtom<ReactionCommands | null>(null);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, which the anchored comment box keeps for as long as the box stays

@@ -222,14 +222,18 @@ function buildStateApplication({
         descriptors,
         messageBodies: bodies,
       };
-      if (!applicationState.adopt(state, documentCapture)) {
-        await notifyChangedData();
-        return;
-      }
-      authoredChanges.commit();
-      serverClock.observeServerNow(state.now, serverClient.reportCarried);
+      // The application stands before adoption publishes its reading, so no reader sees
+      // the reading adopted while nothing applies it (page-startup.js, the first
+      // presentation's wait).
       stateApplying.set(true);
       try {
+        if (!applicationState.adopt(state, documentCapture)) {
+          stateApplying.set(false);
+          await notifyChangedData();
+          return;
+        }
+        authoredChanges.commit();
+        serverClock.observeServerNow(state.now, serverClient.reportCarried);
         // Page scripts and widgets rebind to the installed revision when
         // `lf-page-interface` fires, and the revision's mechanical landing follows its
         // draw and reports its own failures; it cannot turn accepted truth into a

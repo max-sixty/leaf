@@ -402,7 +402,7 @@ have landed. "Completed items" below lists the PRs.
   holder's declared `views.members` natively as it walks it (`readings/authored-tree.ts`,
   `view`).
 - **2d. What Milestone 1's largest ports left beside their views: done (#10365, #10366,
-  #PRNUM).** The maintainer approved its cuts on 19 Dec. Each removed a supporting
+  #10380).** The maintainer approved its cuts on 19 Dec. Each removed a supporting
   mechanism its new owner made unnecessary, with no visible change, and Gate 2 checks
   they went:
   - **The drawing thumbnail: done (#10366).** A drawing's picture is data: the ink's
@@ -417,7 +417,7 @@ have landed. "Completed items" below lists the PRs.
     `records/comment-field.ts`, `AttachEditor`), and hands the session on as that scope
     closes. An upload holds the session while it runs, and engagement is a `FiberMap`
     entry keyed by the session.
-  - **An owner's keep: done (#PRNUM).** An owner keeps a session in its own scope
+  - **An owner's keep: done (#10380).** An owner keeps a session in its own scope
     (`records/editor-sessions.ts`, `keep`): the comment surface keeps the comment's for
     the root's life (`annotations/composing/surface.ts`, `layer`), and the floating
     panel the page draft's (`panel/panel-host.ts`, `panelControllerLayer`). _Case:_ undo
@@ -433,14 +433,14 @@ have landed. "Completed items" below lists the PRs.
     (`readings/target-paint-geometry.ts`, `standStyles`): `paintHomes` builds on it, and
     the margin's homes are one instance of it (`margin-carriers.ts`, `StandHome`).
     Their geometry calculations stay distinct.
-  - **The floating panel's reader: done (#PRNUM).** The panel's view draws its card of
+  - **The floating panel's reader: done (#10380).** The panel's view draws its card of
     each thread itself, and On Me's messages watch their own parts
     (`records/thread/message-part.ts`, `MeasureParts`), so the panel registers a reader
     that only finds those cards (`records/thread/primary-reader.ts`, `cardReader`), the
     lookup a package's reader builds its parts on. Its registration carries how it opens
     threads and hands the conversation on as a package's reader takes its place
     (`records/thread/presentation.ts`, `registerChromeThreadPresentation`).
-  - **The command reference's step: done (#PRNUM).** ↑ and ↓ issue a Command that has
+  - **The command reference's step: done (#10380).** ↑ and ↓ issue a Command that has
     the panel say the chosen command's place (`panel/page-keys/command-reference.ts`,
     `SayPlace`), carrying the command the step chose from the Model, so ↓ at the end
     says the place again. The search publishes the commands it shows for as long as it

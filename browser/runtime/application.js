@@ -396,7 +396,7 @@ function createApplication({
   const undo = createUndo({
     post,
     openThread: openPageThread,
-    arrive: anchorTravel.arrive,
+    showElement: (target, intent) => threadDestinations.showElement(target, intent),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
 
@@ -757,9 +757,6 @@ function createApplication({
     onListActions,
     onMe: onListWalk.onMe,
     withdraw: undo.withdraw,
-    openThreadSubject: (id, options) =>
-      threadDestinations.openThreadSubject(id, options),
-    showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
     threadOpening: threadDestinations,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),

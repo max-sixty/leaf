@@ -24,6 +24,8 @@ from render_harness import (
     cursor_over,
     delivered,
     expect_design_mode,
+    hold_routes,
+    holding,
     leaf_page,
     mode_exit,
     open_page,
@@ -32,10 +34,12 @@ from render_harness import (
     press_draft_control,
     resized,
     sending,
+    stored_drafts,
     told,
     write,
 )
 
+from browser.drafts import choose_comment_target
 from browser.threads import open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
@@ -1084,6 +1088,40 @@ def test_an_active_stroke_re_resolves_a_replaced_target(browser, serve):
     (stroke,) = events_model.read_events(serve.page_dir)[-1]["drawing"]["strokes"]
     assert all(coordinate is not None for point in stroke for coordinate in point)
     assert len(stroke) >= 2
+
+
+@pytest.mark.parametrize("late", ["drawing", "text"])
+def test_ink_and_words_written_apart_reach_both_comment_boxes(
+    browser, serve, one_user, late
+):
+    url = serve(TARGETS_PAGE)
+    local = open_page(browser, url, context=one_user)
+    other = open_page(browser, url, context=one_user)
+    words = "Leave this paragraph."
+
+    def draw(page):
+        draw_over(page, page.locator("#prose"))
+
+    def type_comment(page):
+        choose_comment_target(page, "#prose")
+        write(page.locator(".lf-response-control"), words)
+
+    first, second = (draw, type_comment) if late == "drawing" else (type_comment, draw)
+    with hold_routes(local, "**/api/draft") as held:
+        first(local)
+        holding(local, held, 1, "the first tab's draft")
+        second(other)
+        stored_drafts(other)
+
+    for page in (local, other):
+        expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
+        expect(page.locator(".lf-drawing-pending path")).to_have_count(1)
+
+    other.get_by_role("button", name="Remove drawing").click()
+    (record,) = stored_drafts(other).values()
+    assert record["text"] == words
+    assert record["payload"]["drawing"] is None
+    expect(local.locator(".lf-drawing-pending path")).to_have_count(0)
 
 
 def test_an_unsent_drawing_survives_reload_before_it_has_words(browser, serve):

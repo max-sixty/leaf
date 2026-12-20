@@ -28,14 +28,13 @@
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
    user at its place: the thread a resolution or reaction is in, the message a rewrite
-   changed or a reply the user sent, the message holding a widget an agent sent, the
-   element changed, or the passage a comment was on, since taking a comment back may
-   remove its thread. Where the place was out of view when the user pressed, the page
-   shows it once it presents the withdrawal. A thread opens where every route opens it.
-   An element is revealed where it stands, opening what hides it, such as the deck card
-   an answer moved on from, and the user is put on it; the page scrolls it to its start
-   only where it isn't shown there already, as a widget's datum is landed
-   (features/anchor-travel.js, `navigateToDatum`). Neither adds a Back step. Rejected:
+   changed or a reply the user sent, the element changed on the page or in a message,
+   or the passage a comment was on, since taking a comment back may remove its thread.
+   If that place was out of view when the user pressed, the page shows it once it
+   presents the withdrawal, without adding a Back step. A widget can be hidden even
+   when its thread is visible or a closed disclosure leaves the widget a layout box.
+   Undo reveals the widget itself, opening its message if needed, as Show in message
+   does (thread/destination.js, `showElement`). Rejected:
    travelling to the element as a link to its fragment does, with a Back step. That
    landing puts the element's start at the window's top even where it already shows, so
    undoing an answer in a deck scrolled the card coming back where it stood up by most
@@ -177,8 +176,8 @@ import { addressableLabelWith, kindWordWith } from "../readings/addressable-name
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
+import { visibleTargetParts } from "../readings/visible-target-parts.js";
 import { seenLanded } from "../readings/scroll-containers.js";
-import { alreadyShown } from "../readings/landing-scroll.js";
 import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
 import { threadDestination } from "./thread/placement.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
@@ -259,14 +258,9 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 
 
 
-
 /** The fields a withdrawal reads, shared by an admitted event and a locally drawn
  *  gesture, with the definition an action stands under (`declaredWords`), which
  *  admission stamps and a drawn action carries from its widget's registry. */
-
-
-
-
 
 
 
@@ -392,8 +386,8 @@ function gestureWords(
 }
 
 // Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
-// message a rewrite changed or a reply the user sent, a widget an agent sent in a
-// message (its message is its place), or the element it changed or a comment was on.
+// message a rewrite changed or a reply the user sent, or the element it changed or
+// a comment was on, wherever the page or a message draws that element.
 // A rewrite changes only its message's words, so the thread's passage or marker in view
 // doesn't show it. Taking a comment back removes its thread unless an answer stands on
 // it, which only the server's reading says, so its place is its passage, never the
@@ -428,11 +422,11 @@ function placeOf(event           )                   {
   const held = messageHolding(id);
   if (held)
     return {
-      thread: held.thread,
+      id,
       message: held.message,
       nodes: [...document.querySelectorAll(`${MESSAGE_BODY} [id="${CSS.escape(id)}"]`)],
     };
-  return { fragment: id, nodes: [elementById(id)] };
+  return { id, nodes: [elementById(id)] };
 }
 
 // The draft a message the user wrote was written in, holding what taking it back gives
@@ -485,7 +479,12 @@ function writtenIn(
 // under way leave it, past whatever covers it where it comes to rest.
 const seen = (where                                    ) => {
   const holder = where && placeHolder(where);
-  return Boolean(where && holder && seenLanded(holder, placeBox(where), true));
+  return Boolean(
+    where &&
+    holder &&
+    visibleTargetParts(holder).length &&
+    seenLanded(holder, placeBox(where), true),
+  );
 };
 
 const UNDO_KEYS = ["Mod+z"];
@@ -758,7 +757,7 @@ export const UndoKeys = Html.component({
 export function createUndo({
   post,
   openThread,
-  arrive,
+  showElement,
   resumeDraft,
 }
 
@@ -812,12 +811,10 @@ export function createUndo({
     surfaceFocusTarget(readAtom, id, { part: "thread" }),
   ];
   const inView = (place           ) =>
-    [
-      ...(place.thread
-        ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
-        : []),
-      ...place.nodes,
-    ].some(seen);
+    (place.thread
+      ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
+      : place.nodes
+    ).some(seen);
 
   // Whether `event`'s place stands out of view, so taking it back travels there.
   function outOfView(event           ) {
@@ -854,6 +851,7 @@ export function createUndo({
   // adds a Back step, and an element is arrived at where it stands (the header).
   function show(event           , intent            , travel          = true) {
     const place = placeOf(event);
+    if (place?.id) return showElement(place, intent);
     if (place?.message)
       return openThread(place.message, {
         part: "message",
@@ -862,27 +860,6 @@ export function createUndo({
         history: false,
       });
     if (place?.thread) return returnToThread(place.thread, intent, { travel });
-    const id = place?.fragment;
-    if (id === undefined) return;
-    return arrive(
-      () => {
-        const where = elementById(id);
-        return (
-          where && {
-            where,
-            focus: where,
-            scroll: [
-              {
-                at: where,
-                block: "start",
-                when: () => !alreadyShown(where, { block: "start" }),
-              },
-            ],
-          }
-        );
-      },
-      { intent },
-    );
   }
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the

@@ -29,7 +29,8 @@ import {
   atEnd,
   clearDraft,
   currentWritingPlace,
-  field,
+  draftDrawing,
+  joinedDraftPayload,
   holdReply,
   isReply,
   keepWritingPlace,
@@ -290,18 +291,13 @@ export function giveBackWords(
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
-    current && (current.text || field(current.payload, "drawing")) ? current : null;
+    current && (current.text || draftDrawing(current.payload)) ? current : null;
   const reply = under === null ? null : activeDraftRecord(under);
-  const drawing = field(payload, "drawing");
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.
-  if (!text && !reply?.text && !drawing) return;
+  if (!text && !reply?.text && !draftDrawing(payload)) return;
   const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
-  const kept = !own
-    ? payload
-    : drawing && !field(own.payload, "drawing")
-      ? { ...own.payload, drawing }
-      : own.payload;
+  const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });

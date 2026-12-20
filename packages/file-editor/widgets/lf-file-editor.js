@@ -138,7 +138,7 @@ const Failure = Schema.Struct({
   message: Schema.String,
   replace: Schema.Boolean,
 });
-const ReturnFrom = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
+const StatusControl = Schema.NullOr(Schema.Literals(["retry", "conflict"]));
 const Request = Schema.Struct({
   id: Schema.Number,
   kind: Schema.Literals(["read", "save"]),
@@ -146,7 +146,6 @@ const Request = Schema.Struct({
   lost: Schema.NullOr(Schema.String),
   owedBefore: Schema.Boolean,
   generation: Schema.Number,
-  returnFrom: ReturnFrom,
 });
 
 // The buffer is exposed here as words for request decisions. CodeMirror is the
@@ -177,7 +176,6 @@ const Adoption = Schema.Struct({
 
 
 
-
 const Props = Schema.Struct({
   id: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
@@ -203,7 +201,7 @@ const Model = Schema.Struct({
   heldText: Schema.NullOr(Schema.String),
   returned: Schema.NullOr(Schema.Number),
   // The status control focus stands on, as its own focus events tell.
-  on: ReturnFrom,
+  on: StatusControl,
   visible: Schema.NullOr(Schema.Boolean),
   menuOpen: Schema.Boolean,
   choice: Schema.Number,
@@ -222,7 +220,7 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   Read: { binding: Schema.String, current: Snapshot },
   Saved: { binding: Schema.String, saved: SaveResult },
   RequestFailed: { binding: Schema.String, message: Schema.String },
-  FocusedStatus: { on: ReturnFrom },
+  FocusedStatus: { on: StatusControl },
   LeftStatus: {},
   Waited: { binding: Schema.String, id: Schema.Number },
   MenuChanged: { open: Schema.Boolean },
@@ -415,10 +413,8 @@ function begin(
   kind                 ,
   {
     replace = false,
-    returnFrom = null,
     retry = false,
   }
-
 
 
     = {},
@@ -450,7 +446,6 @@ function begin(
     lost: file.sent,
     owedBefore: file.owed,
     generation: file.generation,
-    returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
   const commands                =
@@ -462,7 +457,7 @@ function begin(
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
 }
 
-function retry($        , returnFrom            ) {
+function retry($        ) {
   const file = $.model.open;
   const replace = file.failure?.replace === true;
   // Read to settle a lost save before replacing its submitted words with a second send.
@@ -475,7 +470,6 @@ function retry($        , returnFrom            ) {
   const next = begin($.model, file, $.props, kind, {
     retry: true,
     replace,
-    returnFrom,
   });
   return $.set(next.model).run(
     ...next.commands,
@@ -491,6 +485,12 @@ function merge(file          , current          )           {
   const text = file.base && mergeFileText(file.base.text, file.text, current.text);
   return text === null ? { ...file, latest: current } : adopt(file, current, text);
 }
+
+// Whether settling `file` as `settled` hides the status control `on` names.
+const hides = (file          , settled          , on             ) =>
+  on === "retry"
+    ? Boolean(file.failure && !file.latest) && !(settled.failure && !settled.latest)
+    : on === "conflict" && Boolean(file.latest) && !settled.latest;
 
 // Arrange the next request only after settling the old one. The revision of a
 // receipt is the submitted snapshot's, even if the reader has typed newer words.
@@ -553,17 +553,14 @@ function ended(
       ...updated,
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
-      // Where focus still stands on the status control the request came from, as the
-      // reply arrives and before its draw can hide the control, the user goes back to
-      // the editor.
-      returned:
-        file.request?.returnFrom &&
-        file.request.returnFrom === model.on &&
-        (file.request.returnFrom === "retry"
-          ? !settled.failure || Boolean(settled.latest)
-          : !settled.latest)
-          ? file.request.id
-          : model.returned,
+      // Where focus still stands on a status control as a reply arrives whose draw
+      // hides it, the user goes back to the editor, whichever request the reply
+      // answers: a read the file's return started hides Retry as surely as the one a
+      // press sent.
+      ...(hides(file, settled, model.on) && {
+        returned: file.request?.id ?? model.returned,
+        on: null,
+      }),
     };
   }
   // An owed read has priority over another save, provided the draft isn't held by
@@ -739,14 +736,14 @@ export const FileEditor = Html.component({
       );
     },
     SavePressed: ($) => {
-      if ($.model.open.failure) return retry($, null);
+      if ($.model.open.failure) return retry($);
       const next = begin($.model, $.model.open, $.props, "save");
       return $.set(next.model).run(
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),
       );
     },
-    RetryPressed: ($) => retry($, "retry"),
+    RetryPressed: ($) => retry($),
     FocusedStatus: ($, { on }) => $.evolve({ on }),
     LeftStatus: ($) => $.run(LeaveStatus.make({})),
     FileChanged: ($, { binding }) => {
@@ -906,7 +903,6 @@ export const FileEditor = Html.component({
       const next = begin($.model, $.model.open, $.props, "save", {
         retry: true,
         replace: true,
-        returnFrom: "conflict",
       });
       return $.set(next.model).run(
         CloseChoices.make({ restore: true }),

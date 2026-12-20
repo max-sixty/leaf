@@ -785,11 +785,13 @@ def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_edi
     widget = user.locator("lf-file-editor")
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
-    file.write_text("Notes.\n")
+    # The file's return starts a read of its own, which can go before the press does.
+    # Retry then stands busy, and that read's answer is the one that hides it.
     with hold_routes(user, "**/api/files/notes") as held:
         retry.focus()
+        file.write_text("Notes.\n")
         user.keyboard.press("Enter")
-        holding(user, held, 1, "the read the retry sends")
+        holding(user, held, 1, "the file's next read")
         away = context.new_page()
         away.bring_to_front()
         user.wait_for_function("() => !document.hasFocus()", polling=50)

@@ -565,7 +565,7 @@ hearScrollsIn(document);
 // document. A hint map hears the trees of every member it could show, those out of view
 // included, so a scroll in one, as a page's own component makes, that brings a member
 // into view or takes one out reads the map again once it settles
-// (readings/key-badges/hints.js, `mount`).
+// (readings/key-badges/hints.js, `placeHints`).
 export function hearScrollsAround(node         ) {
   for (let at                 = node; at; at = renderedParent(at)) {
     const root = at.getRootNode();

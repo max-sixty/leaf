@@ -133,7 +133,7 @@ export function createMenuController({
   }
 
   // A seated row whose item left offer while the menu stayed open stays disabled in its
-  // seat (`menuSeats`), with no key, since no key runs it.
+  // seat (`menuSeatsAtom`), with no key, since no key runs it.
   function disableMenuRow(row             )              {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
     if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
@@ -283,7 +283,7 @@ export function createMenuController({
     // The menu grows upward from the row, so a row news adds or takes away, such as the
     // newer revision an activation offers, would carry every row above it up or down
     // under the reader. So while one opening of the menu stands, its rows keep the
-    // seats they first took (`menuSeats`): a row news takes off offer stands disabled,
+    // seats they first took (`menuSeatsAtom`): a row news takes off offer stands disabled,
     // and one news offers joins at the next opening. Its head holds its own lines while
     // it is drawn (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));

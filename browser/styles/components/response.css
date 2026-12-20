@@ -534,7 +534,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     transition: opacity var(--lf-motion-disclosure);
   }
 }
-/* A rewrite's pictures are its message's (`sentMedia`, comment-field.js), each a paragraph
+/* A rewrite's pictures are its message's (`shelf: "message"`, field-frame.js), each a paragraph
    holding the picture the message draws (`.lf-message-media`, integration.css), below
    the words: the item fits its picture, so the removal mark stands on the picture's
    corner. */
@@ -604,8 +604,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* A message's rewrite is a comment box standing where the message stood (browser/
    AGENTS.md, "Typed words survive"): every line of its words keeps its place and its
-   breaks, its pictures stand under them as the message draws them (`sentMedia`,
-   comment-field.js), and the field's frame goes around both, in the room around the message's
+   breaks, its pictures stand under them as the message draws them (`shelf:
+   "message"`, field-frame.js), and the field's frame goes around both, in the room around the message's
    content. The frame reaches back over the words' inset, and over the room after their
    column's end (`--lf-msg-text-end`) to the message's edge; and past their first line
    and last line or picture by its padding and frame, a comment box line's

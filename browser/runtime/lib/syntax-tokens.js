@@ -15,9 +15,8 @@ import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 // grammar's name is returned. Any other name is null: it colours nothing, and the
 // block stays the colour of its ink, as it would on a page that colours nothing, where
 // a block naming no language (undefined) may take a default, such as a Markdown
-// preview's source; `page check` names such a class (`markup_checks/markup.py`,
-// `language_advice`), unless it is `math`, a formula's LaTeX, which lib/formulas.js
-// typesets.
+// preview's source. `math` names no grammar: it is a formula's LaTeX, which
+// lib/formulas.js typesets.
 const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
 const classLanguageOf = (cls                           )                            => {
   const name = cls?.match(LANGUAGE_CLASS)?.[1];

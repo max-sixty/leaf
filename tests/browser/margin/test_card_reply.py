@@ -3205,13 +3205,8 @@ def test_an_answer_a_card_followed_says_new_reply_once_its_picture_outgrows_it(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_grows(
-    engine, request, serve
-):
-    """A reader at the card's end whose answer arrives too long to show with their turn
-    has the card glide their turn into sight above New reply (thread-card.js,
-    `#fitAnswer`), and the turn stands there though a message above it grows 150px as
-    the card glides."""
+def test_a_turn_stays_above_new_reply_as_the_transcript_grows(engine, request, serve):
+    """A long answer leaves the user's turn visible as a message above it grows."""
     page, preview, transcript = open_long_thread(request.getfixturevalue(engine), serve)
     page.emulate_media(reduced_motion="no-preference")
     press = preview.locator(".lf-new-reply")
@@ -3221,8 +3216,7 @@ def test_a_card_s_turn_glided_into_sight_stays_there_as_the_transcript_above_gro
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
-    # The first message grows in the task that sets the glide off, after New reply
-    # joins the card.
+    # Grow the first message as New reply joins the card.
     transcript.evaluate(
         """list => new MutationObserver((records, observer) => {
           if (!list.closest('.lf-margin-preview').querySelector('.lf-new-reply'))

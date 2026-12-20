@@ -8,6 +8,7 @@ from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     LONG_PAGE,
+    held_frames,
     leaf_page,
     open_page,
     open_threads,
@@ -284,57 +285,17 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     assert reduced["foldTransition"] == "none", reduced
 
 
-def test_motion_preference_changes_are_heard_without_reloading(browser, serve):
-    """The JS motion contract follows a live media preference, like the CSS does."""
+@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
+def test_a_reading_step_lands_immediately(browser, serve, motion):
     page = open_page(browser, serve(LONG_PAGE))
-    assert not page.evaluate(
-        "() => matchMedia('(prefers-reduced-motion: reduce)').matches"
-    ), "the page loaded under reduced motion, so the change below is none"
-
-    page.emulate_media(reduced_motion="reduce")
-    # A step is 0.6 of the band a landing clears, from the scroller's top padding to
-    # the chrome at its foot.
+    page.emulate_media(reduced_motion=motion)
     padding = page.evaluate(
         "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
     )
     step = (landing.band(page)["bottom"] - padding) * 0.6
-    page.evaluate(
-        "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
-    )
-    page.keyboard.press("d")
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == pytest.approx(
-        step, abs=1
-    ), "the navigation factory kept its load-time motion preference"
-
-    page.emulate_media(reduced_motion="no-preference")
-
-    # A glide shares a frame the page already asked for (lib/frame-pass.js), so with none
-    # asked for, its frames are the ones held here.
-    rendered(page)
-    page.evaluate(
-        """() => {
-          window.__lfFrames = [];
-          window.requestAnimationFrame = callback =>
-            (window.__lfFrames.push(callback), window.__lfFrames.length);
-          window.cancelAnimationFrame = () => {};
-          document.scrollingElement.scrollTo({top: 0, behavior: 'instant'});
-        }"""
-    )
-    page.keyboard.press("d")
-    assert page.evaluate("() => window.__lfFrames.length") > 0
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0, (
-        "the step landed at once after the user asked for motion again"
-    )
-    page.emulate_media(reduced_motion="reduce")
-    page.evaluate(
-        """() => {
-          const frames = window.__lfFrames.splice(0);
-          for (const callback of frames) callback(0);
-        }"""
-    )
-    assert page.evaluate("() => document.scrollingElement.scrollTop") == pytest.approx(
-        step, abs=1
-    ), "an active glide kept moving after the user asked for reduced motion"
+    with held_frames(page):
+        page.keyboard.press("d")
+        assert page.evaluate("scrollY") == pytest.approx(step, abs=1)
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):

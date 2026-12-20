@@ -76,7 +76,7 @@ where a package answers with the browser's own call instead.
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options   | `dom/control-labels.js` `labelText`                                                    |
 | The keys that would make a command's press now, as a chip shows them                                  | `panel/page-keys/touch-controls.js` `pressesOf`                                        |
 | A hint map's walk and choose rows                                                                     | `readings/key-badges/hints.js` `createHintSession`                                     |
-| Whether focus is where the user is: seen where the glides leave it, or a slide taking them to it      | `readings/user-place.js` `focusPlace`                                                  |
+| Whether focus is in view or sliding into view                                                         | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                 | `readings/reading-place.js` `pageReadingBlock`                                         |
 | What stands at the reading line, and holding a node across a change anchoring can't keep still        | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |
 | Holding what the reader reads across a module's own change that hides it                              | `readings/user-place.js` `holdPlace`                                                   |
@@ -86,8 +86,6 @@ where a package answers with the browser's own call instead.
 | Which arrow means back along a row, in the text direction of the node it lays out in                  | `lib/keys.js` `rowArrows`                                                              |
 | Whether any of a node is in front of the user                                                         | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                   | `dom/geometry.js` `outOfWindow`                                                        |
-| What the user sees of a node where the glides under way leave it, or as they carry it toward the view | `readings/scroll-containers.js` `seenGlided`, `seenLanded`, `seenAhead`                |
-| Land the glides under way for a key whose work reads the page where it stands                         | `dom/scrolling.js` `landGlides`                                                        |
 | Whether a size change there would move what is seen                                                   | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                  |
 | When a reading of what is seen starts or stops holding, or holds for none of some nodes               | `dom/geometry.js` `whenChanges`, `whenNone`                                            |
 | When the chrome changes the room it leaves a box placed over the page                                 | `dom/geometry.js` `watchCovers`                                                        |
@@ -108,7 +106,6 @@ where a package answers with the browser's own call instead.
 | How an element's layout pixels map to the viewport, through every transform, and a box carried by it  | `dom/element-axes.js` `elementMatrix`, `elementBorderFrame`, `carriedBox`              |
 | The size a style writes to hold an element as it stands: its own layout pixels, fraction included     | `dom/element-axes.js` `elementBorderFrame`                                             |
 | Whether a box is stuck, and the band sticky headers cover                                             | `dom/geometry.js` `stuckBox`, `visibleBand`                                            |
-| What the page shows where the glides under way land, each box put back within the task                | `dom/scrolling.js` `whereGlidesLand`                                                   |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line         | `dom/geometry.js` `carried`                                                            |
 | Whether a box is a scroll container                                                                   | `dom/geometry.js` `scrollContainer`                                                    |
 | Whether the user can scroll a box, and which overflow lets them                                       | `lib/scroll-range.js` `userScrolls`, `userScrollport`                                  |
@@ -119,7 +116,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is at its scroll end                                                                    | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                       |
 | The positions a box's scroll takes on each axis, and whether a write would move it                    | `lib/scroll-range.js` `scrollRange`, `scrollMoves`                                     |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                               | `dom/geometry.js` `scrolledBox`                                                        |
-| When a box's scroll ends, a glide's counted once, and whether the browser or Leaf's write moves it    | `dom/arrivals.js` `watchScrollEnds`, `holdScroll`, `browserScrolls` (_lint_)           |
+| When a box's scroll ends and whether the browser or Leaf's write moves it                             | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                         |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                 | `dom/arrivals.js` `scrollDrawn`                                                        |
 | Whether the reader's input has set a box scrolling                                                    | `dom/arrivals.js` `readerScrolls`                                                      |
 | Which way the reader's input heads a box, and where it found it                                       | `dom/scrolling.js` `readerScroll`                                                      |
@@ -129,7 +126,7 @@ where a package answers with the browser's own call instead.
 | The box the page's Layout arranges, and the shell it stands in (its parent)                           | `readings/passages.js` `layoutBox`                                                     |
 | Whether a place is already shown, which every nearest landing asks first, and if a run fits its room  | `readings/landing-scroll.js` `alreadyShown`, `fitsRun`                                 |
 | Bring something into view without scrolling the page around it, or only inside one box (its `within`) | `readings/landing-scroll.js` `scrollIntoView` (_lint_)                                 |
-| Move a box to its end, or by an amount                                                                | `dom/scrolling.js` `scrollToEnd`, `moveScrollerBy` (_lint_)                            |
+| Move a box to its end, take a reading step or apply a relative move                                   | `dom/scrolling.js` `scrollToEnd`, `stepTo`, `moveScrollerBy` (_lint_)                  |
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
 | Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |

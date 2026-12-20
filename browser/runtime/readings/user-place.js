@@ -81,12 +81,13 @@
    every render in, for a 400-line module and its corrections of the browser's own.
 
    The module also owns the one rule for where the user is: focus while they can see it
-   where the glides under way leave it (`focusPlace`), else what is on screen
+   (`focusPlace`), else what is on screen
    (reading-place.js, `pageReadingBlock`). A key pressed while focus is not where they
    are lets go of it first (panel/page-keys/controller.js), so every key acts from what they
    see, and a revision reading where they are asks the same (reading-place.js,
    `capturePlace`; features/version.js). */
 import {
+  seenAtRest,
   clippedPlace,
   inFront,
   layoutWindow,
@@ -103,13 +104,7 @@ import {
   placeKept,
   scrollChoices,
 } from "../dom/scrolling.js";
-import {
-  carriersOf,
-  edgeAt,
-  returnTo,
-  scrollersOf,
-  seenAhead,
-} from "./scroll-containers.js";
+import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
@@ -143,34 +138,18 @@ const boxStoodAt = (node         ) => {
   return null;
 };
 
-// The focused node while it is where the user is: while any of it, or the box it stands
-// at (`standsAt`), is in front of them where the glides under way leave it
-// (scroll-containers.js, `seenAhead`), or while a slide under way is still carrying
-// them to it, as a key a board's card moves on is meant for the card while it slides
-// from where it stood, clipped meanwhile by a board that shrank. A key pressed while a
-// glide runs acts as though the glide had landed, as a step pressed then steps from
-// where the glide is headed (panel/navigation.js). A walk focuses its stop before gliding
-// there, so a key pressed on the way is meant for the stop. `g g` carries a control
-// mid-page away, so `c` or Tab pressed as it sets off lets go of the control though it
-// is still on screen, and acts from where `g g` lands (reading-place.js,
-// `landingPlace`). The user chose this, as the one rule for every key
-// pressed during a glide, which tests/journeys/navigation/test_reading_place.py holds
-// each glide and key to. A key whose work goes to a reader that can't ask where the
-// glides land, the browser's answer to Tab or PageDown or a placement, lands them first
-// (dom/scrolling.js, `landGlides`). Rejected: judging a node still on
-// screen as the place, which opened a comment box on the control and let the glide
-// carry it off screen with focus in it, and moved Tab on from the control as though
-// the glide had not run; and counting every glide that carries focus, which took the
-// page back down to comment on the control. A user who scrolled away from the control they stand on is reading
+// Focus stays current while the control, or the box it stands at, is visible.
+// A card sliding across a board may be clipped until that movement finishes.
+// A user who scrolls away from the focused control is reading
 // something else, though the control keeps focus, so a key they press there lets go of
 // it first, and scrolling back to it doesn't make it theirs again until they click or
 // Tab there: the user chose this. A control in a stuck box, as the floating
 // panel's row is, is in front of them, so a key acts there, though it rides along with
-// every scroll, a glide's too, and marks no place in what it stands over (dom/geometry.js,
+// every scroll and marks no place in what it stands over (dom/geometry.js,
 // `stuckBox`). Its box is asked of what clips it out to that stuck box, then of the
 // window and the chrome, since a sticky header reads as under the slot it stands in
 // itself (`seenRect`, `headerInset`). The chrome is read where it comes to rest, as
-// `seenAhead` reads it. A row
+// the visibility check allows for opening panels. A row
 // scrolled out of a list of Leaf's own chrome, such as Threads, is still where they are
 // while the list shows: its arrows move on from that row into view, so it is the list
 // that must leave the screen. It reads the page as it stands, with no record of how
@@ -179,10 +158,10 @@ export function focusPlace() {
   const node = focused(readAtom);
   if (!node || node === document.body) return null;
   const box = boxStoodAt(node);
-  if (box && seenAhead(box)) return node;
+  if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (seenAhead(shown) || slides(node)) return node;
+  if (seenAtRest(shown) || slides(node)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&

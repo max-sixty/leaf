@@ -800,9 +800,7 @@ export function createThreadDestinations({
                 current && {
                   where: current,
                   focus: current,
-                  scroll: scroll
-                    ? [{ at: current, block: "nearest", behavior: "auto" }]
-                    : [],
+                  scroll: scroll ? [{ at: current, block: "nearest" }] : [],
                 }
               );
             },

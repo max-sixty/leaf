@@ -113,7 +113,6 @@ import {
   whenChanges,
 } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
-import { landGlides } from "../../dom/scrolling.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import {
   targetElement,
@@ -135,13 +134,11 @@ import {
   restingOn,
   commentKeys,
 } from "./anchored-comment-box.js";
-
 import { EditorSessions } from "../../records/editor-sessions.js";
 import { threadInput } from "../../records/thread/landing.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
-
 import { elementById, pageWords } from "../../readings/passages.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
@@ -164,12 +161,10 @@ import { hostIn, under, upFrom } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
-
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { outletOf } from "../../state/thread/model.js";
-
 import { livePoint } from "../../readings/pointed-place.js";
 import {
   Atom,
@@ -688,8 +683,7 @@ export function createResponseSurface({
   // Only a stale current location or a resumed draft whose subject is wholly out of view needs
   // travel (including revealing a closed ancestor), before placement measures it.
   function bringForward(addressable                ) {
-    if (addressable && !seenRect(addressable, new Map()))
-      scrollToElement(addressable, "instant");
+    if (addressable && !seenRect(addressable, new Map())) scrollToElement(addressable);
   }
 
   // Every explicit target gesture ends here. The gesture has already resolved its stable
@@ -1472,11 +1466,7 @@ export function createResponseSurface({
           if (sameAnchor(words, get(offeredSelection.atom))) return pageComment.box;
           return sameAnchor(words, anchor) ? (commentBox(get)?.input ?? null) : null;
         },
-        // Placed beside the words as they stand, like a target's box below.
-        go: () => {
-          landGlides();
-          commentOnSelection(selectedWords());
-        },
+        go: () => commentOnSelection(selectedWords()),
       };
     const { here, threadId, reply } = focusedPlace(get, now);
     // The thread drawn with the user's place (`threadHere`), such as the card beside it,
@@ -1552,14 +1542,7 @@ export function createResponseSurface({
         ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
         box: anchor ? null : (commentBox(get)?.input ?? null),
         rest: here,
-        // The box's placement measures its target where it stands, so the glides under
-        // way land first (dom/scrolling.js, `landGlides`): `c` pressed as `m` sets off
-        // opens the box beside the ask where `m` lands it, where a box placed mid-glide
-        // took the side with room then and ended off screen with focus in it.
-        go: () => {
-          landGlides();
-          commentOnTarget(here);
-        },
+        go: () => commentOnTarget(here),
       };
     // The page's own box is the floating panel's field.
     return {

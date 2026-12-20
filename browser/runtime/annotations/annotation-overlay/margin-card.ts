@@ -1243,16 +1243,7 @@ export function createMarginCard({
                             (side === "top" || side === "bottom") &&
                             makeRoom(
                               side,
-                              () => {
-                                const liveShown = readAtom(shownCardAtom);
-                                const liveControl = openerControl(readAtom);
-                                return (
-                                  session === active &&
-                                  liveShown &&
-                                  liveControl &&
-                                  threadCardClearance(liveShown.entry, liveControl)
-                                );
-                              },
+                              threadCardClearance(shown.entry, control),
                               fitted,
                               boundary,
                               scroller,
@@ -1423,12 +1414,11 @@ export function createMarginCard({
                         return null;
                       return placeNow(active) ? landed(active.threadKey) : null;
                     },
-                    bringBack: (behavior) => {
+                    bringBack: () => {
                       const shown = readAtom(shownCardAtom);
                       return scrollToElement(
                         (shown ? entryPlace(shown.entry) : null) ??
                           openerControl(readAtom),
-                        behavior,
                         "nearest",
                       );
                     },

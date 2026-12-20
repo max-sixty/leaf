@@ -1,8 +1,5 @@
-/* Compiled from scrolling.ts by build/typescript.mjs; edit that file. */ /* A scroll gesture a test drives frame by frame, so a slow host draws as many frames as
-   a fast one. The runtime ends a scroll at each write's own `scrollend`, so the gesture
-   holds its box as the runtime's own glide does (dom/arrivals.ts, `holdScroll`) and
-   lets its scroll end once, after the last frame. */
-import { holdScroll, watchScrollEnds } from "/runtime/check-api.js";
+/* Compiled from scrolling.ts by build/typescript.mjs; edit that file. */ /* A scroll gesture a test drives frame by frame, so a slow host draws as many
+   frames as a fast one. The browser may finish a sequence on each write. */
 
 /** How far the box had scrolled on a frame, beside what the gesture's sample read
  *  there. */
@@ -29,7 +26,6 @@ export async function scrollGesture      (
   const start = box.scrollTop;
   const samples                        = [];
   let frame = 0;
-  const release = holdScroll(box);
   Object.assign(window, { lfWrites: [], lfWriteStep: frame });
   while (frame < frames) {
     await new Promise(requestAnimationFrame);
@@ -41,15 +37,6 @@ export async function scrollGesture      (
     await rendered();
     samples.push({ scrolled: box.scrollTop, read: sample ? sample() : null });
   }
-  const settled = new Promise      ((then) => {
-    const stop = watchScrollEnds((ended) => {
-      if (ended !== box) return;
-      stop();
-      then();
-    });
-  });
-  release();
-  await settled;
   await new Promise(requestAnimationFrame);
   await rendered();
   return samples;

@@ -181,11 +181,7 @@ def test_merge_film_refuses_unknown_seek_chapters(browser, serve):
 
 
 def test_a_step_pressed_on_a_phone_brings_the_film_into_view(browser, serve):
-    """Narrow, the film stands above its steps, so holding a step glides the page to
-    it. The glide sets off as the press lands, and the film and its step list then draw
-    the new moment as the glide runs, which changes the heights of the film's parts and
-    of the steps by different amounts: the step told before shrinks and the one pressed
-    grows."""
+    """Reveal the film even when changing steps changes the size of the list."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )

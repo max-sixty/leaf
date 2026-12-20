@@ -156,7 +156,6 @@ import { entryInputCount } from "../dom/user-inputs.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
-
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 
@@ -173,12 +172,7 @@ import {
   readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
-import {
-  pageScroller,
-  scrollGoal,
-  stopBrowserScroll,
-  stopGlide,
-} from "../dom/scrolling.js";
+import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
@@ -210,7 +204,6 @@ import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
-
 
 
 
@@ -340,23 +333,12 @@ function returnEnd([ref, offset]                  )                      {
 }
 
 // ---------- an entry's record ----------
-// Where the user is, as the record an entry keeps (the header). The page is read where
-// it is headed (`scrollGoal`), as a key pressed while Leaf still moves the page acts as
-// if the motion had landed: a second `m` pressed while the first still glides leaves
-// the question the first landed on, so Back returns there rather than to wherever the
-// glide had reached. The reading is taken over the goal in one synchronous round trip,
-// which the glide, holding the box only while it stands where the glide wrote it, goes
-// on from. Before the page's words can be anchored, the page has no place to read, and
+// Before the page's words can be anchored, the page has no place to read, and
 // its entry comes back where the browser restores it. While a restoration still owes the
 // user its record, that record is where they are (`beginRestoration`).
 function readRecord()              {
   if (restoring?.owes()) return restoring.record               ;
-  const goal = scrollGoal(pageScroller);
-  const top = pageScroller.scrollTop;
-  const gliding = Math.abs(goal - top) >= 1;
-  if (gliding) setScroll(pageScroller, { top: goal, behavior: "instant" });
   const page = anchoringIsReady() ? capturePlace(null) : null;
-  if (gliding) setScroll(pageScroller, { top, behavior: "instant" });
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
@@ -1039,15 +1021,13 @@ export function mountHistory({
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
-        // Cancel the outgoing placement, including its nested reading regions: a
-        // return goes back to a place, so a glide under way stops where it stands.
+        // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
         const scrollers = new Set([
           pageScroller,
           ...unconcealedReadingRegions().map((region) => region.body),
         ]);
-        for (const box of scrollers) stopGlide(box);
         await stopBrowserScroll(scrollers);
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
@@ -1110,7 +1090,6 @@ export function mountHistory({
           mayReturn.handoff(() =>
             setScroll(pageScroller, {
               top: pageScroller.scrollTop + moved,
-              behavior: "instant",
             }),
           );
       };

@@ -175,9 +175,8 @@ import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../readings/passages.js";
-import { placeBox, placeHolder } from "../dom/geometry.js";
+import { seenAtRest, placeHolder } from "../dom/geometry.js";
 import { visibleTargetParts } from "../readings/visible-target-parts.js";
-import { seenLanded } from "../readings/scroll-containers.js";
 import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
 import { threadDestination } from "./thread/placement.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
@@ -475,15 +474,11 @@ function writtenIn(
   }
 }
 
-// Whether the user sees any of a destination (an element or a Range) where the glides
-// under way leave it, past whatever covers it where it comes to rest.
+// Is any of the destination visible past the chrome at rest?
 const seen = (where: Element | Range | null | undefined) => {
   const holder = where && placeHolder(where);
   return Boolean(
-    where &&
-    holder &&
-    visibleTargetParts(holder).length &&
-    seenLanded(holder, placeBox(where), true),
+    where && holder && visibleTargetParts(holder).length && seenAtRest(where),
   );
 };
 

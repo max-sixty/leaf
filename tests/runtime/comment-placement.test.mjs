@@ -1807,8 +1807,8 @@ test("commentBoundary bounds a bounded pane's header and footer to its host whil
   // and a narrow pane yielded to the window still scrolls.
   const noRoom = { left: 0, top: 0, right: 0, bottom: 0 };
   const checkMove = (side, el, clear, h, moved, top) => {
-    const read = () => ({ clear, extent: clear, room: noRoom, element: el });
-    assert.equal(makeRoom(side, read, h, roomFor(el), grid), moved);
+    const near = { clear, extent: clear, room: noRoom, element: el };
+    assert.equal(makeRoom(side, near, h, roomFor(el), grid), moved);
     assert.equal(grid.scrollTop, top);
   };
   grid.scrollTop = 300;

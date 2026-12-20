@@ -28,7 +28,6 @@ from render_harness import (
     CutOff,
     allow_clipboard,
     copied_text,
-    held_frames,
     holding,
     leaf_page,
     open_page,
@@ -745,39 +744,22 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     page.mouse.wheel(0, 260)
     page.wait_for_function("() => document.scrollingElement.scrollTop >= 750")
 
-    # Map travel keeps the user oriented rather than teleporting. The glide runs for a
-    # fixed time (dom/scrolling.js, `SCROLL_MS`), so a starved runner whose next frame comes
-    # after it ends shows a jump; holding the frame clock steps it a frame's length per
-    # frame, so the frames sampled show the same glide on any host.
+    # Map travel lands at the linked heading in one move.
     page.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
     verify_box = verify.bounding_box()
     assert verify_box is not None
     page.mouse.move(verify_box["x"] + 4, verify_box["y"] + 4)
     expect(labels).to_have_css("opacity", "1")
-    top = "() => document.scrollingElement.scrollTop"
-    frames = [page.evaluate(top)]
-    with held_frames(page) as step:
-        page.mouse.click(
-            verify_box["x"] + 60, verify_box["y"] + verify_box["height"] / 2
-        )
-        expect(page).to_have_url(re.compile(r"#verify$"))
-        for _ in range(300):
-            step()
-            frames.append(page.evaluate(top))
-            if frames[-1] > 0:
-                break
-        else:
-            raise AssertionError(f"the glide never set off: {frames}")
-        # Twenty frames of the held clock run well past SCROLL_MS.
-        for _ in range(20):
-            step()
-            frames.append(page.evaluate(top))
+    page.evaluate(
+        "window.landings = []; addEventListener('scroll', () => landings.push(scrollY))"
+    )
+    page.mouse.click(verify_box["x"] + 60, verify_box["y"] + verify_box["height"] / 2)
+    expect(page).to_have_url(re.compile(r"#verify$"))
     scroll_settled(page)
-    destination = page.evaluate(top)
-    assert frames[-1] == destination, (frames, destination)
-    assert any(0 < position < destination for position in frames), frames
-    assert all(left <= right for left, right in pairwise(frames)), frames
+    destination = page.evaluate("scrollY")
+    assert destination > 0
+    assert page.evaluate("landings") == [destination]
 
     # At the document's end the title has left the window, and the start row brings it
     # back into view.

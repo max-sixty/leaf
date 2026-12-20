@@ -14,7 +14,7 @@ from leaf.source.registry.schema import json_validator
 
 # Fast, low-effort model available across every Antigravity plan (Free through
 # Enterprise), named by the CLI slug `agy models` lists.
-ANTIGRAVITY_MODEL = "gemini-4-hydrogen-low"
+ANTIGRAVITY_MODEL = "gemini-helium-low"
 _STDERR_HEAD = 180
 _STDERR_TAIL = 120
 

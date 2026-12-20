@@ -54,22 +54,8 @@
  * `tip: null` to `null`, and drops `title: null` from `channels`, so a mark stays silent
  * beside a tipped or titled mark by omitting both or setting `title: null`.
  *
- * What a point says: the rows Plot's tip says (`tipSources` and `tipRows`, Plot's
- * `getSourceChannels` and `formatChannels`), a line each, its label then its value as
- * Plot's tip draws it ("week 6", "offline sessions 8,412"), each label said once as
- * Plot's tip says it. Where the point stands comes first, its facets, the axis it
- * stands along and the series it is drawn in; then what it measures, a number on a
- * scale it doesn't stand at, a stacked one the datum's own share of the stack. Where
- * both axes measure, as in a scatter, x is where it stands. A mark's `title` channel
- * says something else: its first line as the name, the rest beneath. A channel the
- * tip's `format` words reads as that format, which Plot turns into a function as it
- * does for its own tip; the others read as a reader says them, a time as a date rather
- * than Plot's ISO date.
- *
- * Rejected: a measure's value before its label ("8,412 offline sessions"). A chart with
- * generic labels then alternated "x 2" with "2 y", a long label such as "share of
- * checkout traffic (%)" read awkwardly after its number, and the author had to label
- * each axis by what it counts for the line to read at all. */
+ * Plot's tip chooses the rows, their order and their formats. The first line
+ * becomes the bold heading. A title supplies the lines itself. */
 
 import type { Mark } from "@observablehq/plot";
 
@@ -108,7 +94,7 @@ type Dimensions = {
 };
 type Sources = { [key: string]: Channel | true | undefined };
 type Format = { [key: string]: unknown };
-type Row = { key: string; label?: string | null; value?: unknown };
+type Row = { label?: string | null; value?: unknown };
 type Drawn = {
   values: Values;
   scales: Scales;
@@ -117,10 +103,8 @@ type Drawn = {
   fi?: number | undefined;
   left: number;
   bottom: number;
-  number: (value: number) => string | undefined;
   sources: Sources;
   format: Format;
-  authored: Format;
   rows: (
     this: { format: Format },
     i: number,
@@ -254,7 +238,6 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
   const tipped = asked.length
     ? asked
     : all.filter((mark) => drawsData.some((kind) => mark instanceof kind));
-  const number = Plot.formatNumber();
   const points: Point[] = [];
   const frames: Frame[] = [];
   const series = new Map<string, Point[]>();
@@ -334,7 +317,6 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
     const tip = reader as unknown as Drawable;
     tip.facet = mark.facet;
     tip.facetAnchor = mark.facetAnchor;
-    const authored = { ...tip.format };
     return reader;
 
     function read(
@@ -382,7 +364,6 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
         fi: index.fi,
         left: tx + dimensions.marginLeft,
         bottom: ty + dimensions.height - dimensions.marginBottom,
-        number,
         // As Plot's tip reads them: its title alone where the mark has one.
         sources: tipSources.call(
           this,
@@ -390,7 +371,6 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
           scales,
         ) as Sources,
         format: this.format,
-        authored,
         rows: tipRows,
       };
       const drawnIn = seriesOf(values, scales);
@@ -697,87 +677,19 @@ export function cross(reading: Reading, from: Point, series: number) {
   return from[local] - before[local] <= after[local] - from[local] ? before : after;
 }
 
-/** What a point says: its name, where it stands, and its detail, what it measures
- * there, a line each. */
+/** A point says Plot's tip rows, first its name and then its details. */
 export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] } {
-  const { scales, sources, format, authored } = drawn;
-  const axisOf = (key: string) => /^([xy])[12]?$/.exec(key)?.[1];
-  // The scale a channel's value stands on: its axis's, its facet's or its own.
-  const scaleOf = (key: string) => {
-    const channel = sources[key];
-    const name = axisOf(key) ?? (channel === true ? key : channel?.scale);
-    return name ? scales[name] : undefined;
-  };
-  const say = (value: unknown, scale?: Scale) => {
-    const temporal = scale?.type === "utc" || scale?.type === "time";
-    if (value instanceof Date || (temporal && value != null))
-      return sayDate(new Date(value as string | number | Date), scale?.type !== "time");
-    // A number a category names, such as a year on a band, reads as written.
-    if (typeof value === "number" && !placed(scale)) return drawn.number(value) ?? "";
-    return value == null ? "" : String(value);
-  };
-  // The words for each channel the tip says: those of the author's tip `format`, which
-  // Plot made a function of, an axis's two ends taking the axis's; else the reader's
-  // words above, a time as a reader says it rather than as Plot's ISO date.
-  const words: Format = {};
-  for (const key of Object.keys(sources)) {
-    const given = authored[key] ?? authored[key.replace(/^([xy])[12]$/, "$1")];
-    const own = format[key];
-    words[key] =
-      (typeof given === "string" || typeof given === "function") &&
-      typeof own === "function"
-        ? own
-        : (value: unknown) => say(value, scaleOf(key));
-  }
+  const { sources } = drawn;
   const title = sources.title;
   if (title && title !== true) {
-    const said = words.title as (value: unknown, i: number) => unknown;
+    const said = drawn.format.title as (value: unknown, i: number) => unknown;
     const [first = "", ...rest] = String(said(title.value[i], i) ?? "").split("\n");
     return { name: first, detail: rest };
   }
-  const across = placed(scales.y) && !placed(scales.x);
-  const [first, second] = across ? ["y", "x"] : ["x", "y"];
-  // A row measures where it says a number on a scale it doesn't stand at; the axis a
-  // point stands along, its facets and its series name where it stands, and come first.
-  const measures = ({ key }: Row) => {
-    const axis = axisOf(key);
-    const scale = scaleOf(key);
-    if (key === "fx" || key === "fy" || axis === first || placed(scale)) return false;
-    if (axis) return true;
-    const channel = sources[key];
-    const raw = channel === true ? undefined : channel?.value[i];
-    return !(
-      key === "z" ||
-      key === "symbol" ||
-      typeof raw !== "number" ||
-      CATEGORIES.has(scale?.type ?? "")
-    );
-  };
-  // Where it stands first, its facets, the axis it stands along and the rest, then
-  // what it measures, each kind in Plot's order.
-  const rank = (row: Row) =>
-    (measures(row) ? 4 : 0) +
-    (row.key === "fx" || row.key === "fy"
-      ? 0
-      : axisOf(row.key) === first
-        ? 1
-        : axisOf(row.key) === second
-          ? 2
-          : 3);
   // Plot's tip says each label once, as its drawing does.
   const labelled = new Set<string>();
-  const lines = [
-    ...drawn.rows.call(
-      { format: words },
-      i,
-      { fx: drawn.fx, fy: drawn.fy },
-      sources,
-      scales,
-      drawn.values,
-    ),
-  ]
+  const lines = [...drawn.rows(i, drawn, sources, drawn.scales, drawn.values)]
     .filter(({ label }) => !label || (!labelled.has(label) && labelled.add(label)))
-    .sort((a, b) => rank(a) - rank(b))
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>
@@ -788,25 +700,4 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
     );
   const [name = "", ...detail] = lines;
   return { name, detail };
-}
-
-// A time as a reader says it, at the precision the datum has: the day, and the time of
-// day where it has one, to the second or the millisecond where it is that fine, in the
-// zone its scale reads it in.
-function sayDate(date: Date, utc: boolean) {
-  const [hours, minutes, seconds] = utc
-    ? [date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()]
-    : [date.getHours(), date.getMinutes(), date.getSeconds()];
-  const fine = date.getMilliseconds();
-  const clock = hours || minutes || seconds || fine;
-  return date.toLocaleString("en-US", {
-    timeZone: utc ? "UTC" : undefined,
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    ...(clock ? { hour: "numeric", minute: "2-digit" } : {}),
-    ...(seconds || fine ? { second: "2-digit" } : {}),
-    ...(fine ? { fractionalSecondDigits: 3 } : {}),
-    ...(clock && utc ? { timeZoneName: "short" } : {}),
-  });
 }

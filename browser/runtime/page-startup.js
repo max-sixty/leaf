@@ -34,14 +34,7 @@
    once presented include work `afterPresentation` holds, which the stamp has released.
    A fault before the stamp is the startup's, which leaves the page its readable
    fallback; one after it is the landing's, reported as presentation's own. */
-import {
-  Atom,
-  AtomRegistry,
-  Cause,
-  Effect,
-  Layer,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Cause, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -199,7 +192,8 @@ export const pageStartup = ({
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);
           },
-          openPageThread: (id, options) => threadDestinations.openPageThread(id, options),
+          openPageThread: (id, options) =>
+            threadDestinations.openPageThread(id, options),
         });
         mountHistory({
           followFragment: (url) =>
@@ -209,7 +203,8 @@ export const pageStartup = ({
           thread: {
             claim: threadAddress.claim,
             open: () => read(openThreadAtom),
-            focusTarget: (id, part) => threadDestinations.threadFocusTarget(id, { part }),
+            focusTarget: (id, part) =>
+              threadDestinations.threadFocusTarget(id, { part }),
             name: threadAddress.name,
           },
           list: () => floatingPanel.listShown(),
@@ -351,7 +346,9 @@ export const pageStartup = ({
       yield* start.pipe(
         Effect.flatMap((arrived) =>
           present(arrived).pipe(
-            reporting((error) => serverClient.reportCarried(error, "presentation failed")),
+            reporting((error) =>
+              serverClient.reportCarried(error, "presentation failed"),
+            ),
           ),
         ),
         reporting((error) => reportStartupFailure(error, serverClient)),

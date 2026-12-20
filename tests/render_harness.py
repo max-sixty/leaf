@@ -4122,6 +4122,22 @@ def still_page(browser, url, width=1200):
     return open_page(browser, url, context=context)
 
 
+# The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
+# failed read and otherwise only repaints.
+TICK_MS = 2000
+
+
+def ran_its_clock(page):
+    """Wait until the page's shared clock has come round.
+
+    A timer the page sets now, for longer than one round of the clock, fires after each
+    timer that falls due before it, since the page runs its timers in deadline order:
+    the clock's next round comes first, however slowly the machine runs it."""
+    page.evaluate(
+        "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
+    )
+
+
 # Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a
 # slow machine still executes the callbacks the reading covers.
 REST_SECONDS = 5

@@ -1192,7 +1192,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         # The press's own announcement is the edge this absence stands behind.
         # `goToQuestion` travels before it announces, so a live region that has spoken
         # again is a press whose travel has already been decided and begun. Waiting on
-        # the scroll alone cannot say that: frames held still before a glide starts read
+        # the scroll alone cannot say that: frames held still before the travel lands read
         # the same as a page that never moved, and only the announcement puts the read
         # behind the decision.
         observe_live_region(page)
@@ -1392,10 +1392,11 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     )
     assert box[0] > 40 and box[1] > 10, f"the wrapper drew no box to ring: {box}"
 
-    # The travel is a glide, so the fact to wait on is that it has finished. Both
-    # assertions are then about the landing: measured from the wrapper's own rect the
-    # change sits at the document's origin, so the user is carried to the top of the
-    # page — up from where they stood, with the change still below the fold.
+    # The travel lands once its destination is drawn, so the fact to wait on is that it
+    # has landed. Both assertions are then about the landing: measured from the
+    # wrapper's own rect the change sits at the document's origin, so the user is
+    # carried to the top of the page — up from where they stood, with the change still
+    # below the fold.
     scroll_settled(page)
     assert page.evaluate("() => document.scrollingElement.scrollTop") > was, (
         "the walk went up rather than down, which is where the document's origin is"
@@ -1456,8 +1457,8 @@ def test_the_walk_travels_to_a_question_a_page_left_boxless(browser, serve):
     resized(page, 900, 400)
 
     # Asked of what the change paints, since the wrapper itself no longer says: this is
-    # the reading the runtime has to take for the travel to land anywhere real. Whole in
-    # the window because merely overlapping it is a state the glide passes through.
+    # the reading the runtime has to take for the travel to land anywhere real: whole in
+    # the window, not merely overlapping it.
     fully_shown = """() => { const r = document.createRange();
       r.selectNodeContents(document.getElementById('sug-refill'));
       const box = r.getBoundingClientRect();

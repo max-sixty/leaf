@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
+    TICK_MS,
     ChromiumSays,
     _traffic,
     consume_browser_errors,
@@ -31,6 +32,7 @@ from render_harness import (
     open_page,
     open_threads,
     panel_field,
+    ran_its_clock,
     refuse,
     sending,
     told,
@@ -107,22 +109,6 @@ SHOW = """visibility => {
   });
   document.dispatchEvent(new Event('visibilitychange'));
 }"""
-
-
-# The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
-# failed read and otherwise only repaints.
-TICK_MS = 2000
-
-
-def ran_its_clock(page):
-    """Wait until the page's shared clock has come round.
-
-    A timer the page sets now, for longer than one round of the clock, fires after each
-    timer that falls due before it, since the page runs its timers in deadline order:
-    the clock's next round comes first, however slowly the machine runs it."""
-    page.evaluate(
-        "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
-    )
 
 
 def test_a_quiet_page_asks_nothing_and_hears_changes_on_its_news(browser, serve):

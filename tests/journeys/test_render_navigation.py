@@ -1397,7 +1397,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     expect(page.locator("#opt-a")).to_have_attribute("selected", "")
 
     # The two completions that take no digit: an edge of the page is one place, so the
-    # second key completes the route — G glides to the bottom, g to the top.
+    # second key completes the route — G takes the bottom, g the top.
     foot = page.evaluate(
         "() => document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight"
     )

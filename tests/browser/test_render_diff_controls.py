@@ -145,7 +145,7 @@ def test_page_search_reads_a_worktrees_label_and_branch_apart(serve, browser):
 
 
 def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
-    """Readable geometry before a glide starts is no promise of a final landing."""
+    """Readable geometry before the travel lands is no promise of a final landing."""
     patch = (
         "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
         "@@ -1 +1 @@\n-old\n+new\n"

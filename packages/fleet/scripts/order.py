@@ -323,20 +323,21 @@ def cmd_set(page: Path) -> None:
 
 
 def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
-    """The page keys of rows whose waiting changed since `read`, apart from `own`."""
-    now = {row["page_key"]: waiting_on(row) for row in rows}
+    """The page keys of listed rows whose waiting changed since `read`, apart from
+    `own`. A row that leaves the listing moves no other row, since the order names
+    each by its page, and its server's restart, such as each in-place Leaf update
+    brings, takes it out only until the restarted server lists it again."""
     return [
-        key
-        for key in sorted(read.keys() | now.keys())
-        if key not in own and waiting_changed(read.get(key), now.get(key))
+        row["page_key"]
+        for row in sorted(rows, key=lambda row: row["page_key"])
+        if row["page_key"] not in own
+        and waiting_changed(read.get(row["page_key"]), waiting_on(row))
     ]
 
 
-def what_changed(before: dict | None, row: dict | None) -> str:
+def what_changed(before: dict | None, row: dict) -> str:
     """What changed in a row since `before`, what the agent last read there, in words
     that let it judge whether the order still stands."""
-    if row is None:
-        return "gone from Fleet"
     before = before or NOTHING_WAITING
     after = waiting_on(row)
     changes = [
@@ -359,26 +360,18 @@ def cmd_watch(page: Path) -> None:
     holder = entry["claim_session"]
     own = {p["page_key"] for p in pages if holder and p["claim_session"] == holder}
     read = read_state(page).get("read", {})
-    left: set[str] = set()
     for listing in pages_listings(entry["url"]):
         rows = listing["pages"]
-        by_key = {row["page_key"]: row for row in rows}
-        changed = changed_rows(read, rows, own)
-        # A server's restart, such as each in-place Leaf update brings, takes its page
-        # out of one listing and the next brings it back, so a row counts as gone only
-        # once two listings in a row lack it.
-        if any(key in by_key or key in left for key in changed):
+        if changed := changed_rows(read, rows, own):
             state = read_state(page)
             state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}
             write_state(page, state)
-            titles = {row["page_key"]: row["title"] for row in state.get("listed", [])}
+            by_key = {row["page_key"]: row for row in rows}
             print("What waits on the user changed since your last order:")
             for key in changed:
-                row = by_key.get(key)
-                title = row["title"] if row else titles.get(key, "a row gone since")
-                print(f"- {title}: {what_changed(read.get(key), row)}")
+                row = by_key[key]
+                print(f"- {row['title']}: {what_changed(read.get(key), row)}")
             return
-        left = set(changed)
     sys.exit("Fleet's server stopped before anything changed: run `watch` again")
 
 
@@ -386,7 +379,8 @@ def cmd_keep(page: Path) -> None:
     state = read_state(page)
     if "woke" not in state:
         sys.exit("Nothing to keep: `order.py watch` hasn't woken since the last order")
-    state["read"] = state.pop("woke")
+    # A row out of the listing while its server restarts keeps what was read there.
+    state["read"] = {**state.get("read", {}), **state.pop("woke")}
     write_state(page, state)
 
 

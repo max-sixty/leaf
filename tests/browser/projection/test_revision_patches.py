@@ -2,6 +2,7 @@
 widgets and editors it keeps, and the markup it releases."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import projection_revision_patches, widget_verbs
@@ -28,8 +29,36 @@ from render_harness import (
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
+from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def paused_after_a_tick(page):
+    """Pause the page's time just after its shared clock ticks (host/state-feed.js),
+    which waits 2 s of that time before its next tick. The page's context installed the
+    clock before the page loaded, so every timer the page sets waits on it."""
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    clock.await_tick(page)
+    for _ in range(60):
+        if clock.has_ticked(page):
+            return
+        page.clock.run_for(50)
+    raise AssertionError("the page's clock never ticked")
+
+
+def before_the_next_tick(page, done):
+    """Whether `done()` comes to hold as the paused page's time runs on, 50 ms at a
+    time, for 1.5 s: short of the clock's next tick, when `paused_after_a_tick` paused
+    it. The page's time then runs as the browser's again."""
+    try:
+        for _ in range(30):
+            if done():
+                return True
+            page.clock.run_for(50)
+        return done()
+    finally:
+        page.clock.resume()
 
 
 def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser, serve):
@@ -1406,7 +1435,8 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
 
 
 def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
-    """A retained paragraph is insufficient if the quote becomes ambiguous."""
+    """A retained paragraph is insufficient if the quote becomes ambiguous. The
+    revision installs as the user puts the box away, not on the clock's next tick."""
     paragraph = "<p>Work under discussion.</p>"
     first = leaf_page(
         "Comment scope",
@@ -1418,7 +1448,9 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         '<lf-options id="options"><lf-option id="yes">Yes</lf-option>'
         "</lf-options></lf-group></main>",
     )
-    page = open_page(browser, live_url(serve(first)))
+    context = browser.new_context()
+    context.clock.install()
+    page = open_page(browser, live_url(serve(first)), context=context)
     page.locator("#subject p").click(click_count=3)
     editor = page.locator(".lf-response-control")
     write(editor, "This occurrence matters.")
@@ -1432,11 +1464,43 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")
 
+    paused_after_a_tick(page)
     editor.press("Escape")
-    expect(page.locator("#subject p")).to_have_count(2)
+    assert before_the_next_tick(
+        page, lambda: page.locator("#subject p").count() == 2
+    ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · 1 waiting on me, 1 draft unsent · ")
     )
+
+
+def test_a_revision_held_by_a_selection_installs_as_the_selection_goes(browser, serve):
+    """Words the user selected in a passage a revision rewrites hold the revision, and
+    it installs as the selection goes, not on the clock's next tick."""
+    first = leaf_page(
+        "Selection scope",
+        '<h1 id="h">Decisions</h1><p id="subject">Work under discussion.</p>',
+    )
+    second = first.replace("Work under discussion.", "Work settled on Tuesday.")
+    context = browser.new_context()
+    context.clock.install()
+    page = open_page(browser, live_url(serve(first)), context=context)
+    page.evaluate("""() => {
+      const text = document.getElementById('subject').firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, 'Work under'.length);
+    }""")
+
+    (serve.page_dir / "index.html").write_text(second)
+    told(page)
+    expect(page.locator("#subject")).to_have_text("Work under discussion.")
+    assert page.evaluate("getSelection().toString()") == "Work under"
+
+    paused_after_a_tick(page)
+    page.locator("#h").click()
+    assert before_the_next_tick(
+        page,
+        lambda: page.locator("#subject").text_content() == "Work settled on Tuesday.",
+    ), "the revision waited for the clock after the selection went"
 
 
 def test_a_live_revision_preserves_an_unchanged_authored_editor(browser, serve):

@@ -13,7 +13,6 @@ from leaf.log.events import (
     event_coordinate,
     progress_completions,
     settle,
-    spoken_messages,
     thread_structure,
     turn_message,
     unlined,
@@ -381,34 +380,21 @@ def thread_digest(
 
 
 def summary_hint(thread: dict, summaries: list) -> dict | None:
-    """Suggest extending the current fold over the first long enough stretch
-    outside it, leaving the newest exchange in full. Only the opener may stand
-    above the proposed fold. The agent chooses which words to keep in full.
-
-    Progress doesn't count toward a stretch, but a fold may cover only progress.
-    Use spoken endpoints even if the user took back a message at either edge.
-    """
-    prefix = conversation_turns(thread)[:-2]
-    covered = set(summaries[0]["covers"]) if summaries else set()
-    for folded, group in groupby(prefix, key=lambda m: m["id"] in covered):
-        if folded:
-            continue
+    """Suggest the first long enough run before the newest exchange.
+    Extend the fold immediately above it so following successive hints
+    doesn't stack summaries. The agent chooses what to keep in full."""
+    owner = {mid: s["id"] for s in summaries for mid in s["covers"]}
+    adjacent = None
+    for fold, group in groupby(
+        conversation_turns(thread)[:-2], key=lambda m: owner.get(m["id"])
+    ):
         run = list(group)
-        if len(run) < 2 or (
-            len(run) < 4 and sum(len(m.get("text", "")) for m in run) < 2000
+        if fold is not None:
+            adjacent = run[0]["id"]
+        elif len(run) >= 4 or (
+            len(run) >= 2 and sum(len(m.get("text", "")) for m in run) >= 2000
         ):
-            continue
-        # Include the first reply even when a short exchange before the fold
-        # would not warrant a suggestion on its own.
-        reply = next(m for m in prefix if m["id"] != thread["id"])
-        span = covered | {run[0]["id"], run[-1]["id"], reply["id"]}
-        ends = []
-        for message in spoken_messages(thread):
-            if message["id"] in span:
-                ends.append(message["id"])
-            if message["id"] == prefix[-1]["id"]:
-                break
-        return {"from": ends[0], "through": ends[-1]}
+            return {"from": adjacent or run[0]["id"], "through": run[-1]["id"]}
     return None
 
 

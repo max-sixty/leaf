@@ -796,7 +796,7 @@ def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, 
 
 
 def test_a_later_summary_replaces_its_overlap(browser, serve):
-    """The browser follows the canonical summary fold as the transcript changes.
+    """Replacing a fold leaves an earlier fold closed and the question between visible.
 
     Each change to the fold of a card the user is reading waits behind its notice, with
     the words it would change; shown, a summary opens around the messages being read."""
@@ -804,9 +804,10 @@ def test_a_later_summary_replaces_its_overlap(browser, serve):
     root = panel_comment(
         serve.page_dir, "Start with the measured constraint.", {"element": "how-store"}
     )
-    first = thread_model.post_reply(
-        serve.page_dir, {"responds": root}, "The first constraint."
-    )
+    answer = thread_model.post_reply(serve.page_dir, {"responds": root}, "Use timber.")
+    earlier = summarize_thread(serve.page_dir, root, answer["id"], "Timber chosen.")
+    question = append_user_reply(serve.page_dir, root, "Who will approve it?")
+    first = append_agent_reply(serve.page_dir, root, "The first constraint.")
     second = append_user_reply(serve.page_dir, root, "The second constraint.")
     third = append_agent_reply(serve.page_dir, root, "The third constraint.")
     old = summarize_thread(
@@ -817,6 +818,10 @@ def test_a_later_summary_replaces_its_overlap(browser, serve):
     )
     page = open_page(browser, url)
     card = open_margin_card(page, root)
+    other = card.locator(f'[data-lf-summary-id="{earlier["id"]}"] .lf-summary-expand')
+    between = card.locator(f'.lf-msg[data-lf-event="{question["id"]}"]')
+    expect(other).to_have_attribute("aria-expanded", "false")
+    expect(between).to_be_visible()
     old_checkpoint = card.locator(f'[data-lf-summary-id="{old["id"]}"]')
     expect(old_checkpoint).to_be_visible()
     # The user is located on the summary they opened: a message takes no focus in a card.
@@ -843,6 +848,8 @@ def test_a_later_summary_replaces_its_overlap(browser, serve):
         "aria-expanded", "true"
     )
     expect(selected_message).to_be_visible()
+    expect(other).to_have_attribute("aria-expanded", "false")
+    expect(between).to_be_visible()
     expect(checkpoint.locator(".lf-summary-text")).to_have_text(
         "All three constraints now form one decision."
     )

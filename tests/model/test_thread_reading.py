@@ -276,10 +276,9 @@ def test_the_agents_edit_leaves_its_summary_standing_and_names_it(page_dir):
     ]
 
 
-def test_a_summary_unfolds_the_previous_range_when_the_agent_chooses_another(page_dir):
-    """A disjoint summary brings the earlier discussion back in full. The agent
-    chooses which messages still need their original words
-    (`references/threads.md`, "Summarize a long discussion")."""
+def test_only_overlapping_summaries_are_replaced_in_full(page_dir):
+    """Folds stand in message order, even when written in reverse. A summary
+    spanning two folds replaces both and leaves the uncovered ends visible."""
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Plan the rollout."}
     )
@@ -294,23 +293,23 @@ def test_a_summary_unfolds_the_previous_range_when_the_agent_chooses_another(pag
             ("agent", "East and west."),
         )
     )
-    thread_model.cmd_summarize(page_dir, root["id"], first["id"], "The plan.")
-    findings = command_findings(
-        "thread",
-        "summarize",
-        page_dir,
-        "--from",
-        second["id"],
-        "--through",
-        third["id"],
-        "--text",
-        "The regions.",
-    )
-    assert findings == []
-    read = leaf("page", "state", page_dir, root["id"])
-    assert read.exit_code == 0, read.output
-    [summary] = json.loads(read.output)["thread"]["summaries"]
-    assert summary["covers"] == [second["id"], third["id"]]
+
+    def fold(start, end):
+        thread_model.cmd_summarize(page_dir, start["id"], end["id"], "Recap.")
+
+    def ranges():
+        read = leaf("page", "state", page_dir, root["id"])
+        assert read.exit_code == 0, read.output
+        return [s["covers"] for s in json.loads(read.output)["thread"]["summaries"]]
+
+    fold(second, third)
+    fold(root, first)
+    assert ranges() == [[root["id"], first["id"]], [second["id"], third["id"]]]
+    fold(first, second)
+    assert ranges() == [[first["id"], second["id"]]]
+    # Replacing the bridge must not bring either earlier fold back.
+    fold(first, first)
+    assert ranges() == [[first["id"]]]
 
 
 @pytest.mark.parametrize("label", [None, "Previous progress messages"])
@@ -437,128 +436,14 @@ def test_summary_hint_leaves_no_older_discussion_above_it(page_dir):
     }
 
 
-@pytest.mark.parametrize(
-    ("reply_text", "widened"),
-    [
-        pytest.param("y" * 1000, False, id="older-run-long-enough"),
-        pytest.param("Short.", True, id="older-run-too-short"),
-    ],
-)
-def test_a_summary_hint_takes_in_a_run_left_in_full_above_a_summary(
-    page_dir, reply_text, widened
-):
-    """A hint never leaves older discussion in full above a summary, though the agent
-    may summarize a later run and keep an earlier one in full. Where that run is
-    long enough, the hint names it and the later summary. Where it is too short, the
-    hint names the next long-enough run widened over it, so a short stretch left above
-    a summary doesn't stop every later hint. Either way the hint replaces the later
-    summary, and following it leaves the thread one summary."""
+def test_summary_hint_extends_only_the_adjacent_fold(page_dir):
+    """Following repeated hints should keep one fold per stretch of discussion,
+    leaving the question between two separately summarized stretches visible."""
     root = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "x" * 1000}
+        page_dir, {"kind": "comment", "author": "user", "text": "The release."}
     )
 
-    def say(author, text):
-        return append_carried_log_record(
-            page_dir,
-            {"kind": "reply", "author": author, "parent": root["id"], "text": text},
-        )
-
-    reply = say("agent", reply_text)
-    folded = [say("agent", "z") for _ in range(2)]
-    later = thread_model.cmd_summarize(page_dir, folded[0]["id"], folded[-1]["id"], "")
-    newer = [
-        say(author, "Next?")
-        for author in ("agent", "user", "agent", "agent", "user", "agent", "user")
-    ]
-    digest = _digest(page_dir, newer[-1])
-    assert [summary["id"] for summary in digest["summaries"]] == [later["id"]]
-    hint = digest["summary_hint"]
-    if widened:
-        assert hint == {"from": reply["id"], "through": newer[4]["id"]}
-    else:
-        assert hint == {"from": root["id"], "through": folded[-1]["id"]}
-    assert (
-        command_findings(
-            "thread",
-            "summarize",
-            page_dir,
-            "--from",
-            hint["from"],
-            "--through",
-            hint["through"],
-            "--text",
-            "Earlier.",
-        )
-        == []
-    )
-    read = leaf("page", "state", page_dir, root["id"])
-    assert read.exit_code == 0, read.output
-    assert [s["text"] for s in json.loads(read.output)["thread"]["summaries"]] == [
-        "Earlier."
-    ]
-
-
-def test_a_summary_hint_extends_the_current_summary(page_dir):
-    """A thread summarized once and grown long again is offered one range from its
-    earlier summary through the new run, so following each hint leaves one summary
-    of the earlier discussion. It starts on a message the thread still says, though
-    the user took back the first message the summary named."""
-    root = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Plan the rollout."}
-    )
-    spoken = [root]
-
-    def say(author, parent=root):
-        spoken.append(
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": author,
-                    "parent": parent["id"],
-                    "text": f"Detail {len(spoken)}.",
-                },
-            )
-        )
-
-    say("user")
-    # A reply to it keeps the message in its place once the user takes it back, and
-    # a fold without prose outlives that.
-    say("agent", parent=spoken[1])
-    for author in ("user", "agent"):
-        say(author)
-    thread_model.cmd_summarize(page_dir, spoken[1]["id"], spoken[4]["id"], "")
-    append_carried_log_record(
-        page_dir, {"kind": "undo", "author": "user", "undoes": spoken[1]["id"]}
-    )
-    for author in ("user", "agent", "user", "agent", "user", "agent"):
-        say(author)
-
-    digest = _digest(page_dir, spoken[-1])
-    assert digest["summary_hint"] == {
-        "from": spoken[2]["id"],
-        "through": spoken[-3]["id"],
-    }
-
-    thread_model.cmd_summarize(
-        page_dir, spoken[2]["id"], spoken[-3]["id"], "All of it."
-    )
-    read = leaf("page", "state", page_dir, root["id"])
-    assert read.exit_code == 0, read.output
-    [summary] = json.loads(read.output)["thread"]["summaries"]
-    assert summary["text"] == "All of it."
-
-
-def test_a_summary_hint_stops_before_the_newest_exchange_even_inside_a_summary(
-    page_dir,
-):
-    """The hint stops short of the newest exchange, so it may end inside a summary
-    that reaches into it. Following the hint leaves the two newest messages visible."""
-    root = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "x" * 1000}
-    )
-
-    def say(author, text="Next?", **extra):
+    def say(author, text, **extra):
         return append_carried_log_record(
             page_dir,
             {
@@ -570,21 +455,20 @@ def test_a_summary_hint_stops_before_the_newest_exchange_even_inside_a_summary(
             },
         )
 
-    first = say("agent", "y" * 1000)
-    m = [root, first, *(say(author) for author in ("user", "agent", "user", "agent"))]
-    m.append(say("user"))
-    progress = say("agent", "Checking.", ephemeral=True)
-    # The agent keeps the opening's two long messages in full, leaving them to suggest.
-    thread_model.cmd_summarize(page_dir, m[2]["id"], progress["id"], "The middle.")
-
-    digest = _digest(page_dir, m[-1])
-    hint = digest["summary_hint"]
-    assert hint == {"from": root["id"], "through": m[-3]["id"]}
-    thread_model.cmd_summarize(page_dir, hint["from"], hint["through"], "Earlier.")
-    read = leaf("page", "state", page_dir, root["id"])
-    assert read.exit_code == 0, read.output
-    summaries = json.loads(read.output)["thread"]["summaries"]
-    assert [summary["text"] for summary in summaries] == ["Earlier."]
+    question = say("agent", "Who should approve it?")
+    decision = say("agent", "Launch on Friday.")
+    thread_model.cmd_summarize(page_dir, root["id"], root["id"], "Release.")
+    thread_model.cmd_summarize(page_dir, decision["id"], decision["id"], "Friday.")
+    for _ in range(2):
+        later = [say(author, "Next?") for author in ("user", "agent") * 3]
+        digest = _digest(page_dir, later[-1])
+        [opening, schedule] = digest["summaries"]
+        assert opening["covers"] == [root["id"]]
+        assert schedule["from"] == decision["id"]
+        assert digest["messages"][0]["id"] == question["id"]
+        hint = digest["summary_hint"]
+        assert hint == {"from": decision["id"], "through": later[-3]["id"]}
+        thread_model.cmd_summarize(page_dir, hint["from"], hint["through"], "Schedule.")
 
 
 @pytest.mark.parametrize(

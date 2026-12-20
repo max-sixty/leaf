@@ -347,7 +347,7 @@ have landed. "Completed items" below lists the PRs.
        (`anchoredCommentBoxStands`), the Layers' thunks, the picker's second paint
        (`paintPicker`), the panel's head-press hold and the listeners the controllers
        added that nothing released.
-     - **C2. The startup sequence joins the root: done (#C2PR).** The document's root
+     - **C2. The startup sequence joins the root: done (#10379).** The document's root
        starts the page once it has drawn it and let go of what the body held as parsed:
        it builds the startup's Layer in its own scope (`document-root.ts`,
        `mountDocument`; `page-startup.ts`), which installs the arrival, upgrades the

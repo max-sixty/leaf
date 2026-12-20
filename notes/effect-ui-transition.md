@@ -526,24 +526,33 @@ have landed. "Completed items" below lists the PRs.
     from their owners (`annotations/composing/drawing.ts`, `drawModeStands`;
     `capture-area.ts`, `captureStands`; `select-mode.ts`, `choosingTarget`). Every
     action that moves focus must still clear a covering panel first. A subscriber
-    first hears a change when the outer batch ends.
+    first hears a change when the outer batch ends. A surviving view can issue
+    `HtmlCommand.focus` in its update to land after that update's render commits.
   - _Not cut in 2e:_ reach's end-of-script reads (`dom/reach.ts`). A native scroll
     can happen without a draw, so the scroll listener still matters. The read in
     `dom/root-headers.ts` coalesces a batch's arrivals. A page script's header
     still needs the watch even if each view gains its own Mount.
 
-_Gate 2:_ The overview session checks that 2d's and 2e's cuts went. Before
-closing the transition it reviews the following operations end to end, using
-isolated prototypes where the code leaves a question open. Reuse a trial that
-already answers it on the current base.
+_Gate 2:_ Can designing whole interactions around Effect UI remove thousands of
+lines? The evidence supports hundreds so far. Replacing entire controllers from
+scratch remains untested. A trial on `94f711806c` removed 335 browser code lines
+and added ten test code lines (excluding comments and blanks). It shared the
+view Scheduler, read panel state directly, consolidated scroll registration and
+tracked unfinished draws. The census fell from 635 to 631. Tracking draws still
+depended on microtask order and grew three classes, so the trial cannot land.
+
+The overview session verifies 2d and 2e and reviews the following operations
+end to end. Reuse trials that answer the question on the current base. Prototype
+the remaining uncertainties in isolation before closing the transition.
 
 - **Open page search, type, pick a passage and return.** Start here. Give the
   opening and words one owner across the panel, Select mode and the field.
   Try removing both directions of the cycle in `application.ts`. Check reopening,
-  Escape with a draft and focus moving elsewhere before the draw. Try a ref
-  Command on the surviving view when focus needs the new DOM. Check About's
+  Escape with a draft and focus moving elsewhere before the draw. Try
+  `HtmlCommand.focus` on the surviving view when focus needs the new DOM. Check About's
   Show on page the same way. Follow the box anchor and Select mode back to
-  their owners. Account for focus on a card control when a revision hides its
+  their owners, including the `syncResponseOptions` export in `surface.ts`.
+  Account for focus on a card control when a revision hides its
   passage. Moving focus to the thread needs a maintainer decision.
 - **Draw the panel, margin and widget seats.** Try supplying the sync Scheduler
   once for the view Layers, keeping the document's background work asynchronous.
@@ -563,7 +572,9 @@ already answers it on the current base.
   such evidence.
   Check that an outgoing widget never sees the next revision's data. Trace
   the first server answer through `held-news.ts` too, including whether the
-  `applied` event carries anything the state cannot say.
+  `applied` event carries anything the state cannot say. Resolve the growth in
+  `atom-pump`, `atom-read` and `hand-runtime` under the existing ratchet.
+  Even removing the stale `lf-presentation` census entry goes through trigger 3.
 - **Install a held revision.** Independently test whether admission can read
   what installation will retain without walking the page again. Compare the
   answers for widgets, raw markup and changed images while the user writes.
@@ -572,11 +583,12 @@ already answers it on the current base.
 Compare each trial with the current implementation across all its callers.
 Report which owners and handoffs disappear, what user action needs each one
 left, the census change and net lines of runtime and test code separately.
-Count replacement schemas, Layers and wiring. Where the whole operation
-removes a mechanism the individual ports kept, propose the other cycles in
-`application.ts` that share that cause. Otherwise stop there. Bring the proposed
-milestone and its items to the maintainer for approval before dispatching any
-builder.
+Count replacement schemas, Layers and wiring. Propose another milestone only
+if a trial removes a mechanism the individual ports kept and the same change
+would remove it across other interactions. Name those cases in `application.ts`
+and show what would disappear in each. If the gains are local, close the
+transition after reporting the individual cuts. The maintainer approves any
+new milestone and its items or individual cuts before any builder starts.
 
 ## Out of scope
 

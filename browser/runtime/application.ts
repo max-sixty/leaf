@@ -28,8 +28,9 @@
    - the comment surface and drawing (`drawingEdits`; `draftDrawing`,
      `openAnchoredDrawing`): the draft's drawing;
    - the aim with select mode, drawing and Design mode, and page geometry with Design
-     mode (`refreshAim`, `pageShifted`; `selectMode`, `drawModeActive`,
-     `designMode`): the page mode standing (dom/page-modes.js);
+     mode (`refreshAim`, `pageShifted`; `selectMode`, `designMode`): where the aim's
+     paint stands as a mode changes or the page moves, and the mode a press is handed
+     to. Whether a mode stands each reads from its owner (dom/page-modes.js);
    - anchor travel, the thread destinations and the thread presentation
      (`threadFocusTarget`; `scrollToThread`, `revealThread`, `arrive`;
      `primaryPresentation`, `primaryChanged`): a thread's opening and where it is drawn
@@ -120,7 +121,10 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
-import { createDrawingController } from "./annotations/composing/drawing.js";
+import {
+  createDrawingController,
+  drawModeStands,
+} from "./annotations/composing/drawing.js";
 import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
@@ -144,7 +148,7 @@ import { createDesignMode } from "./annotations/design.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
-import { panelControllerLayer } from "./panel/panel-host.js";
+import { panelFeatures } from "./panel/panel-host.js";
 import {
   openPageMap,
   pageMapDialogContains,
@@ -277,13 +281,8 @@ function createApplication({
   aim = createAim({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    drawModeActive: (get) => drawing.drawModeActive(get),
-    captureActive: captureStands,
     designMode,
-    selectMode: {
-      active: (get) => targets.choosing(get),
-      choose: (...args) => targets.chooseTarget(...args),
-    },
+    selectMode: { choose: (...args) => targets.chooseTarget(...args) },
   });
   pageGeometry = createPageGeometry({
     refreshAim: aim.refreshAim,
@@ -502,8 +501,7 @@ function createApplication({
     act: actOn,
     openPageThread,
     designModeActive: designMode.active,
-    pointerModeActive: () =>
-      designMode.active() || drawing.drawModeActive() || captureStands(),
+    pointerModeActive: () => designMode.active() || drawModeStands() || captureStands(),
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
@@ -764,6 +762,8 @@ function createApplication({
     messageCommands: inlineView,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
   });
+  // The panel and Leaf's icon, drawn from the panel's controller (panel/panel-host.js).
+  const panel = panelFeatures(floatingPanel.drawing);
   // The box that writes a page comment is the floating panel's field.
   const pageCommentBox = floatingPanel.pageComment;
   const passageSelection = createPassageSelection({
@@ -784,8 +784,6 @@ function createApplication({
       Boolean(reactions.reactionContextContains(...args)),
     setReact: (...args) => reactions.setReact(...args),
     openPageThread,
-    drawModeActive: () => drawing.drawModeActive(),
-    captureActive: () => captureStands(),
     dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
     pageComment: pageCommentBox,
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
@@ -894,7 +892,6 @@ function createApplication({
         }),
       ),
     ),
-    panelControllerLayer(floatingPanel.drawing),
     endGoneReplies,
     stateFeedLayer,
     deliveryLayer,
@@ -975,6 +972,8 @@ function createApplication({
     designMode,
     anchorTravel,
     floatingPanel,
+    panel: panel.panel,
+    leafIcon: panel.icon,
     responseSurface,
     items,
     writingResume,

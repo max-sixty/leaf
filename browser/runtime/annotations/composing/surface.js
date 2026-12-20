@@ -186,6 +186,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 import { commentTarget } from "./comment-target.js";
+import { captureStands } from "./capture-area.js";
+import { drawModeStands } from "./drawing.js";
 
 
 
@@ -249,8 +251,6 @@ const sameTarget = (a               , b               ) =>
 
 
 
-
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -264,8 +264,6 @@ export function createResponseSurface({
   reactionContextContains,
   setReact,
   openPageThread,
-  drawModeActive,
-  captureActive,
   dismissThreadView,
   pageComment,
   revealResponseHome = null,
@@ -1037,7 +1035,7 @@ export function createResponseSurface({
   };
 
   const finishPointerSelection = (ev              ) => {
-    if (drawModeActive()) return;
+    if (drawModeStands()) return;
     const press = pagePresses.kept();
     if (!press?.selecting) return;
     // Opening or acting in chrome is a route away from the page, not a new selection
@@ -1076,8 +1074,8 @@ export function createResponseSurface({
   // (`closedby`), and the anchored comment box behind it stays inert.
   function pressedAway(path               ) {
     if (
-      drawModeActive() ||
-      captureActive() ||
+      drawModeStands() ||
+      captureStands() ||
       nativeLayers().some((layer) => layer.kind === "modal")
     )
       return false;
@@ -1202,7 +1200,7 @@ export function createResponseSurface({
       document.addEventListener(
         "pointerdown",
         (ev) => {
-          if (drawModeActive()) return;
+          if (drawModeStands()) return;
           // Read here, ahead of the browser's own collapse, so what the press took is told
           // from what it merely landed in.
           const stood = pageSelection();
@@ -1238,7 +1236,7 @@ export function createResponseSurface({
       document.addEventListener(
         "pointermove",
         (ev) => {
-          if (drawModeActive()) return;
+          if (drawModeStands()) return;
           const press = pagePresses.kept();
           if (!press?.selecting) return;
           if (ev.defaultPrevented) {
@@ -1268,7 +1266,7 @@ export function createResponseSurface({
       document.addEventListener(
         "mouseup",
         (ev) => {
-          if (drawModeActive()) return;
+          if (drawModeStands()) return;
           const press = pagePresses.kept();
           // Only a gesture begun in page words owns their selection. A release from
           // chrome (such as resizing a panel) must not snap an existing passage.
@@ -1380,7 +1378,7 @@ export function createResponseSurface({
   // ways a user takes words, and a double-click's second press and a shift-click's
   // extension both arrive here having just taken some without moving it at all.
   function pageClick(ev            ) {
-    if (drawModeActive()) return false;
+    if (drawModeStands()) return false;
     const target = eventSource(ev);
     if (!pageWords(target)) return false;
     const words = pageSelection();

@@ -191,6 +191,12 @@ type DrawingOptions = {
   openAnchoredDrawing: (anchor: Anchor, drawing: Drawing) => unknown;
   replaceDrawing: (anchor: Anchor, drawing: Drawing | null) => unknown;
 };
+/** Whether the user is in Draw mode, which the page's modes say (dom/page-modes.js),
+ *  read through `get` or once: the mode's scope, its rung and its door read it so their
+ *  keys follow it, and the aim and the comment surface give the page's presses to the
+ *  ink while it stands. */
+export const drawModeStands = (get: AtomRead = readAtom) => pageModeStands(get, "draw");
+
 export function createDrawingController({
   refreshAim,
   visibleTargets,
@@ -205,10 +211,6 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   // The draft the latest stroke went to, which the undo row's `when` reads through `get`.
   const lastDrawn = createStateAtom<{ anchor: Anchor } | null>(null);
-
-  // Whether the user is in Draw mode, which the page's modes say (dom/page-modes.js) and
-  // the mode's scope, its rung and its door read through `get`, so their keys follow it.
-  const drawModeActive = (get: AtomRead = readAtom) => pageModeStands(get, "draw");
 
   function setDrawMode(on: boolean, { spoken = true }: { spoken?: boolean } = {}) {
     on = Boolean(on);
@@ -578,7 +580,7 @@ export function createDrawingController({
     command,
   }));
   const drawKeys = Atom.make((get): readonly KeyScope[] => {
-    const on = drawModeActive(get);
+    const on = drawModeStands(get);
     const door: KeyScope = {
       scope: "page",
       stands: "page",
@@ -643,7 +645,6 @@ export function createDrawingController({
   return {
     layer,
     pointer,
-    drawModeActive,
     setDrawMode,
     undoStroke,
     removeDrawing,

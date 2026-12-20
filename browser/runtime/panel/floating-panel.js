@@ -661,7 +661,7 @@ export function createFloatingPanel({
     }
   }
   // The panel's props, which the document's root draws from its first draw
-  // (panel-host.js, `PanelController`), the shell among them whose nodes the panel works
+  // (panel-host.js, `panelFeatures`), the shell among them whose nodes the panel works
   // on while its box stands (`bind`). The peek must follow the Leaf icon in the tree so
   // it can anchor to it.
   // The Leaf icon's count keeps its room even when empty; a count arriving moves nothing
@@ -2131,7 +2131,7 @@ export function createFloatingPanel({
     };
   }
 
-  // What the panel's host draws the panel by (panel-host.js, `PanelController`): its
+  // What the panel's host draws the panel by (panel-host.js, `panelFeatures`): its
   // props, which the document's root draws from its first draw; the panel's work on its
   // box (`bind`); around each draw of the root, where the user is in the panel held
   // across it: where a draw takes their node away, they land on the node its key

@@ -26,6 +26,9 @@ import { closestAcross, innermostAt } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { createDesignMode } from "../design.js";
+import { captureStands } from "./capture-area.js";
+import { drawModeStands } from "./drawing.js";
+import { choosingTarget } from "./select-mode.js";
 
 type AimTarget = NonNullable<ReturnType<typeof aimTargetAt>>;
 type ClaimedPress =
@@ -52,36 +55,29 @@ type ClaimedPress =
 export function createAim({
   marginTargetAt,
   commentOnTarget,
-  drawModeActive,
-  captureActive,
   designMode,
   selectMode,
 }: {
   marginTargetAt: (node: Element) => Element | null;
   commentOnTarget: (target: AimTarget) => unknown;
-  drawModeActive: (get: AtomRead) => boolean;
-  captureActive: (get: AtomRead) => boolean;
   designMode: ReturnType<typeof createDesignMode>;
-  selectMode: {
-    active: (get: AtomRead) => boolean;
-    choose: (target: AimTarget) => unknown;
-  };
+  selectMode: { choose: (target: AimTarget) => unknown };
 }) {
   let aiming = false;
   // Draw mode and Capture area take every press on the page, for ink or for the area, so
   // nothing aims while either stands, Design mode underneath Capture area included.
   const pointerModeActive = (get: AtomRead) =>
-    drawModeActive(get) || captureActive(get);
+    drawModeStands(get) || captureStands(get);
   // Select mode selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
   // map, Design owns its own presses.
   const aimIsAvailable = (get: AtomRead) =>
-    !pointerModeActive(get) && (!designMode.active(get) || selectMode.active(get));
+    !pointerModeActive(get) && (!designMode.active(get) || choosingTarget(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
   const armedBy = (held: boolean) =>
-    aimIsAvailable(readAtom) && (held || selectMode.active(readAtom));
+    aimIsAvailable(readAtom) && (held || choosingTarget(readAtom));
   // The picker's promise under the pointer waits for a pointer that hovers: a finger's
   // last tap, on the menu entry that opened the picker, is not where it stands.
   const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
@@ -266,7 +262,7 @@ export function createAim({
       // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
       // surface a widget seats in its own shadow tree is only visible from inside.
       const pressed = eventSource(ev);
-      const designTarget = !selectMode.active(readAtom) && designMode.press(pressed);
+      const designTarget = !choosingTarget(readAtom) && designMode.press(pressed);
       const armed =
         armedBy(ev.getModifierState(AIM_MODIFIER)) &&
         (designMode.active()
@@ -286,7 +282,7 @@ export function createAim({
       claimedPress = designTarget
         ? { designMode: captured(designMode.target(pressed)) }
         : armed
-          ? { aim: captured(aimedTarget()), choosing: selectMode.active(readAtom) }
+          ? { aim: captured(aimedTarget()), choosing: choosingTarget(readAtom) }
           : null;
     }
     if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)

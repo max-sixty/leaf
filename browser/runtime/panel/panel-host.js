@@ -1,39 +1,37 @@
 /* Compiled from panel-host.ts by build/typescript.mjs; edit that file. */ /* The floating panel as the document's root draws it (document-root.ts, `ChromeRoot`):
-   its view (panel-view.ts, `FloatingPanelView`) in a foreground box of its own, drawn
-   from the props its controller derives (floating-panel.ts, `createFloatingPanel`).
+   its view (panel-view.ts, `FloatingPanelView`) in a foreground box of its own, and
+   Leaf's icon, both drawn from the props its controller derives (floating-panel.ts,
+   `createFloatingPanel`).
 
-   The controller is built with the page's application, before the root first draws,
-   and the panel reaches it as a service (`PanelController`), which the application
-   provides (`panelControllerLayer`): the view draws the controller's props from its
-   first draw; the controller hears each event the view says (`HearPanel`), does its
-   work around each draw of the root (`PanelFlush`), gives the open thread's card its
-   place in the view (`PanelThread`), settles Threads' list as the view asks
-   (`SettleThreads`) and tells the view what happened outside it (`PanelActs`). Its work
-   on the box itself (its listeners, its motion, the panel's thread presentation and
-   keys) binds as the box mounts and goes with the box (`PanelHost`). An exported page
-   offers no page controls, so there the box stands hidden and binds nothing.
-
-   The props reach the view through a share of a module-level atom (`propsAtom`), since
-   `UiAtom.share` takes only a module-level atom and the panel's props reading closes
-   over its controller's own parts: the controller's Layer sets the atom it shares as it
-   builds, before the root draws, and this goes once the panel's readings move to
-   module scope. */
+   The controller is built with the page's application, before the root first draws, and
+   the application provides what this makes from it (`panelFeatures`): the panel, a
+   Feature the root draws in its slot (`FloatingPanel`), and Leaf's icon, a Feature the
+   authored tree draws (readings/seat.js, `LeafIconFeature`). Both share the controller's
+   own props atom and draw it from the root's first draw. The controller hears each event
+   the view says (`HearPanel`), does its work around each draw of the root (`PanelFlush`),
+   gives the open thread's card its place in the view (`PanelThread`), settles Threads'
+   list as the view asks (`SettleThreads`) and tells the view what happened outside it
+   (`PanelActs`). Its work on the box itself (its listeners, its motion, the panel's
+   thread presentation and keys) binds as the box mounts and goes with the box
+   (`PanelHost`). An exported page offers no page controls, so there the box stands
+   hidden and binds nothing. */
 import {
-  Atom,
+
   Command,
   Component,
-  Context,
   Effect,
+  Feature,
   Html,
   Layer,
   Mount,
+  Scheduler,
   Schema,
   Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { syncScheduler } from "../base/effect-runtime.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
-import { createStateAtom } from "../base/state-atom.js";
 import { leafSays } from "../base/voice.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -93,146 +91,20 @@ export const SEARCH_PROMPTS = Object.freeze({
 
 
 
-/** The panel's controller, as the application builds it (floating-panel.js). */
-class PanelController extends Context.Service                               ()(
-  "leaf/FloatingPanel.controller",
+/** The floating panel, which the document's root draws in the chrome's slot for it
+ *  (document-root.ts, `ChromeRoot`) and the application provides (`panelFeatures`). */
+export class FloatingPanel extends Feature.Service               ()(
+  "leaf/FloatingPanel",
+  { props: Schema.Struct({}) },
 ) {}
-
-const propsSource = createStateAtom                                      (null);
-const propsAtom = Atom.make((get) => {
-  const props = get(propsSource.atom);
-  if (!props)
-    throw new Error("The floating panel draws only from its controller's Layer");
-  return get(props);
-});
-const PanelProps = UiAtom.share(propsAtom, { name: "FloatingPanel.props" });
-
-/** The panel's controller for the document's root, whose props the panel draws from
- *  the root's first draw on. The page's box goes while a thread's view holds the
- *  field, and comes back as that view goes (panel-view.js, `fieldBoxes`), so the panel
- *  keeps the page draft's editing session for the root's life: the box drawn again
- *  takes up the caret and history the last held (records/editor-sessions.js), as the
- *  comment surface keeps the comment's. */
-export const panelControllerLayer = (panel              ) =>
-  Layer.effect(
-    PanelController,
-    Effect.gen(function* () {
-      yield* (yield* EditorSessions).keep(PAGE_DRAFT);
-      return yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          propsSource.set(panel.props);
-          return PanelController.of(panel);
-        }),
-        () => Effect.sync(() => propsSource.set(null)),
-      );
-    }),
-  );
-
-// The controller's work on the panel's box, from the host the box draws, for as long as
-// the box stands.
-const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
-  Effect.gen(function* () {
-    const panel = yield* PanelController;
-    const drawn = box.firstElementChild;
-    if (!(drawn instanceof HTMLElement))
-      throw new Error("The floating panel's box drew no host");
-    yield* Effect.acquireRelease(
-      Effect.sync(() => panel.bind(drawn)),
-      (release) => Effect.sync(release),
-    );
-    return Component.noop;
-  }),
-);
-
-// The controller's work around each draw of the root: before the draw writes anything,
-// told whether it draws new props, and once it has.
-const PanelFlush = flushSubscription(
-  "FloatingPanel.flush",
-  () =>
-    Effect.map(PanelController, (panel) => ({
-      before: panel.before,
-      after: panel.after,
-    })),
-  propsAtom,
-);
-
-// What happened outside the view that lands the user in it (panel-view.js,
-// `PanelActs`), as the controller tells it.
-const panelActs = Layer.effect(
-  PanelActs,
-  Effect.map(PanelController, (panel) => PanelActs.of({ acts: panel.acts })),
-);
 
 // An event the view says, which its controller handles; one it fails to handle is
 // reported and the panel goes on.
 class HearPanel extends Command.Service           ()("FloatingPanel.heard", {
   args: { event: FloatingPanelEvents },
 }) {}
-const hearPanel = HearPanel.toLayer(
-  Effect.map(
-    PanelController,
-    (panel) =>
-      ({ event }) =>
-        Effect.sync(() => {
-          try {
-            panel.heard(event);
-          } catch (error) {
-            reportError(error);
-          }
-        }),
-  ),
-);
-
-// The open thread's card in the panel's view reads its place there from the controller.
-const panelThread = Layer.effect(
-  PanelThread,
-  Effect.map(PanelController, (panel) => PanelThread.of(panel.thread)),
-);
-// The view settles Threads' list through the controller drawing it.
-const settleThreads = SettleThreads.toLayer(
-  Effect.map(
-    PanelController,
-    (panel) =>
-      ({ inResolved }) =>
-        Effect.sync(() => panel.settleThreads(inResolved)),
-  ),
-);
-const PanelView = Component.provide(
-  FloatingPanelView,
-  Layer.mergeAll(panelThread, threadResolution, panelActs, settleThreads),
-);
 
 const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: FloatingPanelEvents } });
-
-/** The floating panel, in the chrome's foreground: a box at the chrome root's corner
- *  (chrome.css, `.lf-foreground`) that a press between the panel's controls focuses,
- *  rather than the page's body. */
-export const FloatingPanel = Html.component({
-  name: "leaf/FloatingPanel",
-  model: Schema.Null,
-  message: PanelMessage,
-  reads: { props: PanelProps },
-})
-  .make({
-    // An export's panel stands hidden, and its controller works on nothing there.
-    subscriptions: () => (offlineInteractive ? [] : [PanelFlush]),
-    init: () => null,
-    update: {
-      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
-    },
-    view: (h) => {
-      const box = h.div.class("lf-ui lf-foreground").attr("tabindex", "-1");
-      return (
-        offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
-      ).children(
-        PanelView(h, {
-          props: h.reads.props,
-          onEmit: (event) => PanelMessage.Heard({ event }),
-        }),
-      );
-    },
-  })
-  .pipe(Component.provide(hearPanel));
 
 const WatchLeafIcon = Mount.make(
   "LeafIcon.watch",
@@ -260,53 +132,154 @@ const WatchLeafIcon = Mount.make(
     }),
 );
 
-const LeafIcon = Html.component({
-  name: "leaf/LeafIcon",
-  props: LeafIconFeature.props,
-  model: Schema.Null,
-  message: PanelMessage,
-  reads: { props: PanelProps, seat: PanelSeat },
-}).make({
-  init: () => null,
-  update: {
-    Heard: ($, { event }) => $.run(HearPanel.make({ event })),
-  },
-  view: (h) => {
-    const { node, overrides } = h.props;
-    const id = h.id("seat");
-    const seated = h.reads.seat === id;
-    const { props } = h.reads;
-    const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
-    const el = withSource(
-      h
-        .el("lf-leaf-icon")
-        .attrs(attrs)
-        .attr("data-lf-panel-seat", seated ? "" : undefined)
-        .onMount(WatchLeafIcon({ id, open: seated && props.rest === "row" })),
-      node,
-    );
-    return seated
-      ? el.children(
-          h.span
-            .class("lf-chrome lf-fp-seat")
-            .onMount(KeepChromeKeys())
-            .children(
-              panelLeafView(h, {
-                leaf: props.leaf,
-                badges: props.badges,
-                seated: true,
-                unfocused: props.unfocused && props.stage === null,
-                onPress: PanelMessage.Heard({
-                  event: FloatingPanelEvents.PressedLeaf(),
-                }),
-              }),
-            ),
-        )
-      : el;
-  },
-});
+/** The panel and Leaf's icon drawn from the controller `panel`, as the application
+ *  provides them: the panel's Feature (`panel`), and Leaf's icon's (`icon`). The page's
+ *  box goes while a thread's view holds the field, and comes back as that view goes
+ *  (panel-view.js, `fieldBoxes`), so the panel keeps the page draft's editing session
+ *  for the root's life: the box drawn again takes up the caret and history the last held
+ *  (records/editor-sessions.js), as the comment surface keeps the comment's. */
+export function panelFeatures(panel              ) {
+  const PanelProps = UiAtom.share(panel.props, { name: "FloatingPanel.props" });
 
-/** Document layer providing `LeafIconFeature` to the document root. */
-export const leafIconLayer = LeafIconFeature.toLayer(
-  LeafIcon.pipe(Component.provide(hearPanel)),
-);
+  // The controller's work on the panel's box, from the host the box draws, for as long
+  // as the box stands.
+  const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
+    Effect.gen(function* () {
+      const drawn = box.firstElementChild;
+      if (!(drawn instanceof HTMLElement))
+        throw new Error("The floating panel's box drew no host");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => panel.bind(drawn)),
+        (release) => Effect.sync(release),
+      );
+      return Component.noop;
+    }),
+  );
+
+  // The controller's work around each draw of the root: before the draw writes
+  // anything, told whether it draws new props, and once it has.
+  const PanelFlush = flushSubscription(
+    "FloatingPanel.flush",
+    () => ({ before: panel.before, after: panel.after }),
+    panel.props,
+  );
+
+  const hearPanel = HearPanel.toLayer(
+    Effect.succeed(({ event }                                ) =>
+      Effect.sync(() => {
+        try {
+          panel.heard(event);
+        } catch (error) {
+          reportError(error);
+        }
+      }),
+    ),
+  );
+
+  // The view's services from the controller: the open thread's card's place in it, how
+  // it settles Threads' list, and what happened outside it that lands the user in it.
+  const PanelView = Component.provide(
+    FloatingPanelView,
+    Layer.mergeAll(
+      Layer.succeed(PanelThread, PanelThread.of(panel.thread)),
+      threadResolution,
+      Layer.succeed(PanelActs, PanelActs.of({ acts: panel.acts })),
+      SettleThreads.toLayer(
+        Effect.succeed(({ inResolved }                         ) =>
+          Effect.sync(() => panel.settleThreads(inResolved)),
+        ),
+      ),
+    ),
+  );
+
+  // The panel, in the chrome's foreground: a box at the chrome root's corner
+  // (chrome.css, `.lf-foreground`) that a press between the panel's controls focuses,
+  // rather than the page's body.
+  const Panel = Html.component({
+    name: "leaf/FloatingPanel",
+    props: FloatingPanel.props,
+    model: Schema.Null,
+    message: PanelMessage,
+    reads: { props: PanelProps },
+  }).make({
+    // An export's panel stands hidden, and its controller works on nothing there.
+    subscriptions: () => (offlineInteractive ? [] : [PanelFlush]),
+    init: () => null,
+    update: {
+      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
+    },
+    view: (h) => {
+      const box = h.div.class("lf-ui lf-foreground").attr("tabindex", "-1");
+      return (
+        offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
+      ).children(
+        PanelView(h, {
+          props: h.reads.props,
+          onEmit: (event) => PanelMessage.Heard({ event }),
+        }),
+      );
+    },
+  });
+
+  const LeafIcon = Html.component({
+    name: "leaf/LeafIcon",
+    props: LeafIconFeature.props,
+    model: Schema.Null,
+    message: PanelMessage,
+    reads: { props: PanelProps, seat: PanelSeat },
+  }).make({
+    init: () => null,
+    update: {
+      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
+    },
+    view: (h) => {
+      const { node, overrides } = h.props;
+      const id = h.id("seat");
+      const seated = h.reads.seat === id;
+      const { props } = h.reads;
+      const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
+      const el = withSource(
+        h
+          .el("lf-leaf-icon")
+          .attrs(attrs)
+          .attr("data-lf-panel-seat", seated ? "" : undefined)
+          .onMount(WatchLeafIcon({ id, open: seated && props.rest === "row" })),
+        node,
+      );
+      return seated
+        ? el.children(
+            h.span
+              .class("lf-chrome lf-fp-seat")
+              .onMount(KeepChromeKeys())
+              .children(
+                panelLeafView(h, {
+                  leaf: props.leaf,
+                  badges: props.badges,
+                  seated: true,
+                  unfocused: props.unfocused && props.stage === null,
+                  onPress: PanelMessage.Heard({
+                    event: FloatingPanelEvents.PressedLeaf(),
+                  }),
+                }),
+              ),
+          )
+        : el;
+    },
+  });
+
+  return {
+    // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
+    // Layer is built in rather than of the root that draws it, so it brings Effect UI's
+    // sync Scheduler, as the margin's chrome does (margin-card.js, `chrome`): what the
+    // user types in the field reaches its draft in the task they type in.
+    panel: Layer.merge(
+      FloatingPanel.toLayer(Panel.pipe(Component.provide(hearPanel))),
+      Layer.effectDiscard(
+        Effect.gen(function* () {
+          yield* (yield* EditorSessions).keep(PAGE_DRAFT);
+        }),
+      ),
+    ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler))),
+    icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(hearPanel))),
+  };
+}

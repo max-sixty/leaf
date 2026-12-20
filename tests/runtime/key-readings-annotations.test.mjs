@@ -18,7 +18,10 @@ import {
   OutsideScopes,
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
-import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
+import {
+  createDrawingController,
+  drawModeStands,
+} from "/runtime/annotations/composing/drawing.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
@@ -109,7 +112,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     ["draw.mode.enter", "probe.undo", null],
   );
   assert.equal(await keys.press("w"), true);
-  assert.equal(drawing.drawModeActive(), true);
+  assert.equal(drawModeStands(), true);
   // With no stroke to take back, the mode keeps `z` from the page's undo.
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
@@ -117,7 +120,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   assert.equal(reported("draw-mode")?.title, "In Draw mode");
   assert.equal(await keys.press("Escape"), true);
-  assert.equal(drawing.drawModeActive(), false);
+  assert.equal(drawModeStands(), false);
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.enter", "probe.undo", null],

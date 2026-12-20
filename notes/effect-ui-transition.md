@@ -378,35 +378,49 @@ have landed. "Completed items" below lists the PRs.
     `rendered`), or `shift_watch` regressions when a stage collapses.
 - **2b. Remaining Item 13/14 glue:** Each change here deletes an owner or fixes a
   continuity defect; a conversion that deletes neither stays out.
-  - The marked comparison already switches with `Atom.fn` and interruption
-    (`features/version.ts`, `comparisonLoad`); the since-seen count reads its own
-    (`changesSince`), and the count's notice starts the marked one with its press. A
-    `Command.Service` in `mode: "switch"` switches per issuing component, so it
-    replaces `comparisonLoad` only once the menu, the notice's press and a revision
-    share one issuer; otherwise the owner stays. The comparison stays pending across a
-    revision's installation (below).
-  - Revision admission already reads `UserInputs.edited`
-    (`annotations/composing/engagement.ts`). Its heartbeat rechecks retire only once
-    selection, dragging, reply holds, pending delivery and IME release each reach
-    admission another way, and `whenNotTyping` only once a delivery's reload, which
-    waits on any focused text field (`transport/server-client.ts`), has another way to
-    wait too.
-  - The `Faults` queue joins the runtime Layer (`base/effect-runtime.ts`) once
-    `reportFault` has no synchronous caller.
-  - `dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
-    `watchReadingContinuity` serve widget and authored-content lifetimes; they retire
-    with those consumers or a shown replacement (`dom/scrolling.ts`'s `watchLayout`
-    keeps its `watchOwner` release so any scrolled box is tracked without a view owning
-    it).
-  - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
-    open thread, reply at caret, focus, selection); words drawn from data name the
+  - **The comparison across a revision: done (#TBD).** The comparison is a reading of
+    the base the user asks for and of the page as the root has drawn it
+    (`features/version.ts`, `comparisonLoad`; `state/page-source.ts`, `pageSourceDrawn`,
+    which the root's flush writes, `records/leaf-root.ts`, `SourceDrawn`). A revision
+    leaves it standing: the comparison reads the drawn revision again, and its marks and
+    the gaps' stand-ins stand until the new reading replaces them, so a user on a
+    stand-in the revision keeps stays on it. The base has two writers, the user's ask
+    and a load that fails. A revision's region presents once the root says it has drawn
+    the revision's source. It deleted the revision's switching the comparison off and
+    back on, the `Atom.fn` with its `comparing` writes, the admission guard that held
+    every composition while a comparison stood, and the revision's `afterDraw`.
+  - **2b-2. A margin entry across a document replacement.** A revision that replaces
+    the document drops a user on a margin entry, such as Accept, Reject or a thread
+    option, to `body`, on main as well (6f4bf2e707): the reload's checkpoint names focus
+    by `focusKey` (`records/carry.ts`), which names no control outside the page and
+    outside a thread's drawing. A key naming the entry by its target and control, which
+    the arrival resolves once the margin draws, fixes it. _Test first:_ each part of
+    `lfCheckpoint` (line, open thread, reply at caret, focus, selection).
+  - **2b-3, only if it costs less than it deletes. Revision admission as one reading.**
+    Admission (`annotations/composing/engagement.ts`, `midComposition`) reads facts that
+    aren't readings: an IME composition (`dom/focus.ts`, a variable whose end reaches
+    only `typingEndReaders`), saved draft words (`loadDraft`) and the selection through
+    `getSelection()`. So the state feed's heartbeat checks admission again on each tick
+    (`host/state-feed.ts`, `heartbeat`), and a delivery's reload and a fresh-document
+    revision wait through `whenNotTyping`. With those facts as readings, admission would
+    follow one reading, a held revision would install as the hold ends rather than at
+    the next tick, and the heartbeat's check, `typingEndReaders` and `cancelReloadWait`
+    would go. It is built only if the two new readings cost less than what they delete.
+  - **The `Faults` queue stays outside the runtime Layer.** `reportFault` has three
+    synchronous callers (`state/semantic-state.ts`, the presentation coordinator made
+    at module scope; `threads.ts`, a reader's paint; `features/version.ts`, the
+    comparison's defect), and the logger offers to the queue from `documentRuntimeFor`
+    before any Layer exists (`base/effect-runtime.ts`).
+  - **`dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
+    `watchReadingContinuity` stay.** `watchArrivals` serves four authored-content owners
+    (native content, media, root headers, reach) and the shadow stages
+    (`watchArrivalsIn`), `watchReadingContinuity` the thread card, message parts, held
+    news and the since-seen count, and the shadow loading answers the anchor reading's
+    stages (`liveStages`); nothing shown replaces them. `dom/scrolling.ts`'s
+    `watchLayout` keeps its `watchOwner` release so any scrolled box is tracked without
+    a view owning it.
+  - _Test first:_ Views in holders without an `id`; words drawn from data name the
     snapshot they show across a keyed revision.
-  - _Known defect:_ a revision that replaces the document (not one installed in place)
-    drops a user on a margin entry, such as Accept, Reject or a thread option, to
-    `body`, on main as well (6f4bf2e707).
-  - _Known defect:_ a revision while comparing switches the comparison off and reloads
-    it, so a user on a removal gap's stand-in lands on `body`, on main as well
-    (2029ffc239); 2b keeps the comparison pending across the revision.
 - **2c. Native selector matching: done (#9755, #9774).** The authored tree matches each
   holder's declared `views.members` natively as it walks it (`readings/authored-tree.ts`,
   `view`).

@@ -934,20 +934,25 @@ def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serv
 def test_a_comparison_asked_for_as_a_revision_arrives_reads_the_revision(
     browser, serve
 ):
-    """A comparison still loading when a revision installs marks what the revision
-    changed: the comparison reads the page as drawn once its base is in."""
+    """A comparison still loading when a revision installs is read again for the
+    revision: the base's first reading never answers here, and the comparison marks
+    what the revision changed."""
     url = live_url(serve(PAGE))
     revise(serve.page_dir, BETA)
     page = open_page(browser, url)
     held = []
-    page.route("**/api/view?*", held.append)
+
+    def hold_first(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/api/view?*", hold_first)
     compare_with(page, 1)
     wait_for(lambda: len(held), bool, failure="the comparison asked for no base")
     revise(serve.page_dir, DELTA)
     wait_for_revision(page, 3)
-    page.unroute("**/api/view?*")
-    for route in held:
-        route.continue_()
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     assert marked_ids(page) == ["b", "d"]
 
@@ -962,7 +967,7 @@ def test_words_typed_while_comparing_stay_through_a_revision(browser, serve):
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     select_words(page, "#a")
-    expect(page.get_by_role("group", name="Comment on the selection")).to_be_visible()
+    expect(page.get_by_role("group", name=re.compile("^Respond to “Alpha"))).to_be_visible()
     page.keyboard.press("c")
     box = page.locator(".lf-response-control")
     words = "Keep this while the page changes."

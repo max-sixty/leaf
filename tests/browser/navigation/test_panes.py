@@ -1607,9 +1607,15 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     thread = only_thread(serve.page_dir)
     log = page.locator(".log")
     passage = log.locator("p").nth(3)
+    # The passage is the commented words, not their paragraph's line box: travel can
+    # land the words flush at the log's edge, which clips the half-leading above them.
     placed = """([log, passage, bar]) => {
       const box = log.getBoundingClientRect();
-      const at = passage.getBoundingClientRect();
+      const text = passage.firstChild;
+      const words = document.createRange();
+      words.setStart(text, text.data.indexOf("the deploy"));
+      words.setEnd(text, text.data.length);
+      const at = words.getBoundingClientRect();
       const foot = bar ? bar.getBoundingClientRect().top : innerHeight;
       return at.top >= box.top && at.bottom <= box.bottom
         && at.top >= 0 && at.bottom <= foot;

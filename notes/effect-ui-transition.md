@@ -401,7 +401,7 @@ have landed. "Completed items" below lists the PRs.
   - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
-  - **A margin control across a revision that replaces the document: done (#PRNUM).**
+  - **A margin control across a revision that replaces the document: done (#10405).**
     The history record names a control the margin draws for a page element by what its
     row stands for and its entry's key and owner (`records/carry.ts`, `focusKey`), so a
     reload, a revision that replaces the document and Back or Forward within the page

@@ -557,7 +557,7 @@ page for that reason.
 
 Leaf keeps the rule on the root whenever either mode stands. Stating it only under
 `(any-pointer: coarse)` removed the cost on a computer without a touchscreen, but
-Firefox on Linux can report no touchscreen while it receives touch events, so
+Firefox on the Steam Deck reports no touchscreen while it receives touch events, so
 `any-pointer: coarse` doesn't match there
 ([Mozilla bug 1870900](https://bugzilla.mozilla.org/show_bug.cgi?id=1870900)), and
 one finger would pan the page rather than draw. Recheck with Playwright's Firefox on

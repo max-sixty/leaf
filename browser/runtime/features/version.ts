@@ -57,10 +57,11 @@ import {
   Exit,
   HtmlHead,
   Layer,
+  Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
@@ -870,7 +871,10 @@ export function createVersionController({
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
         // The revision's region presents once the root says it has drawn the revision's
-        // source (`pageSourceDrawn`).
+        // source (`pageSourceDrawn`). The wait resumes on Effect UI's sync Scheduler, in
+        // the task of the root's flush, so `placeAgain` and the restores below put the
+        // reader back before that draw paints; Effect's default Scheduler resumes in a
+        // later task, and a frame between shows the revised page out of place.
         const region = attachApplicationPresentation("document:revision");
         yield* Effect.gen(function* () {
           const ticket = region.present();
@@ -886,7 +890,10 @@ export function createVersionController({
           ticket.resolve();
           yield* Effect.promise(() => ticket.ready);
           placeAgain();
-        }).pipe(Effect.ensuring(Effect.sync(() => region.disconnect())));
+        }).pipe(
+          Effect.ensuring(Effect.sync(() => region.disconnect())),
+          Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        );
         restoreSelection();
         restoreCarryScroll = restoreCarry(
           carry.records,

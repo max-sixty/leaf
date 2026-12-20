@@ -52,6 +52,24 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     )
     page.keyboard.press("ArrowUp")
     expect(commands.first).to_have_attribute("aria-selected", "true")
+    # Words that keep the chosen command narrow the place the pips say, and a step among
+    # commands that stand whole in view, which the panel may decline to announce, still
+    # moves the pips to the command it chose.
+    stops = page.locator(".lf-fp-field .lf-stops")
+    chosen = help_el.locator('[role=option][aria-selected="true"]')
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    expect(chosen).to_contain_text("Next thread or draft")
+    search.type("thread")
+    expect(chosen).to_contain_text("Next thread or draft")
+    titles = commands.locator(".lf-command-reference-title-words").all_inner_texts()
+    at = titles.index("Next thread or draft")
+    assert at + 1 < len(titles), titles
+    expect(stops).to_have_attribute("aria-label", f"Command {at + 1} of {len(titles)}")
+    page.keyboard.press("ArrowDown")
+    expect(commands.nth(at + 1)).to_have_attribute("aria-selected", "true")
+    expect(stops).to_have_attribute("aria-label", f"Command {at + 2} of {len(titles)}")
+    search.fill("")
 
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_count(0)

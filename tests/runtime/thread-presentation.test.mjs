@@ -289,7 +289,7 @@ test("a package's reader replaced in one script keeps the chrome's from drawing 
   document.body.append(panel);
   const spec = { parts: () => [], reveal: () => false };
   const chrome = presenter.registerChromeThreadPresentation(panel, {
-    ...spec,
+    reveal: () => false,
     yielded: () => null,
   });
   const first = presenter.registerThreadPresentation(

@@ -19,9 +19,9 @@
 
    A session lives while anything holds it (`RcMap`): a field presenting it, in its
    Mount's scope (`attach`), the user engaged in it, an upload running in it, or an owner
-   keeping it (`keep`), as the comment box keeps its own for the page's life. It holds
-   nothing once the last of those lets go, and a
-   batch of arrivals takes the old field away before it connects the new one
+   keeping it in its own scope (`keep`), as the comment surface and the floating panel
+   keep theirs for the page's life. It holds nothing once the last of those lets go,
+   and a batch of arrivals takes the old field away before it connects the new one
    (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
    no caret or history: a box the user is writing in is engaged. A dictation holds
    nothing: a microphone left listening once its last box had gone, with no owner
@@ -199,8 +199,9 @@ export type EditorSessionsService = Readonly<{
   engage: (key: string) => void;
   end: (key: string) => void;
   engaged: (key: string) => boolean;
-  /** Hold the session until the function given back is called. */
-  keep: (key: SessionKey) => () => void;
+  /** Hold the session for as long as the caller's scope stands, as an owner that draws
+   *  its box afresh keeps the session from one box to the next. */
+  keep: (key: SessionKey) => Effect.Effect<void, never, Scope.Scope>;
   /** Upload `images` and land them in the field presenting the session once they have
    *  all arrived; the promise says whether they landed. */
   upload: (key: SessionKey, images: readonly Blob[]) => Promise<boolean>;
@@ -272,11 +273,11 @@ export class EditorSessions extends Context.Service<
       });
 
       // Each hold on a session holds its entry in a scope: a field's in its Mount's
-      // (`attach`), an upload's while it runs, and the user's engagement and an
-      // owner's keep in a fiber that holds it, under a name of its own, until removed.
+      // (`attach`), an owner's in its own (`keep`), an upload's while it runs, and the
+      // user's engagement in a fiber under the session's key, until it ends.
       const entry = (key: SessionKey) => RcMap.get(sessions, key);
-      const holders = yield* FiberMap.make<string>();
-      const runHolder = yield* FiberMap.runtime(holders)<never>().pipe(
+      const engaging = yield* FiberMap.make<SessionKey>();
+      const runEngaged = yield* FiberMap.runtime(engaging)<never>().pipe(
         Effect.map(unhandledKeyedRunner),
       );
       const runUpload = yield* FiberSet.makeRuntimePromise<never>();
@@ -287,8 +288,6 @@ export class EditorSessions extends Context.Service<
         key: SessionKey,
         use: (session: Session) => Effect.Effect<A, E, Scope.Scope>,
       ) => Effect.scoped(Effect.flatMap(entry(key), use));
-      const letGoOf = (holder: string) => runTask(FiberMap.remove(holders, holder));
-      let keepers = 0;
 
       // The field presenting the session, which the user writes in: the one they came
       // into or acted in last among those standing, else the one standing longest.
@@ -390,10 +389,9 @@ export class EditorSessions extends Context.Service<
         );
 
       // ---------- engagement ----------
-      const engagement = (key: string) => `engaged:${key}`;
       const engage = (key: string) =>
-        runHolder(
-          engagement(key),
+        runEngaged(
+          key,
           holding(key, (session) =>
             Effect.acquireRelease(
               Effect.sync(() => {
@@ -420,7 +418,7 @@ export class EditorSessions extends Context.Service<
           ),
           { onlyIfMissing: true },
         );
-      const end = (key: string) => letGoOf(engagement(key));
+      const end = (key: string) => runTask(FiberMap.remove(engaging, key));
       const engaged = (key: string) => registry.get(engagedAtom).has(key);
 
       // Focus arriving in a box begins the user's writing there where they are already
@@ -747,25 +745,19 @@ export class EditorSessions extends Context.Service<
         engage,
         end,
         engaged,
-        keep: (key) => {
-          const holder = `keep:${++keepers}`;
-          runHolder(
-            holder,
-            holding(key, (session) =>
-              Effect.acquireRelease(
+        keep: (key) =>
+          Effect.flatMap(entry(key), (session) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                session.keeps += 1;
+              }),
+              () =>
                 Effect.sync(() => {
-                  session.keeps += 1;
+                  session.keeps -= 1;
+                  stopUnshown(session);
                 }),
-                () =>
-                  Effect.sync(() => {
-                    session.keeps -= 1;
-                    stopUnshown(session);
-                  }),
-              ).pipe(Effect.andThen(Effect.never)),
             ),
-          );
-          return () => letGoOf(holder);
-        },
+          ),
         upload,
         arrive,
         dictate,

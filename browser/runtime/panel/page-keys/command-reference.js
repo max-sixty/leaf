@@ -31,11 +31,17 @@
    commands the words show, and the search keeps a key its view prevented
    (dom/control-labels.js, `asSearchField`). On a command, ↑ and ↓ are rows of the
    results' own scope (`RESULTS_SCOPE`), which say that each step travels, since it
-   scrolls the list to the command it lands on. `?` and Escape are rows of the dialog's
-   own scope (`REFERENCE_SCOPE`), since `?` stands against the page's own `?` and Escape
-   behind a tooltip over the reference: `?` puts the user back in the search, as the
-   quick shortcuts preference allows and wherever it isn't typing, and Escape and a
-   press on the backdrop close the reference and hand the user back (`CloseReference`).
+   scrolls the list to the command it lands on. Each step has the panel say where the
+   chosen command stands among the commands the search shows, and the panel goes on
+   saying it as the search narrows them (`SayPlace`). The search publishes that place as
+   its draws commit (`WireSearch`, `referencePlace`), and a step begins its walk once the
+   search has published the command it chose: Effect doesn't state whether a Mount hears
+   a commit before a Command's lookups of it resolve. `?` and Escape are rows of the
+   dialog's own scope (`REFERENCE_SCOPE`), since `?` stands against the page's own `?`
+   and Escape behind a tooltip over the reference: `?` puts the user back in the search,
+   as the quick shortcuts preference allows and wherever it isn't typing, and Escape and
+   a press on the backdrop close the reference and hand the user back
+   (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
    is asked of its owner there by its address, once the owner offers it there; one the
    owner no longer offers opens the reference again, saying so. The
@@ -492,8 +498,6 @@ const CommandReferenceModel = Schema.Struct({
   selectedCommandId: Schema.NullOr(Schema.String),
   // Why the reference opened again, said in place of the count.
   notice: Schema.NullOr(Schema.String),
-  // How many steps ↑ and ↓ have taken, so each says where it landed (`PlaceWalk`).
-  walked: Schema.Number,
   // Set once the reference closes, by a dismissal or a command, so the dialog leaves
   // the top layer in that draw.
   closing: Schema.Boolean,
@@ -642,27 +646,49 @@ const reopening = (returnTo                ) =>
     returnTo,
   });
 
+// Where the chosen command stands among the commands the search shows, for as long as
+// the search stands (`WireSearch`), which the walk over them reads (`SayPlace`).
+const referencePlace = createStateAtom
+
+
+         (null);
+
 // The search: Leaf's search field (`asSearchField`), whose combobox relations to the
 // results and the chosen command's row are element references read once each draw
-// commits (`Renderer.Refs`).
+// commits (`Renderer.Refs`). It publishes where the chosen command stands among the
+// commands it shows as its draws change them (`referencePlace`), and takes the place
+// away as the reference closes, which ends the walk over it.
 export const WireSearch = Mount.make(
   "WireSearch",
   {
-    args: { selected: Schema.NullOr(Schema.String), caret: Schema.NullOr(CaretSchema) },
+    args: {
+      selected: Schema.NullOr(Schema.String),
+      shown: Schema.Array(Schema.String),
+      caret: Schema.NullOr(CaretSchema),
+    },
   },
   (
     search                  ,
     { caret }                         ,
-    changes                                            ,
+    changes                                                                      ,
   ) =>
     Effect.gen(function* () {
       asSearchField(search);
       if (caret) search.setSelectionRange(...caret);
+      let published                                         = null;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (published && referencePlace.peek() === published)
+            referencePlace.set(null);
+        }),
+      );
       const refs = yield* Renderer.Refs;
       const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
       if (results) search.ariaControlsElements = [results];
-      yield* Stream.runForEach(changes, ({ selected }) =>
+      yield* Stream.runForEach(changes, ({ selected, shown }) =>
         Effect.gen(function* () {
+          published = { ids: shown, chosen: selected };
+          referencePlace.set(published);
           const row = selected
             ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
             : null;
@@ -696,63 +722,40 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
       : null,
 });
 
-// Where the chosen command stands among the commands the search shows, which the
-// reference's walk reads, while the reference stands (`PlaceWalk`).
-const referencePlace = createStateAtom
-
-
-         (null);
-
-// Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
-// among the commands the search shows, once the draw that chose it has committed, and
-// go on saying it as the search narrows them, while that command stays chosen
-// (records/walk-position.js, `beginWalk`). The Mount publishes the place its args name
-// now (`referencePlace`), which the walk's reading follows, and takes it away as the
-// reference closes, which ends the walk.
-export const PlaceWalk = Mount.make(
+// A step of ↑ or ↓ has the panel say where the chosen command stands among the
+// commands the search shows, and go on saying it as the search narrows them or a step
+// the panel declines to say moves it, until the search shows the command no more or the
+// reference closes (records/walk-position.js, `beginWalk`). Each step issues it, so ↓ on
+// the last command says its place again, and a newer step replaces one still waiting.
+// It begins the walk once the search has published the draw that chose `chosen` (the
+// header).
+export const SayPlace = UiCommand.make(
   "CommandReference.walk",
-  {
-    args: {
-      ids: Schema.Array(Schema.String),
-      chosen: Schema.NullOr(Schema.String),
-      walked: Schema.Number,
-    },
-  },
-  (
-    _results             ,
-    args                                                                   ,
-    changes                            ,
-  ) =>
+  { args: { chosen: Schema.String }, mode: "switch" },
+  ({ chosen }) =>
     Effect.gen(function* () {
+      const place = yield* AtomRegistry.toStream(
+        documentRuntime.registry,
+        referencePlace.atom,
+      ).pipe(
+        Stream.filter((at) => at === null || at.chosen === chosen),
+        Stream.runHead,
+      );
+      const ids = Option.getOrNull(place)?.ids;
+      if (!ids) return Component.noop;
       const refs = yield* Renderer.Refs;
       const row = (id                    ) =>
         id === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
-      let placed = args.walked;
-      let place = { ids: args.ids, chosen: args.chosen };
-      referencePlace.set(place);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (referencePlace.peek() === place) referencePlace.set(null);
-        }),
-      );
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.gen(function* () {
-          place = { ids: next.ids, chosen: next.chosen };
-          referencePlace.set(place);
-          if (next.walked === placed || next.chosen === null) return;
-          placed = next.walked;
-          const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
-          beginWalk(
-            "shortcut-command",
-            (get) => {
-              const at = get(referencePlace.atom);
-              return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
-            },
-            { list: () => ends },
-          );
-        }),
+      const ends = [yield* row(ids[0]), yield* row(ids.at(-1))];
+      beginWalk(
+        "shortcut-command",
+        (get) => {
+          const at = get(referencePlace.atom);
+          return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
+        },
+        { list: () => ends },
       );
       return Component.noop;
     }),
@@ -952,7 +955,6 @@ export const CommandReference = Html.component({
       query: $.props.opening.query,
       selectedCommandId: null,
       notice: $.props.opening.notice,
-      walked: 0,
       closing: false,
       picked: null,
     }).run(CaptureReference.make({ key: $.props.opening.key })),
@@ -1001,10 +1003,9 @@ export const CommandReference = Html.component({
       const at = records.findIndex(({ id }) => id === selected);
       const next = records[ListNavigation.step(at, records.length - 1, step, "none")];
       if (!next) return $.model;
-      const chosen = $.evolve({
-        selectedCommandId: next.id,
-        walked: $.model.walked + 1,
-      });
+      const chosen = $.evolve({ selectedCommandId: next.id }).run(
+        SayPlace.make({ chosen: next.id }),
+      );
       return (
         from ? chosen.run(HtmlCommand.focus(RowRef.at(next.id), noop)) : chosen
       ).run(HtmlCommand.scrollIntoView(RowRef.at(next.id), noop, { block: "nearest" }));
@@ -1189,6 +1190,7 @@ export const CommandReference = Html.component({
                   .onMount(
                     WireSearch({
                       selected: shown.selectedCommandId,
+                      shown: shown.visibleCommands.map(({ id }) => id),
                       caret: h.props.opening.caret,
                     }),
                   ),
@@ -1210,13 +1212,6 @@ export const CommandReference = Html.component({
                   .class("lf-command-reference-results lf-rows-group")
                   .attr("role", "listbox")
                   .attr("aria-label", "Command reference")
-                  .onMount(
-                    PlaceWalk({
-                      ids: shown.visibleCommands.map(({ id }) => id),
-                      chosen: shown.selectedCommandId,
-                      walked: model.walked,
-                    }),
-                  )
                   .children([
                     ...shown.rows.map((item) =>
                       item.kind === "heading"

@@ -128,6 +128,7 @@ import {
   boxPlane,
   boxWithheld,
   commentSeatAtom,
+  COMMENT_SESSION,
   anchoredCommentBoxAbout,
   anchoredCommentBoxOpen,
   responseOffer,
@@ -135,6 +136,7 @@ import {
   commentKeys,
 } from "./anchored-comment-box.js";
 
+import { EditorSessions } from "../../records/editor-sessions.js";
 import { threadInput } from "../../records/thread/landing.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
@@ -1796,9 +1798,12 @@ export function createResponseSurface({
     });
 
   // What every page's surface keeps for as long as the document's root stands: the
-  // press's end letting go of the words it selected, and the keys of `c` and of the box.
+  // comment's editing session, which outlives each passage's box, so what one box hands
+  // the next is there as it stands (records/editor-sessions.js); the press's end letting
+  // go of the words it selected; and the keys of `c` and of the box.
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
+      yield* (yield* EditorSessions).keep(COMMENT_SESSION);
       yield* registered(() => onPress(() => () => () => void selectingPress.set(null)));
       yield* registered(declarePageCommentKeys);
       yield* registered(declareBoxKeys);

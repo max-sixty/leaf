@@ -34,6 +34,13 @@ const anchoredCommentBox = selection.createAnchoredCommentBox(
     { get: (given, key) => given[key] ?? (() => null) },
   ),
 );
+// The surface keeps the comment's session for the page's life
+// (annotations/composing/surface.js, `layer`).
+Effect.runSync(
+  getService(EditorSessions)
+    .keep(COMMENT_SESSION)
+    .pipe(Scope.provide(Scope.makeUnsafe())),
+);
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
  *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the

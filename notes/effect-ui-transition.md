@@ -128,8 +128,6 @@ have landed. "Completed items" below lists the PRs.
 
 - Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
   released the box, rather than in the seat's reading before.
-- The command reference's `walked`, a count of ↑ and ↓ steps sent to `PlaceWalk`
-  (`panel/page-keys/command-reference.ts`), goes in 2d.
 - About's Show on page carries the element to show and the press's intent through a
   message, an event, a message of the root's and a Command's args (`elementRef`,
   `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
@@ -403,9 +401,10 @@ have landed. "Completed items" below lists the PRs.
 - **2c. Native selector matching: done (#9755, #9774).** The authored tree matches each
   holder's declared `views.members` natively as it walks it (`readings/authored-tree.ts`,
   `view`).
-- **2d. What Milestone 1's largest ports left beside their views** (maintainer-approved,
-  19 Dec). Each kept a supporting mechanism its new owner makes unnecessary; each goes
-  with no visible change, and Gate 2 checks they went.
+- **2d. What Milestone 1's largest ports left beside their views: done (#10365, #10366,
+  #10380).** The maintainer approved its cuts on 19 Dec. Each removed a supporting
+  mechanism its new owner made unnecessary, with no visible change, and Gate 2 checks
+  they went:
   - **The drawing thumbnail: done (#10366).** A drawing's picture is data: the ink's
     frozen geometry and the crop as the URL of its image
     (`annotations/composing/drawing-context.ts`, `drawingPicture`), made once for each
@@ -417,12 +416,12 @@ have landed. "Completed items" below lists the PRs.
     entry in its Mount's scope (`records/editor-sessions.ts`, `attach`;
     `records/comment-field.ts`, `AttachEditor`), and hands the session on as that scope
     closes. An upload holds the session while it runs, and engagement is a `FiberMap`
-    entry keyed by the session. An owner's `keep` still holds through a numbered holder
-    fiber with `Effect.never`: its callers (`annotations/composing/selection.ts`, built
-    by `surface.ts`, and `panel/field-controller.ts`) hold for the document's life with no
-    scope of their own, so `keep` becomes scoped once C1b gives them the root's, in
-    2d's next PR. _Case:_ undo and dictation in a draft survive the box moving; uploads
-    keep their owner.
+    entry keyed by the session.
+  - **An owner's keep: done (#10380).** An owner keeps a session in its own scope
+    (`records/editor-sessions.ts`, `keep`): the comment surface keeps the comment's for
+    the root's life (`annotations/composing/surface.ts`, `layer`), and the floating
+    panel the page draft's (`panel/panel-host.ts`, `panelControllerLayer`). _Case:_ undo
+    and dictation in a draft survive the box moving; uploads keep their owner.
   - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
     placement follows the page moving under it only through `inkAtom`, which reads
     `inkMoved`, as a Stream with its final empty clear
@@ -434,15 +433,20 @@ have landed. "Completed items" below lists the PRs.
     (`readings/target-paint-geometry.ts`, `standStyles`): `paintHomes` builds on it, and
     the margin's homes are one instance of it (`margin-carriers.ts`, `StandHome`).
     Their geometry calculations stay distinct.
-  - On Me's messages build a thread reader with an empty parts map
-    (`panel/panel-thread-controller.ts`, `NO_PARTS`): its part watching goes, card
-    lookup and focus transfer stay. After C1a, which changes the panel.
-  - The command reference's `walked` count (`panel/page-keys/command-reference.ts`):
-    `Stepped` issues a Command that lands on the row, as the Page Map's walk does
-    (`panel/page-map-dialog.ts`), and the chosen command's place is published from the
-    search's own lifetime; `walked`, `placed` and the Mount that detects a step go.
-    _Case:_ `?`, ↓, narrowing the search, and ↓ pressed again at the end, which says
-    the place again.
+  - **The floating panel's reader: done (#10380).** The panel's view draws its card of
+    each thread itself, and On Me's messages watch their own parts
+    (`records/thread/message-part.ts`, `MeasureParts`), so the panel registers a reader
+    that only finds those cards (`records/thread/primary-reader.ts`, `cardReader`), the
+    lookup a package's reader builds its parts on. Its registration carries how it opens
+    threads and hands the conversation on as a package's reader takes its place
+    (`records/thread/presentation.ts`, `registerChromeThreadPresentation`).
+  - **The command reference's step: done (#10380).** ↑ and ↓ issue a Command that has
+    the panel say the chosen command's place (`panel/page-keys/command-reference.ts`,
+    `SayPlace`), so ↓ at the end says it again. The search publishes that place as its
+    draws commit (`WireSearch`, `referencePlace`), which the walk follows as the search
+    narrows or a step moves the choice, and a step begins its walk once the search has
+    published the command it chose. _Case:_ `?`, ↓, narrowing the search, and ↓ pressed
+    again at the end, which says the place again.
 
 _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
 

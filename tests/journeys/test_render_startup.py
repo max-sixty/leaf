@@ -22,6 +22,7 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
+    SHOW_AS,
     ChromiumSays,
     _traffic,
     allow_clipboard,
@@ -160,10 +161,19 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):
-    """Live feeds leave HTTP slots available for startup, gestures and revisions."""
+    """Live feeds leave HTTP slots available for startup, gestures and revisions.
+
+    Each visible document holds one news stream, so six visible documents fill an
+    HTTP/1.1 origin's six connections, a cost `serving/news.py` accepts. Tabs of one
+    window are hidden but for one, and a hidden tab holds no stream, so here every
+    view but the one in front is hidden, as tabs the user opened one after another."""
     url = live_url(serve(LONG_PAGE))
     with browser.new_context() as context:
-        pages = [open_page(browser, url, context=context) for _ in range(8)]
+        pages = []
+        for _ in range(8):
+            if pages:
+                pages[-1].evaluate(SHOW_AS, "hidden")
+            pages.append(open_page(browser, url, context=context))
         last = pages[-1]
         write(page_comment(last), "All eight views are live.")
         with sending(last, "the eighth view's comment"):
@@ -176,8 +186,12 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
             LONG_PAGE.replace(">Long<", ">Updated across tabs<")
         )
         for page in pages:
+            # Bring each view to the front in turn, as the user switching tabs.
+            last.evaluate(SHOW_AS, "hidden")
+            page.evaluate(SHOW_AS, "visible")
             told(page)
             expect(page.locator("#t")).to_have_text("Updated across tabs")
+            last = page
 
 
 @pytest.mark.parametrize("answer", ["ready", "offline"])

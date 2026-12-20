@@ -2270,7 +2270,13 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
         {run: 2, arm: "candidate", checks: 9},
         {run: 3, arm: "candidate", checks: 12},
       ],
-      {x: "run", y: "checks", stroke: "arm", marker: true},
+      {
+        x: "run",
+        y: "checks",
+        stroke: "arm",
+        marker: true,
+        title: d =&gt; `Run ${d.run} · ${d.arm}\n${d.checks} checks complete`,
+      },
     ),
   ],
 }

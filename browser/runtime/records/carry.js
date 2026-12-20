@@ -57,6 +57,18 @@
  * such place, since it names nothing the arriving revision must hold; the floating
  * panel's and the margin's handoffs of a thread view take a thread key whole
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
+ *
+ * A control the margin draws for a page element is named by its row's key
+ * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
+ * row standing for one element tells apart) and its entry's key and owner
+ * (`data-lf-margin-entry-key`, `data-lf-margin-entry-owner`,
+ * features/contribution-controls.js, `entryAttributes`), and found again as the one
+ * the margin draws for them, where it shows. The return finds
+ * the row drawn because it runs once the page has presented (history.js,
+ * `returnToRecord`), by which the margin has drawn its rows. Nothing promises that order:
+ * the margin claims no presentation region, so a row drawn later finds the return gone
+ * by, and the user lands where any focus the page no longer draws lands. A control a
+ * closed group of options holds doesn't show, so its user lands there too.
  */
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -145,8 +157,13 @@ export function putControlState(node         , state              ) {
 // A key names a page element by `id` and `name`, its tag, with `part` and `partName`
 // for a generated control's `data-lf-carry` key and tag; or a part of a thread by
 // `thread`, the thread's id, and `on`: its reply, a message (`message`), or its
-// drawing. `at` is an unnamed element's place in its holder, and `revision` the page's
-// as the key was read, which a place in the page needs (the header).
+// drawing; or a margin control by `margin`, its row's key, and `entry` and `owner`,
+// its entry's key and owner. `at` is an unnamed element's place in its holder,
+// and `revision` the page's as the key was read, which a place in the page needs (the
+// header).
+
+
+
 
 
 
@@ -219,6 +236,17 @@ export function focusKey(active                )                  {
     const named = turn === active ? {} : nameIn(turn, active);
     return withCaret({ thread, on: "message", message, ...named });
   }
+  // A margin control, by its row and its entry (the header).
+  const entry = closestAcross(active, "[data-lf-margin-entry-key]");
+  const row = entry && closestAcross(entry, "[data-lf-margin-row]");
+  if (entry && row) {
+    const owner = entry.getAttribute("data-lf-margin-entry-owner");
+    return {
+      margin: row.getAttribute("data-lf-margin-row") ,
+      entry: entry.getAttribute("data-lf-margin-entry-key") ,
+      ...(owner !== null && { owner }),
+    };
+  }
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
   // So a field with no name of its own stands for its named holder, without its caret.
@@ -230,13 +258,23 @@ export function focusKey(active                )                  {
 // The element a focus key names now, or null: a thread's part in the drawing of the
 // thread `drawing` finds, its reply, else in the message the key names, or in the
 // drawing where the key names none, the element named there, else at its place there,
-// else the message, else the drawing; a page
+// else the message, else the drawing; a margin control as the margin shows it; a page
 // element by its id or its owner's key, else at its place in its holder while the page
 // shows the key's revision, else that holder.
 function focusedBy(
   key          ,
   drawing                                    ,
 )                 {
+  if (key.margin !== undefined && key.entry !== undefined) {
+    const drawn = `[data-lf-margin-row="${CSS.escape(key.margin)}"] [data-lf-margin-entry-key="${CSS.escape(key.entry)}"]`;
+    return (
+      [...document.querySelectorAll(drawn)].find(
+        (control) =>
+          control.getAttribute("data-lf-margin-entry-owner") === (key.owner ?? null) &&
+          control.checkVisibility(),
+      ) ?? null
+    );
+  }
   if (key.thread) {
     const whole = drawing(key.thread);
     if (!whole) return null;

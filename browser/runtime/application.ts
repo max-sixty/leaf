@@ -314,8 +314,8 @@ function createApplication({
     return held.length === 1 ? questionScope(held[0]!.id) : null;
   });
 
-  // Where the user is in the chrome's thread views, a margin card or entry and the
-  // panel's thread, which a live revision carries across a patch.
+  // Where the user is in the chrome's thread views, a margin card and the panel's
+  // thread, which a live revision carries across a patch.
   const keepLocation =
     <T>(
       capture: () => T | null,

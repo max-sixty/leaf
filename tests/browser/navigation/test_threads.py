@@ -14,7 +14,12 @@ from interact_support import (
 )
 from PIL import Image
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
+from render_cases_interaction import (
+    HOLD_MOTION,
+    PANEL_PAGE,
+    SEATED_QUESTION_PAGE,
+    panel_comment,
+)
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
@@ -26,7 +31,6 @@ from render_harness import (
     comment_note,
     copied_text,
     field_press,
-    held_frames,
     holding,
     leaf_page,
     open_page,
@@ -129,6 +133,7 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
             ),
             anchored=[("destination", "The distant passage")],
         ),
+        init_script=HOLD_MOTION,
     )
     resized(page, 1440, 900)
     page.evaluate(
@@ -137,10 +142,12 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
         from_below,
     )
     rendered(page)
-    with held_frames(page):
-        page.keyboard.press("t")
-        expect(page.locator("#destination")).to_be_in_viewport()
+    page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    # The card travels with the passage even before it enters the window.
+    expect(page.locator("#destination")).not_to_be_in_viewport()
+    expect(page.locator(".lf-margin-preview")).not_to_be_in_viewport()
+    page.evaluate("() => __lfHeld.forEach(motion => motion.finish())")
     scroll_settled(page)
     expect(page.locator("#destination")).to_be_in_viewport()
     expect(page.locator(".lf-margin-preview")).to_be_in_viewport()
@@ -782,7 +789,7 @@ def test_thread_walks_start_at_the_selected_tabs_panel(browser, serve, subtests)
 def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     browser, serve
 ):
-    """The walk reveals both inner axes and centres the passage in one keypress."""
+    """Reveal both inner axes immediately, then glide to the passage in one direction."""
     lead = "".join(
         f"<p>Reading context before the passage, line {i}.</p>" for i in range(32)
     )
@@ -814,6 +821,8 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
           document.scrollingElement.scrollTo({top: 0, behavior: 'instant'});
           document.querySelector('#rail').scrollLeft = 0;
           window.lfAfterPress = null;
+          window.lfPageTrip = [];
+          document.addEventListener('scroll', () => lfPageTrip.push(scrollY));
           // The runtime answers the key on the document, so this listener on the
           // window reads the press's task once the walk has.
           window.addEventListener('keydown', () => {
@@ -831,7 +840,7 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     page.keyboard.press("t")
     page.wait_for_function("() => window.lfAfterPress !== null")
     immediate = page.evaluate("() => window.lfAfterPress")
-    assert immediate["page"] > 0, immediate
+    assert immediate["page"] == 0, immediate
     assert immediate["rail"] > 0, (
         f"the passage stayed beyond its own horizontal scroller: {immediate}"
     )
@@ -854,7 +863,8 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
         arg=band,
     )
     scroll_settled(page)
-    assert page.evaluate("scrollY") == immediate["page"]
+    trip = page.evaluate("lfPageTrip")
+    assert trip and trip[-1] > 0 and trip == sorted(trip), trip
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 

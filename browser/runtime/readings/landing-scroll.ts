@@ -823,7 +823,12 @@ export function landArrival() {
   if (deepFocus() === node) scrollIntoView(node, { block: "nearest" });
 }
 onCurrentLocation((node: Element | null, cause: string | null) => {
-  if (cause !== "step" || !node) return;
+  // A new destination may already be visible and need no scroll of its own.
+  // Leaving the stop still cancels the trip to it.
+  if (cause !== "step" || !node) {
+    if (glide && node !== glide.focus) glide.stop(false);
+    return;
+  }
   // Entering the stop with Tab can make the browser scroll for where its
   // anchored card stood before the key landed the walk. Keep the stop in
   // place while the browser catches up, then reveal the control within it.

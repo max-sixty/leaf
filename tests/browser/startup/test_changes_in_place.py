@@ -106,6 +106,19 @@ def wait_for_seen(page_dir, revisions, failure):
     )
 
 
+def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
+    source = PAGE.replace('id="c"', 'id="c" style="min-height: 150vh"')
+    url = live_url(serve(source))
+    revise(serve.page_dir, DELTA)
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    delta = page.locator("#d")
+    expect(delta).not_to_be_in_viewport()
+    page.keyboard.press("h")
+    expect(delta).to_be_focused()
+    expect(delta).to_be_in_viewport()
+
+
 def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir

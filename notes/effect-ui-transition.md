@@ -378,7 +378,7 @@ have landed. "Completed items" below lists the PRs.
     `rendered`), or `shift_watch` regressions when a stage collapses.
 - **2b. Remaining Item 13/14 glue:** Each change here deletes an owner or fixes a
   continuity defect; a conversion that deletes neither stays out.
-  - **The comparison across a revision: done (#TBD).** The comparison is a reading of
+  - **The comparison across a revision: done (#10394).** The comparison is a reading of
     the base the user asks for and of the page as the root has drawn it
     (`features/version.ts`, `comparisonLoad`; `state/page-source.ts`, `pageSourceDrawn`,
     which the root's flush writes, `records/leaf-root.ts`, `SourceDrawn`). A revision

@@ -914,7 +914,9 @@ def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serv
     revise(serve.page_dir, ('<p id="c">Gamma stays as it was.</p>\n', ""))
     page = open_page(browser, url)
     compare_with(page, 1)
-    stand_in = page.get_by_role("button", name="1 paragraph removed since v1", exact=True)
+    stand_in = page.get_by_role(
+        "button", name="1 paragraph removed since v1", exact=True
+    )
     expect(stand_in).to_have_count(1)
     page.keyboard.press("h")
     expect(stand_in).to_be_focused()

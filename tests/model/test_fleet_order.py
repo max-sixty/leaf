@@ -206,3 +206,40 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     assert order.read_state(page)["read"]["asks"] == order.waiting_on(rows[2])
     with pytest.raises(SystemExit, match="Nothing to keep"):
         order.cmd_keep(page)
+
+
+def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, capsys):
+    """A page's server restart, as each in-place Leaf update brings to every page that
+    Leaf serves, takes its row out of Fleet's listings until the restarted server lists
+    it again, and restarts overlap when one update restarts several pages."""
+    page = tmp_path / "fleet"
+    a = fleet_row(ORIGIN, "a", "A", "Claude", 1, 0)
+    b = fleet_row(ORIGIN, "b", "B", "Codex", 0, 0)
+    b_asks = fleet_row(ORIGIN, "b", "B", "Codex", 1, 0)
+    b_asks["on_user_items"][0]["title"] = "Which column?"
+    order.write_state(
+        page, {"read": {row["page_key"]: order.waiting_on(row) for row in (a, b)}}
+    )
+    fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
+    monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
+
+    def watch(*listings):
+        monkeypatch.setattr(
+            order,
+            "pages_listings",
+            lambda _url: iter({"reading": "r", "pages": rows} for rows in listings),
+        )
+        order.cmd_watch(page)
+
+    with pytest.raises(SystemExit, match="server stopped"):
+        watch([a, b], [b], [], [a])
+    # A question on B while A is out wakes the holder for B alone, and once the
+    # holder keeps the order, A's return with the question it had wakes no one.
+    watch([b_asks])
+    assert capsys.readouterr().out == (
+        "What waits on the user changed since your last order:\n"
+        '- B: a question asked, "Which column?"\n'
+    )
+    order.cmd_keep(page)
+    with pytest.raises(SystemExit, match="server stopped"):
+        watch([a, b_asks])

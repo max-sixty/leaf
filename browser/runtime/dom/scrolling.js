@@ -394,7 +394,9 @@ export const scrollToEnd = (box         ) => setScroll(box, { top: scrollLimit(b
 // A reading step or jump to an edge takes over native motion.
 export function stepTo(box         , top        ) {
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (setScroll(box, { top: Math.round(top) })) startScroll(box);
+  // Go-to requests the edges with ±Infinity. The browser treats either as zero.
+  const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
+  if (setScroll(box, { top: goal })) startScroll(box);
 }
 
 // Apply a relative movement to the scroller the caller resolved. Keeping the box explicit

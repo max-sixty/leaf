@@ -994,8 +994,9 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     scroll_settled(page)
     armed("g", "G")
     navigation_go_to.record_said_and_confirmed(page)
-    page.keyboard.press("Shift+g")
-    page.wait_for_function(foot)
+    with held_frames(page):
+        page.keyboard.press("Shift+g")
+        assert page.evaluate(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
     assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.bottom", "Shift+g"]],
@@ -1005,7 +1006,7 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     armed("g")
     navigation_go_to.record_said_and_confirmed(page)
     jumps.locator("visible=true").click()
-    page.wait_for_function("() => scrollY === 0")
+    assert page.evaluate("scrollY") == 0
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
     assert navigation_go_to.said_and_confirmed(page) == [

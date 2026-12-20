@@ -401,9 +401,29 @@ have landed. "Completed items" below lists the PRs.
   - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
-  - _Known defect:_ a revision that replaces the document (not one installed in place)
-    drops a user on a margin entry, such as Accept, Reject or a thread option, to
-    `body`, on main as well (6f4bf2e707).
+  - **A margin control across a revision that replaces the document: done (#PRNUM).**
+    The history record names a control the margin draws for a page element by what its
+    row stands for and its entry's key and owner (`records/carry.ts`, `focusKey`), so a
+    reload, a revision that replaces the document and Back or Forward within the page
+    bring the user back to it where the margin shows it. A control the reload no
+    longer shows, a removed target's or a thread's option a reload folds behind More,
+    lands at the reading place, as any lost focus does. The return relies on running
+    after presentation, by which the margin has drawn its rows; the margin claims no
+    presentation region.
+  - The margin's location keeper for an install in place (`margin-projection.ts`,
+    `captureCurrentLocation`, `restoreCurrentLocation`; `application.ts`,
+    `patchLocations`) still opens the thread of an open card whose passage the install
+    hides, as in a closed tab, in the floating panel with the user in it
+    (`restoreCard`). Nothing else does: without it the card closes and the thread opens
+    nowhere. Its other cases land the same without it, by keyboard and pointer in both
+    engines, since the chrome stands through the install and the rail puts back a user
+    its draw dropped (`margin-rail.ts`, `Restore`): a user on Accept, Reject, More, an
+    option, a marker or in a card, as the install rewords the targets, reorders the
+    rows, adds a row above, or removes the row or the passage, whose thread the panel
+    then takes with the user in it. The keeper retires once the thread's destination
+    gives the panel a card's thread whose passage an install hides
+    (`records/thread/destination.ts`, `carry`). _Case:_
+    `test_a_card_open_across_a_revision_opens_where_its_passage_stands[in-a-closed-tab-in-place]`.
   - _Known defect:_ a revision while comparing switches the comparison off and reloads
     it, so a user on a removal gap's stand-in lands on `body`, on main as well
     (2029ffc239); 2b keeps the comparison pending across the revision.

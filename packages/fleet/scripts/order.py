@@ -359,13 +359,18 @@ def cmd_watch(page: Path) -> None:
     holder = entry["claim_session"]
     own = {p["page_key"] for p in pages if holder and p["claim_session"] == holder}
     read = read_state(page).get("read", {})
+    left: set[str] = set()
     for listing in pages_listings(entry["url"]):
         rows = listing["pages"]
-        if changed := changed_rows(read, rows, own):
+        by_key = {row["page_key"]: row for row in rows}
+        changed = changed_rows(read, rows, own)
+        # A server's restart, such as each in-place Leaf update brings, takes its page
+        # out of one listing and the next brings it back, so a row counts as gone only
+        # once two listings in a row lack it.
+        if any(key in by_key or key in left for key in changed):
             state = read_state(page)
             state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}
             write_state(page, state)
-            by_key = {row["page_key"]: row for row in rows}
             titles = {row["page_key"]: row["title"] for row in state.get("listed", [])}
             print("What waits on the user changed since your last order:")
             for key in changed:
@@ -373,6 +378,7 @@ def cmd_watch(page: Path) -> None:
                 title = row["title"] if row else titles.get(key, "a row gone since")
                 print(f"- {title}: {what_changed(read.get(key), row)}")
             return
+        left = set(changed)
     sys.exit("Fleet's server stopped before anything changed: run `watch` again")
 
 

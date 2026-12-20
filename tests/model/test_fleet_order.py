@@ -206,3 +206,38 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     assert order.read_state(page)["read"]["asks"] == order.waiting_on(rows[2])
     with pytest.raises(SystemExit, match="Nothing to keep"):
         order.cmd_keep(page)
+
+
+def test_a_row_counts_as_gone_once_two_listings_in_a_row_lack_it(
+    order, tmp_path, monkeypatch, capsys
+):
+    """A page's server restart, as each in-place Leaf update brings to every page that
+    Leaf serves, takes its row out of one listing and the next brings it back."""
+    page = tmp_path / "fleet"
+    asks = fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0)
+    waiting = order.waiting_on(asks)
+    order.write_state(
+        page,
+        {
+            "read": {"asks": waiting},
+            "listed": [{"page_key": "asks", "title": "Asks", "waiting": waiting}],
+        },
+    )
+    fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
+    monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
+
+    def watch(*listings):
+        monkeypatch.setattr(
+            order,
+            "pages_listings",
+            lambda _url: iter({"reading": "r", "pages": rows} for rows in listings),
+        )
+        order.cmd_watch(page)
+
+    with pytest.raises(SystemExit, match="server stopped"):
+        watch([asks], [], [asks])
+    watch([asks], [], [])
+    assert capsys.readouterr().out == (
+        "What waits on the user changed since your last order:\n"
+        "- Asks: gone from Fleet\n"
+    )

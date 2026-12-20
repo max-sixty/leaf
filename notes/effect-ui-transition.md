@@ -384,8 +384,9 @@ have landed. "Completed items" below lists the PRs.
     which the root's flush writes, `records/leaf-root.ts`, `SourceDrawn`). A revision
     leaves it standing: the comparison reads the drawn revision again, and its marks and
     the gaps' stand-ins stand until the new reading replaces them, so a user on a
-    stand-in the revision keeps stays on it. The base has two writers, the user's ask
-    and a load that fails. A revision's region presents once the root says it has drawn
+    stand-in the revision keeps stays on it, and a change's open card stays open on the
+    same change as read again. The base has two writers, the user's ask and a load that
+    fails. A revision's region presents once the root says it has drawn
     the revision's source. It deleted the revision's switching the comparison off and
     back on, the `Atom.fn` with its `comparing` writes, the admission guard that held
     every composition while a comparison stood, and the revision's `afterDraw`.

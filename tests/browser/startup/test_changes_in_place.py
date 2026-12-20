@@ -112,6 +112,7 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     revise(serve.page_dir, DELTA)
     page = open_page(browser, url)
     compare_with(page, 1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     delta = page.locator("#d")
     expect(delta).not_to_be_in_viewport()
     page.keyboard.press("h")

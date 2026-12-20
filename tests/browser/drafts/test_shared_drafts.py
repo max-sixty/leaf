@@ -1493,12 +1493,22 @@ def test_a_tab_gives_its_words_to_a_store_that_replaced_its_own(browser, serve):
 
 
 def deafen(page):
-    """Refuse the page's looks at the server's news from now on, and return once one
-    is refused. A tab takes one look at a time, so no look sent before the route can
-    still bring the page news of a drafts store the test is about to replace."""
+    """Refuse the page's news from now on, and return once the page has asked for it
+    again and been refused. The page ends its news stream as it hides and asks for
+    another as it shows, so no stream it opened before the route can still bring it
+    news of a drafts store the test is about to replace."""
     refused = []
     page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
-    holding(page, refused, 1, "a look at the news")
+    page.evaluate("""() => {
+      let visibility = 'hidden';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true, get: () => visibility,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    holding(page, refused, 1, "the news the page asked for as it showed")
 
 
 def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
@@ -1512,7 +1522,7 @@ def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     typed = "Words the first store held."
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
-    # No look tells the page of the new store before it reloads.
+    # No news tells the page of the new store before it reloads.
     deafen(page)
     DRAFTS.file(serve.page_dir / "drafts.json").unlink()
     elsewhere = "Words another device wrote into the new store."
@@ -1546,7 +1556,7 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
     for words in ("H", "He", "Held"):
         write(box, words)
         assert stored_draft_text(page, "general") == words
-    # No look tells the page of the new store before it reloads.
+    # No news tells the page of the new store before it reloads.
     deafen(page)
     writes = []
     page.route("**/api/draft", lambda route: writes.append(route))

@@ -54,7 +54,7 @@ class InteractionPostError extends Schema.TaggedError
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
-const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/reader", "/api/pages"]);
+const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/reader"]);
 
 const timestamp = () => new Date().toISOString();
 const pagePathFor = (root        , pathname        ) =>
@@ -448,9 +448,9 @@ export class InteractionLog extends Context.Service
           if (!(resource instanceof PerformanceResourceTiming)) continue;
           if (resource.name.startsWith(url)) continue;
           const resourceUrl = new URL(resource.name);
-          // Freshness checks, neighbor-list updates, and view heartbeats are transport
-          // housekeeping; failures are explained by the server diagnostic. Logging each
-          // request would turn quiet clocks into a diagnostic feedback loop.
+          // The news stream and view heartbeats are transport housekeeping; failures
+          // are explained by the server diagnostic. Logging each request would turn
+          // quiet clocks into a diagnostic feedback loop.
           if (HOUSEKEEPING_PATHS.has(pagePathFor(root, resourceUrl.pathname))) continue;
           enqueue({
             type: "resource",

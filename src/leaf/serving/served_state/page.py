@@ -14,7 +14,7 @@ field's meaning is its description there. The tests hold real readings to it
 runtime and the Worker read it by.
 
 TODO: review the whole mapping from the server to the page to the harness: what each
-reader of a page is sent (the browser's `/api/state`, `/api/news` and `/api/events`;
+reader of a page is sent (the browser's `/api/state`, news stream and `/api/events`;
 the harness's deliveries and `leaf page state`) and how those readings correspond.
 Nobody has looked at it as a whole in a while."""
 

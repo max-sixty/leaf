@@ -40,7 +40,9 @@ reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
 `X-Forwarded-Host`, and `X-Forwarded-Prefix`; for path-mounted pages, the proxy must
 strip the mount prefix and send `X-Forwarded-Prefix` (proxies that strip the prefix
 without sending that header, such as `tailscale serve --set-path`, need one port per
-page instead).
+page instead). A visible page holds `/api/news` open as a stream of its updates, so the
+proxy must pass that answer through as it arrives; nginx does, since the server asks
+it to with `X-Accel-Buffering: no`.
 
 ## Unreachable URLs and `--host`
 

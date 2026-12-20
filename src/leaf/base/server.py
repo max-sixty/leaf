@@ -249,7 +249,7 @@ def host_key() -> str:
     One key for the machine rather than one per page, because every page here
     goes to the same user — the one person the agent is working with. A page
     has nothing to keep from another page's user, which is what lets the
-    list of other pages (`/api/pages`) link them with that key. The cookie name derives from the key
+    list of other pages (`serving/news.py`, `pages`) link them with that key. The cookie name derives from the key
     (`http_security.key_cookie_name`), so a keyed arrival authorizes bare links to
     other same-key listeners on the host. Temporary previews with different keys
     get different cookie names and cannot overwrite one another's authorization.

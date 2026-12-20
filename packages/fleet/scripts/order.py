@@ -20,8 +20,9 @@ page's directory:
 - `keep PAGE` records that the agent read the change `watch` woke it for and the order
   stands, so `watch` waits for the next one.
 
-The rows are those Fleet's sidebar lists, the Fleet server's `/api/pages`, and the last
-order is the one its `/api/state` publishes. The listing `set` numbers by and what the
+The rows are those Fleet's sidebar lists, the other live pages the Fleet server's news
+stream sends (`pages_listings`), and the last order is the one its `/api/state`
+publishes. The listing `set` numbers by and what the
 agent last read stay in the state home's `fleet-order/` (`state_file`), apart from the
 page Leaf keeps. A row whose waiting changed shows Fleet's own second line until the
 next order, since its reason was written for what waited before.
@@ -131,16 +132,37 @@ def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
     return entry, pages
 
 
-def fetch(url: str, path: str, **query: str):
-    """`path` on the Fleet server at `url`, read with the key its URL carries and
-    `query`."""
+def fetch(url: str, path: str):
+    """`path` on the Fleet server at `url`, read with the key its URL carries."""
     parsed = urllib.parse.urlsplit(url)
-    params = urllib.parse.parse_qsl(parsed.query) + list(query.items())
-    address = urllib.parse.urlunsplit(
-        parsed._replace(path=path, query=urllib.parse.urlencode(params), fragment="")
-    )
+    address = urllib.parse.urlunsplit(parsed._replace(path=path, fragment=""))
     with urllib.request.urlopen(address) as response:
         return json.load(response)
+
+
+def pages_listings(url: str):
+    """The other live pages the Fleet server at `url` lists, each `{"reading", "pages"}`:
+    the list as it stands, then the list again each time it changes, as the `pages`
+    events of the news stream the server holds open for a tab bring them."""
+    parsed = urllib.parse.urlsplit(url)
+    params = urllib.parse.parse_qsl(parsed.query) + [("pages", "1")]
+    address = urllib.parse.urlunsplit(
+        parsed._replace(
+            path="/api/news", query=urllib.parse.urlencode(params), fragment=""
+        )
+    )
+    with urllib.request.urlopen(address) as response:
+        name, data = None, []
+        for raw in response:
+            line = raw.decode().rstrip("\r\n")
+            if line.startswith("event:"):
+                name = line.removeprefix("event:").strip()
+            elif line.startswith("data:"):
+                data.append(line.removeprefix("data:").removeprefix(" "))
+            elif not line:
+                if name == "pages" and data:
+                    yield json.loads("\n".join(data))
+                name, data = None, []
 
 
 def clip(text: str | None, limit: int = 120) -> str:
@@ -257,7 +279,7 @@ def cmd_rows(page: Path) -> None:
     previous = source.get("value", {}).get("order")
     rank = {entry["page_key"]: index for index, entry in enumerate(previous or [])}
     rows = sorted(
-        fetch(url, "/api/pages")["pages"],
+        next(pages_listings(url))["pages"],
         key=lambda row: rank.get(row["page_key"], len(rank)),
     )
     print(order_request(rows, previous, datetime.datetime.now(datetime.UTC)))
@@ -337,11 +359,8 @@ def cmd_watch(page: Path) -> None:
     holder = entry["claim_session"]
     own = {p["page_key"] for p in pages if holder and p["claim_session"] == holder}
     read = read_state(page).get("read", {})
-    reading = ""
-    while True:
-        # The server answers once the rows' reading is no longer `reading`.
-        listing = fetch(entry["url"], "/api/pages", after=reading)
-        reading, rows = listing["reading"], listing["pages"]
+    for listing in pages_listings(entry["url"]):
+        rows = listing["pages"]
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
             state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}
@@ -354,6 +373,7 @@ def cmd_watch(page: Path) -> None:
                 title = row["title"] if row else titles.get(key, "a row gone since")
                 print(f"- {title}: {what_changed(read.get(key), row)}")
             return
+    sys.exit("Fleet's server stopped before anything changed: run `watch` again")
 
 
 def cmd_keep(page: Path) -> None:

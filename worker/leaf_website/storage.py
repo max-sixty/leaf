@@ -22,7 +22,8 @@ replacement container
 restores every write a tab was answered for. The object's copy is the store of
 record: it takes a save only over the store the container's file held, so a save that
 reaches it late finds a newer store and changes nothing. While the container sleeps,
-the object serves that copy as `api/drafts` and as `api/news`'s `drafts`, in place of
+the object serves that copy as `api/drafts` and as the `drafts` of `api/news`'s
+event, in place of
 what the page's last commit captured. A page's record leaves `drafts.json` out, so no
 commit, however late it lands, puts an older store back.
 """

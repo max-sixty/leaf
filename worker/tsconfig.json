@@ -20,6 +20,7 @@
       {
         "name": "@effect/language-service",
         "diagnosticSeverity": {
+          "unstableApiUsage": "off",
           "unknownInEffectCatch": "off",
           "preferSucceedSomeOrNone": "off"
         }

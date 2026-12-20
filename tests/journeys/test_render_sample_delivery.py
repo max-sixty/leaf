@@ -498,12 +498,14 @@ def test_sample_native_departure_keeps_destination_and_reset(
     )
     render_sample_delivery.thread_command_waits.wait(child)
     assert take_browser_errors(page) == []
-    # Exercise departure while the real feed has a native read outstanding.
-    # WebKit stops the old document's loads when navigation starts, before
-    # pagehide. Reads during that interval are logged as access-control refusals.
+    # Exercise departure while the departing document has a native request out: its
+    # report of a click, which a sample sends to its own capability. WebKit stops the
+    # old document's loads when navigation starts, before pagehide. Requests during
+    # that interval are logged as access-control refusals.
     held = []
-    page.route(previous + "api/news", lambda route: held.append(route))
-    holding(page, held, 1, "the departing document's freshness read")
+    page.route(previous + "api/interaction", lambda route: held.append(route))
+    child.get_by_role("heading").click()
+    holding(page, held, 1, "the departing document's report of a click")
     with page.expect_event(
         "requestfailed", predicate=lambda request: request == held[0].request
     ):

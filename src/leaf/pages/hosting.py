@@ -84,6 +84,8 @@ from leaf.serving.server_lifetime import (
 from leaf.source.layer import other_serving_leaf, payload_provenance
 
 if TYPE_CHECKING:
+    import asyncio
+
     from leaf.base.record_types import ServiceRecord
     from leaf.base.server import PageAddress, RunningService
 
@@ -158,9 +160,10 @@ class LeafHTTPServer:
     to detect a replacement after failure. Page records survive process replacement,
     including website records restored from the Durable Object; an already-presented
     document keeps its state and drafts across that replacement. Uvicorn owns signal
-    handling and the order of a stop; every page response completes, a wait on the
-    list of other pages once it reads `stopping`, so no response needs an application
-    signal wrapper. The stop's timing is this server's own (`_page_uvicorn`).
+    handling and the order of a stop; every page response completes, and the one a tab
+    holds for its news ends once the stop sets `ending`, so no response needs an
+    application signal wrapper. The stop's timing is this server's own
+    (`_page_uvicorn`).
     """
 
     # Initialized by http.page_app while constructing the server application.
@@ -236,9 +239,11 @@ class LeafHTTPServer:
         self._uvicorn.wake()
 
     @property
-    def stopping(self) -> bool:
-        """Whether a stop has begun, by `shutdown` or by a signal uvicorn handles."""
-        return self._uvicorn.should_exit
+    def ending(self) -> asyncio.Event:
+        """Set on the serving loop once a stop begins, by `shutdown` or by a signal
+        uvicorn handles, so a held answer ends rather than holding the stop open
+        (`serving/news.py`)."""
+        return self._uvicorn.ending
 
     def server_close(self) -> None:
         """Release the listening socket after the serving loop has ended."""
@@ -259,7 +264,9 @@ def _page_uvicorn():
     finish, and wait for the connections and their requests, unless a second signal
     forces the exit.
 
-    Two departures keep a client from holding the stop open. Uvicorn asks only the
+    The stop first sets `ending`, which ends each answer a tab holds open for its news
+    (`serving/news.py`), since uvicorn waits for every response to finish. Two
+    departures keep a client from holding the stop open. Uvicorn asks only the
     connections it has made when the stop begins, but the listener may already have
     accepted one, such as a browser's preconnect, that asyncio makes a moment later;
     an idle one of those stayed open for as long as its client kept it. So each poll
@@ -281,6 +288,10 @@ def _page_uvicorn():
         _loop: asyncio.AbstractEventLoop | None = None
         _woken: asyncio.Event | None = None
 
+        def __init__(self, config) -> None:
+            super().__init__(config)
+            self.ending = asyncio.Event()
+
         async def main_loop(self) -> None:
             self._woken = asyncio.Event()
             self._loop = asyncio.get_running_loop()
@@ -298,6 +309,7 @@ def _page_uvicorn():
                 self._loop.call_soon_threadsafe(self._woken.set)
 
         async def shutdown(self, sockets=None) -> None:
+            self.ending.set()
             for server in self.servers:
                 server.close()
             for sock in sockets or []:

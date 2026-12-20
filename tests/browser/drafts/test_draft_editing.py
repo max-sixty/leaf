@@ -2453,6 +2453,37 @@ def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
+def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
+    """Words an input method composes on the blank line between two paragraphs stand
+    apart from the paragraph below, as typed words do."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Composing beside blocks",
+                "<h1>Composing beside blocks</h1>"
+                '<lf-draft id="source"><pre>Alpha.</pre></lf-draft>',
+            )
+        ),
+    )
+    draft_control(page, "edit", "source").click()
+    editor = page.locator("#source leaf-text")
+    write(editor, "Alpha.\n\nBravo.")
+    editor.evaluate("field => field.setSelectionRange(7, 7)")
+    editor.press("Enter")
+    if browser.browser_type.name == "chromium":
+        session = page.context.new_cdp_session(page)
+        session.send(
+            "Input.imeSetComposition",
+            {"text": "x", "selectionStart": 1, "selectionEnd": 1},
+        )
+        session.send("Input.insertText", {"text": "x"})
+    else:
+        # Firefox's driver inserts text as a composition.
+        page.keyboard.insert_text("x")
+    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
+
+
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
     browser, serve
 ):

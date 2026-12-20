@@ -184,6 +184,7 @@ function fieldEditor(
       return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
     }),
     settling.filter(field.oneLine),
+    settling.composed(field.oneLine),
     keymap.of([
       // A one-line field takes no line break (`field.oneLine`).
       {

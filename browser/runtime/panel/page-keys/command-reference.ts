@@ -731,7 +731,8 @@ export const SayPlace = UiCommand.make(
   ({ chosen, first, last }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const row = (id: string) => Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
+      const row = (id: string) =>
+        Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
       const ends = [yield* row(first), yield* row(last)];
       beginWalk(
         "shortcut-command",

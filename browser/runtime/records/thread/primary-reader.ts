@@ -906,8 +906,10 @@ export function createPrimaryReader(
       }
     },
     prepare,
-    destination: (thread: Pick<ThreadRecord, "key" | "id" | "msgs">, request?: Landing) =>
-      cards.destination(thread, request) ?? partDestination(thread, request),
+    destination: (
+      thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
+      request?: Landing,
+    ) => cards.destination(thread, request) ?? partDestination(thread, request),
     // A node a route may land on: inside a part the reader draws, a reply part's box, or
     // one of the cards (`cardReader`).
     ownsDestination: (node: Element) =>

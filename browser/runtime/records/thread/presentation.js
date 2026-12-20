@@ -286,7 +286,8 @@ export function createThreadPresentation({
       owner         ,
       spec                        ,
     )                           => {
-      if (chrome) throw new Error("The page already has a yielding Thread presentation");
+      if (chrome)
+        throw new Error("The page already has a yielding Thread presentation");
       const entry              = { spec, reader: cardReader(owner), detach: null };
       chrome = entry;
       if (!authored) restoreChrome();

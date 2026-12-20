@@ -109,6 +109,7 @@ import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
   buildChangeRedline,
+  changeKey,
   changedSince,
   diffWith,
   formatChangeAccount,
@@ -386,13 +387,12 @@ export const openedChangeAtom                           = Atom.make((get) => {
   const state = get(comparisonState.atom);
   return state.on ? state.opened : null;
 });
-const diffMarked = new Set         ();
-// The marked blocks the base held an element of the same id for, each with where that
-// element stood among the base's blocks, or null where it is not one of them.
-const diffPaired = new Map                        ();
-// What each marked block said in the base version and says in this revision's source.
-// The marks say a block changed; these say what it changed from, on its change's card,
-// so learning it costs no travel to the other version and back.
+// The comparison's reading on the page (`diffWith`): the blocks it marks; the marked
+// blocks the base held an element of the same id for (`paired`), each with where that
+// element stood among the base's blocks, or null where it is not one of them; and what
+// each marked block said in the base version and says in this revision's source
+// (`words`). The marks say a block changed; the words say what it changed from, on its
+// change's card, so learning it costs no travel to the other version and back.
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
@@ -400,7 +400,13 @@ const diffPaired = new Map                        ();
 // words for it, and the block it replaced reads as taken out. An opaque widget holds
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two revisions hold.
-const diffWordsOf                                = new Map();
+
+const NOTHING_COMMITTED            = Object.freeze({
+  marked: new Set         (),
+  paired: new Map                        (),
+  words: new Map                          (),
+});
+let committed = NOTHING_COMMITTED;
 // The comparison being loaded, from its fetches to its marks: a reading of the base the
 // user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
 // (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
@@ -433,8 +439,17 @@ const comparisonLoad = Atom.make((get) => {
         loaded.baseDocument,
         drawn,
       );
+      // The card the user had open stays open on the same change as now read.
+      const { opened } = comparisonState.peek();
+      const key = opened && changeKey(opened);
       commitDiff(diff);
-      setDiff(true, base, null, diff.changes);
+      setDiff(
+        true,
+        base,
+        null,
+        diff.changes,
+        diff.changes.find((change) => changeKey(change) === key) ?? null,
+      );
       return diff.changes.length;
     }),
   ).pipe(
@@ -474,27 +489,20 @@ export function servedElements() {
   return served;
 }
 
-// Put a comparison's reading on the page in place of the one it stood on, if any: a
-// revision's comparison read again marks what the revision left marked once.
-function commitDiff({ marked, paired, words }                             ) {
-  for (const block of diffMarked)
-    if (!marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-  diffMarked.clear();
-  for (const block of marked) {
-    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-    diffMarked.add(block);
-  }
-  diffPaired.clear();
-  for (const [block, at] of paired) diffPaired.set(block, at);
-  diffWordsOf.clear();
-  for (const [block, readings] of words) diffWordsOf.set(block, readings);
+// Put a comparison's reading on the page in place of the one it stood on, if any, so a
+// block that stays marked across a revision is written once.
+function commitDiff(next           ) {
+  for (const block of committed.marked)
+    if (!next.marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  for (const block of next.marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
+  committed = next;
 }
 
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
 export function changeAccount(change        ) {
-  return formatChangeAccount(change, diffPaired, diffWordsOf);
+  return formatChangeAccount(change, committed.paired, committed.words);
 }
 
 /** What a change's words and card say of the comparison: the version the page is
@@ -519,12 +527,18 @@ export const changeSince = (change        , { base }           ) =>
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change        , { base, stamp }           ) {
   if (!base) return null;
-  return buildChangeRedline(change, base, versionToken(stamp), diffPaired, diffWordsOf);
+  return buildChangeRedline(
+    change,
+    base,
+    versionToken(stamp),
+    committed.paired,
+    committed.words,
+  );
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change        , { base, opened, stamp }           ) =>
-  base && hasChangeWords(change, diffWordsOf)
+  base && hasChangeWords(change, committed.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
@@ -559,13 +573,11 @@ function setDiff(
   base                        = null,
   pendingBase                        = null,
   changes                    = NO_CHANGES,
+  opened                = null,
 ) {
   if (!on) {
     if (pendingBase === null) leavePageMode("changes");
-    diffWordsOf.clear();
-    diffPaired.clear();
-    for (const b of diffMarked) keeps(b, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-    diffMarked.clear();
+    commitDiff(NOTHING_COMMITTED);
   }
   const current = comparisonState.peek();
   // Publish after both the selection and its marked DOM have settled.
@@ -575,7 +587,7 @@ function setDiff(
       base: on ? base : current.base,
       pendingBase,
       changes: on ? changes : NO_CHANGES,
-      opened: null,
+      opened,
     }),
   );
 }
@@ -846,15 +858,13 @@ export function createVersionController({
         // source (`drawing`).
         const region = attachApplicationPresentation("document:revision");
         try {
-          const ticket = region.present();
-          if (pageSourceDrawn.peek() === plan.nodes) ticket.resolve(undefined);
-          else drawing = { nodes: plan.nodes, ticket };
+          drawing = { nodes: plan.nodes, ticket: region.present() };
           documentRuntime.registry.set(
             authoredRootAtom,
             authoredRootOf(doc.documentElement),
           );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
-          await ticket.ready;
+          await drawing.ticket.ready;
           placeAgain();
         } finally {
           region.disconnect();

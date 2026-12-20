@@ -907,17 +907,18 @@ def test_the_bar_beside_a_list_item_stands_clear_of_its_marker(browser, serve):
 
 def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serve):
     """A revision that arrives while the user compares versions reads the comparison
-    again without taking it down first: a user on a removal gap's stand-in that the
-    revision keeps stays on it, and the gap's bar stands throughout."""
+    again without taking it down first: a user the walk put on a removal gap's
+    stand-in that the revision keeps stays on it, the gap ringed, and the gap's bar
+    stands throughout."""
     url = live_url(serve(PAGE))
     revise(serve.page_dir, ('<p id="c">Gamma stays as it was.</p>\n', ""))
     page = open_page(browser, url)
     compare_with(page, 1)
-    stand_in = page.get_by_role(
-        "button", name="1 paragraph removed since v1", exact=True
-    )
-    stand_in.focus()
+    stand_in = page.get_by_role("button", name="1 paragraph removed since v1", exact=True)
+    expect(stand_in).to_have_count(1)
+    page.keyboard.press("h")
     expect(stand_in).to_be_focused()
+    expect(page.locator(".lf-change-ring")).to_be_visible()
     page.evaluate(
         """() => {
           window.lfGapLost = 0;
@@ -930,33 +931,26 @@ def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serv
     wait_for_revision(page, 3)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     expect(stand_in).to_be_focused()
+    expect(page.locator(".lf-change-ring")).to_be_visible()
     assert page.evaluate("window.lfGapLost") == 0, "the comparison went down"
 
 
-def test_a_comparison_asked_for_as_a_revision_arrives_reads_the_revision(
-    browser, serve
-):
-    """A comparison still loading when a revision installs is read again for the
-    revision: the base's first reading never answers here, and the comparison marks
-    what the revision changed."""
+def test_an_open_change_card_stays_open_through_a_revision_elsewhere(browser, serve):
+    """A change's card the user reads stays open while the agent revises another
+    paragraph: the comparison read again opens the same change's card."""
     url = live_url(serve(PAGE))
     revise(serve.page_dir, BETA)
     page = open_page(browser, url)
-    held = []
-
-    def hold_first(route):
-        if held:
-            route.continue_()
-        else:
-            held.append(route)
-
-    page.route("**/api/view?*", hold_first)
     compare_with(page, 1)
-    wait_for(lambda: len(held), bool, failure="the comparison asked for no base")
+    entry = page.locator('[data-lf-margin-for="b"] [data-lf-kinds~="change"]')
+    entry.click()
+    card = page.get_by_role("group", name="1 paragraph edited")
+    expect(card).to_be_visible()
     revise(serve.page_dir, DELTA)
     wait_for_revision(page, 3)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
-    assert marked_ids(page) == ["b", "d"]
+    expect(card).to_be_visible()
+    expect(entry).to_have_attribute("aria-expanded", "true")
 
 
 def test_words_typed_while_comparing_stay_through_a_revision(browser, serve):

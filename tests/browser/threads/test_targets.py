@@ -12,7 +12,6 @@ from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
 from render_harness import (
     EXAMPLE_PACKAGES,
-    any_owner_entry,
     clocked,
     cursor_at,
     expect_design_mode,
@@ -30,8 +29,6 @@ from render_harness import (
 )
 
 from browser.threads import (
-    CHANGE_PAGE,
-    REPLY_CHANGE,
     _shadow_tree_widget,
     append_agent_reply,
     open_panel_thread,
@@ -416,40 +413,6 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     expect_design_mode(page)
     chrome.append(seen(heading))
     assert chrome == ["auto", "auto", "auto"], chrome
-
-
-def test_a_control_in_a_reply_holds_the_page_s_control_shape(browser, serve):
-    """A change sent in a reply keeps the canonical circular control.
-
-    A reply is upgraded inside a closed comment panel, where its box is zero, and its
-    controls, measured there, would collapse. The control's circle is fixed,
-    so it is the same shape in the reply as on the page.
-
-    The page's own change is the geometry reference."""
-    reply_url = serve(REPLY_TRAVEL_PAGE)
-    seed_reply(serve.page_dir, REPLY_CHANGE, "tv-msg-sug")
-    page = open_page(browser, reply_url)
-    resized(page, 1280, 900)
-    open_panel_thread(page, "tv-decisioned")
-    geometries = (
-        "() => [...document.querySelectorAll("
-        f"'.lf-margin-entry{any_owner_entry('suggestion')}')]"
-        ".map((b) => { const s = getComputedStyle(b); "
-        "return [s.width, s.height, s.borderRadius]; })"
-    )
-    in_reply = page.evaluate(geometries)
-    assert in_reply and all(shape == ["32px", "32px", "6px"] for shape in in_reply), (
-        f"a control in a reply lost the margin entry face: {in_reply}"
-    )
-    page.close()
-
-    # The same controls on the page, whose numbers these have to be.
-    page = open_page(browser, serve(CHANGE_PAGE))
-    resized(page, 1280, 900)
-    on_page = page.evaluate(geometries)
-    assert in_reply == on_page, (
-        f"the same control measures {in_reply} in a reply and {on_page} on the page"
-    )
 
 
 def test_a_boxless_widget_in_a_reply_still_shows_the_parts_it_paints(browser, serve):

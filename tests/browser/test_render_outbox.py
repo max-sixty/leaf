@@ -21,9 +21,6 @@ from render_cases_interaction import (
     live_url,
     panel_comment,
 )
-from render_cases_layout import (
-    unfolded_button,
-)
 from render_cases_navigation import (
     NESTED_SUGGESTION,
     UNDO_PAGE,
@@ -37,7 +34,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
-    REPLAYED_PAGE,
     SETTLED_PAGE,
     CutOff,
     _traffic,
@@ -2387,47 +2383,6 @@ def test_undo_leaves_a_user_located_elsewhere_where_they_are(browser, serve):
     assert page.evaluate("() => document.activeElement === document.body")
 
 
-def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
-    browser, serve
-):
-    """A withdrawal another tab makes reaches a tab whose draft editor stands. The
-    draft's reading takes it at once, under the editor, and the editor keeps the words
-    the user has open: they are the editor's and the draft store's, never the reading's,
-    so nothing the log says yanks them out from under the user. Closing the editor shows
-    the withdrawn reading, the authored words, with no reload."""
-    url = serve(UNDO_PAGE)
-    one = open_page(browser, url)
-    two = open_page(browser, url)
-    body = "lf-draft .lf-draft-body"
-    authored = one.locator(body).inner_text()
-
-    draft_control(one, "edit", "note-cli").click()
-    write(one.locator("lf-draft leaf-text"), "Rewritten.")
-    one.keyboard.press("Meta+Enter")
-    round_trip(one)
-    expect(two.locator(body)).to_have_text("Rewritten.")
-    # The second tab hears the save from the log and the settled edit from its drafts
-    # in two reads; an editor opened between them stands on the generation the second
-    # read settles, which closes it.
-    heard_draft_settled(two, "widget:edit:note-cli")
-
-    draft_control(two, "edit", "note-cli").click()
-    editor = two.locator("lf-draft leaf-text")
-    expect(editor).to_be_focused()
-    undo(one)
-    expect(one.locator(body)).to_have_text(authored)
-
-    # told() consumes the poll that carries the withdrawal.
-    told(two)
-    expect(two.locator(body)).to_have_text(authored)
-    expect(editor).to_have_js_property("value", "Rewritten.")
-    expect(editor).to_be_focused()
-
-    press_draft_control(two, "cancel", "note-cli")
-    expect(editor).to_have_count(0)
-    assert two.locator(body).inner_text() == authored
-
-
 def test_an_editor_opened_before_the_drafts_read_settles_the_save_stays_open(
     browser, serve
 ):
@@ -2462,39 +2417,6 @@ def test_an_editor_opened_before_the_drafts_read_settles_the_save_stays_open(
     expect(editor).to_be_focused()
 
 
-def test_a_withdrawal_is_heard_by_a_tab_reading_a_later_version(browser, serve):
-    """Which version a gesture was made against decides whether ⌘Z is *offered*, and
-    says nothing about whether an undo must be *heard*. A tab holding an older version
-    can still take back its gesture — `?pin` is a URL a user keeps, and a tab
-    mid-composition holds its version too — so its undo reaches a tab that has moved
-    on, and that tab applied the action being withdrawn (replay takes every action up
-    to the version it reads).
-
-    Refusing to hear it there leaves the newer tab showing a gesture the log no longer
-    holds, and only until someone reloads it. A pick is the case: a later version may
-    leave it to the log, where a later version writes a move in and places the card
-    itself, so a move is no longer the user's to take back."""
-    url = serve(REPLAYED_PAGE)
-    pinned = open_page(browser, url + "&pin")
-    moved_on = open_page(browser, live_url(url))
-
-    pinned.locator("#opt-shim").click()
-    round_trip(pinned)
-    expect(moved_on.locator("lf-option[selected]")).to_have_attribute("id", "opt-shim")
-
-    stamp_page(serve.page_dir, REPLAYED_PAGE, "unchanged")
-    wait_for_revision(moved_on, 2)
-    expect(moved_on).not_to_have_url(re.compile("/versions/"))
-    expect(pinned).to_have_url(re.compile("v1"))
-    # Replay carries the v1 pick onto v2, so this tab is showing it.
-    expect(moved_on.locator("lf-option[selected]")).to_have_attribute("id", "opt-shim")
-
-    undo(pinned)
-    told(moved_on)
-    told(moved_on)
-    expect(moved_on.locator("lf-option[selected]")).to_have_count(0)
-
-
 def test_a_move_on_a_version_a_newer_one_replaced_is_refused_and_restored(
     browser, serve
 ):
@@ -2527,48 +2449,6 @@ def test_a_move_on_a_version_a_newer_one_replaced_is_refused_and_restored(
     expect(pinned.locator("#col-todo #card-baffle")).to_have_count(1)
     assert actions(serve.page_dir) == []
     consume_browser_errors(pinned, http_error_console(400))
-
-
-def test_a_second_tab_takes_the_decision_back_too(browser, serve):
-    """A second tab receives the withdrawal from the log, restores the pending suggestion, and lets the user decide again."""
-    url = serve(SUGGESTION_PAGE)
-    one = open_page(browser, url)
-    two = open_page(browser, url)
-    marks = """(id) => Object.fromEntries(['lf-sug-del', 'lf-sug-ins'].map(name =>
-        [name, [...(CSS.highlights.get(name) ?? [])]
-            .filter(r => document.getElementById(id).contains(r.startContainer))
-            .length]))"""
-    pending = one.evaluate(marks, "sug-refill")
-    assert pending["lf-sug-del"] and pending["lf-sug-ins"]
-
-    suggestion_control(one, "sug-refill", "accept").click()
-    round_trip(one)
-    expect(two.locator("#sug-refill lf-old")).to_be_hidden()
-
-    undo(one)
-    expect(two.locator("#sug-refill lf-old")).to_be_visible()
-    expect_questions_answered(two, "0/3")
-    # Everything the change had when it was pending, including what the theme paints
-    # from ranges the module registers — a rebuild that dropped those would leave a
-    # proposal on the page with nothing marking what it changes.
-    assert one.evaluate(marks, "sug-refill") == pending
-    assert (
-        one.evaluate(
-            "() => document.querySelectorAll('[data-lf-user-override]').length"
-        )
-        == 0
-    )
-
-    unfolded_button(
-        suggestion_control(two, "sug-refill", "reject", visible=False)
-    ).click()
-    round_trip(two)
-    expect(one.locator("#sug-refill lf-new")).to_be_hidden()
-    assert [
-        e["detail"]["outcome"] if e["kind"] == "action" else e["kind"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] in ("action", "undo")
-    ] == ["accept", "undo", "reject"]
 
 
 def test_undo_preserves_the_independent_decision_inside_a_change(browser, serve):

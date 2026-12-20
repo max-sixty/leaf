@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
-from in_page import render_sample_delivery
+from in_page import render_sample_delivery, sample_loads
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -140,6 +140,13 @@ def interaction_records(page, page_dir, *, document=None):
         .read_text()
         .splitlines()
     ]
+
+
+def _expect_sample_ready(sample):
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
 
 
 def sample_records(page, serve, *, wait_phase=None):
@@ -580,3 +587,119 @@ def test_sample_native_departure_keeps_destination_and_reset(
         == 404
     )
     consume_browser_errors(page, http_error_console(404))
+
+
+def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
+    """The sample reapplies a requested view to the next document after a reload."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Reloading sample",
+                """
+<h1>Containing page</h1>
+<button id="show-panel" type="button" commandfor="practice" command="--show-thread" value="panel">Show panel</button>
+<lf-sample id="practice" label="Practice" window>
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>
+""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    child = sample.locator("iframe").element_handle().content_frame()
+    render_sample_delivery.hold_thread_command(child)
+    page.locator("#show-panel").click()
+    render_sample_delivery.thread_command_waits.wait(child)
+    sample_loads.hear(page)
+    before = sample.element_handle()
+    with child.expect_navigation(wait_until="domcontentloaded"):
+        child.evaluate("location.reload()")
+    sample_loads.heard_ready.wait(page)
+    # The sample that says its reloaded page is ready is the one that held it before.
+    assert sample_loads.first_ready_from(page, before)
+    _expect_sample_ready(sample)
+    expect(child.locator(".lf-floating-panel")).to_have_attribute(
+        "data-lf-open", "threads"
+    )
+    assert take_browser_errors(page) == []
+
+
+def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):
+    """A block sample hides its own scrollbar, since its frame takes its page's height;
+    Full view makes it a window, which scrolls inside, and Return to page makes it a
+    block again."""
+    filler = "".join(f"<p>Line {i} of a long page.</p>" for i in range(80))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Block sample",
+                f"""
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1>{filler}</template>
+</lf-sample>""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    root = sample.frame_locator("iframe").locator(":root")
+    expect(root).to_have_css("overflow-y", "hidden")
+    sample.get_by_role("button", name="Full view", exact=True).click()
+    expect(root).not_to_have_css("overflow-y", "hidden")
+    box = sample.locator("iframe").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 300)
+    expect(root).to_have_js_property("scrollTop", 300)
+    sample.get_by_role("button", name="Return to page", exact=True).click()
+    expect(root).to_have_css("overflow-y", "hidden")
+
+
+@pytest.mark.parametrize("response_type", ["json", "html"])
+def test_sample_release_failure_records_the_retired_allocation(
+    browser, serve, response_type
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Release failure",
+                '<lf-sample id="practice">'
+                '<template id="practice-source" data-sample><h1>Practice</h1></template>'
+                "</lf-sample>",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    response = (
+        {"json": {"error": "Release unavailable"}}
+        if response_type == "json"
+        else {"content_type": "text/html", "body": "<h1>Proxy unavailable</h1>"}
+    )
+    page.route("**/api/release", lambda route: route.fulfill(status=503, **response))
+    sample.get_by_role("button", name="Reset", exact=True).click()
+    records = sample_records(page, serve, wait_phase="failed")
+    failure = next(row for row in records if row["phase"] == "failed")
+    assert failure["operation"] == "release"
+    assert failure["error"]["name"] == "RequestError"
+    assert failure["error"]["status"] == 503
+    assert failure["error"]["message"] == (
+        "Release unavailable" if response_type == "json" else "sample: HTTP 503"
+    )
+    assert failure["sample"] == next(
+        row["sample"] for row in records if row["phase"] == "allocated"
+    )
+    body = failure["error"]["body"]
+    if response_type == "json":
+        assert json.loads(body) == response["json"]
+    else:
+        assert body == response["body"]
+    assert failure["allocation"] == 1
+    assert failure["document"] == next(
+        row["document"] for row in records if row["phase"] == "connected"
+    )
+    page.unroute("**/api/release")
+    consume_browser_errors(page, http_error_console(503))

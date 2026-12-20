@@ -1,0 +1,152 @@
+"""Tests scheduled by the measured cost of their boundary."""
+
+import pytest
+from browser.threads import open_panel_thread
+from in_page import thread_reading
+from playwright.sync_api import expect
+from render_cases_interaction import live_url
+from render_cases_layout import ONE_QUESTION, toggle_on_me
+from render_harness import (
+    LONG_PAGE,
+    PANEL,
+    open_page,
+    panel_settled,
+    panel_view,
+    resized,
+    select,
+    stamp_page,
+    told,
+)
+
+from leaf_dev.browser import PANEL_THREAD
+
+pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
+    """A drag out of a paragraph takes the passage, not the page and the panel with it.
+
+    The layer is fixed and stands after the document in it, so one range crossing into
+    anything selectable in the chrome runs through everything between. Three surfaces
+    said user-select: none and the rest did not, so a drag that overshot the open thread
+    panel's edge by five pixels took 14,472 characters instead of the 67 aimed at, and
+    pressing `c` put the whole page — the passage, every widget under it, and the
+    panel's own furniture — into the anchored comment box's quote and into the field's accessible
+    name.
+
+    The apparatus is answered at the layer's root now, so this asserts the statement
+    rather than the surfaces: everything in here is unselectable except the words
+    somebody said, which are a reply and the passage it is about, and those stay
+    copyable.
+    """
+    # Anchored, so the thread carries both of the things a user may want out of the
+    # panel: the passage it is about and the reply somebody wrote under it.
+    url = serve(LONG_PAGE, anchored=[("p40", "Paragraph 40.")])
+    page = open_page(browser, url)
+    resized(page, 1200, 900)
+    thread = thread_reading.thread_ids(page)[0]
+    open_panel_thread(page, thread)
+
+    aim = page.evaluate(
+        """() => {
+          const view = document.querySelector('.lf-fp-view[data-lf-route="thread"]')
+            .getBoundingClientRect();
+          const para = [...document.querySelectorAll('main p')].find((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 200 && r.top > 40 && r.bottom < view.top - 40;
+          });
+          const r = para.getBoundingClientRect();
+          return {start: [r.left + 40, r.top + 8],
+                  end: [view.left + 40, view.top + 5],
+                  main: document.querySelector('main').textContent,
+                  whole: document.body.textContent.length};
+        }"""
+    )
+    # Five pixels into the open view: the overshoot a user gives a drag they meant to end
+    # at the foot of what they were reading.
+    select(page, aim["start"], aim["end"])
+    took = page.evaluate("() => getSelection().toString()")
+    main = " ".join(aim["main"].split())
+    assert took and all(
+        " ".join(line.split()) in main for line in took.splitlines() if line.strip()
+    ), (
+        f"the drag took {len(took)} characters from outside the page, out of "
+        f"{aim['whole']} in the document: {took[:80]!r}…{took[-80:]!r}"
+    )
+
+    # The statement, rather than the surfaces that happened to carry it: apparatus is
+    # unselectable, and what a user may copy says so for itself. The drag began on the
+    # page, a press there, which put the view away, so it opens again to be read.
+    open_panel_thread(page, thread)
+    open_layer = page.evaluate(
+        """() => {
+          const said = '.lf-thread-quote, .lf-msg-body';
+          // The used value: Chromium computes `user-select` as inherited, and Firefox
+          // leaves a child `auto`, which takes its parent's.
+          const used = (el) => {
+            for (let at = el; at; at = at.parentElement) {
+              const value = getComputedStyle(at).userSelect;
+              if (value !== 'auto') return value;
+            }
+            return 'auto';
+          };
+          return [...document.querySelector('.lf-chrome').querySelectorAll('*')]
+            .filter((el) => used(el) !== 'none')
+            .filter((el) => !el.closest(said))
+            .map((el) => (el.className || el.tagName).toString().trim().split(/\\s+/)[0]);
+        }"""
+    )
+    assert open_layer == [], (
+        f"chrome surfaces outside a reply and its passage stayed selectable: {open_layer}"
+    )
+    copyable = page.evaluate(
+        """(thread) => {
+          const out = {};
+          for (const [name, sel] of [
+            ['quote', `${thread} .lf-thread-quote`],
+            ['reply', `${thread} .lf-msg-body`],
+          ]) {
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector(sel));
+            const selection = getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            out[name] = selection.toString().trim().length;
+            selection.removeAllRanges();
+          }
+          return out;
+        }""",
+        PANEL_THREAD,
+    )
+    assert copyable["quote"] and copyable["reply"], (
+        f"the panel stopped a user copying the words somebody said: {copyable}"
+    )
+
+
+def test_an_open_view_stands_through_a_replaced_document(browser, serve):
+    """A live version can update main under an open view without putting it away: the
+    view and the user's place in it stand, and closing it shows the updated document."""
+    source = LONG_PAGE.replace(
+        '<h1 id="t">Long</h1>', f'<h1 id="t">Long</h1>{ONE_QUESTION}'
+    )
+    url = serve(source)
+    page = open_page(browser, live_url(url))
+    resized(page, 500, 640)
+    toggle_on_me(page)
+    view = page.locator(panel_view("on-list"))
+    page.locator(".lf-fp-on-item").first.focus()
+
+    revised = source.replace(
+        '<h1 id="t">Long</h1>', '<h1 id="t">Long after replacement</h1>'
+    )
+    stamp_page(serve.page_dir, revised, "replace the document")
+    told(page)
+    expect(page.locator("#t")).to_have_text("Long after replacement")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
+    assert view.evaluate("view => view.contains(document.activeElement)"), (
+        "the replaced document took the user out of the view they stood in"
+    )
+
+    page.locator(".lf-fp-close").click()
+    panel_settled(page, open=False)
+    expect(page.locator("#t")).to_be_in_viewport()

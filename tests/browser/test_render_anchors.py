@@ -1175,7 +1175,7 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     words by definition and still means the document, which
     `test_a_selection_of_the_whole_page_still_finds_its_passage` holds. The chrome half of
     this — which of the layer's words a selection may reach at all — is
-    `controls/test_covering.py::test_a_selection_that_reaches_the_layer_stops_at_the_page`.
+    `journeys/controls/test_covering.py::test_a_selection_that_reaches_the_layer_stops_at_the_page`.
     """
     # Distinct words let the restored passage resolve after the drag. Repeated filler
     # gives this page many indistinguishable anchors, so no pending mark can paint.

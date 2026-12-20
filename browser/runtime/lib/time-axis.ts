@@ -51,7 +51,7 @@
  *
  * Leaf's stylesheet (`browser/styles/components/controls.css`, "A time axis") draws
  * the ticks and gridlines, and stands each at its time in the nearest positioned box,
- * as it stands a mark of the widget's own (`extending-leaf.md`, "Commands and keyboard routes"). So
+ * as it stands a mark of the widget's own (`.lf-on-axis`). So
  * the ruler, the layer and each lane are positioned boxes as wide as the axis. A major
  * tick is as tall as the ruler, and a gridline as tall as the layer. The layer comes
  * before the lanes, so their marks paint over its lines, and it lets the pointer

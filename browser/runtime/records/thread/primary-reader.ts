@@ -239,7 +239,7 @@ const WholeThread = Html.component({
 // and after it, in room the part keeps for it (surfaces.css, `.lf-primary-news`), the
 // notice of what the parts hold (`PartNews`). It tells the reader of a change to the
 // box's words, of ↑ asking to rewrite the user's last message (replies.js), and of a
-// send, from where the box stood (`landPartSend`).
+// send, from where the box stood (`landSend`, reply-landing.js).
 const ReplyPartEvents = UiSchema.TaggedEnum({
   Changed: {},
   EditLast: { id: Schema.String },

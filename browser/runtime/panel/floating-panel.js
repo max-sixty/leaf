@@ -69,7 +69,7 @@
  *   long status, which the user asked for (`cuts`, records/comment-field.js). Words the field shows whole
  *   have no title, since the user rejected a tooltip repeating them over the page. The Leaf menu holds the full status, and the Errors list, where an error
  *   the field has passed or no box stands for waits, with a dot on the Leaf icon and on Errors until the user opens the list
- *   (`errorsList`), each copying with its context. The user asked for Errors to show
+ *   (`errorsListView`, errors-list.js), each copying with its context. The user asked for Errors to show
  *   in red that it is what the Leaf icon's dot marks, which a count in the accent's ink
  *   leaves unclear.
  *   The keys that send are Send's hover name, where Return sends with
@@ -152,7 +152,7 @@
  * controls, each one line, with its key where it has one, and a chevron on a row that
  * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
  * list opens over the menu, its way back returning there. While the menu stands, the
- * field is its search (`menuFound`), narrowing the rows to the words typed, with the
+ * field is its search (`menuProps`, menu-controller.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
  * own over the Leaf icon, which reaches neither On Me nor Threads and, with
@@ -866,7 +866,7 @@ export function createFloatingPanel({
   const status = (get           = readAtom) =>
     get(statusEntryAtom)?.model ?? CONNECTING;
   // While the menu stands the field is its search, so the Leaf icon opens a list the user
-  // narrows by typing (`menuFound`); Threads' search opens on `/` or its press. Both
+  // narrows by typing (`menuProps`, menu-controller.js); Threads' search opens on `/` or its press. Both
   // take the same native input, each with its own words. The user chose the menu's
   // search, with the menu as the On view's first tab.
   const menuSearching = (state               = store.peek()) =>

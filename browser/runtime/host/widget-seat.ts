@@ -196,7 +196,7 @@ const DataRefusalFamily = UiAtom.family(dataRefusal, { name: "leaf/SeatDataRefus
 
 /** Tell the seat that drew `widget` why no comment can name one row of the data it draws,
  *  or, with null, that each can be named (records/projection/data.ts): through the
- *  member its element carries, until item 4's readings name the drawing. */
+ *  member its element carries. */
 export const refuseData = (widget: Element, reason: string | null) => {
   const refusal = widget.lfDrawn?.widget?.refusal;
   if (refusal) documentRuntime.registry.set(refusal, reason);

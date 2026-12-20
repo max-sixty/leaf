@@ -18,6 +18,7 @@ from render_harness import (
     LONG_PAGE,
     holding,
     leaf_page,
+    margin_control,
     open_latest,
     open_page,
     open_threads,
@@ -28,6 +29,7 @@ from render_harness import (
     scroll_settled,
     select_words,
     stamp_page,
+    suggestion_owner,
     take_browser_errors,
     told,
     wait_for_revision,
@@ -496,6 +498,90 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
     # A raw offset would land hundreds of pixels away once the paragraphs above wrap
     # onto twice the lines; the words come back within a line of where they stood.
     assert abs(lead.evaluate("el => el.getBoundingClientRect().top") - top) <= 40
+
+
+# A page whose margin holds a suggestion's Accept and a thread's marker, far enough down
+# that the window reads from them: a control stands before and after them in the page,
+# so Tab tells where the page's reading place leaves the user.
+FILLER_ABOVE = "".join(f"<p>Earlier note {n}.</p>" for n in range(30))
+MARGIN_PAGE = leaf_page(
+    "Margin controls",
+    f"""<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>{FILLER_ABOVE}
+<p id="lead">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<p id="fence">The feeders stand along the north fence.</p>
+<button id="next-stop">Next</button>{FILLER}""",
+)
+SUGGESTED = MARGIN_PAGE[
+    MARGIN_PAGE.index("<lf-suggestion") : MARGIN_PAGE.index("</lf-suggestion>")
+    + len("</lf-suggestion>")
+]
+
+
+def margin_page(serve, browser, thread):
+    """MARGIN_PAGE, live, with a user's thread on the element `thread` names, read from
+    `#lead` at the window's top."""
+    url = live_url(serve(MARGIN_PAGE))
+    panel_comment(serve.page_dir, "Why here?", {"element": thread})
+    page = open_page(browser, url)
+    page.locator("#lead").evaluate(
+        "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    return page
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("control", ["accept", "marker"])
+def test_a_revision_that_reloads_keeps_the_user_on_a_margin_control(
+    request, serve, engine, control
+):
+    """A user on a control the margin draws for a page element, a suggestion's Accept or
+    a thread's marker, stands on it again after a revision that reloads the page."""
+    page = margin_page(serve, request.getfixturevalue(engine), "fence")
+    on = (
+        margin_control(page, suggestion_owner("sug-refill"), "accept")
+        if control == "accept"
+        else page.locator('[data-lf-margin-for="fence"] .lf-margin-marker')
+    )
+    on.focus()
+    expect(on).to_be_focused()
+    revise(page, serve, MARGIN_PAGE, "margin control")
+    wait_for_revision(page, 2)
+    expect(on).to_be_focused()
+
+
+@pytest.mark.parametrize("gone", ["target", "folded"])
+def test_a_reload_lands_a_user_whose_margin_control_it_no_longer_shows_at_the_reading_place(
+    serve, browser, gone
+):
+    """Where a revision that reloads the page leaves the margin no control to stand the
+    user on again, because it removed the control's target or because the control is a
+    thread's option behind More, which a reload folds, the user lands where any focus the
+    page no longer draws lands: on nothing, with Tab going on from the place they read."""
+    page = margin_page(serve, browser, "sug-refill")
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="sug-refill"]')
+    if gone == "target":
+        on = margin_control(page, suggestion_owner("sug-refill"), "accept")
+    else:
+        row.locator(".lf-margin-more").click()
+        on = row.locator('.lf-margin-options [data-lf-margin-entry-key^="reading:"]')
+    on.focus()
+    expect(on).to_be_focused()
+    revise(
+        page,
+        serve,
+        MARGIN_PAGE.replace(SUGGESTED, "") if gone == "target" else MARGIN_PAGE,
+        f"margin control {gone}",
+    )
+    wait_for_revision(page, 2)
+    scroll_settled(page)
+    assert page.evaluate("document.activeElement === document.body")
+    page.keyboard.press("Tab")
+    expect(page.locator("#next-stop")).to_be_focused()
 
 
 @pytest.mark.parametrize("engine", ENGINES)

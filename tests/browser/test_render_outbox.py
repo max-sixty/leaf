@@ -504,6 +504,36 @@ def test_undo_takes_a_choice_out_of_view_then_travels_to_it(browser, serve):
     assert page.evaluate(address) == before
 
 
+@pytest.mark.parametrize("in_thread", [False, True])
+def test_undo_reveals_the_choice_inside_a_closed_disclosure(browser, serve, in_thread):
+    """The visible summary or thread doesn't show what the user took back."""
+    choice = """<details id="fold" open><summary>Store</summary>
+<lf-group id="stores" label="Which store?"><h3 id="heading">Which store?</h3>
+<lf-options id="picks"><lf-option id="redis">Redis</lf-option>
+<lf-option id="cookie">Cookie</lf-option></lf-options></lf-group></details>"""
+    url = serve(
+        leaf_page("Undo", '<h1 id="h">Review</h1>' + ("" if in_thread else choice))
+    )
+    thread = (
+        panel_comment(serve.page_dir, choice, author="agent") if in_thread else None
+    )
+    page = open_page(browser, url)
+    if thread:
+        open_panel_thread(page, thread)
+    with sending(page, "the choice"):
+        page.locator("#redis").click()
+    expect(page.locator("#redis[selected]")).to_have_count(1)
+    page.locator("#fold summary").click()
+    expect(page.locator("#fold")).to_have_js_property("open", False)
+    before = page.evaluate("() => history.length")
+    undo(page)
+    expect(page.locator("#fold")).to_have_js_property("open", True)
+    expect(page.locator("#picks")).to_be_focused()
+    expect(page.locator("#picks")).to_be_in_viewport()
+    expect(page.locator("#redis[selected]")).to_have_count(0)
+    assert page.evaluate("() => history.length") == before
+
+
 def test_undo_pressed_as_a_walk_starts_reads_the_page_its_scroll_leaves(browser, serve):
     """A fast user walks to a thread far above their choice and presses ⌘Z before the
     walk's scroll has drawn a frame. The press reads the page that scroll leaves, where

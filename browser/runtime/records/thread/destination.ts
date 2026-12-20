@@ -84,7 +84,7 @@
    view now stands over the passage, as far as brings it clear, as a freshly opened card
    may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
    page grows inside the window"). A thread about an element an agent sent
-   in a message has no drawing beside its subject: `openThreadSubject` opens that
+   in a message has no drawing beside its subject: `showElement` opens that
    message and lands on the element there.
    One thread stands open at a time, since one opening names it: a card shows only the
    thread the reading puts in it, and the panel's view only the thread the reading puts
@@ -166,6 +166,7 @@ import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { elementById } from "../../readings/passages.js";
+import { alreadyShown } from "../../readings/landing-scroll.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
@@ -1296,44 +1297,44 @@ export function createThreadDestinations({
     Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
   );
 
-  // Where a thread about an element an agent sent in a message goes to its subject: the
-  // message stands in for a place on the page (records/thread/anchor-placement.js), so the message's
-  // thread opens there without moving focus, as a thread ask's does (records/questions/view.js), and
-  // the user lands on the element in it. A thread whose subject stands on the page goes
-  // there by opening itself, beside its words.
-  async function openThreadSubject(
-    id: string,
-    {
-      intent = retainUserIntent(),
-    }: { intent?: ReturnType<typeof retainUserIntent> } = {},
+  // Show in message and Undo put the user on the element itself, without a Back
+  // step. Open the owning message without focusing it, then let arrival reveal
+  // the element in that drawing. A page element already in sight after reveal,
+  // as on the deck card Undo brought back, stays where it stands.
+  async function showElement(
+    { id, message }: { id: string; message?: string },
+    intent: ReturnType<typeof retainUserIntent>,
   ) {
-    const held = placedAt(readAtom, id)?.messageTarget;
-    if (!held) return null;
-    const { message } = held;
-    const shown = await openPageThread(message, {
-      part: "message",
-      focus: false,
-      travel: false,
-      intent,
-    });
-    const resolveTarget = () =>
-      (shown ? elementById(held.id, shown) : null) ?? elementById(held.id);
-    const element = shown ? resolveTarget() : null;
-    if (!shown || !element?.isConnected) return null;
-    const arrived = await arrive(
+    const scope = message
+      ? await openPageThread(message, {
+          part: "message",
+          focus: false,
+          travel: false,
+          intent,
+        })
+      : document;
+    if (!scope) return false;
+    return arrive(
       () => {
-        const live = resolveTarget();
-        return live?.isConnected
+        const where = elementById(id, scope);
+        return where?.isConnected
           ? {
-              where: live,
-              focus: live,
-              scroll: [{ at: live, block: "nearest" }],
+              where,
+              focus: where,
+              scroll: message
+                ? [{ at: where, block: "nearest" }]
+                : [
+                    {
+                      at: where,
+                      block: "start",
+                      when: () => !alreadyShown(where, { block: "start" }),
+                    },
+                  ],
             }
           : null;
       },
       { intent },
     );
-    return arrived ? resolveTarget() : null;
   }
 
   // Where a thread holds the user's draft `context`, with its box ready for the caret:
@@ -1403,7 +1404,7 @@ export function createThreadDestinations({
     leave,
     advance,
     openPageThread,
-    openThreadSubject,
+    showElement,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer
     // resolves, and for one Leaf placed in the primary while the page draws its place

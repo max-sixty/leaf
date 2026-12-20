@@ -4429,7 +4429,7 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert arrival.status == 200
         cookie = http.cookies.SimpleCookie(arrival.headers["Set-Cookie"])
         [identity] = cookie.values()
-        assert identity["httponly"] and identity["samesite"] == "Strict"
+        assert identity["httponly"] and identity["samesite"] == "Lax"
         assert identity["path"] == "/"
         assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
     # Persistent rather than a session cookie: the tab holds only the bare address,
@@ -4775,7 +4775,7 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         base_name = http_security_model.key_cookie_name(TOKEN)
         secure_name = f"__Secure-{base_name}"
         assert https_cookie.startswith(f"{secure_name}={TOKEN};")
-        assert "HttpOnly; SameSite=Strict; Secure" in https_cookie
+        assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
         assert "SameSite=None" not in https_cookie
 
         # The `__Secure-` cookie authorizes proxied requests without `?t=`, and

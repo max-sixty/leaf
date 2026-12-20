@@ -307,8 +307,9 @@
      so the two sizes agree. */
   --lf-entry-floor: 0px;
   /* A margin entry's box: 32px of marker, or the floor where a finger raises it. The
-     rail below is sized from the same length, so it is named rather than written into
-     each. */
+     rail below is sized from the same length, and a widget's Thread button wears the
+     same face (threads.js, `ThreadMark`), so a package's sheet that keeps room for that
+     button reads it too. */
   --lf-margin-entry: max(32px, var(--lf-aim-floor));
   /* A mark's box (controls.css, `.lf-mark-action`), on a corner or in a toolbar. A seat that
      keeps room around its marks reads it, so it is named rather than written there. */

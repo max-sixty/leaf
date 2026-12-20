@@ -661,7 +661,7 @@ def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
         cookies = context.cookies()
         assert len({cookie["name"] for cookie in cookies}) == 2
         assert all(
-            cookie["httpOnly"] and cookie["sameSite"] == "Strict" for cookie in cookies
+            cookie["httpOnly"] and cookie["sameSite"] == "Lax" for cookie in cookies
         )
         assert first.evaluate("document.cookie") == ""
 

@@ -46,11 +46,9 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
 // hears it end, as `end(event, completed)`, which may in turn return what hears it be
-// over. A release completes it. Every other end does not: a cancel, which the browser
-// sends when it took the press for something else, commonly a touch scroll; a native
-// menu the press opened, which swallows the release; and the window losing it
-// altogether. So a gesture judged where it starts and acted on where it ends reads both
-// from one press.
+// over. Only an unclaimed release completes it. A touch scroll can cancel a press,
+// a native menu can swallow its release, and the window can lose the press altogether.
+// A gesture judged where it starts and acted on where it ends reads both from one press.
 //
 // An ended press is `released` and still the one `pressing()` returns until the browser
 // has delivered what its release owes: the compatibility `mouseup` and `click` (or
@@ -113,10 +111,11 @@ function overPress(ended       ) {
   for (const over of ended.overs) over();
 }
 const overSoon = (ended       ) => setTimeout(() => overPress(ended));
-// A press that commits at its release, as the panel's field handing selected words to
-// the comment box does, leaves the browser's own click after it to land on whatever the
-// release put under the pointer. The release claims that click, the one the press under
-// way owes; a keyboard's carries no count and is never it.
+// The panel field hands selected words to the comment box at release. Claiming
+// the click then keeps it from activating whatever the release put under the
+// pointer. Claiming it earlier, as when Back moves out from under a double
+// click, also prevents dismissal at release. Keyboard clicks carry no count
+// and are never claimed.
 export const claimReleaseClick = () => {
   if (press) press.clickClaimed = true;
 };
@@ -173,8 +172,9 @@ function endPress(event       , completed         ) {
   const ended = press;
   if (!ended.released) {
     ended.released = true;
+    const accepted = completed && !ended.clickClaimed;
     for (const end of ended.ends) {
-      const over = end(event, completed);
+      const over = end(event, accepted);
       if (over) ended.overs.push(over);
     }
   }
@@ -201,25 +201,22 @@ export function startPressTracking(hooks                     ) {
   // the finger takes only a click whose press began on it; Enter's click carries no
   // press. A mouse press that began elsewhere clicks no mark, so a toolbar always shown
   // loses no press to it.
-  document.addEventListener(
-    "click",
-    (event) => {
-      if (pressIsKeyboardActivation(event)) return;
-      const revealed = event
-        .composedPath()
-        .find(
-          (node)                  =>
-            node instanceof Element &&
-            node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
-        );
-      const claimed = press?.clickClaimed && event.isTrusted;
-      if (!claimed && !(revealed && !press?.path.includes(revealed))) return;
-      if (claimed) press .clickClaimed = false;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    { capture: true },
-  );
+  const judgeClick = (event            ) => {
+    if (pressIsKeyboardActivation(event)) return;
+    const revealed = event
+      .composedPath()
+      .find(
+        (node)                  =>
+          node instanceof Element &&
+          node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
+      );
+    const claimed = press?.clickClaimed && event.isTrusted;
+    if (!claimed && !(revealed && !press?.path.includes(revealed))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  document.addEventListener("click", judgeClick, true);
+  document.addEventListener("dblclick", judgeClick, true);
   const clickEvents                                    = ["click", "auxclick"];
   for (const type of clickEvents)
     addEventListener(

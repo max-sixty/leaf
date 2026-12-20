@@ -303,7 +303,7 @@ def wait_for_probe(
             f"Leaf wait probe {name} did not become true within {timeout_ms}ms"
         ) from error
     if fixed_server:
-        _refuse_unstarted(page)
+        refuse_unstarted(page)
 
 
 def _wait_for_driver(page, fact: str, arg, missing: str) -> None:
@@ -384,8 +384,7 @@ def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
 # yet to land (`arrivalsOutstanding`), read off the entry script so a bundled entry
 # answers too. A page whose entry has not run yet has no reading, and starting is the
 # first stage it owes. `answering` is the one stage read from out here: a page too busy
-# to say which stage it is at. A reader without Playwright's waits, such as the iOS
-# probe's WebDriver, polls this itself (`leaf_dev.ios_safari`).
+# to say which stage it is at.
 STANDING = """({held, through}) => {
   const entry = document.querySelector('script[data-lf-entry]');
   if (!entry?.lfReadiness) return ['started', 0];
@@ -402,8 +401,10 @@ _REFUSED = """() => {
 }"""
 _PROBE_OR_REFUSED = f"call => ({_PROBE})(call) || ({_REFUSED})() !== null"
 # The page's standing once it differs from `last`, with 'refused' for a page that
-# declared it cannot start where the caller's server will not replace it.
-_STANDING_MOVED = f"""({{asked, refusable, last}}) => {{
+# declared it cannot start where the caller's server will not replace it. A reader
+# without Playwright's waits, such as the iOS probe's WebDriver, polls this itself
+# (`leaf_dev.ios_safari`).
+STANDING_MOVED = f"""({{asked, refusable, last}}) => {{
   const now = refusable && ({_REFUSED})() !== null ? 'refused' : ({STANDING})(asked);
   return JSON.stringify(now) !== JSON.stringify(last) && now;
 }}"""
@@ -530,7 +531,7 @@ def wait_until_ready(
     while left > 0:
         try:
             standing = page.wait_for_function(
-                _STANDING_MOVED,
+                STANDING_MOVED,
                 arg={"asked": asked, "refusable": fixed_server, "last": standing},
                 timeout=left,
                 polling=PROBE_POLL_MS,
@@ -548,7 +549,7 @@ def wait_until_ready(
             continue
         if standing in ("ready", "refused"):
             if fixed_server:
-                _refuse_unstarted(page)
+                refuse_unstarted(page)
             return
         if progress.moved(*standing):
             stalls = time.monotonic() + timeout_ms / 1000
@@ -603,7 +604,7 @@ def _bounded_read(page, script):
 _DOCUMENT_REPLACED = "Execution context was destroyed"
 
 
-def _refuse_unstarted(page) -> None:
+def refuse_unstarted(page) -> None:
     """Raise `PageNotReady` as stage `refused`, with the page's own reason, where the
     page declared it cannot start."""
     if (reason := page.evaluate(_REFUSED)) is not None:

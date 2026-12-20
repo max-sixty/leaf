@@ -4534,10 +4534,6 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
             calls.push(["takeBack", who, args]);
             return Promise.resolve({ id: "u1" });
           },
-          takeBackInRegion: (region) => {
-            calls.push(["takeBackInRegion", region]);
-            return Promise.resolve({ id: "u2" });
-          },
         }),
       ),
       Layer.succeed(
@@ -4597,15 +4593,6 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     assert.equal(
       await Effect.runPromise(
         Effect.provide(
-          Effect.flatMap(TakeBack, (invoke) => invoke({})),
-          serviceLayer,
-        ),
-      ),
-      "admitted",
-    );
-    assert.equal(
-      await Effect.runPromise(
-        Effect.provide(
           Effect.flatMap(ThreadAction, (invoke) =>
             invoke({
               action: { kind: "reply", thread: "t1", text: "ok" },
@@ -4647,7 +4634,6 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     assert.deepEqual(calls, [
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
-      ["takeBackInRegion", "scoped-widget"],
       ["reply", ["t1", "ok", {}]],
       ["openWork", "work-1", identity],
       ["nextOnMe", "queue-1", identity],

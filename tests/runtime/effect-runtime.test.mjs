@@ -303,10 +303,10 @@ const floatingPanel = (register = () => () => {}) =>
       step: () => false,
       advance: () => false,
     },
-    openThreadSubject: () => Promise.resolve(false),
-    showsOnPage: () => false,
     // No thread stands open.
     threadOpening: {
+      showElement: () => Promise.resolve(false),
+      showsOnPage: () => false,
       drawn: () => null,
       handedOn: () => null,
       primaryOwner: () => null,

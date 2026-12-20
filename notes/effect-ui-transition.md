@@ -541,9 +541,10 @@ view Scheduler, read panel state directly, consolidated scroll registration and
 tracked unfinished draws. The census fell from 635 to 631. Tracking draws still
 depended on microtask order and grew three classes, so the trial cannot land.
 
-The overview session verifies 2d and 2e and reviews the following operations
-end to end. Reuse trials that answer the question on the current base. Prototype
-the remaining uncertainties in isolation before closing the transition.
+Before closing Gate 2, the overview session verifies 2d and 2e, reviews the five
+operations below and runs the full panel replacement trial.
+Reuse trials that answer the question on the current base. Prototype the
+remaining uncertainties in isolation.
 
 - **Open page search, type, pick a passage and return.** Start here. Give the
   opening and words one owner across the panel, Select mode and the field.
@@ -580,12 +581,26 @@ the remaining uncertainties in isolation before closing the transition.
   answers for widgets, raw markup and changed images while the user writes.
   Trace the refresh through completion when the hold ends (`features/version.ts`).
 
+**Full panel replacement trial.** In an isolated copy, start with
+`createFloatingPanel` (`panel/floating-panel.ts`) removed. Rebuild the panel
+around Effect UI state and commands, starting with page search over a half-written
+reply. Include the controllers it builds. For each one retained, show what
+behavior still needs it and count it as retained. Move all callers together,
+including `application.ts`, `page-startup.ts` and `browser/leaf.ts`. Check the
+same behavior on both versions, including keyboard navigation, draft recovery
+and undo, opening a thread from the margin, moving between threads, returning
+to the list, Back and Forward, and focus on return. If the full replacement
+is blocked, report the missing behavior and the obstacle to the maintainer
+before closing Gate 2. Leave it open for that decision. Give no credit for
+code removed by leaving behavior out.
+
 Compare each trial with the current implementation across all its callers.
 Report which owners and handoffs disappear, what user action needs each one
 left, the census change and net lines of runtime and test code separately.
-Count replacement schemas, Layers and wiring. Propose another milestone only
-if a trial removes a mechanism the individual ports kept and the same change
-would remove it across other interactions. Name those cases in `application.ts`
+Count all replacement code wherever it moves, including schemas, Layers and
+wiring. Propose another milestone only if a trial removes a mechanism the
+individual ports kept and the same change would remove it across other
+interactions. Name those cases in `application.ts`
 and show what would disappear in each. If the gains are local, close the
 transition after reporting the individual cuts. The maintainer approves any
 new milestone and its items or individual cuts before any builder starts.

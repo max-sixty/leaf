@@ -947,10 +947,11 @@ FOOTER_QUESTION_PAGE = leaf_page(
 
 
 def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
-    """A pin goes below a control of the page level with it rather than take its
+    """A pin steps aside from a control of the page level with it rather than take its
     presses. Were the controls read at their whole boxes, a body question's controls
     scrolled behind the pane's footer, where nobody can see or press them, would push
-    the footer heading's comment pin below the heading it stands beside."""
+    the footer heading's comment pin off the row of the group's Thread button it
+    stands beside."""
     page = open_page(
         browser,
         serve(
@@ -981,16 +982,17 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
         """() => {
           const hidden = document.querySelector('#body-choice .lf-compose-submit').getBoundingClientRect();
           const foot = document.querySelector('#ask-pane > footer').getBoundingClientRect();
+          const middle = (box) => (box.top + box.bottom) / 2;
           return {
             hiddenTop: hidden.top, footTop: foot.top,
-            heading: document.querySelector('#foot-ask > h3').getBoundingClientRect().top,
-            marker: document.querySelector('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
-              .getBoundingClientRect().top,
+            thread: middle(document.querySelector('#foot-ask .lf-group-comment').getBoundingClientRect()),
+            marker: middle(document.querySelector('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
+              .getBoundingClientRect()),
           };
         }"""
     )
     assert tops["hiddenTop"] > tops["footTop"], tops
-    assert tops["marker"] == pytest.approx(tops["heading"], abs=2), tops
+    assert tops["marker"] == pytest.approx(tops["thread"], abs=2), tops
 
 
 def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, serve):

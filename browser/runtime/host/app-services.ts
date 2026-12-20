@@ -4,7 +4,6 @@ import { Context } from "/vendor/effect-ui.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createThreadActions } from "../records/thread/actions.js";
-import type { Event } from "../../types/domain.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 
 type ThreadActionMethods = ReturnType<typeof createThreadActions>;
@@ -16,7 +15,6 @@ export class CommandDispatch extends Context.Service<
     dispatchWidget: DispatchMethods["dispatchWidget"];
     recordWidgetAction: DispatchMethods["recordWidgetAction"];
     takeBackWidgetAction: DispatchMethods["takeBackWidgetAction"];
-    takeBackInRegion: (region: string) => Promise<Event | null> | null;
   }>
 >()("leaf/CommandDispatch") {}
 

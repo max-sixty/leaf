@@ -372,7 +372,7 @@ test("lf-shot seats ThreadMark in its toolbar when live on the page", () => {
   const live = start();
   assert.deepEqual(
     Scene.children(live.view, ThreadMark).map(({ props: p }) => p),
-    [{ role: "symbol", class: "lf-shot-comment" }],
+    [{ class: "lf-shot-comment" }],
   );
 
   // Omitted inside an exhibit or in a thread message.

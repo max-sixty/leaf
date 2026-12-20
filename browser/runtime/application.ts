@@ -44,7 +44,7 @@
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
@@ -397,7 +397,7 @@ function createApplication({
   const undo = createUndo({
     post,
     openThread: openPageThread,
-    arrive: anchorTravel.arrive,
+    showElement: (target, intent) => threadDestinations.showElement(target, intent),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
 
@@ -758,9 +758,6 @@ function createApplication({
     onListActions,
     onMe: onListWalk.onMe,
     withdraw: undo.withdraw,
-    openThreadSubject: (id, options) =>
-      threadDestinations.openThreadSubject(id, options),
-    showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
     threadOpening: threadDestinations,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),
@@ -912,19 +909,7 @@ function createApplication({
     Layer.succeed(CommentBox, { ...responseSurface.box, react: reactions.reactOnBox }),
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     visualActionsLayer(responseSurface.commentOnTarget),
-    Layer.effect(
-      CommandDispatch,
-      Effect.gen(function* () {
-        const atoms = yield* AtomRegistry.AtomRegistry;
-        const read: AtomRead = (atom) => atoms.get(atom);
-        return {
-          dispatchWidget: commandDispatch.dispatchWidget,
-          recordWidgetAction: commandDispatch.recordWidgetAction,
-          takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
-          takeBackInRegion: (region) => undo.takeBackInRegion(read, region),
-        };
-      }),
-    ),
+    Layer.succeed(CommandDispatch, commandDispatch),
     walkOnMeLayer,
     goToLayer,
     pickerLayer,

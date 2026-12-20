@@ -428,7 +428,7 @@ export function seatRow(
   const pressed = blocking(pin.controls);
   const cornerHit = (seats         ) =>
     pin.controls.find((box) => overlaps(box, seats.home));
-  // Align a pin sliding left beside a corner control (such as a group's Undo/Comment bar)
+  // Align a pin sliding left beside a corner control (such as a group's Thread button)
   // to that control's vertical center, keeping its visible face inside the target's span.
   const alignedWith = (home     , hit                 , bounds     , span      ) => {
     const start = boundedHome(home, bounds);

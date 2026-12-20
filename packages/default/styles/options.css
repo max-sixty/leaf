@@ -481,6 +481,10 @@ lf-option > [part~="mark"]:focus-visible {
   lf-options:not([settled]):not(:where([data-lf-exhibit]) *) {
     display: grid;
     gap: var(--lf-cell-gap);
+    /* Rows as tall as their cells' content, read through min-content because the
+     * cells set a minimum height (`browser/browser-support.md`, "A grid item's height
+     * after its grid changes width, in Safari"). */
+    grid-auto-rows: minmax(min-content, auto);
     /* Add is one option line inside the same inset and edge as the option it becomes,
      * and Done one line at the aim's floor. */
     --lf-add-cell-height: calc(

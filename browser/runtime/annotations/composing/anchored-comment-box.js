@@ -87,7 +87,6 @@ import { emojiChoices, reactionsAt } from "../../state/thread/model.js";
 
 
 
-
 import {
   advertisesKeys,
   savedReadingSettled,
@@ -187,7 +186,7 @@ export function heldDrawings(get          ) {
 // whether Other responses stands open, with the choice it opens on, which the anchored
 // comment box sets (selection.js); the plane its target paints in, which the surface
 // sets. Its resting face and its reactions it derives from what their owners hold here
-// (`restingOn`, `reactionCommands`, `standingReactions`).
+// (`restingOn`, `standingReactions`), and offers reactions on a live page.
 export const boxSubject = createStateAtom
 
 
@@ -200,10 +199,6 @@ export const boxAnchor = (get          ) => get(boxSubject.atom).anchor;
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
 export const optionsOpen = createStateAtom                    (null);
-// The commands the page's reactions post and take back by, none on a page that posts
-// nothing, which the reactions hold from when they are made (reactions.js, `commands`):
-// the box offers reactions while they stand.
-export const reactionCommands = createStateAtom                         (null);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, which the anchored comment box keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
@@ -282,12 +277,12 @@ const standsOn = (anchor        ) => {
 const targetName = (get          , anchor        , about               ) =>
   inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");
 /** Other responses on the box's target, read through `get`: whether any stands, Suggest
- *  where the anchored comment box offers it or a reaction once the page offers them, and whether
- *  they would open now, which takes a target. */
+ *  where the anchored comment box offers it or a reaction on a live page, and whether they
+ *  would open now, which takes a target. */
 export const responseOffer = (get          ) => {
   const stands =
     get(suggestOffered.atom) ||
-    (get(reactionCommands.atom) !== null && reactionEmoji().length > 0);
+    (!offlineInteractive && reactionEmoji().length > 0);
   return { stands, opens: stands && boxAnchor(get) !== null };
 };
 /** The box's chips on `anchor`, read through `get`: every reaction the page offers, each
@@ -337,7 +332,7 @@ const BoxReading = Schema.Struct({
   // while they would open (`responseOffer`), and whether they stand open.
   trigger: Schema.Struct({ hidden: Schema.Boolean, disabled: Schema.Boolean }),
   optionsOpen: Schema.NullOr(OptionsOpen),
-  // The reactions, once the page offers them: each emoji, whether it stands on the
+  // The reactions, on a live page: each emoji, whether it stands on the
   // target, and what a press of it does now.
   reactions: Schema.NullOr(
     Schema.Struct({
@@ -420,15 +415,15 @@ const readBox = (get          )             => {
     suggest: { offered: get(suggestOffered.atom), suggesting: get(suggesting.atom) },
     trigger: { hidden: !offer.stands, disabled: !offer.opens },
     optionsOpen: get(optionsOpen.atom),
-    reactions: get(reactionCommands.atom)
-      ? {
+    reactions: offlineInteractive
+      ? null
+      : {
           does: !settled ? "pending" : available ? "runs" : "unavailable",
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
           })),
-        }
-      : null,
+        },
     raised: get(standingReactions) !== null,
     drawn: get(anchoredCommentBoxOpened.atom),
     field: {

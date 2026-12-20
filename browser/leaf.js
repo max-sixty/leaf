@@ -267,7 +267,7 @@ async function boot() {
       start,
       pageStartup({
         app,
-        initialDocument,
+        scripts: initialDocument.scripts,
         initialStateRead,
         recovery: recoverAnchoredCommentBox,
         layoutRead: annotationRenderer?.syncMarginContentLayout,

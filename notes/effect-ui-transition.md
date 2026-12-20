@@ -363,12 +363,13 @@ have landed. "Completed items" below lists the PRs.
        `afterPresentation` holds, which the stamp has released. Presentation is a fact
        (`readings/presentation.ts`, `presentedAtom`) comment notes read through `get`,
        and lf-toc measures through `afterPresentation`. The reactions are made with the
-       commands they post by (`reactions.ts`, `commands`), and the blanket answers are
-       rows a Layer holds (`records/questions/view.ts`, `bulkAnswers`). It deleted
-       `startFeed`'s `present` with its seven calls, the clock's retry and the return
-       presentations among them, boot's `startPage` and `presentPage`, `lf-presentation`
-       with its two dispatches and its listeners, the reader snapshot's hand-run build,
-       `buildReactBox` and `buildBulkAnswers`.
+       commands they post by (`reactions.ts`, `commands`), the comment box offers them on
+       a live page, and the blanket answers are rows a Layer holds
+       (`records/questions/view.ts`, `bulkAnswers`). It deleted `startFeed`'s `present`
+       with its seven calls, the clock's retry and the return presentations among them,
+       boot's `startPage` and `presentPage`, `lf-presentation` with its two dispatches
+       and its listeners, the reader snapshot's hand-run build, `buildReactBox` with the
+       `reactionCommands` atom, and `buildBulkAnswers`.
      - **G, only if an entry above gives it a form.** A seat holds its region a
        microtask past publishing its outputs, so its consumers' claims join it
        (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay

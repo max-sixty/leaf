@@ -841,8 +841,10 @@ export async function mountDocument<Provided = never>(
         },
       }).pipe(
         Effect.andThen(
+          // Emptied as it goes: the root's own closures share this function's scope, and
+          // would hold what the body held as parsed for as long as the page stands.
           Effect.sync(() => {
-            for (const node of parsed) node.remove();
+            for (const node of parsed.splice(0)) node.remove();
           }),
         ),
         Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),

@@ -91,6 +91,9 @@ import { ServerClient,                          } from "./transport/server-clien
 
 
 
+
+
+
 /** Report a startup that could not finish, through `serverClient` where boot has one:
  *  the page is its readable fallback from then on (prepaint.js). */
 export function reportStartupFailure(
@@ -134,7 +137,7 @@ const reporting = (report                          ) =>
 /** The page's startup, which the document's root builds once it has drawn the page. */
 export const pageStartup = ({
   app,
-  initialDocument,
+  scripts,
   initialStateRead,
   recovery,
   layoutRead,
@@ -268,7 +271,7 @@ export const pageStartup = ({
         serverClient.revealLayer();
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
-        yield* Effect.promise(() => runHeadScripts(initialDocument.scripts));
+        yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
         watchMediaImages();
@@ -314,29 +317,24 @@ export const pageStartup = ({
           yield* Effect.promise(() => whenApplicationPresented());
           if (startupFailed) return;
           markPagePresented();
-          // The reader's snapshot takes no geometry on the path that gives the reader
-          // the page.
-          if (!offlineInteractive)
-            yield* frameAfter.pipe(
-              Effect.andThen(Layer.build(readerLayer)),
-              Effect.ignore,
-              Effect.forkScoped,
-            );
           void arriving(() => whenArrived().then(landFragment));
-          if (offlineInteractive) {
+          // An export arrives with no entry's record to return to, and takes no reader's
+          // snapshot.
+          if (!restoration) {
             landFragment();
             void landArrival(async () => {});
             return;
           }
+          // The reader's snapshot takes no geometry on the path that gives the reader
+          // the page.
+          yield* frameAfter.pipe(
+            Effect.andThen(Layer.build(readerLayer)),
+            Effect.ignore,
+            Effect.forkScoped,
+          );
           overlay?.flushLayout();
           landFragment();
-          yield* Effect.promise(() =>
-            deferredArrival(
-              restoration
-                ? arrive(restoration, landArrival)
-                : landArrival(async () => {}),
-            ),
-          );
+          yield* Effect.promise(() => deferredArrival(arrive(restoration, landArrival)));
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
             notifications.notice(`Updated to ${runtime.currentLabel}`, {
               background: true,

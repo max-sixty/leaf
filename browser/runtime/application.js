@@ -800,9 +800,7 @@ function createApplication({
     returnToCovered: overlay?.returnToCovered,
     designModeActive: designMode.active,
     response: responseSurface,
-    commands: offlineInteractive
-      ? null
-      : { withdrawReaction: undo.withdraw, postReaction: post },
+    commands: { withdrawReaction: undo.withdraw, postReaction: post },
   });
   targets = createSelectMode({
     commentOnTarget: responseSurface.commentOnTarget,
@@ -971,8 +969,6 @@ function createApplication({
 
   return {
     layer,
-    post,
-    withdraw: undo.withdraw,
     overlay,
     threadDestinations,
     version,
@@ -980,7 +976,6 @@ function createApplication({
     anchorTravel,
     floatingPanel,
     responseSurface,
-    reactions,
     items,
     writingResume,
   };

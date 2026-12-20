@@ -1074,6 +1074,7 @@ ACTIONS_IN_FORCE = [
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
     ("ab-fleet", "launch", {"prompt": "Fit the baffles", "repo": "~/aviary"}, {}),
+    ("ab-fleet", "end", {"page_key": "aviary-baffles"}, {}),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",

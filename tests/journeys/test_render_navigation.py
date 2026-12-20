@@ -215,7 +215,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     expect(footer).to_contain_text("This revision asks two release-blocking questions")
 
     page.goto(live_url(newest))
-    rendered(page)
+    wait_until_ready(page)
     expect_showing(page, 2)
     expect(page.locator("#review-cache-auto")).to_have_attribute("selected", "")
     expect(page.locator("#review-billing-legacy")).to_have_attribute("selected", "")

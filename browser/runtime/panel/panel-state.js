@@ -1,5 +1,5 @@
 /* Compiled from panel-state.ts by build/typescript.mjs; edit that file. */ /* Pure UI state machine and document-scoped Effect Atom store for the floating panel
-   (`floating-panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
+   (`panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
    Owns the reactive panel UI state fields that both component gestures and external
@@ -440,7 +440,7 @@ export function createPanelStore(
   );
   // A composed trail standing for the views the last did keeps its identity, and its
   // routes' with it, which readers of the trail compare and the panel keys each list's
-  // place by (`trailAtom`; floating-panel.js, `places`, `focusThread`).
+  // place by (`trailAtom`; panel.js, `places`, `focusThread`).
   let lastTrail                        = EMPTY_TRAIL;
   const stable = (state              )               => {
     if (state.trail === lastTrail) return state;

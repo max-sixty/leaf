@@ -192,7 +192,7 @@ def press_scale(widget, name):
 
     The menu hangs from its trigger by CSS anchor positioning, which Chromium moves for
     a scroll only at the page's next rendering update. Below image tools near the
-    window's foot, the menu reaches into the root's foot padding (panel/floating-panel.js,
+    window's foot, the menu reaches into the root's foot padding (panel/panel.js,
     `followBox`), so Playwright's click scrolls the choice into view and then presses
     where the menu stood before that update. On a slower runner the update comes first,
     the press lands on the page, and the menu closes, as any press outside it does. So

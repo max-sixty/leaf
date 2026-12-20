@@ -1,4 +1,4 @@
-/* The On lists' controller for the floating panel (`floating-panel.js`), On Me and
+/* The On lists' controller for the floating panel (`panel.js`), On Me and
    On <agent>: owns the active list tab, On Me card seating and carried records, agent
    layout choice, plan/summary/item prop builders for `on-list-view.ts`, `m`-walk
    stand-in tracking, card open/fold height fitting, and emitted On-list events. */
@@ -262,7 +262,7 @@ const walkedStop = (get: AtomRead = readAtom) => {
 };
 
 export interface OnListControllerOptions {
-  // The panel's stage while its box stands (floating-panel.js, `bind`), else null.
+  // The panel's stage while its box stands (panel.js, `bind`), else null.
   stage: () => HTMLElement | null;
   onListActions: OnListActions;
   withdraw: Withdraw;
@@ -275,7 +275,7 @@ export interface OnListControllerOptions {
   // Tells the panel's view what happened, which lands the user in it (panel-view.js,
   // `PanelAct`).
   tell: (act: PanelAct) => void;
-  // How the act under way enters a list (floating-panel.js, `entering`).
+  // How the act under way enters a list (panel.js, `entering`).
   entering: () => PanelEntering;
   getOpenItem: (get?: AtomRead) => string | null;
   toggleOpenItem: (key: string) => void;
@@ -358,7 +358,7 @@ export function createOnListController({
     });
   };
   // On Me seats again what its list holds as the list changes, while the panel's box
-  // stands (floating-panel.js, `bind`).
+  // stands (panel.js, `bind`).
   const bind = () =>
     registry.subscribe(onListsAtom, () => {
       if (showingOnList?.() && getOnListTab() === "user") seatOnMe(onMeSeat.peek());

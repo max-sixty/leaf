@@ -1,5 +1,5 @@
 /* The version picker's commands and immutable presentation model, for the floating
- * panel's Versions list (panel/floating-panel.js), menu, field, keyboard controller,
+ * panel's Versions list (panel/panel.js), menu, field, keyboard controller,
  * and page controls (`versions`, `latest`).
  *
  * The picker paints its immutable reading from what it reads of the application's

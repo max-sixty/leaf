@@ -1,4 +1,4 @@
-/* Threads, a view of the floating panel (panel/floating-panel.js, `VIEWS`): unsent
+/* Threads, a view of the floating panel (panel/panel.js, `VIEWS`): unsent
    drafts under Drafts, open threads (or search matches) under Open / Matches, and
    settled threads folded under Resolved, with an empty line and a loading/offline
    footer where the inventory has not yet arrived.

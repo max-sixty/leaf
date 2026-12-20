@@ -1,4 +1,4 @@
-/* Compiled from on-list-view.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent>, the floating panel's On-list views (`panel/floating-panel.js`):
+/* Compiled from on-list-view.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent>, the floating panel's On-list views (`panel/panel.js`):
    On Me's open question cards grouped by place, kind or plan with Done folded at the
    foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
    Summary mode.

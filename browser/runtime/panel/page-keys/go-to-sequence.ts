@@ -49,7 +49,7 @@
    `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
    (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
    view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
-   panel/floating-panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
+   panel/panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
    focuses the panel's comment field, leaving any open view or standing mode.
    Completing one that opens a surface leaves the user in that surface, whose own Escape
    step is the way out of it — the same step for a surface the user already had, and

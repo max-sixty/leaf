@@ -1,4 +1,4 @@
-/* Versions, a view of the floating panel (panel/floating-panel.js, `VIEWS`). Where the
+/* Versions, a view of the floating panel (panel/panel.js, `VIEWS`). Where the
    agent's latest save failed its check, it says first what the check found, which the
    error points here to read (features/version-picker.js, `holdFailedSave`); then the versions
    the picker lists, each a press that travels there and says the note its stamp gave

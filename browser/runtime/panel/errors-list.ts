@@ -1,4 +1,4 @@
-/* The Errors list, a view of the floating panel (panel/floating-panel.js, `VIEWS`): the
+/* The Errors list, a view of the floating panel (panel/panel.js, `VIEWS`): the
    errors the user has met, newest first, each saying what failed and when, with the
    press that recovers from it where it has one, a press that copies it with its context
    where the browser can copy, and one that dismisses it, whose names carry the error,

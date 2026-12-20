@@ -1,4 +1,4 @@
-/* The floating panel's keys that stand outside its view (`floating-panel.ts`), and where
+/* The floating panel's keys that stand outside its view (`panel.ts`), and where
    it gives way to the page:
 
    - Escape's steps: search clear and close, menu back and close, an On item's fold, and
@@ -62,7 +62,7 @@ export function isLatestVersionOffered(reading: VersionsReading): boolean {
 }
 
 export interface PanelKeyboardControllerOptions {
-  // The panel's box while it stands (floating-panel.js, `bind`), else null.
+  // The panel's box while it stands (panel.js, `bind`), else null.
   box: () => Readonly<{ host: HTMLElement; opened: HTMLElement }> | null;
   focusLeaf: () => void;
   inPanel: (get: AtomRead) => boolean;
@@ -479,7 +479,7 @@ export function createPanelKeyboardController({
       giveWay(node);
     });
 
-  // The panel's keys and its giving way, while its box stands (floating-panel.js,
+  // The panel's keys and its giving way, while its box stands (panel.js,
   // `bind`), which go with the box.
   function bind() {
     const stops = [escapeStep(), pageRows(), giveWayAt()];

@@ -1,5 +1,5 @@
 /* Chrome thread presentation, thread handoff, and revision continuity for the floating
-   panel (`floating-panel.ts`):
+   panel (`panel.ts`):
 
    - Registers, while the panel's box stands (`bind`), as the page's primary thread
      presentation (`registerChromeThreadPresentation`), whose reader finds the open
@@ -76,7 +76,7 @@ export type PanelThreadNodes = Readonly<{
 }>;
 
 export interface PanelThreadControllerOptions {
-  // The panel's box while it stands (floating-panel.js, `bind`), else null.
+  // The panel's box while it stands (panel.js, `bind`), else null.
   box: () => PanelThreadNodes | null;
   replyOutlet: () => Element | null;
   threadActions: ThreadActions;
@@ -89,7 +89,7 @@ export interface PanelThreadControllerOptions {
   getTrail: () => readonly PanelRoute[];
   getOpening: () => Opening;
   // Opens a list, resolving with whether it stands once its arrival completes
-  // (floating-panel.js, `arrival`).
+  // (panel.js, `arrival`).
   open: (
     route: PanelRoute,
     options?: { replace?: boolean; reopen?: boolean; focus?: boolean },
@@ -98,10 +98,10 @@ export interface PanelThreadControllerOptions {
   // (records/thread/destination.js, `record`).
   record: (key: string) => void;
   // The thread the reading puts in the view arriving there, resolving with whether its
-  // view stood (floating-panel.js, `arrive`).
+  // view stood (panel.js, `arrive`).
   arrive: () => PromiseLike<boolean>;
   // A thread the panel's own act opens here, resolving as `arrive` does
-  // (floating-panel.js, `showThread`).
+  // (panel.js, `showThread`).
   showThread: (key: string, options?: { focus?: boolean }) => PromiseLike<boolean>;
   back: () => void;
   close: (options?: { handedOn?: boolean }) => void;
@@ -192,7 +192,7 @@ export function createPanelThreadController({
       lastChange,
     );
 
-  // The next thread is a fresh opening, as tall as what it holds (floating-panel.ts's
+  // The next thread is a fresh opening, as tall as what it holds (panel.ts's
   // header records why its Resolve doesn't stay under the pointer). The thread resolved
   // is found among the open ones by its key: the record the thread draws from need not
   // be the list's.
@@ -260,7 +260,7 @@ export function createPanelThreadController({
   // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
   // While the thread holds news, its Resolve and the field's words say the thread as
   // its view draws it, held news included, as a card's do, so the three change together
-  // when the user shows the news (floating-panel.js, `headProps`). Rejected: Resolve and
+  // when the user shows the news (panel.js, `headProps`). Rejected: Resolve and
   // the field saying the thread as it stands, which shows Reopen and "Reply to reopen"
   // beside a notice still holding the agent's Resolve.
   // The press holds the view's height and reads the messages drawn before the news shows,
@@ -297,7 +297,7 @@ export function createPanelThreadController({
   // Opening a thread in the view shows what the card the view draws holds back, as
   // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
   // the page's primary reader; a seat drawing the same thread keeps what it holds back.
-  // The view's arrival does this once it stands (floating-panel.js, `arrival`).
+  // The view's arrival does this once it stands (panel.js, `arrival`).
   function showOpened() {
     const id = presentation?.primary ? drawnThreadId(openView()) : null;
     if (id) showHeld(id, [PANEL]);
@@ -362,7 +362,7 @@ export function createPanelThreadController({
   };
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (floating-panel.js, `focusThread`), or on the thread a send starts
+  // its reply as a row's opening does (panel.js, `focusThread`), or on the thread a send starts
   // (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key: string,
@@ -414,7 +414,7 @@ export function createPanelThreadController({
   // editor in the field (a thread's reply for the page's comment, or back) is declined
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
-  // of the user's. It answers once what it shows has arrived (floating-panel.js,
+  // of the user's. It answers once what it shows has arrived (panel.js,
   // `arrival`): the thread's view, or Threads.
   const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }: { thread?: string | null }) {
@@ -561,7 +561,7 @@ export function createPanelThreadController({
   const takes = (get: AtomRead, key: string) =>
     !threadByKey(key, get(threadStateAtom))?.anchor || threadsInPanel(get);
 
-  // The view's work while the panel's box stands (floating-panel.js, `bind`), which goes
+  // The view's work while the panel's box stands (panel.js, `bind`), which goes
   // with the box: its head line declared its thread's own, where the panel's asks
   // stand, and the panel registered as the page's primary thread presentation, whose
   // reader names the panel's host as its owner.
@@ -617,7 +617,7 @@ export function createPanelThreadController({
       // placement, which ends once the page can draw it. The view shows the thread the
       // reading of where the open thread is drawn puts here (panel-state.js,
       // `createPanelStore`); asked to open it, the thread arrives in the view
-      // (floating-panel.js, `arrive`), and the user lands in it where the route takes
+      // (panel.js, `arrive`), and the user lands in it where the route takes
       // them once it is drawn (`request.part`): the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
       takes,

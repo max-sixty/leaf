@@ -56,7 +56,7 @@
  * in the revision the key was read in. A revision's handoff of page elements takes no
  * such place, since it names nothing the arriving revision must hold; the floating
  * panel's and the margin's handoffs of a thread view take a thread key whole
- * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
+ * (panel/panel.js, margin-projection.js, `captureCurrentLocation`).
  *
  * A control the margin draws for a page element is named by its row's key
  * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one

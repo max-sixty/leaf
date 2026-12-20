@@ -1,5 +1,5 @@
 /* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box container transitions, the Leaf icon's gestures, cover registration, and view-height holds for
-   the floating panel (`floating-panel.js`):
+   the floating panel (`panel.js`):
 
    - Container transitions (synchronized WAAPI `width`/`left` on the host,
      `createHeightTransition` on the card, and temporary flex stretch while
@@ -19,7 +19,7 @@
      `showNews`, `resolving`), so a landing after that draw scrolls the view at the
      height it holds. `syncRoom` is the one writer of a view's height.
 
-   The panel makes it as its box mounts and ends it as the box goes (floating-panel.js,
+   The panel makes it as its box mounts and ends it as the box goes (panel.js,
    `bind`): every listener, observer and declaration it makes goes with it (`release`). */
 import { afterSettling } from "../base/rendering.js";
 import { setScroll } from "../dom/arrivals.js";
@@ -647,7 +647,7 @@ export function createBoxMotionController({
   }
   let pressed                             = null;
   // The panel judges the press as each draw of the document's root commits
-  // (panel-host.js, `PanelFlush`): what a press changes draws in its own task, after its
+  // (panel.js, `PanelFlush`): what a press changes draws in its own task, after its
   // handlers, so the first draw after it is the press's. A press whose task draws
   // nothing goes in the task after it, as a press's record does (dom/press.js), so a
   // later draw, as news arriving, judges it only where that draw's task was already

@@ -1,5 +1,5 @@
 /* Pure UI state machine and document-scoped Effect Atom store for the floating panel
-   (`floating-panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
+   (`panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
    Owns the reactive panel UI state fields that both component gestures and external
@@ -326,7 +326,7 @@ export interface PanelStore {
   /** The state, without following it. */
   peek(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
-  /** The thread `thread` arrives in the view (floating-panel.js, `arrive`), a fresh
+  /** The thread `thread` arrives in the view (panel.js, `arrive`), a fresh
    *  opening of it unless the view already stands for it (`again`): the lists standing
    *  under it are the ones it stands over from now on, so its going takes them with it,
    *  and Expand stays as it stood where a view (`open`) stood as it arrived. */
@@ -440,7 +440,7 @@ export function createPanelStore(
   );
   // A composed trail standing for the views the last did keeps its identity, and its
   // routes' with it, which readers of the trail compare and the panel keys each list's
-  // place by (`trailAtom`; floating-panel.js, `places`, `focusThread`).
+  // place by (`trailAtom`; panel.js, `places`, `focusThread`).
   let lastTrail: readonly PanelRoute[] = EMPTY_TRAIL;
   const stable = (state: PanelUiState): PanelUiState => {
     if (state.trail === lastTrail) return state;

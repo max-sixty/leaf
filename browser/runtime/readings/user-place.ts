@@ -124,7 +124,7 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
 // waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the On Me
-// card the `m` walk rings for the stop it reached (panel/floating-panel.js). The first rule
+// card the `m` walk rings for the stop it reached (panel/panel.js). The first rule
 // matching the node that names a box decides.
 const standing: [string, (node: Element) => Element | null][] = [];
 export function standsAt(selector: string, at: (node: Element) => Element | null) {

@@ -1,4 +1,4 @@
-/* Compiled from threads-controller.ts by build/typescript.mjs; edit that file. */ /* Threads and Drafts list controller for the floating panel (`floating-panel.js`):
+/* Compiled from threads-controller.ts by build/typescript.mjs; edit that file. */ /* Threads and Drafts list controller for the floating panel (`panel.js`):
    builds declarative props for `threads-list.ts` and `panel-view.ts` (`joinedNoticeProps`),
    tracks standing rows so arriving news holds still behind the notice until a press
    releases them (`settle`), and handles emitted thread/draft/fold events. */
@@ -336,7 +336,7 @@ export function createThreadsController({
     };
   }
 
-  function threadsProps(get           = readAtom)                   {
+  function threadsProps(get           = readAtom) {
     const { rows, searched } = threadsListing(get);
     const drafts = draftsListing(get).rows.map((draft) => ({
       key: draft.key,
@@ -381,7 +381,7 @@ export function createThreadsController({
       resolvedOpen,
       searched,
       phase: phase === "ready" ? "ready" : phase === "offline" ? "offline" : "loading",
-    };
+    }         ;
   }
 
   function heardThreads(event                   ) {

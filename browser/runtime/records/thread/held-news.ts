@@ -129,7 +129,7 @@
    box and scrolling the transcript, which scrolls Resolve away; and holding all news while it is open, which stops
    progress showing live where the user watches it. A presentation that makes room for
    the agent's answer to the user's last turn itself shows that answer at once, as the
-   floating panel's thread view does (the user's decision, panel/floating-panel.js):
+   floating panel's thread view does (the user's decision, panel/panel.js):
    held, the reply the user waits for stands unseen behind a small notice in their own
    message's head row.
 

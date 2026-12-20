@@ -769,7 +769,7 @@ const drawPlainElement = (
 
 /** Leaf's icon on an exported page, which has no panel for it to open: the authored
  *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
- *  of the panel's icon (panel/panel-host.js, `panelFeatures`). */
+ *  of the panel's icon (panel/panel.js, `panelFeatures`). */
 const HiddenLeafIcon = Html.component({
   name: "leaf/HiddenLeafIcon",
   props: LeafIconFeature.props,

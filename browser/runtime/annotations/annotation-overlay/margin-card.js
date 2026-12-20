@@ -76,7 +76,7 @@
    the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
    pointer resting on Resolve or a message's control is not where the user is, so that
    news may carry the control from under it, as the floating panel's growth does
-   (panel/floating-panel.js, the user's choice).
+   (panel/panel.js, the user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI

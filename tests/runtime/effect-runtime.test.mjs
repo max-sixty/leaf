@@ -37,8 +37,8 @@ import {
   readPageControls,
   registerPageControl,
 } from "/runtime/base/page-controls.js";
-import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
-import { FloatingPanel, panelFeatures } from "/runtime/panel/panel-host.js";
+import { createPanel } from "/runtime/panel/panel.js";
+import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
@@ -289,13 +289,11 @@ const withLayoutRest = (t, layout) => {
   return set;
 };
 
-// A floating panel's controller over a page with no thread, list or search of its own,
+// A floating panel over a page with no thread, list or search of its own,
 // registering as the page's primary thread presentation through `register`, which
 // returns what unregisters it.
 const floatingPanel = (register = () => () => {}) =>
-  createFloatingPanel({
-    pageSearchOpen: () => false,
-    searchPageText: () => {},
+  createPanel({
     threadActions: {},
     registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
     onListActions: { open: () => Promise.resolve(false) },
@@ -327,9 +325,9 @@ const floatingPanel = (register = () => () => {}) =>
     messageCommands: {},
   });
 
-// The panel as the document's root draws it: the Feature the application makes from
-// the panel's controller (panel-host.js, `panelFeatures`), in its slot.
-const panelRoot = (drawing) =>
+// The panel as the document's root draws it: the panel's Feature (panel.js,
+// `features`), in its slot.
+const panelRoot = (panel) =>
   Html.component({
     name: "TestPanelRoot",
     props: Schema.Struct({}),
@@ -344,7 +342,7 @@ const panelRoot = (drawing) =>
           FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
         ),
     })
-    .pipe(Component.provide(panelFeatures(drawing).panel));
+    .pipe(Component.provide(panel.features.panel));
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
   withLayoutRest(t, "column");
@@ -359,11 +357,10 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   });
 
   const panel = floatingPanel();
-  // The document's root draws the panel from its controller (panel-host.js); a chrome
-  // root stands for it here.
+  // The document's root draws the panel (panel.js); a chrome root stands for it here.
   const container = document.createElement("div");
   document.body.append(container);
-  const view = mountChrome(panelRoot(panel.drawing), container, Atom.make({}));
+  const view = mountChrome(panelRoot(panel), container, Atom.make({}));
   t.after(() => {
     view.close();
     container.remove();
@@ -380,7 +377,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
 });
 
 // The panel's work on its box binds as the document's root draws the box and goes with
-// it (panel-host.js, `PanelHost`): the panel stands as the page's primary thread
+// it (panel.js, `PanelHost`): the panel stands as the page's primary thread
 // presentation while its box stands, and a box drawn again binds again.
 test("the floating panel's work on its box lives as long as the box", async (t) => {
   let standing = 0;
@@ -391,7 +388,7 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
   const container = document.createElement("div");
   document.body.append(container);
   t.after(() => container.remove());
-  const draw = () => mountChrome(panelRoot(panel.drawing), container, Atom.make({}));
+  const draw = () => mountChrome(panelRoot(panel), container, Atom.make({}));
   const first = draw();
   assert.equal(standing, 1);
   first.close();

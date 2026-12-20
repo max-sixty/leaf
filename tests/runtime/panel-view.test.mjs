@@ -2,7 +2,7 @@
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
-   draws search, and what each interaction emits back to `floating-panel.js`. */
+   draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
@@ -37,8 +37,8 @@ import {
   panelWalkModel,
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
-import { FloatingPanel, panelFeatures } from "/runtime/panel/panel-host.js";
 import {
+  askPageSearch,
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
@@ -50,7 +50,7 @@ import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
-// The panel's view as its host draws it, told nothing from outside it (panel-host.js,
+// The panel's view as its host draws it, told nothing from outside it (panel.js,
 // `PanelActs`).
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
 const PanelViewHere = (atom) =>
@@ -1763,41 +1763,21 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   }
 });
 
-// What happened outside the view reaches the views hearing as it happens, once: the
-// view it reaches lands the user as it says, and a view drawn again after it, as one
-// drawn again before the first heard it, lands no one (panel-view.js, `PanelActs`).
-test("an act told to the panel's view lands once, and a view drawn again lands no one", async () => {
+// The page's search asked for reaches the views hearing as it is asked, once: the view
+// it reaches lands the user in its field, and a view drawn again after it, as one drawn
+// again before the first heard it, lands no one (select-mode.js, `pageSearchAsked`).
+test("the page's search asked for lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const props = createStateAtom(
     baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
   );
-  // The panel's publishing, as floating-panel.js builds it.
-  let acts = null;
-  const tell = (act) => {
-    if (acts) PubSub.publishUnsafe(acts, act);
-  };
-  const view = Component.provide(
-    FloatingPanelView(share(props.atom)),
-    Layer.effect(
-      PanelActs,
-      Effect.gen(function* () {
-        const hub = yield* PubSub.unbounded();
-        acts = hub;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            if (acts === hub) acts = null;
-          }).pipe(Effect.andThen(PubSub.shutdown(hub))),
-        );
-        return PanelActs.of({ acts: Stream.fromPubSub(hub) });
-      }),
-    ),
-  );
+  const view = PanelViewHere(props.atom);
   let root = mountChrome(view, host, Atom.map(props.atom, landing));
   try {
     await settled();
     const search = () => host.querySelector("input.lf-fp-search");
-    tell(PanelAct.PageSearchAsked());
+    askPageSearch();
     await settled();
     assert.equal(document.activeElement, search());
     search()?.blur();
@@ -1805,8 +1785,8 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     root = mountChrome(view, host, Atom.map(props.atom, landing));
     await settled();
     assert.notEqual(document.activeElement, search());
-    // Told as one view goes and another draws, it reaches neither.
-    tell(PanelAct.PageSearchAsked());
+    // Asked as one view goes and another draws, it reaches neither.
+    askPageSearch();
     root.close();
     root = mountChrome(view, host, Atom.map(props.atom, landing));
     await settled();
@@ -1817,11 +1797,10 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
   }
 });
 
-// A press of Threads' notice settles the list through the panel's host alone
-// (panel-host.js, `SettleThreads`), and the view lands on the first row the notice named
-// once the draw that shows it has committed, at every join: from the notice the keyboard
-// stands on, then from the row the first landing left the user on, with a controller
-// that only settles the list behind the host.
+// A press of Threads' notice settles the list through the view's `SettleThreads`
+// alone (panel.js), and the view lands on the first row the notice named once the draw
+// that shows it has committed, at every join: from the notice the keyboard stands on,
+// then from the row the first landing left the user on.
 test("each press of Threads' notice settles the list through the panel's host and lands on the row it named", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1841,41 +1820,23 @@ test("each press of Threads' notice settles the list through the panel's host an
     });
   const props = createStateAtom(propsOf());
   const settles = [];
-  const { panel } = panelFeatures({
-    props: props.atom,
-    bind: () => () => {},
-    before: () => {},
-    after: () => {},
-    heard: () => {},
-    settleThreads: (inResolved) => {
-      settles.push(inResolved);
-      listed = [...held, ...listed];
-      held = [];
-      props.set(propsOf());
-    },
-    thread: {
-      drawn: () => undefined,
-      resolving: () => ({ node: null, landing: null }),
-    },
-    acts: Stream.never,
-  });
-  // The panel in its slot, as the document's root draws it.
-  const PanelRoot = Html.component({
-    name: "TestPanelRoot",
-    props: Schema.Struct({}),
-    model: Schema.Null,
-    message: Schema.Never,
-  })
-    .make({
-      init: () => null,
-      update: ($) => $,
-      view: (h) =>
-        h.div.children(
-          FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
+  const view = Component.provide(
+    FloatingPanelView(share(props.atom)),
+    Layer.mergeAll(
+      Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+      SettleThreads.toLayer(
+        Effect.succeed(({ inResolved }) =>
+          Effect.sync(() => {
+            settles.push(inResolved);
+            listed = [...held, ...listed];
+            held = [];
+            props.set(propsOf());
+          }),
         ),
-    })
-    .pipe(Component.provide(panel));
-  const root = mountChrome(PanelRoot, host, Atom.make({}));
+      ),
+    ),
+  );
+  const root = mountChrome(view, host, Atom.map(props.atom, landing));
   const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
   try {

@@ -23,7 +23,7 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces, retiring the mutable `mountChrome` roots (`floating-panel.ts`;
+  chrome surfaces, retiring the mutable `mountChrome` roots (`panel.ts`;
   1a retired `input.ts`'s two, 1b `margin-card.ts`'s). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
@@ -327,11 +327,11 @@ have landed. "Completed items" below lists the PRs.
        service the application provides from the controller it made: the response
        surface's, Select mode's, the On Me walk's, Go-to's and the reactions'; the
        panel and Leaf's icon are Features the application makes from the panel's
-       controller (`panel/panel-host.ts`, `panelFeatures`). A port a lower module
+       controller (`panel/panel.ts`, `panelFeatures`). A port a lower module
        names, such as `CommandHintsHost`, the application fills from the controllers
        themselves. A Layer built before the root mounts hears no flush
        (`effect/src/ui/internal/flushes.ts`), so work on what a view draws binds where
-       the view mounts: the panel's box (`floating-panel.ts`, `bind`; `PanelHost`) and
+       the view mounts: the panel's box (`panel.ts`, `bind`; `PanelHost`) and
        the margin's layout (`margin-rail.ts`, `RailMount`). The keys Leaf hears in
        capture are the root's own, after the readers of the user's inputs
        (`document-root.ts`, `rootLayers`). The controllers' build-time cycles stay as
@@ -460,7 +460,7 @@ have landed. "Completed items" below lists the PRs.
   - **An owner's keep: done (#10380).** An owner keeps a session in its own scope
     (`records/editor-sessions.ts`, `keep`): the comment surface keeps the comment's for
     the root's life (`annotations/composing/surface.ts`, `layer`), and the floating
-    panel the page draft's (`panel/panel-host.ts`, `panelFeatures`). _Case:_ undo
+    panel the page draft's (`panel/panel.ts`, `panelFeatures`). _Case:_ undo
     and dictation in a draft survive the box moving; uploads keep their owner.
   - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
     placement follows the page moving under it only through `inkAtom`, which reads
@@ -512,7 +512,7 @@ have landed. "Completed items" below lists the PRs.
     pressed, so nothing invalidates them as rows move or near the window
     (`annotations/annotation-overlay/margin-roving.ts`).
   - **The panel's props pointer: done (#10427).** The panel's view, Leaf's icon and the
-    panel's flush are made from the controller's own props atom (`panel/panel-host.ts`,
+    panel's flush are made from the controller's own props atom (`panel/panel.ts`,
     `panelFeatures`), and the panel is a Feature the root draws in its slot
     (`FloatingPanel`, `document-root.ts`), which the entry module provides with the
     application's Layer, as it does the margin's chrome (`leaf.ts`). Like the margin's

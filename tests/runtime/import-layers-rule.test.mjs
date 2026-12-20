@@ -50,7 +50,7 @@ test("a module names its own layer, the layers below it and what stands outside 
   ])
     assert.equal(reports(code), 0, code);
   // An entry point names any layer, and the bottom layer only itself.
-  assert.equal(reports('import "./panel/floating-panel.js";', "widget-api.js"), 0);
+  assert.equal(reports('import "./panel/panel.js";', "widget-api.js"), 0);
   assert.equal(
     reports('import { inChrome } from "./ui-marks.js";', "base/voice.js"),
     0,

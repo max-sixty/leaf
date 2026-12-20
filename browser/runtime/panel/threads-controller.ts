@@ -1,4 +1,4 @@
-/* Threads and Drafts list controller for the floating panel (`floating-panel.js`):
+/* Threads and Drafts list controller for the floating panel (`panel.js`):
    builds declarative props for `threads-list.ts` and `panel-view.ts` (`joinedNoticeProps`),
    tracks standing rows so arriving news holds still behind the notice until a press
    releases them (`settle`), and handles emitted thread/draft/fold events. */

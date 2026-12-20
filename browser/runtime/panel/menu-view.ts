@@ -1,5 +1,5 @@
 /* The Leaf menu, its search matches, and its group subviews (Navigate, Annotations),
-   a view of the floating panel (panel/floating-panel.js, `VIEWS`).
+   a view of the floating panel (panel/panel.js, `VIEWS`).
 
    A stateless Effect UI view (`menuView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`), whose head is a component of its own (`MenuStatus`), since it

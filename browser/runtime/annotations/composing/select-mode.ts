@@ -28,7 +28,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, listenEvents } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
 import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
@@ -157,9 +157,6 @@ type SelectModeOptions = {
   updateBox: () => unknown;
   readTargets: () => PickerTarget[];
   armChanged: () => unknown;
-  searchPanel: {
-    present: () => unknown;
-  };
 };
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
@@ -210,7 +207,21 @@ export const PickerHints = hintChips(
 
 const canChoose = (get: AtomRead) => anchoringIsReady(get);
 
-const pageSearchOpen = (get: AtomRead) => pickerShows(get) === "search";
+/** Whether the page's search stands, which takes the floating panel's field
+ *  (panel/panel-view.js). */
+export const pageSearchOpen = (get: AtomRead) => pickerShows(get) === "search";
+// The page's search asked for, each time it is asked for, standing or not, which the
+// floating panel's view hears to take its field afresh, its words cleared, and land the
+// user in it once the page's name and prompt are drawn, so a reader hearing the focus
+// event learns which search opened (panel/panel-view.js, `SearchAsked`).
+const searchAsks = new Set<(asked: null) => void>();
+export const pageSearchAsked = listenEvents<null>((ask) => {
+  searchAsks.add(ask);
+  return () => searchAsks.delete(ask);
+});
+export const askPageSearch = () => {
+  for (const ask of searchAsks) ask(null);
+};
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -510,6 +521,11 @@ const PickerScopes = UiAtom.share(pickerScopes, { name: "PickerScopes" });
 export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
   args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 }) {}
+/** The words the page's search finds, as the panel's field takes them while the search
+ *  stands (panel/panel-view.js). */
+export class SearchPage extends Command.Service<SearchPage>()("leaf/SearchPage", {
+  args: { value: Schema.String },
+}) {}
 /** Select mode and the page search, as the application makes them with the chrome's
  *  other controllers, which the Layers that reach them require. */
 export class SelectMode extends Context.Service<
@@ -530,6 +546,11 @@ export const pickerLayer = Layer.mergeAll(
       return ({ command, binding }) =>
         Effect.sync(() => picker.pressRow(command, binding, say));
     }),
+  ),
+  SearchPage.toLayer(
+    Effect.map(SelectMode, (picker) => ({ value }: { value: string }) =>
+      Effect.sync(() => picker.search(value)),
+    ),
   ),
 );
 /** The search's marks (`searchMarks`), and the open search finding its matches again as
@@ -600,7 +621,6 @@ export function createSelectMode({
   updateBox,
   readTargets,
   armChanged,
-  searchPanel,
 }: SelectModeOptions) {
   // The page's reading `matches` were found in, which a change to the page's words
   // replaces (`pageText`).
@@ -767,7 +787,6 @@ export function createSelectMode({
     pickerMode.set(
       on ? { shows: "hints", leaving: null } : { ...pickerMode.peek(), shows: "hints" },
     );
-    searchPanel.present();
     if (on) {
       hints.arm((found) =>
         getService(Notifications).announce(
@@ -796,8 +815,8 @@ export function createSelectMode({
     pending.peek() !== null && direction < 0 && at === 0;
   function setPageSearch(on: boolean) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
-    searchPanel.present();
     if (on) {
+      askPageSearch();
       publishSearch();
       getService(Notifications).announce("Search the page.");
     } else {
@@ -1407,7 +1426,6 @@ export function createSelectMode({
     pageChanged,
     measureHints: hints.measure,
     selectModeOpen,
-    pageSearchOpen,
     search,
     closeSelectMode,
     layer,

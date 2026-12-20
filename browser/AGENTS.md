@@ -93,7 +93,7 @@ header lists what it credits.
   typing may expand a text field without moving it.
 - **Place a box's controls on the edge the box keeps fixed as its content changes**, or
   keep the box's size fixed while those controls act; each box's header specifies that
-  edge (`panel/floating-panel.js`, **Opened**;
+  edge (`panel/panel.js`, **Opened**;
   `annotations/annotation-overlay/margin-card.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.

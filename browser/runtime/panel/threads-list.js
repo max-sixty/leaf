@@ -1,4 +1,4 @@
-/* Compiled from threads-list.ts by build/typescript.mjs; edit that file. */ /* Threads, a view of the floating panel (panel/floating-panel.js, `VIEWS`): unsent
+/* Compiled from threads-list.ts by build/typescript.mjs; edit that file. */ /* Threads, a view of the floating panel (panel/panel.js, `VIEWS`): unsent
    drafts under Drafts, open threads (or search matches) under Open / Matches, and
    settled threads folded under Resolved, with an empty line and a loading/offline
    footer where the inventory has not yet arrived.
@@ -13,12 +13,11 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
+import { drawInline, inlineText,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
-  AgeProps,
   BandedGroups,
   holdsSearch,
   keepsFocus,
@@ -26,49 +25,11 @@ import {
   optionAttrs,
   PanelAge,
   PanelRowRef,
-  SaidPart,
 } from "./panel-helpers.js";
 
-const DraftRowProps = Schema.Struct({
-  key: Schema.String,
-  context: Schema.String,
-  said: InlineSchema,
-  about: InlineSchema,
-  gone: Schema.Boolean,
-  kind: Schema.String,
-});
 
 
-const ThreadHeadingProps = Schema.Struct({
-  pending: Schema.Boolean,
-  name: InlineSchema,
-  titled: Schema.Boolean,
-});
 
-const ThreadRowProps = Schema.Struct({
-  key: Schema.String,
-  heading: ThreadHeadingProps,
-  unread: Schema.Boolean,
-  resolved: Schema.Boolean,
-  userTurn: Schema.Boolean,
-  status: Schema.NullOr(SaidPart),
-  // How old the status is, beside it: when the thread was resolved, or since when the
-  // agent's On it has stood (`workflow.workflowSince`).
-  age: Schema.NullOr(AgeProps),
-});
-
-
-export const ThreadsListProps = Schema.Struct({
-  drafts: Schema.Array(DraftRowProps),
-  open: Schema.Array(ThreadRowProps),
-  openCount: Schema.Number,
-  resolved: Schema.Array(ThreadRowProps),
-  hasResolved: Schema.Boolean,
-  resolvedCount: Schema.Number,
-  resolvedOpen: Schema.Boolean,
-  searched: Schema.Boolean,
-  phase: Schema.Literals(["loading", "ready", "offline"]),
-});
 
 
 export const ThreadsListEvents = UiSchema.TaggedEnum({

@@ -41,7 +41,7 @@
    user to the view they had left. Where the record says
    the floating panel showed a list, the list comes back as the user left it: On on
    its tab, read to where they had read it, standing on the row the record names, the
-   one the user left by, else the row of the thread put away (panel/floating-panel.js,
+   one the user left by, else the row of the thread put away (panel/panel.js,
    `putThreadAway`), so Back from a thread opened from Threads returns to Threads on
    its row though a reload has forgotten the panel's views since, or Escape put the
    thread away first.

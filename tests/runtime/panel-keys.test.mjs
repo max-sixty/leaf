@@ -90,7 +90,7 @@ async function panel(props) {
   document.body.append(host);
   const state = createStateAtom(props);
   const emitted = /** @type {any[]} */ ([]);
-  // Told nothing from outside the view (panel-host.js, `PanelActs`).
+  // Told nothing from outside the view (panel.js, `PanelActs`).
   const view = Component.provide(
     FloatingPanelView(UiAtom.share(state.atom, { name: "FloatingPanel.props" })),
     Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),

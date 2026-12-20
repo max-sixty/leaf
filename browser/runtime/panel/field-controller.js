@@ -1,5 +1,5 @@
 /* Compiled from field-controller.ts by build/typescript.mjs; edit that file. */ /* Field reading, editors, and field-end presses for the floating panel
-   (`floating-panel.js`): what the panel's two comment boxes say and do, the page's own
+   (`panel.js`): what the panel's two comment boxes say and do, the page's own
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
@@ -847,7 +847,7 @@ export function createFieldController({
       ? selectedWords.peek()
       : null;
 
-  // The field's work while the panel's box stands (floating-panel.js, `bind`), which
+  // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
   function bind(at                                           ) {
     const { field } = at;

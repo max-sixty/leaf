@@ -1,5 +1,5 @@
 /* Field reading, editors, and field-end presses for the floating panel
-   (`floating-panel.js`): what the panel's two comment boxes say and do, the page's own
+   (`panel.js`): what the panel's two comment boxes say and do, the page's own
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
@@ -247,7 +247,7 @@ const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export interface FieldControllerOptions {
-  // The panel's host while its box stands (floating-panel.js, `bind`), else null.
+  // The panel's host while its box stands (panel.js, `bind`), else null.
   host: () => HTMLElement | null;
   threadActions: ThreadActions;
   observeFeedback: ObserveFeedbackFn;
@@ -847,7 +847,7 @@ export function createFieldController({
       ? selectedWords.peek()
       : null;
 
-  // The field's work while the panel's box stands (floating-panel.js, `bind`), which
+  // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
   function bind(at: { host: HTMLElement; field: HTMLElement }) {
     const { field } = at;

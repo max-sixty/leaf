@@ -1,5 +1,5 @@
 /* Compiled from menu-controller.ts by build/typescript.mjs; edit that file. */ /* Menu, group, Versions, and Errors view controllers for the floating panel
-   (`floating-panel.js`): builds declarative props for `menu-view.ts`,
+   (`panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -365,7 +365,7 @@ export function createMenuController({
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
   // revision shown.
-  function versionsProps(get           = readAtom)                    {
+  function versionsProps(get           = readAtom) {
     const { rows, picker, selection, latest } = get(versionsAtom);
     return {
       failed: latest.failed
@@ -404,10 +404,7 @@ export function createMenuController({
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
   // as (page-about.js).
-  function errorsProps(
-    { errors }                    ,
-    get           = readAtom,
-  )                  {
+  function errorsProps({ errors }                    , get           = readAtom) {
     const live = new Set(get(errorsAtom).map((error) => error.id));
     const rows = errors.map((error) => ({
       id: error.id,

@@ -138,7 +138,7 @@ const headLine = (scroller: Element) =>
 // lines come back where they stood though turns above them grew, folded or arrived
 // since. History keeps it for each entry (records/history.js), the panel's
 // hold of where the user stepped in from, and a revision's handoff of the panel's view
-// (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
+// (panel/panel.js, `captureCurrentLocation`). A card holding its transcript through
 // one placement keeps the offset it reads and writes within that fit instead
 // (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held: Element): ThreadReading | null {

@@ -1,5 +1,5 @@
 /* Menu, group, Versions, and Errors view controllers for the floating panel
-   (`floating-panel.js`): builds declarative props for `menu-view.ts`,
+   (`panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";

@@ -167,7 +167,7 @@ const sourceAtom = Atom.family((key        ) =>
 );
 /** What the floating panel's card draws of the thread `key` names, held news included,
  *  else the thread as it stands, as the card draws it before it first measures; the
- *  panel's head line reads it (floating-panel.ts, `headProps`). */
+ *  panel's head line reads it (panel.ts, `headProps`). */
 export const panelDrawnAtom = Atom.family((key        ) =>
   Atom.make((get)                     => {
     const reading = get(threadReadingAtom(key));

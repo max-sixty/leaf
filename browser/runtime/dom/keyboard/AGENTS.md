@@ -152,7 +152,7 @@ and tapping it dispatches the command by its address just as pressing the shortc
 Scoped actions already have controls beside the content they act on, so their command
 rows omit `touch`. For the innermost active mode (`mode`, such as Draw mode or page
 search), the floating panel shows its exit action as the `✕` button
-(`panel/floating-panel.ts`). Touch screens have no hover, so tooltips are unreachable by
+(`panel/panel.ts`). Touch screens have no hover, so tooltips are unreachable by
 touch; information a task needs must appear on the page (`browser/AGENTS.md`, "Pointing
 reads; pressing acts").
 

@@ -725,7 +725,7 @@ export function createVersionController({
   patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
-  // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
+  // Whether the chrome's Versions stands open (panel/panel.js, `doors`).
   versionsShown,
 }
 

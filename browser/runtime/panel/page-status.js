@@ -1,4 +1,4 @@
-/* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, presented by the floating panel (floating-panel.js).
+/* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, presented by the floating panel (panel.js).
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
  * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It

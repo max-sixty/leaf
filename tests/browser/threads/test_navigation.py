@@ -177,7 +177,7 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
         left_by = page.locator(".lf-fp-head .lf-fp-on-page")
         left_by.click()
         # A press lands on the card's thread, its reply holding no words
-        # (panel/floating-panel.js, `movedPart`).
+        # (panel/panel.js, `movedPart`).
         destination = page.locator(
             f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
         )

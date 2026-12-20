@@ -11,7 +11,7 @@
  * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). Walk pips sit before these
  * words and leave the status readable (records/walk-position.ts). A mode such as Draw
- * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
+ * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
  *
  * What stands before a reading's words (`lead`) is where the user stands ("standing";

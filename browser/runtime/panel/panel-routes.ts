@@ -1,5 +1,5 @@
 /* Shared route types, opening-record state, view constants, and thread lookup helpers
-   for the floating panel and its controllers (`floating-panel.ts`,
+   for the floating panel and its controllers (`panel.ts`,
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
@@ -143,7 +143,7 @@ export const threadTitle = (key: string, state: ThreadState) => {
 export interface Opening {
   id: string;
   drawn: boolean;
-  // Whether a thread's arrival in the view has run (floating-panel.js, `arrive`), and
+  // Whether a thread's arrival in the view has run (panel.js, `arrive`), and
   // whether its reader has landed the user in it once its card drew it
   // (panel-thread-controller.js, `drawn`).
   arrived: boolean;
@@ -155,7 +155,7 @@ export interface Opening {
   writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
-  // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
+  // (panel.js, `getOpening`): what waits on the view to be drawn waits on
   // this, and finds the opening replaced where it never drew.
   shown: Promise<void>;
   markShown: () => void;

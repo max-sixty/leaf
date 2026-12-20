@@ -1,11 +1,11 @@
-/* The floating panel's view (panel/floating-panel.js), which the document's root draws
-   (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
+/* The floating panel's view (panel/panel.js), which the document's root draws
+   (`FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and Threads' held-news notice inline as plain view functions.
 
-   `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
+   `panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, derives one reactive props atom (`panelProps`), and handles the
    domain events this view emits. This component owns the view-local key scopes (on host,
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
@@ -44,6 +44,7 @@ import {
   Command,
   Component,
   Effect,
+  Feature,
   Equal,
   Html,
   HtmlCommand,
@@ -60,6 +61,7 @@ import {
 import { Context } from "/vendor/effect-ui.js";
 import type { View, UiAtom } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
+import { leafSays } from "../base/voice.js";
 import { asSearchField } from "../dom/control-labels.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
@@ -111,7 +113,12 @@ import {
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
-import { PressPicker, SearchSteps } from "../annotations/composing/select-mode.js";
+import {
+  pageSearchAsked,
+  PressPicker,
+  SearchPage,
+  SearchSteps,
+} from "../annotations/composing/select-mode.js";
 import { ErrorsListEvents, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, menuView, menuWalkStops } from "./menu-view.js";
 import {
@@ -308,9 +315,33 @@ const PanelFieldProps = Schema.Struct({
 });
 export type PanelFieldProps = typeof PanelFieldProps.Type;
 
-type FloatingPanelProps = import("effect/reactivity").Atom.Type<
-  import("./panel-host.js").PanelDrawing["props"]
+type FloatingPanelProps = ReturnType<
+  import("./panel.js").PanelDrawing["read"]
 >;
+
+// What the status says before the page has one (page-status.js, `statusEntryAtom`).
+export const CONNECTING = {
+  tone: "",
+  summary: "Connecting…",
+  summaryParts: [leafSays("Connecting…")],
+  explanation: "Connecting…",
+  explanationParts: [leafSays("Connecting…")],
+  adds: "",
+  addsParts: [],
+  asks: false,
+};
+export const SEARCH_PROMPTS = Object.freeze({
+  menu: "Find a row, thread or version…",
+  threads: "Find a thread or message…",
+  page: "Find text…",
+});
+/** The floating panel, which the document's root draws in the chrome's slot for it
+ *  (document-root.ts, `ChromeRoot`) and the application provides (panel.js,
+ *  `features`). */
+export class FloatingPanel extends Feature.Service<FloatingPanel>()(
+  "leaf/FloatingPanel",
+  { props: Schema.Struct({}) },
+) {}
 
 export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedBack: {},
@@ -390,9 +421,7 @@ type FloatingPanelModel = typeof FloatingPanelModel.Type;
 /** What happened outside the panel's view that lands the user in it, as the panel
  *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); the page's search asked for, which
- *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
- *  open card folded back to its line (`ItemFolded`); an own task's row opened in On
+ *  history names, as the user left it (`PutAway`); On's open card folded back to its line (`ItemFolded`); an own task's row opened in On
  *  <agent> (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
@@ -403,7 +432,6 @@ export const PanelAct = UiSchema.TaggedEnum({
     scroll: Schema.NullOr(Schema.Number),
     coarse: Schema.Boolean,
   },
-  PageSearchAsked: {},
   ItemFolded: { key: Schema.String },
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
@@ -454,6 +482,9 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Missed: {},
   // Something outside the view happened that lands the user in it (`PanelActs`).
   Acted: { act: PanelAct },
+  // The page's search asked for, standing already or not (select-mode.js,
+  // `pageSearchAsked`), which takes the field afresh.
+  SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1577,6 +1608,18 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
 };
 
 // The view hears the acts while it stands.
+const HearSearchAsks = Subscription.make("FloatingPanel.searchAsks", [], () =>
+  Stream.map(pageSearchAsked, () => FloatingPanelMessage.SearchAsked()),
+);
+// The page search's field emptied as the search is asked for again.
+const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const input = Option.getOrNull(yield* refs.lookup(SearchRef));
+    if (input) input.value = "";
+    return Component.noop;
+  }),
+);
 const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
   Stream.unwrap(
     Effect.map(PanelActs, ({ acts }) =>
@@ -1748,7 +1791,7 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 /** Settles Threads' list at a press of its notice: the rows it holds come into the list,
  *  and where every one of them joined Resolved (`inResolved`), Resolved unfolds to show
  *  them (panel/threads-controller.js, `settle`). The panel's host provides it beside the
- *  view's other services (panel/panel-host.js). */
+ *  view's other services (panel/panel.js). */
 export class SettleThreads extends Command.Service<SettleThreads>()(
   "FloatingPanel.settleThreads",
   { args: { inResolved: Schema.Boolean } },
@@ -1790,7 +1833,7 @@ export const ActiveLeaf = Mount.make(
 );
 
 /** The panel's `.lf-fp-leaf` button, shared between `<leaf-floating-panel>` (when no
- *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel-host.ts`). */
+ *  `<lf-leaf-icon>` is visible) and the active `<lf-leaf-icon>` (`panel.ts`). */
 export function panelLeafView<Msg>(
   h: Html.H<Msg>,
   {
@@ -1893,7 +1936,7 @@ export const landing = (props: FloatingPanelProps) => ({
   tab: currentTab(props),
 });
 export const FloatingPanelView = (
-  panel: UiAtom.Shared<"FloatingPanel.props", FloatingPanelProps>,
+  panel: UiAtom.Shared<"FloatingPanel.reading", FloatingPanelProps>,
 ) =>
   Html.component({
     name: "FloatingPanelView",
@@ -1931,7 +1974,7 @@ export const FloatingPanelView = (
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
-    subscriptions: () => [HearActs],
+    subscriptions: () => [HearActs, HearSearchAsks],
     // A list the user entered lands them as the draw that shows it commits (`entered`),
     // Threads' search opening where Threads stood lands them in its field (`Found`), and
     // a changed list tab reveals itself inside `.lf-fp-filters` when the strip overflows
@@ -1955,8 +1998,6 @@ export const FloatingPanelView = (
             return stage?.route === "thread" || searchMode
               ? $.model
               : $.run(LandInPageField.make({}));
-          case "PageSearchAsked":
-            return $.run(HtmlCommand.focus(SearchRef, noop));
           case "ItemFolded":
             return $.run(LandOnLine.make({ key: act.key }));
           case "TaskShown":
@@ -1988,7 +2029,7 @@ export const FloatingPanelView = (
       // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
       // search, `/` or its press opens, stands once the panel's answer to the press draws
       // it, and the view lands in its field as that draw commits (`onPropsChange`);
-      // closing it hands the user to the list (floating-panel.js, `closeThreadSearch`).
+      // closing it hands the user to the list (panel.js, `closeThreadSearch`).
       Found: ($) =>
         $.reads.panel.searchMode
           ? $.run(HtmlCommand.focus(SearchRef, noop))
@@ -2077,8 +2118,16 @@ export const FloatingPanelView = (
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
       // letter just typed before the props that carry it arrive.
+      // Words typed while the page's search stands are select mode's to find
+      // (`SearchPage`); any other search's are the panel's query.
       UpdatedQuery: ($, { value }) =>
-        $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
+        $.reads.panel.searchMode === "page"
+          ? $.run(SearchPage.make({ value }))
+          : $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
+      // The page's search takes the field afresh, its words cleared, and lands the user
+      // in it once the draw naming the search has committed.
+      SearchAsked: ($) =>
+        $.run(ClearSearch.make({})).run(HtmlCommand.focus(SearchRef, noop)),
       Walked: ($, { binding, from }) => {
         const { stops, versionFor } = panelWalkModel(
           $.reads.panel.stage,

@@ -78,7 +78,7 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/80
+    format: leaf-delivery/81
     id: '11111111'
     created_at: 1790046750.29
     ack: required
@@ -162,7 +162,7 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/80
+      format: leaf-delivery/81
       id: '44444444'
       created_at: 1790046750.29
       ack: confirmed
@@ -242,7 +242,7 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/80
+    format: leaf-delivery/81
     id: '22222222'
     created_at: 1790046750.29
     ack: confirmed
@@ -326,7 +326,7 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/80
+          format: leaf-delivery/81
           id: '33333333'
           created_at: 1790046750.29
           ack: confirmed

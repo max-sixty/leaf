@@ -361,20 +361,17 @@ function transcriptMoves(node: Element, reply: Element | null, change: ThreadCha
   return transcriptNewsMoves(transcript, change, { followed });
 }
 
-// The summaries the card `node`, drawn as `drawn`, keeps open as it shows `base`: those
-// it kept that `base` still holds, and each arriving over a message the reader is on or
-// reading (held-news.ts, `keptOpenSummaries`).
+// Keep the current fold open if it already was or if it arrives over a
+// message the user is reading.
 function keptOpen(
   node: Element,
   drawn: ShownThread,
   base: Pick<ShownThread, "summaries" | "messages">,
 ) {
-  const kept = new Set(drawn.keptOpen);
-  const known = new Set(drawn.summaries.map(({ id }) => id));
-  const added = base.summaries.filter(({ id }) => !known.has(id));
-  for (const id of keptOpenSummaries(node, base.messages, added)) kept.add(id);
-  const present = new Set(base.summaries.map(({ id }) => id));
-  return [...kept].filter((id) => present.has(id));
+  const [summary] = base.summaries;
+  if (!summary) return [];
+  if (summary.id === drawn.summaries[0]?.id) return drawn.keptOpen;
+  return keptOpenSummaries(node, base.messages, base.summaries);
 }
 
 // Whether a box scrolls the card's transcript: its own, a reading region of its own

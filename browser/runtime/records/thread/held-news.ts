@@ -197,12 +197,12 @@ type MessageReading = ReturnType<typeof messageReading>;
 const inForceEmoji = (reactions: NonNullable<MessageReading["reactions"]>) =>
   new Set(reactions.choices.filter(({ inForce }) => inForce).map(({ emoji }) => emoji));
 
-// A summary as a card draws it: the messages of `drawn`, the ids of the turns the card
-// draws, that it folds. A reaction reply it covers draws as a strip.
-const fold = (
-  summary: ThreadReading["summaries"][number],
-  drawn: ReadonlySet<string>,
-) => JSON.stringify([summary.id, summary.covers.filter((id) => drawn.has(id))]);
+// A summary as a card draws it. A reaction reply it covers draws as a strip.
+function fold({ summaries: [summary], messages }: ChangeReading) {
+  if (!summary) return null;
+  const drawn = new Set(messages.map(({ id }) => id));
+  return JSON.stringify([summary.id, summary.covers.filter((id) => drawn.has(id))]);
+}
 
 // The edit a message's words were last rewritten by, or null for words as first said.
 const rewritten = (message: Pick<MessageReading, "base" | "id">) =>
@@ -288,15 +288,8 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
       }
     }
   }
-  const summaries = (reading: ChangeReading) => {
-    const ids = new Set(reading.messages.map(({ id }) => id));
-    return new Map(reading.summaries.map((summary) => [fold(summary, ids), summary]));
-  };
-  const before = summaries(was);
-  const after = summaries(now);
-  const added = [...after].filter(([at]) => !before.has(at)).map(([, each]) => each);
-  const gone = [...before].filter(([at]) => !after.has(at)).map(([, each]) => each);
-  news.summaries = added.length || gone.length;
+  const folded = fold(was) !== fold(now);
+  news.summaries = Number(folded);
   // An ended step leaves the presentation, but stays in the source reading. The
   // message that ended it is the news, and a step its turn ended (`null`) goes as one
   // a message ended does; taking back a message by Undo remains no news.
@@ -323,17 +316,16 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const tail = was.messages.map(({ key }) => key).filter((key) => !arrivals.has(key));
   const footFold =
     removed.length > 0 &&
-    !added.length &&
-    !gone.length &&
+    !folded &&
     tail.slice(-removed.length).every((key) => retired.has(key));
   const folds = {
     messages: [
       ...removed.map(({ key }) => key),
-      ...[...added, ...gone].flatMap(({ covers }) =>
+      ...(folded ? [...now.summaries, ...was.summaries] : []).flatMap(({ covers }) =>
         covers.flatMap((id) => keys.get(id) ?? []),
       ),
     ],
-    summaries: gone.map(({ id }) => id),
+    summaries: folded ? was.summaries.map(({ id }) => id) : [],
   };
   const counts: (keyof typeof news)[] = [
     "working",
@@ -448,7 +440,7 @@ const newsParts = ({
     messages && counted(messages, "new message"),
     edits && counted(edits, "message edited", "messages edited"),
     reactions && counted(reactions, "reaction changed", "reactions changed"),
-    summaries && counted(summaries, "summary changed", "summaries changed"),
+    summaries && "1 summary changed",
   ].flatMap((part) => (typeof part === "string" && part.length > 0 ? [part] : []));
 
 // How a notice says that things wait: one count of them all ("2 new"), a settling
@@ -727,13 +719,14 @@ function heldReading(
   agent: string,
 ): ShownThread {
   const held = threadReading(withheld(drawn.source, reading.source), agent);
-  const present = new Set(held.summaries.map(({ id }) => id));
   return Object.freeze({
     ...held,
     working: change.news.working ? drawn.working : reading.working,
     held: true,
     news: said(change.news),
-    keptOpen: Object.freeze(drawn.keptOpen.filter((id) => present.has(id))),
+    keptOpen: Object.freeze(
+      drawn.keptOpen.filter((id) => id === held.summaries[0]?.id),
+    ),
   });
 }
 
@@ -854,8 +847,7 @@ export function decide(state: Places, news: PlaceNews, facts: Facts): Places {
         standing.source === facts.record
           ? standing
           : (current ??= threadReading(facts.record, facts.agent));
-      const present = new Set(now.summaries.map(({ id }) => id));
-      const keeps = kept.filter((id) => present.has(id));
+      const keeps = kept.filter((id) => id === now.summaries[0]?.id);
       return Object.freeze({
         ...place,
         shown: plain(now, keeps),

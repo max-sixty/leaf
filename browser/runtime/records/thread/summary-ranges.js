@@ -1,7 +1,7 @@
 /* Compiled from summary-ranges.ts by build/typescript.mjs; edit that file. */ /* Summary ranges over retained thread messages on every surface.
 
-   The server names each active contiguous range with the exact message ids it covers.
-   This module only places those ranges into message order and keeps disclosure
+   The server names the current fold with the exact message ids it covers.
+   This module places that fold in message order and keeps disclosure
    mechanical. Original message nodes remain connected inside their range, so the
    widgets in messages, direct arrivals, and focus identities keep their native lifetime.
    Progress stands in no range: the transcript draws a step as a face, and each face,
@@ -23,37 +23,23 @@ export function summaryRanges                          (
   messages              ,
   summaries                    ,
 )                             {
-  const index = new Map(messages.map((message, at) => [message.id, { message, at }]));
-  const byStart                                                           = new Map();
-  const covered = new Set();
-  for (const summary of summaries) {
-    // Reaction replies may be absent from the visible turns. Resolve identities once,
-    // keeping the originals shown in the same contiguous order as the server range.
-    const visible = summary.covers.flatMap((id) => index.get(id) ?? []);
-    const first = visible.at(0);
-    if (!first) continue;
-    for (const { message } of visible) covered.add(message.id);
-    byStart.set(first.at, {
-      summary,
-      messages: [first.message, ...visible.slice(1).map(({ message }) => message)],
-    });
-  }
+  // A reaction or a completed step in the range may have no visible turn.
+  const [summary] = summaries;
+  const covered = new Set(summary?.covers);
+  const originals = summary ? messages.filter(({ id }) => covered.has(id)) : [];
   const ranges                    = [];
-  let skipThrough = -1;
-  for (const [at, message] of messages.entries()) {
-    if (at <= skipThrough) continue;
-    const range = byStart.get(at);
-    if (range) {
+  for (const message of messages) {
+    if (!covered.has(message.id)) {
+      ranges.push(Object.freeze({ kind: "message", message }));
+    } else if (summary && message === originals[0]) {
+      const folded              = [message, ...originals.slice(1)];
       ranges.push(
         Object.freeze({
           kind: "summary",
-          summary: range.summary,
-          messages: Object.freeze(range.messages),
+          summary,
+          messages: Object.freeze(folded),
         }),
       );
-      skipThrough = at + range.messages.length - 1;
-    } else if (!covered.has(message.id)) {
-      ranges.push(Object.freeze({ kind: "message", message }));
     }
   }
   return Object.freeze(ranges);

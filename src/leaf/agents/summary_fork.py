@@ -53,12 +53,10 @@ once, in the reference.
 
 Leaf writes the summary as the agent's (`thread.cmd_summarize`), and the user never
 meets the fork. It writes nothing once the page is no longer the session's, or where
-the summary, had it been written as the fork was asked, would no longer be in force
-(`_fence`), as when a summary written in the thread since replaced it
-(`events.active_summaries`). The agent hears what Leaf wrote, with its id, range and
-words, as `agent_queue.py` says. The page's diagnostics note each outcome
-(`summary_fork`), with the fork's usage, time and what it resent, as `forks` notes the
-line fork's.
+a newer summary arrived in the same thread (`_fence`). The agent hears what Leaf
+wrote, with its id, range and words, as `agent_queue.py` says. The page's diagnostics note
+each outcome (`summary_fork`), with the fork's usage, time and what it resent, as
+`forks` notes the line fork's.
 """
 
 from pathlib import Path
@@ -102,9 +100,6 @@ ANSWER = {
     ]
 }
 
-# The id the summary takes while `_fence` asks whether it would still be in force.
-_WEIGHED = "summary-fork"
-
 
 def due(page: PageTransaction, basis: dict) -> dict | None:
     """The basis of the fork to make beside the line fork for the round `basis`
@@ -146,7 +141,7 @@ The whole thread, as Leaf delivers it but with every message; "events" are the u
 
 {thread}
 
-Leaf suggests folding the messages from {hint["from"]} through {hint["through"]}, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
+Leaf suggests folding the messages from {hint["from"]} through {hint["through"]}. Choose the range yourself, as the session's guidance has it:
 {folds}
 
 The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
@@ -213,15 +208,20 @@ def take_answer(session_id: str, payload: dict) -> dict:
 
 def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) -> bool:
     """Whether the fork may still write its summary `chosen` of the thread `basis`
-    names: the page is still the session's, and the summary, had it been written as
-    the fork was asked, would be in force now. A range that isn't spoken messages of
-    the thread in order, ending before the user's newest messages (`inputs`) that
-    still stand, is refused."""
+    names. The page must still belong to the session and no summary may have
+    arrived in this thread since the fork started. A range must run forward over
+    spoken messages and end before the newest inputs that still stand."""
     claim = page.active_claim
     if claim is None or claim["id"] != session_id:
         return False
-    threads = active_threads(page.page_dir, page.events)
-    thread = threads.get(basis["thread"])
+    if any(
+        event["seq"] > basis["seq"]
+        and event["kind"] == "summary"
+        and event["thread"] == basis["thread"]
+        for event in page.events
+    ):
+        return False
+    thread = active_threads(page.page_dir, page.events).get(basis["thread"])
     if thread is None:
         return False
     at = {message["id"]: index for index, message in enumerate(spoken_messages(thread))}
@@ -232,22 +232,7 @@ def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) ->
             f"its range, {chosen['from']} through {chosen['through']}, isn't spoken "
             "messages of the thread in order, ending before the user's newest"
         )
-    weighed = {
-        "kind": "summary",
-        "id": _WEIGHED,
-        "seq": basis["seq"] + 0.5,
-        "thread": basis["thread"],
-        **chosen,
-    }
-    events = [
-        *(event for event in page.events if event["seq"] <= basis["seq"]),
-        weighed,
-        *(event for event in page.events if event["seq"] > basis["seq"]),
-    ]
-    return any(
-        summary["id"] == _WEIGHED
-        for summary in active_summaries(events, threads)[basis["thread"]]
-    )
+    return True
 
 
 def _told(page_dir: Path, record: dict) -> str:
@@ -258,7 +243,7 @@ def _told(page_dir: Path, record: dict) -> str:
         f"{page_dir} for you, as your summary {record['id']} of {record['from']} "
         f"through {record['through']}:\n{quoted}\nIt is yours like any summary you "
         "write: to change it, summarize that range again with `leaf thread "
-        "summarize`, which replaces it."
+        "summarize`."
     )
 
 

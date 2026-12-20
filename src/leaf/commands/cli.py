@@ -1103,7 +1103,7 @@ def thread_summarize(
 
     Both name messages in one thread, which is the thread summarized. An empty
     summary, such as `--text ''`, folds them without prose. The original messages remain in the append-only transcript and can
-    always be revealed. A later overlapping summary replaces this one.
+    always be revealed. A later summary in this thread replaces this one.
     """
     from leaf.agents.thread import cmd_summarize
 

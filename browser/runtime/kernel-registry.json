@@ -89,6 +89,7 @@
       "--lf-link-underline",
       "--lf-link-underline-offset",
       "--lf-list-inset",
+      "--lf-margin-entry",
       "--lf-measure",
       "--lf-mono",
       "--lf-more-fade",

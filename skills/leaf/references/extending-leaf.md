@@ -296,9 +296,8 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure, questions and tasks from `Source` via `readPageSource`, `sourceById`,
-`readWork(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
-(undo label or null; `TakeBack.make({})` undoes it), `sourceText`, and `sourceInline` in
-atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
+`readWork(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
+`sourceInline` in atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
 exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
 `nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
 `Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
@@ -435,9 +434,9 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 
 Import `ThreadCards`, `ThreadMark`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
 Draw `ThreadCards(h, { key, props: { datum } })` beside each row (one per datum) to render
-its threads inline instead of in the margin. Draw `ThreadMark(h, { key, props: { role?,
-class? } })` for a Comment button carrying the widget's thread badge and card toggle
-instead of a margin row. `ComposeThread.make({ datum })` opens Leaf's comment box without
+its threads inline instead of in the margin. Draw `ThreadMark(h, { key, props: { class? } })` for
+the widget's Thread button, in a margin entry's face, which starts a thread and carries
+the widget's thread badge and card toggle instead of a margin row. `ComposeThread.make({ datum })` opens Leaf's comment box without
 a registry key. Style resolved disclosures via `.lf-resolved-threads` and
 `.lf-resolved-summary`, pass `margin` to `Contribute`, and declare `visual` parts for
 movable elements.

@@ -1,9 +1,7 @@
-/* lf-group's corner mark toolbar (Undo beside Comment), anchored to the top-right corner
- * of a heading-led group's opening heading, which is padded clear of the shown marks on
- * screen. A mark bar is 20px (`.lf-mark-action`) inside a 1px hairline (`controls.css`;
- * `--lf-mark-size` is private). */
+/* lf-group's Thread button (`ThreadMark`, a margin entry's face, `--lf-margin-entry`
+ * square), anchored to the top-right corner of a heading-led group's opening heading,
+ * which is padded clear of it on screen. */
 lf-group {
-  --lf-group-bar: 22px;
   position: relative;
   anchor-scope: --lf-group-head;
 }
@@ -14,37 +12,43 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   position: absolute;
   position-anchor: --lf-group-head;
   z-index: 1;
+  display: flex;
   inset-block-start: clamp(
     anchor(start, 0px),
-    anchor(center, 0px) - var(--lf-group-bar) / 2,
+    anchor(center, 0px) - var(--lf-margin-entry) / 2,
     anchor(start, 0px) + var(--lf-block-control-inset)
   );
   inset-inline-end: calc(anchor(end, 0px) + var(--lf-block-control-inset));
 }
+/* The opening heading's room for the button stands from before the widget draws, so
+ * nothing moves when it does; a group whose button draws nothing (`:empty`) gives it
+ * back. An `<hgroup>` opens a group with a heading only where it holds one, as lf-group.js
+ * reads it. */
 @media screen {
   lf-group[id]:not(:has(> .lf-group-controls:empty))
-    > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    > :is(
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      hgroup:has(> :is(h1, h2, h3, h4, h5, h6))
+    ):first-child {
+    box-sizing: border-box;
+    min-block-size: calc(var(--lf-block-control-inset) + var(--lf-margin-entry));
     padding-inline-end: calc(
-      var(--lf-block-control-inset) + var(--lf-aim-floor) + var(--lf-clear)
+      var(--lf-block-control-inset) + var(--lf-margin-entry) + var(--lf-clear)
     );
   }
-  lf-group[id]:has(> .lf-group-controls:not(:empty))
-    > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
-    box-sizing: border-box;
-    min-block-size: calc(var(--lf-block-control-inset) + var(--lf-group-bar));
-  }
   /* Keep `hgroup` at `align-content: normal` so its child margins still collapse. */
-  lf-group[id]:has(> .lf-group-controls:not(:empty))
+  lf-group[id]:not(:has(> .lf-group-controls:empty))
     > :is(h1, h2, h3, h4, h5, h6):first-child {
     align-content: center;
   }
-  lf-group[id]:has(> .lf-group-controls > .lf-group-undo)
-    > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
-    padding-inline-end: calc(
-      var(--lf-block-control-inset) + 2 * var(--lf-aim-floor) + var(--lf-clear)
-    );
-  }
   [data-lf-exhibit] lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    min-block-size: auto;
     padding-inline-end: 0;
+    align-content: normal;
   }
 }

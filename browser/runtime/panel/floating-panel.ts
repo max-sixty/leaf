@@ -2081,9 +2081,8 @@ export function createFloatingPanel({
   // `PanelHost`), with every listener, observer and registration it made. It reads the
   // shell the view draws in the box (`nodes`), hears presses and the pointer on it,
   // moves the box (box-motion-controller.js), registers the panel as the page's primary
-  // thread presentation, declares the panel's keys, follows where the user is, the
-  // panel's state and the moments the Leaf icon answers, and keeps the page draft's
-  // editing session.
+  // thread presentation, declares the panel's keys, and follows where the user is, the
+  // panel's state and the moments the Leaf icon answers.
   function bind(host: HTMLElement): () => void {
     const shell = (selector: string) => {
       const node = host.querySelector(selector);

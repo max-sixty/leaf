@@ -17,7 +17,7 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 await import("./boot.mjs");
-const { Atom } = await import("/vendor/effect-ui.js");
+const { Atom, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 const { coveredBox, holdsDraft, publishInputHint, writesIn } =
   await import("/runtime/records/comment-field.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
@@ -404,11 +404,17 @@ test("a dictation listens on while an owner carries its session from one box to 
   assert.equal(recognizers.length, 1);
   assert.equal(recognizers[0].aborted, false);
 
-  // An owner carries the session, as a reader's paint does, while the first box goes and
-  // across a task: the dictation goes on listening.
+  // An owner keeps the session in its scope, as the comment surface keeps the comment's,
+  // while the first box goes and across a task: the dictation goes on listening.
   const sessions = getService(EditorSessions);
-  const letGo = sessions.keep(session);
-  t.after(letGo);
+  const keep = () => {
+    const scope = Scope.makeUnsafe();
+    Effect.runSync(sessions.keep(session).pipe(Scope.provide(scope)));
+    const letGo = () => Effect.runSync(Scope.close(scope, Exit.void));
+    t.after(letGo);
+    return letGo;
+  };
+  const letGo = keep();
   first.remove();
   await drawn();
   assert.equal(recognizers[0].aborted, false);
@@ -432,8 +438,7 @@ test("a dictation listens on while an owner carries its session from one box to 
   third.box.querySelector(".lf-compose-dictate").click();
   await drawn();
   assert.equal(recognizers.length, 2);
-  const carry = sessions.keep(session);
-  t.after(carry);
+  const carry = keep();
   third.remove();
   await drawn();
   recognizers[1].onresult({ results: [[{ transcript: "Heard in between" }]] });

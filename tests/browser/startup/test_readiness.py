@@ -21,6 +21,7 @@ from render_cases_widgets import (
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    SHOW_AS,
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
@@ -650,14 +651,6 @@ NAME_AND_TOWN = (
     '<p><label>Town <input id="town" autocomplete="off"></label></p>'
     '<p id="later">Later.</p>'
 )
-
-# The page going hidden, as when the user switches tabs; a hidden tab the browser
-# discards goes with no `pagehide`, so what the tab holds then is what its next load
-# finds.
-SHOW_AS = """(state) => {
-  Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
-  document.dispatchEvent(new Event("visibilitychange"));
-}"""
 
 
 def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):

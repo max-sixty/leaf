@@ -276,14 +276,14 @@ def test_the_agents_edit_leaves_its_summary_standing_and_names_it(page_dir):
     ]
 
 
-def test_a_summary_folds_the_range_its_agent_names(page_dir):
-    """Admission takes the range the agent names, though older discussion stays in
-    full above it: which messages the user still needs in full is the agent's to
-    judge (`references/threads.md`, "Summarize a long discussion")."""
+def test_a_summary_unfolds_the_previous_range_when_the_agent_chooses_another(page_dir):
+    """A disjoint summary brings the earlier discussion back in full. The agent
+    chooses which messages still need their original words
+    (`references/threads.md`, "Summarize a long discussion")."""
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Plan the rollout."}
     )
-    _first, second, third = (
+    first, second, third = (
         append_carried_log_record(
             page_dir,
             {"kind": "reply", "author": author, "parent": root["id"], "text": text},
@@ -294,6 +294,7 @@ def test_a_summary_folds_the_range_its_agent_names(page_dir):
             ("agent", "East and west."),
         )
     )
+    thread_model.cmd_summarize(page_dir, root["id"], first["id"], "The plan.")
     findings = command_findings(
         "thread",
         "summarize",
@@ -310,49 +311,6 @@ def test_a_summary_folds_the_range_its_agent_names(page_dir):
     assert read.exit_code == 0, read.output
     [summary] = json.loads(read.output)["thread"]["summaries"]
     assert summary["covers"] == [second["id"], third["id"]]
-
-
-@pytest.mark.parametrize("start", [1, 2], ids=["from-its-start", "from-inside-it"])
-def test_a_summary_replaces_whole_the_summaries_it_overlaps(page_dir, start):
-    """A summary replaces those it overlaps whole, so one that ends inside an earlier
-    summary uncovers that summary's tail, which the thread then shows in full."""
-    root = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Start."}
-    )
-    m = [root["id"]] + [
-        append_carried_log_record(
-            page_dir,
-            {
-                "kind": "reply",
-                "author": "agent" if number % 2 else "user",
-                "parent": root["id"],
-                "text": f"m{number}",
-            },
-        )["id"]
-        for number in range(1, 13)
-    ]
-
-    def summarize(first: str, last: str) -> list:
-        return command_findings(
-            "thread",
-            "summarize",
-            page_dir,
-            "--from",
-            first,
-            "--through",
-            last,
-            "--text",
-            "Earlier.",
-        )
-
-    assert summarize(m[1], m[5]) == []
-    assert summarize(m[6], m[10]) == []
-    assert summarize(m[start], m[3]) == []
-    read = leaf("page", "state", page_dir, m[0])
-    assert read.exit_code == 0, read.output
-    summaries = json.loads(read.output)["thread"]["summaries"]
-    covered = [identity for summary in summaries for identity in summary["covers"]]
-    assert covered == m[start:4] + m[6:11]
 
 
 @pytest.mark.parametrize("label", [None, "Previous progress messages"])
@@ -540,12 +498,11 @@ def test_a_summary_hint_takes_in_a_run_left_in_full_above_a_summary(
     ]
 
 
-def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
+def test_a_summary_hint_extends_the_current_summary(page_dir):
     """A thread summarized once and grown long again is offered one range from its
     earlier summary through the new run, so following each hint leaves one summary
-    of the earlier discussion rather than a row of them. It takes in a fold of
-    progress alone, and starts on a message the thread still says, though the user
-    took back the first message an earlier summary named."""
+    of the earlier discussion. It starts on a message the thread still says, though
+    the user took back the first message the summary named."""
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Plan the rollout."}
     )
@@ -564,20 +521,6 @@ def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
             )
         )
 
-    progress = [
-        append_carried_log_record(
-            page_dir,
-            {
-                "kind": "reply",
-                "author": "agent",
-                "parent": root["id"],
-                "text": "Checking.",
-                "ephemeral": True,
-            },
-        )
-        for _ in range(2)
-    ]
-    thread_model.cmd_summarize(page_dir, progress[0]["id"], progress[-1]["id"], "")
     say("user")
     # A reply to it keeps the message in its place once the user takes it back, and
     # a fold without prose outlives that.
@@ -593,12 +536,12 @@ def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
 
     digest = _digest(page_dir, spoken[-1])
     assert digest["summary_hint"] == {
-        "from": progress[0]["id"],
+        "from": spoken[2]["id"],
         "through": spoken[-3]["id"],
     }
 
     thread_model.cmd_summarize(
-        page_dir, progress[0]["id"], spoken[-3]["id"], "All of it."
+        page_dir, spoken[2]["id"], spoken[-3]["id"], "All of it."
     )
     read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
@@ -606,10 +549,11 @@ def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
     assert summary["text"] == "All of it."
 
 
-def test_a_summary_hint_replaces_whole_the_summaries_it_reaches_into(page_dir):
+def test_a_summary_hint_stops_before_the_newest_exchange_even_inside_a_summary(
+    page_dir,
+):
     """The hint stops short of the newest exchange, so it may end inside a summary
-    that reaches into it. A summary replaces that one whole, so the hint is widened
-    over the messages it uncovers, and following it leaves no gap."""
+    that reaches into it. Following the hint leaves the two newest messages visible."""
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "x" * 1000}
     )
@@ -631,17 +575,16 @@ def test_a_summary_hint_replaces_whole_the_summaries_it_reaches_into(page_dir):
     m.append(say("user"))
     progress = say("agent", "Checking.", ephemeral=True)
     # The agent keeps the opening's two long messages in full, leaving them to suggest.
-    thread_model.cmd_summarize(page_dir, m[2]["id"], m[5]["id"], "The middle.")
-    thread_model.cmd_summarize(page_dir, m[6]["id"], progress["id"], "")
+    thread_model.cmd_summarize(page_dir, m[2]["id"], progress["id"], "The middle.")
 
     digest = _digest(page_dir, m[-1])
     hint = digest["summary_hint"]
-    assert hint == {"from": root["id"], "through": m[5]["id"]}
+    assert hint == {"from": root["id"], "through": m[-3]["id"]}
     thread_model.cmd_summarize(page_dir, hint["from"], hint["through"], "Earlier.")
     read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     summaries = json.loads(read.output)["thread"]["summaries"]
-    assert [summary["text"] for summary in summaries] == ["Earlier.", ""]
+    assert [summary["text"] for summary in summaries] == ["Earlier."]
 
 
 @pytest.mark.parametrize(

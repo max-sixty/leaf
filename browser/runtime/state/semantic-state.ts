@@ -28,9 +28,10 @@ export const applicationState = createSemanticApplication({
 
 // The root, read once.
 export const readApplication = applicationState.peek;
-/** Whether an adopted reading is still being presented: Undo's key reads it through `get`,
- *  so the key follows it as the presentation ends, and the state feed holds its reads
- *  back while it is. `StateApplication` alone sets it (host/state-application.js,
+/** Whether a reading is being adopted and presented, from before its adoption publishes:
+ *  Undo's key reads it through `get`, so the key follows it as the presentation ends, the
+ *  state feed holds its reads back while it is, and the first presentation waits it out
+ *  (page-startup.js). `StateApplication` alone sets it (host/state-application.js,
  *  `receiveState`); a test stands in for that. */
 export const stateApplying = createStateAtom(false);
 // A selection of one part of the root, its `atom` in `documentRuntime.registry`, kept

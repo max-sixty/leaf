@@ -45,23 +45,22 @@ const HOURS = [
   { week: "w2", kind: "fixes", hours: 14 },
 ];
 
-test("a point says a line for each of Plot's rows, label first, where it stands first", () => {
+test("a point shows Plot's rows in their original order and format", () => {
   const stack = read({
     y: { label: "hours" },
     marks: [Plot.barY(HOURS, { x: "week", y: "hours", fill: "kind" })],
   });
-  // A line for each row Plot's tip says, where the point stands first and what it
-  // measures after; a stacked segment measures its own share of the stack.
+  // A stacked segment measures its own share of the stack.
   assert.deepEqual(
     stack.series.map((run) => run.map(said)),
     [
       [
-        { name: "week w1", detail: ["kind features", "hours 21"] },
-        { name: "week w2", detail: ["kind features", "hours 18"] },
+        { name: "kind features", detail: ["hours 21", "week w1"] },
+        { name: "kind features", detail: ["hours 18", "week w2"] },
       ],
       [
-        { name: "week w1", detail: ["kind fixes", "hours 9"] },
-        { name: "week w2", detail: ["kind fixes", "hours 14"] },
+        { name: "kind fixes", detail: ["hours 9", "week w1"] },
+        { name: "kind fixes", detail: ["hours 14", "week w2"] },
       ],
     ],
   );
@@ -85,41 +84,32 @@ test("a point says a line for each of Plot's rows, label first, where it stands 
     [
       [
         {
-          name: "week May 4, 2026",
-          detail: ["team backend", "hours to first review 31"],
+          name: "team backend",
+          detail: ["week 2026-05-04", "hours to first review 31"],
         },
         {
-          name: "week May 11, 2026",
-          detail: ["team backend", "hours to first review 26"],
+          name: "team backend",
+          detail: ["week 2026-05-11", "hours to first review 26"],
         },
       ],
       [
         {
-          name: "week Jun 1, 2026, 2:00 PM UTC",
-          detail: ["team frontend", "hours to first review 8,412"],
+          name: "team frontend",
+          detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
         },
       ],
     ],
   );
 
-  // Where both axes measure, x is the place, named by its label.
-  const scatter = read({
-    marks: [Plot.dot([{ lines: 90, minutes: 26 }], { x: "lines", y: "minutes" })],
-  });
-  assert.deepEqual(said(scatter.points[0] ?? null), {
-    name: "lines 90",
-    detail: ["minutes 26"],
-  });
-
-  // A horizontal chart stands its points at their categories on y.
+  // Horizontal bars step along y even when the tip leads with x.
   const rows = read({
     x: { label: "open issues" },
     marks: [Plot.barX([{ area: "billing", open: 19 }], { x: "open", y: "area" })],
   });
   assert.equal(rows.axis, "y");
   assert.deepEqual(said(rows.points[0] ?? null), {
-    name: "area billing",
-    detail: ["open issues 19"],
+    name: "open issues 19",
+    detail: ["area billing"],
   });
 
   const titled = read({
@@ -457,10 +447,8 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   });
   assert.deepEqual(said(formatted.points[0] ?? null), {
     name: "when May 2026",
-    detail: ["lead led by Ada", "share 26%"],
+    detail: ["share 26%", "lead led by Ada"],
   });
-  // A channel the author adds is said as Plot's tip says it, a name where the point
-  // stands and a number among what it measures.
   const added = read({
     marks: [
       Plot.dot([{ x: 1, y: 2, lead: "Ada", cost: 3 }], {
@@ -471,8 +459,8 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
     ],
   });
   assert.deepEqual(said(added.points[0] ?? null), {
-    name: "x 1",
-    detail: ["lead Ada", "y 2", "cost 3"],
+    name: "lead Ada",
+    detail: ["cost 3", "x 1", "y 2"],
   });
   // A symbol channel says the category it draws, and nothing where its values name
   // the symbols themselves, which Plot's tip leaves out (observablehq/plot#2237).
@@ -489,7 +477,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   );
   assert.deepEqual(said(kind.points[0] ?? null), {
     name: "x 1",
-    detail: ["kind fix", "y 2"],
+    detail: ["y 2", "kind fix"],
   });
   assert.deepEqual(said(shape.points[0] ?? null), { name: "x 1", detail: ["y 2"] });
   // A format given alone is the title's.
@@ -515,7 +503,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
         }),
       ],
     });
-    assert.deepEqual(said(blank.points[0] ?? null), { name: "x 1", detail: ["y"] });
+    assert.deepEqual(said(blank.points[0] ?? null), { name: "y", detail: ["x 1"] });
   }
 });
 
@@ -537,19 +525,19 @@ test("a facet's points are a series of their own", () => {
     reading.series.map((run) => run.map(lines)),
     [
       [
-        ["k a", "x 1", "y 2"],
-        ["k a", "x 2", "y 4"],
+        ["x 1", "y 2", "k a"],
+        ["x 2", "y 4", "k a"],
       ],
       [
-        ["k b", "x 1", "y 3"],
-        ["k b", "x 2", "y 1"],
+        ["x 1", "y 3", "k b"],
+        ["x 2", "y 1", "k b"],
       ],
     ],
   );
   assert.deepEqual(lines(cross(reading, reading.series[0][0], 1)), [
-    "k b",
     "x 1",
     "y 3",
+    "k b",
   ]);
   // Side by side, a key crossing to the next facet keeps its place in the facet.
   const beside = read({
@@ -566,8 +554,8 @@ test("a facet's points are a series of their own", () => {
     ],
   });
   const end = beside.series[0].at(-1);
-  assert.deepEqual(lines(end), ["k a", "x 2", "y 4"]);
-  assert.deepEqual(lines(cross(beside, end, 1)), ["k b", "x 2", "y 1"]);
+  assert.deepEqual(lines(end), ["x 2", "y 4", "k a"]);
+  assert.deepEqual(lines(cross(beside, end, 1)), ["x 2", "y 1", "k b"]);
 });
 
 test("points at one place that say different things are each read", () => {
@@ -877,36 +865,12 @@ test("a mark drawn in facets Plot doesn't number names no shape in them", () => 
   );
 });
 
-test("a time reads to the second or millisecond its datum has", () => {
-  const reading = read({
-    x: { type: "utc" },
-    marks: [
-      Plot.lineY(
-        [
-          { t: "2026-01-01T00:00:01Z", v: 1 },
-          { t: "2026-01-01T00:00:02.500Z", v: 2 },
-          { t: "2026-01-01T09:30Z", v: 3 },
-        ],
-        { x: "t", y: "v" },
-      ),
-    ],
-  });
-  assert.deepEqual(
-    reading.points.map((point) => said(point)?.name),
-    [
-      "t Jan 1, 2026, 12:00:01 AM UTC",
-      "t Jan 1, 2026, 12:00:02.500 AM UTC",
-      "t Jan 1, 2026, 9:30 AM UTC",
-    ],
-  );
-});
-
 test("crossing series lands at the nearest position along the plot's axis", () => {
   const reading = read({
     marks: [Plot.barY(HOURS, { x: "week", y: "hours", fill: "kind" })],
   });
   const from = reading.series[0][1];
   const across = cross(reading, from, 1);
-  assert.deepEqual(lines(across), ["week w2", "kind fixes", "hours 14"]);
+  assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
 });

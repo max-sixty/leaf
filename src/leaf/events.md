@@ -501,16 +501,15 @@ never opens one from a question or an update.
   message, leaving any existing title unchanged. `thread_title` names or renames a thread
   with a single line of plain text. An unnamed thread has a `null` title.
 - **`summary`**: covers an inclusive `from`–`through` range of one or more messages in
-  one thread, replacing any overlapping summaries whole. A delivery's `summary_hint`
-  spans the suggested run of messages plus every summary in force older than the newest
-  exchange, widened over any non-opening message that would otherwise stay uncollapsed
-  above a summary, so following the hint consolidates those summaries into one
-  (`thread_context.summary_hint`). Delivery omits `summary_hint` for a thread whose
-  newest delivered message arrived in a round awaiting a line (`events.unlined`) while a
-  follower listed the session's line forks (`leases.lane_up`), because a parallel fork
-  beside that round's line fork summarizes the thread (`summary_fork`). `text` may be
-  empty, and an optional `label` names the range. `events.active_summaries` determines
-  which summaries are in force. A summary doesn't answer, resolve, settle, or mark
+  one thread. Only the newest summary whose endpoints remain in the thread applies.
+  Messages outside its range reappear in full. A delivery's `summary_hint` extends the
+  fold over the first long enough stretch of discussion outside it, leaving at most
+  the opener above it and stopping before the newest exchange. Delivery omits
+  `summary_hint` for a thread whose newest delivered message arrived in a round
+  awaiting a line (`events.unlined`) while a follower listed the session's line forks
+  (`leases.lane_up`). A parallel fork summarizes the thread unless another summary
+  arrives there first (`summary_fork`). `text` may be empty, and an optional `label`
+  names the range. A summary doesn't answer, resolve, settle, or mark
   messages read.
 - **Progress messages (`ephemeral: true`)**: an agent `reply` with `ephemeral: true` is
   a progress message. It carries no `responds`, `task`, markup, `failure`, or anchor

@@ -776,14 +776,16 @@ type TreeProvided = AuthoredRequirements | Component.Shared.Any;
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
  *  complete context once with the root's own Layers (`rootLayers`), then removes what
  *  the body held as parsed (the source template, and where an early fault revealed it,
- *  the locked copy of the authored content and the notice of the fault), and reloads if
- *  the root fails. `rootLayer` supplies the rest of what the root requires
- *  (`RootRequirements`), so a page whose application leaves out a service any view or
- *  Command under the root needs fails to type-check where it calls this. `authored` is
- *  what the document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument(
+ *  the locked copy of the authored content and the notice of the fault), then builds
+ *  `startup` in the same scope and context, the page's startup over the page the root
+ *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
+ *  of what the root requires (`RootRequirements`), so a page whose application leaves
+ *  out a service any view or Command under the root needs fails to type-check where it
+ *  calls this, and `startup` may ask what `rootLayer` provides. `authored` is what the
+ *  document delivery wrote says of its `lang`, `dir` and title. */
+export async function mountDocument<Provided = never>(
   rootLayer: Layer.Layer<
-    RootRequirements,
+    Provided | RootRequirements,
     never,
     AtomRegistry.AtomRegistry | TreeProvided
   >,
@@ -791,6 +793,14 @@ export async function mountDocument(
     authored,
     connection,
   }: { authored: AuthoredRoot; connection: SampleConnection | undefined },
+  startup: Layer.Layer<
+    never,
+    never,
+    | Provided
+    | RootRequirements
+    | Layer.Success<ReturnType<typeof rootLayers>>
+    | AtomRegistry.AtomRegistry
+  >,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
@@ -807,7 +817,7 @@ export async function mountDocument(
   };
   try {
     const docContext = openDocumentLayer<
-      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements,
+      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements | Provided,
       TreeProvided
     >(
       document,
@@ -826,12 +836,22 @@ export async function mountDocument(
           queueMicrotask(() => reloadAt(new URL(location.href)));
           return h.span;
         },
-      }).pipe(Effect.provideContext(docContext), Scope.provide(scope)),
+      }).pipe(
+        Effect.andThen(
+          // Emptied as it goes: the root's own closures share this function's scope, and
+          // would hold what the body held as parsed for as long as the page stands.
+          Effect.sync(() => {
+            for (const node of parsed.splice(0)) node.remove();
+          }),
+        ),
+        Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),
+        Effect.provideContext(docContext),
+        Scope.provide(scope),
+      ),
     );
   } catch (error) {
     await close().catch(() => {});
     throw error;
   }
-  for (const node of parsed) node.remove();
   return close;
 }

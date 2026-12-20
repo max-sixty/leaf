@@ -739,7 +739,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
     expect(preview).to_be_visible()
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
+    assert said(page) == ["kind fixes", "hours 14", "week w2"]
     tip, at = preview.bounding_box(), ring.bounding_box()
     # It stands clear of the point it tells of.
     assert tip["y"] >= at["y"] + at["height"] or tip["y"] + tip["height"] <= at["y"], (
@@ -748,10 +748,8 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     )
     expect(preview).to_have_css("pointer-events", "none")
     page.mouse.move(*column(page, "hours", "w1", 0.85))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind features", "hours 21"]
-    )
-    assert said(page) == ["week w1", "kind features", "hours 21"]
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 21", "week w1"])
+    assert said(page) == ["kind features", "hours 21", "week w1"]
     # Escape puts the preview and the ring away; the pointer still on that point reads
     # nothing, and the next point it reaches reads at once.
     page.keyboard.press("Escape")
@@ -761,9 +759,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     waited_out(page)
     expect(preview).to_be_hidden()
     page.mouse.move(*column(page, "hours", "w2", 0.15))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind fixes", "hours 14"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 14", "week w2"])
     expect(ring).to_be_visible()
     page.mouse.move(2, 2)
     expect(preview).to_be_hidden()
@@ -773,15 +769,15 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     expect(preview).to_be_visible()
-    assert said(page) == ["week w1", "kind features", "hours 21"]
+    assert said(page) == ["kind features", "hours 21", "week w1"]
     hear_walks(page)
     for key, words in (
-        ("ArrowRight", ["week w2", "kind features", "hours 18"]),
-        ("ArrowDown", ["week w2", "kind fixes", "hours 14"]),
-        ("Home", ["week w1", "kind fixes", "hours 9"]),
-        ("ArrowUp", ["week w1", "kind features", "hours 21"]),
-        ("End", ["week w2", "kind features", "hours 18"]),
-        ("End", ["week w2", "kind features", "hours 18"]),
+        ("ArrowRight", ["kind features", "hours 18", "week w2"]),
+        ("ArrowDown", ["kind fixes", "hours 14", "week w2"]),
+        ("Home", ["kind fixes", "hours 9", "week w1"]),
+        ("ArrowUp", ["kind features", "hours 21", "week w1"]),
+        ("End", ["kind features", "hours 18", "week w2"]),
+        ("End", ["kind features", "hours 18", "week w2"]),
     ):
         page.keyboard.press(key)
         expect(preview.locator(".lf-preview-detail")).to_have_text(words[1:])
@@ -804,18 +800,14 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     expect(preview).to_be_hidden()
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind fixes", "hours 14"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 14", "week w2"])
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     page.mouse.move(2, 2)
     waited_out(page)
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
+    assert said(page) == ["kind fixes", "hours 14", "week w2"]
     page.keyboard.press("ArrowLeft")
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind fixes", "hours 9"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 9", "week w1"])
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
@@ -833,7 +825,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.keyboard.press("ArrowRight")
     expect(preview).to_be_visible()
     expect(ring).to_be_visible()
-    assert said(page) == ["week w2", "kind fixes", "hours 14"]
+    assert said(page) == ["kind fixes", "hours 14", "week w2"]
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     page.keyboard.press("Escape")
@@ -1043,12 +1035,10 @@ def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     expect(preview).to_be_visible()
-    assert said(page) == ["week w1", "kind features", "hours 21"]
+    assert said(page) == ["kind features", "hours 21", "week w1"]
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind fixes", "hours 14"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 14", "week w2"])
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
@@ -1066,17 +1056,13 @@ def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
     expect(chart.locator("svg[role=img]")).to_be_visible()
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind fixes", "hours 14"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 14", "week w2"])
     page.mouse.down()
     page.mouse.up()
     expect(preview).to_be_hidden()
     expect(chart).to_be_focused()
     page.mouse.move(*column(page, "hours", "w1", 0.85))
-    expect(preview.locator(".lf-preview-detail")).to_have_text(
-        ["kind features", "hours 21"]
-    )
+    expect(preview.locator(".lf-preview-detail")).to_have_text(["hours 21", "week w1"])
 
 
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
@@ -1282,28 +1268,14 @@ PICKED = """(svg) => {
     const clean = (text) => text.replaceAll('\\u200b', '').trim();
     return [...svg.querySelectorAll('[aria-label=tip] path')].map((path) => ({
       at: where(path.parentElement),
-      rows: [...path.parentElement.querySelectorAll('text > tspan')].map((line) => [
+      lines: [...path.parentElement.querySelectorAll('text > tspan')].map((line) => [
         clean(line.querySelector('tspan[font-weight=bold]')?.textContent ?? ''),
         clean(line.querySelector('title')?.textContent ??
           [...line.childNodes].filter((node) => node.nodeType === 3)
             .map((node) => node.textContent).join('')),
-      ]),
+      ].filter(Boolean).join(' ')),
     }));
 }"""
-
-
-def _says_plot_s_rows(lines, rows):
-    """Whether a reading's lines are Plot's rows, one line for each, as Plot's tip
-    draws it: its label, then its value, either alone where the other is empty. A line
-    pairing a value with another row's label, a row left unsaid, or a line Plot has no
-    row for, fails."""
-    unsaid = list(lines)
-    for row in rows:
-        line = " ".join(part for part in row if part)
-        if line not in unsaid:
-            return False
-        unsaid.remove(line)
-    return not unsaid
 
 
 def _picked(page, svg, box, fx, fy):
@@ -1461,7 +1433,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     expect(page.locator("#p-line")).to_be_focused()
     for key in ("ArrowRight", "ArrowDown"):
         page.keyboard.press(key)
-    assert said(page) == ["week May 11, 2026", "team frontend", "hours 21"]
+    assert said(page) == ["team frontend", "week 2026-05-11", "hours 21"]
     # The points the keys reached join no list a reader picks from: each chart offers a
     # screen reader a response to the whole chart and to each of its axes.
     render_probes_model.rendered(page)
@@ -1482,7 +1454,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     )
     page.keyboard.press("c")
     expect(quote).to_have_text(
-        "\u00a7 chart \u00b7 week May 11, 2026, team frontend, hours 21"
+        "\u00a7 chart \u00b7 team frontend, week 2026-05-11, hours 21"
     )
     page.keyboard.type("Why did frontend rise?")
     with sending(page, "the line's comment"):

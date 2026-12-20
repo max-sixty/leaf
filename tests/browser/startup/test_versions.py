@@ -31,6 +31,7 @@ from render_harness import (
     panel_view,
     press_draft_control,
     round_trip,
+    sending,
     show_resolved,
     stamp_page,
     told,
@@ -239,8 +240,8 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
         "the draft above the board did not grow, so nothing moved under the drag"
     )
 
-    page.mouse.up()
-    told(page)
+    with sending(page, "the card's move"):
+        page.mouse.up()
     expect(page.locator("#col-done #card-x")).to_have_count(1)
     moves = [e for e in actions(serve.page_dir) if e["verb"] == "move"]
     assert [(m["detail"]["unit"], m["detail"]["value"]) for m in moves] == [

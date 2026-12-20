@@ -6,7 +6,6 @@ from browser.widgets.test_charts import (
     POINTER_CASES,
     POINTER_PAGE,
     _picked,
-    _says_plot_s_rows,
 )
 from in_page import widgets_charts
 from playwright.sync_api import expect
@@ -175,7 +174,7 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
                 mine
                 and expected
                 and (
-                    not _says_plot_s_rows(mine["lines"], expected["rows"])
+                    mine["lines"] != expected["lines"]
                     or max(
                         abs(a - b)
                         for a, b in zip(mine["at"], expected["at"], strict=True)

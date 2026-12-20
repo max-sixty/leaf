@@ -1,6 +1,6 @@
 /* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
-   press, step and reveal opens and what it asks to be done with it, when the selection
-   underline travels, and what each tab says of its panel, with no page, element or
+   press, step and reveal opens and what it asks to be done with it, and
+   what each tab says of its panel, with no page, element or
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -25,7 +25,6 @@ import {
   TabViews,
   TabsMessage,
   WatchDrawerBar,
-  TrackTravel,
   rowFacts,
 } from "../../packages/default/widgets/lf-tabs.js";
 
@@ -120,40 +119,18 @@ test("the set opens on the panel the runtime chose for it, and dresses its panel
     opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a press opens its panel, and only a pointer's on the neighbour moves the underline", () =>
+test("a press opens its panel", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "one", how: "press" });
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      {
-        open: "two",
-        travel: true,
-      },
-    );
-    // Two tabs off, the line lands at once.
-    s.send(TabsMessage.PressedTab({ id: "one", pointer: false })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.PressedTab({ id: "three", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    assert.equal(s.model.travel, false);
+    assert.equal(s.model.open, "two");
   }));
 
-test("a step opens its panel as a walk's step, without moving the underline", () =>
+test("a step opens its panel as a walk's step", () =>
   tell((s) => {
     s.send(TabsMessage.SteppedToTab({ id: "two" }));
     opened(s, { open: "two", previous: "one", how: "step" });
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      {
-        open: "two",
-        travel: false,
-      },
-    );
+    assert.equal(s.model.open, "two");
   }));
 
 test("a reveal opens its panel as travel into it, which highlights its name", () =>
@@ -165,14 +142,9 @@ test("a reveal opens its panel as travel into it, which highlights its name", ()
 
 test("a press on the open tab opens nothing new, and still brings its tab back", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
+    s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "two", how: "press" });
-    // The line keeps travelling to where it was going.
-    assert.equal(s.model.travel, true);
   }));
 
 test("a press at the strip's edge pages its names and opens nothing", () =>
@@ -183,47 +155,12 @@ test("a press at the strip's edge pages its names and opens nothing", () =>
     assert.equal(s.model.open, "one");
   }));
 
-test("scrolling or finishing the transition ends the underline's travel", () =>
+test("a resized horizontal strip keeps its open tab in it", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    s.send(TabsMessage.ScrolledStrip());
-    assert.equal(s.model.travel, false);
-    s.expectNone();
-    s.send(TabsMessage.PressedTab({ id: "three", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
-    assert.equal(s.model.travel, true);
-    s.send(TabsMessage.EndedTravel());
-    assert.equal(s.model.travel, false);
-    s.expectNone();
-  }));
-
-test("a vertical side list never enables underline travel on pointer selection", () =>
-  tell(
-    (s) => {
-      s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-        OpenPanel,
-        Component.noop,
-      );
-      assert.equal(s.model.travel, false);
-    },
-    { side: true },
-  ));
-
-test("a resized horizontal strip ends underline travel and keeps its open tab in it", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
-      OpenPanel,
-      Component.noop,
-    );
+    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
     s.send(TabsMessage.ResizedStrip())
       .expectExact(ShowTab.make({ id: "two" }))
       .resolve(ShowTab, Component.noop);
-    assert.equal(s.model.travel, false);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -274,18 +211,15 @@ test("a root side list closes its thin drawer when widened back to a side rail",
     { side: true, root: true, flow: true },
   ));
 
-test("an arrival sync updates the open tab without re-opening or travelling", () =>
+test("an arrival sync updates the open tab without re-opening", () =>
   tell((s) => {
     s.send(TabsMessage.SyncedOpen({ id: "two" })).expectNone();
-    assert.deepEqual(
-      { open: s.model.open, travel: s.model.travel },
-      { open: "two", travel: false },
-    );
+    assert.equal(s.model.open, "two");
   }));
 
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "gone", pointer: true }));
+    s.send(TabsMessage.PressedTab({ id: "gone" }));
     assert.equal(s.model.open, "one");
     s.expectNone();
   }));
@@ -400,9 +334,8 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(FollowStrip({ watchWidth: false }));
-    // Side lists omit horizontal-only edges, selection underline, and idle observers.
+    // Side lists omit horizontal-only edges and idle observers.
     assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
-    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 0);
     // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
     scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
     // In a side list each panel and the list itself are reading regions immediately.
@@ -530,7 +463,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabViews watches strip width and only mounts TrackTravel while travelling", () =>
+test("horizontal TabViews watches strip width", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
@@ -542,16 +475,6 @@ test("horizontal TabViews watches strip width and only mounts TrackTravel while 
     for (const id of ["one", "two", "three"])
       scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
     assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
-    assert.equal(scene.all(Locator.className("lf-tab-selection")).length, 1);
-    scene
-      .click(Locator.attr("aria-controls", "two"))
-      .resolve(OpenPanel, Component.noop);
-    scene.expectMount(TrackTravel);
-    scene.mounted(TrackTravel, TabsMessage.EndedTravel());
-    assert.equal(
-      scene.all(Locator.className("lf-tabstrip"))[0].attrs["data-lf-selection-travel"],
-      undefined,
-    );
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

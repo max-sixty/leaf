@@ -208,9 +208,6 @@ def test_an_inline_tab_keeps_its_panel_inside_one_visible_boundary(browser, serv
             const label = tab.querySelector('[data-lf-said]');
             const labelStyle = style(label);
             const markStyle = style(label, '::before');
-            const underline = tab.closest('.lf-tabstrip').querySelector('.lf-tab-selection');
-            const underlineStyle = style(underline);
-            const line = box(underline), name = box(label);
             return {
               ground: tabStyle.backgroundColor,
               border: ['Top', 'Right', 'Bottom', 'Left'].map(
@@ -222,11 +219,6 @@ def test_an_inline_tab_keeps_its_panel_inside_one_visible_boundary(browser, serv
               labelRule: {
                 width: parseFloat(labelStyle.borderBottomWidth),
                 color: labelStyle.borderBottomColor,
-              },
-              underline: {
-                height: parseFloat(underlineStyle.blockSize),
-                color: underlineStyle.backgroundColor,
-                visible: line.left < name.right && name.left < line.right ? 'visible' : 'hidden',
               },
               labelInk: labelStyle.color,
               labelDecoration: labelStyle.textDecorationLine,
@@ -280,14 +272,14 @@ def test_an_inline_tab_keeps_its_panel_inside_one_visible_boundary(browser, serv
     assert boundary["selected"]["labelGround"] == "rgba(0, 0, 0, 0)", boundary
     assert boundary["inactive"]["labelGround"] == "rgba(0, 0, 0, 0)", boundary
     assert boundary["selected"]["labelShadow"] == "none", boundary
-    assert boundary["selected"]["labelRule"]["color"] == "rgba(0, 0, 0, 0)", boundary
-    assert boundary["inactive"]["labelRule"]["color"] == "rgba(0, 0, 0, 0)", boundary
-    assert boundary["selected"]["underline"] == {
-        "height": 2,
+    assert boundary["selected"]["labelRule"] == {
+        "width": 2,
         "color": boundary["selected"]["labelInk"],
-        "visible": "visible",
     }, boundary
-    assert boundary["inactive"]["underline"]["visible"] == "hidden", boundary
+    assert boundary["inactive"]["labelRule"] == {
+        "width": 2,
+        "color": "rgba(0, 0, 0, 0)",
+    }, boundary
     assert boundary["selected"]["labelInk"] == boundary["palette"]["ink"], boundary
     assert (
         boundary["selected"]["labelPadding"] == boundary["inactive"]["labelPadding"]

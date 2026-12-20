@@ -6,8 +6,9 @@
    target the user has named in that target's existing margin cluster. In a thread, `e`
    is the thread's: it opens the reactions of the agent's latest reply there
    (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
-   force on its target (composing/anchored-comment-box.js, `boxChoices`) once boot
-   offers them (`buildReactBox`), and a press of one reacts there (`reactOnBox`).
+   force on its target (composing/anchored-comment-box.js, `boxChoices`) on a live page,
+   and a press of one reacts there through the commands the reactions are made with
+   (`commands`, `reactOnBox`).
 
    The reactions in the margin are state the reactions alone write
    (composing/anchored-comment-box.js, `marginReactions`), and everything else follows
@@ -53,7 +54,7 @@
 
 import { kindWord } from "../readings/addressable-names.js";
 import { registerContribution } from "../features/contributions.js";
-import { runtime } from "../state/context.js";
+import { offlineInteractive, runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { commentBox } from "./composing/selection.js";
 import {
@@ -61,7 +62,6 @@ import {
   anchoredCommentBoxOpen,
   MARGIN_REACTIONS,
   marginReactions,
-  reactionCommands,
   standingReactions,
 
 } from "./composing/anchored-comment-box.js";
@@ -409,7 +409,6 @@ export const MarginReactions = Html.component({
 
 
 
-
 export function createReactionController({
   marginEntryChoices,
   marginEntryContextContains,
@@ -418,7 +417,10 @@ export function createReactionController({
   returnToCovered,
   designModeActive,
   response,
+  commands,
 }
+
+
 
 
 
@@ -429,7 +431,6 @@ export function createReactionController({
  ) {
   const {
     putAwayBox,
-    syncResponseOptions,
     boxAnchorAt,
     boxTargetAt,
     hasPageSelectionTarget,
@@ -437,22 +438,19 @@ export function createReactionController({
     showBoxOptions,
     updateBox,
   } = response;
-  // The page offers its reactions in the box once it can post them (composing/anchored-comment-box.js).
-  function buildReactBox(commands                  ) {
-    reactionCommands.set(commands);
-    syncResponseOptions();
-  }
   // A press of a reaction in the box, which reacts on the box's target while the page's
-  // reading has settled and reactions can be posted.
+  // reading has settled and reactions can be posted. An export posts nothing.
   function reactOnBox(emoji        ) {
-    const commands = reactionCommands.peek();
-    if (commands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
-      void reactHere(emoji, commands);
+    if (
+      !offlineInteractive &&
+      savedReadingSettled(readAtom) &&
+      reactionAvailable(readAtom)
+    )
+      void reactHere(emoji);
   }
   // A press of one of the margin's choices, which reacts on the anchor `e` raised them on.
   function reactInMargin(emoji        , anchor        ) {
-    const commands = reactionCommands.peek();
-    if (commands) void reactHere(emoji, commands, anchor);
+    if (!offlineInteractive) void reactHere(emoji, anchor);
   }
 
   const anchorWord = (anchor               ) => {
@@ -465,7 +463,6 @@ export function createReactionController({
 
   async function reactHere(
     emoji        ,
-    commands                  ,
     anchor                = boxAnchorAt(readAtom),
   ) {
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
@@ -536,7 +533,7 @@ export function createReactionController({
     const target = anchor && boxTargetAt();
     // The card goes first, so the fold they give back is the one the user left.
     closeCard?.();
-    if (anchor && target && reactionCommands.peek() && reactionsShown)
+    if (anchor && target && !offlineInteractive && reactionsShown)
       marginReactions.set({
         key: ++raises,
         anchor: structuredClone(anchor),
@@ -658,7 +655,6 @@ export function createReactionController({
 
   return {
     layer,
-    buildReactBox,
     reactOnBox,
     reactInMargin,
     setReact,

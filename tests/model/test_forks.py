@@ -643,16 +643,12 @@ def test_a_failed_summary_fork_hands_the_range_to_the_agent(claimed):
 
 
 def test_a_summary_written_meanwhile_drops_the_forks_summary(claimed):
-    """Leaf writes nothing where the fork's summary would no longer be in force, as
-    when one written in the thread since replaces it."""
-    *_, summary = summary_beside(claimed)
-    basis_ = summary["basis"]
-    thread_model.cmd_summarize(
-        claimed, basis_["from"], basis_["through"], "The agent's."
-    )
+    """A later summary wins even when the fork chose a disjoint range."""
+    opened, later, _, summary = summary_beside(claimed)
+    thread_model.cmd_summarize(claimed, later[3]["id"], later[5]["id"], "The agent's.")
     answer = {
-        "from": summary["basis"]["from"],
-        "through": summary["basis"]["through"],
+        "from": opened["id"],
+        "through": later[0]["id"],
         "text": "The fork's.",
     }
     assert summarized(summary, answer) == {"outcome": "dropped"}

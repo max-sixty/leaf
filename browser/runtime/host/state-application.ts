@@ -239,7 +239,7 @@ function buildStateApplication({
         // draw and reports its own failures; it cannot turn accepted truth into a
         // refusal or strand the receipts below.
         if (installed) {
-          await installed.draw();
+          await runPromise(installed.draw);
           announcePageInterface();
           await installed.land();
         }

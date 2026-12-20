@@ -22,7 +22,11 @@
  * `comparisonBaseAtom` names the current base. `comparisonChanges(get, owner)` selects the
  * changes inside `owner` from the same comparison reading. Its signal advances after
  * the marked DOM and comparison selection have changed together; a pending picker
- * choice stays separate from that committed reading.
+ * choice stays separate from that committed reading. The base asked for has two
+ * writers: the user's ask (`showComparison`, `endComparison`) and a load that fails,
+ * which ends the comparison. A revision leaves the comparison standing: the comparison
+ * reads the page again once the root has drawn the revision, and its marks stand until
+ * the new reading replaces them.
  *
  * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
  * selection, page declarations, module graph and script elements permit an in-place
@@ -45,7 +49,7 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead, Layer, Stream } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -59,12 +63,12 @@ import { retainUserIntent } from "../dom/user-intent.js";
 
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
   authoredRootAtom,
   authoredRootOf,
   pageSourceAtom,
+  pageSourceDrawn,
   readPageSource,
   sourceParentsOf,
 
@@ -104,6 +108,7 @@ import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
   buildChangeRedline,
+  changeKey,
   changedSince,
   diffWith,
   formatChangeAccount,
@@ -381,13 +386,12 @@ export const openedChangeAtom                           = Atom.make((get) => {
   const state = get(comparisonState.atom);
   return state.on ? state.opened : null;
 });
-const diffMarked = new Set         ();
-// The marked blocks the base held an element of the same id for, each with where that
-// element stood among the base's blocks, or null where it is not one of them.
-const diffPaired = new Map                        ();
-// What each marked block said in the base version and says in this revision's source.
-// The marks say a block changed; these say what it changed from, on its change's card,
-// so learning it costs no travel to the other version and back.
+// The comparison's reading on the page (`diffWith`): the blocks it marks; the marked
+// blocks the base held an element of the same id for (`paired`), each with where that
+// element stood among the base's blocks, or null where it is not one of them; and what
+// each marked block said in the base version and says in this revision's source
+// (`words`). The marks say a block changed; the words say what it changed from, on its
+// change's card, so learning it costs no travel to the other version and back.
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
@@ -395,17 +399,30 @@ const diffPaired = new Map                        ();
 // words for it, and the block it replaced reads as taken out. An opaque widget holds
 // nothing either: what the user reads there is its module's rendering, not the source
 // words the two revisions hold.
-const diffWordsOf                                = new Map();
-// The comparison being loaded, from its fetches to its marks. Writing a base starts
-// loading it, and a later write interrupts the load before it, which aborts its fetches
-// and lets go of its rendering hold (`comparing`).
-const comparisonLoad = Atom.fn((base                , get) => {
-  const clearComparison = () =>
+
+const NOTHING_COMMITTED            = Object.freeze({
+  marked: new Set         (),
+  paired: new Map                        (),
+  words: new Map                          (),
+});
+let committed = NOTHING_COMMITTED;
+// The comparison being loaded, from its fetches to its marks: a reading of the base the
+// user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
+// (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
+// revision the root draws, reads it again, and the read before it is interrupted, which
+// aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
+// marks until the new reading replaces them (`commitDiff`). A load that fails ends the
+// comparison, so no later revision reads it again. It is an effect atom rather than an
+// `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
+// through `get` changes, so a revision could not read it again.
+const comparisonLoad = Atom.make((get) => {
+  const base = get(selectedBaseAtom);
+  if (!base) return Effect.void;
+  const drawn = get(pageSourceDrawn.atom);
+  const failed = (report            ) =>
     Effect.sync(() => {
-      const current = comparisonState.peek();
-      if (current.pendingBase !== null)
-        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("changes");
+      setDiff(false);
+      report();
     });
   return Effect.scoped(
     Effect.gen(function* () {
@@ -419,10 +436,19 @@ const comparisonLoad = Atom.fn((base                , get) => {
         loaded.doc,
         loaded.baseAuthored,
         loaded.baseDocument,
-        readPageSource(get),
+        drawn,
       );
+      // The card the user had open stays open on the same change as now read.
+      const { opened } = comparisonState.peek();
+      const key = opened && changeKey(opened);
       commitDiff(diff);
-      setDiff(true, base, null, diff.changes);
+      setDiff(
+        true,
+        base,
+        null,
+        diff.changes,
+        diff.changes.find((change) => changeKey(change) === key) ?? null,
+      );
       return diff.changes.length;
     }),
   ).pipe(
@@ -441,23 +467,14 @@ const comparisonLoad = Atom.fn((base                , get) => {
     ),
     Effect.asVoid,
     Effect.catch(() =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => getService(Errors).raiseError(`${base.name} not loaded`)),
-        ),
-      ),
+      failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
     ),
     Effect.tapDefect((defect) =>
-      clearComparison().pipe(
-        Effect.andThen(
-          Effect.sync(() => reportFault("Version comparison failed", defect)),
-        ),
-      ),
+      failed(() => reportFault("Version comparison failed", defect)),
     ),
   );
-}).pipe(Atom.keepAlive);
-const comparing = (base                       ) =>
-  documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
+});
+documentRuntime.registry.mount(comparisonLoad);
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -471,21 +488,20 @@ export function servedElements() {
   return served;
 }
 
-// Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
-function commitDiff({ marked, paired, words }                             ) {
-  for (const block of marked) {
-    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-    diffMarked.add(block);
-  }
-  for (const [block, at] of paired) diffPaired.set(block, at);
-  for (const [block, readings] of words) diffWordsOf.set(block, readings);
+// Put a comparison's reading on the page in place of the one it stood on, if any, so a
+// block that stays marked across a revision is written once.
+function commitDiff(next           ) {
+  for (const block of committed.marked)
+    if (!next.marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  for (const block of next.marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
+  committed = next;
 }
 
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
 export function changeAccount(change        ) {
-  return formatChangeAccount(change, diffPaired, diffWordsOf);
+  return formatChangeAccount(change, committed.paired, committed.words);
 }
 
 /** What a change's words and card say of the comparison: the version the page is
@@ -510,12 +526,18 @@ export const changeSince = (change        , { base }           ) =>
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change        , { base, stamp }           ) {
   if (!base) return null;
-  return buildChangeRedline(change, base, versionToken(stamp), diffPaired, diffWordsOf);
+  return buildChangeRedline(
+    change,
+    base,
+    versionToken(stamp),
+    committed.paired,
+    committed.words,
+  );
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change        , { base, opened, stamp }           ) =>
-  base && hasChangeWords(change, diffWordsOf)
+  base && hasChangeWords(change, committed.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
@@ -550,14 +572,11 @@ function setDiff(
   base                        = null,
   pendingBase                        = null,
   changes                    = NO_CHANGES,
+  opened                = null,
 ) {
   if (!on) {
-    comparing(null);
     if (pendingBase === null) leavePageMode("changes");
-    diffWordsOf.clear();
-    diffPaired.clear();
-    for (const b of diffMarked) keeps(b, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-    diffMarked.clear();
+    commitDiff(NOTHING_COMMITTED);
   }
   const current = comparisonState.peek();
   // Publish after both the selection and its marked DOM have settled.
@@ -567,13 +586,13 @@ function setDiff(
       base: on ? base : current.base,
       pendingBase,
       changes: on ? changes : NO_CHANGES,
-      opened: null,
+      opened,
     }),
   );
 }
 
-// The one way a comparison starts, from a row's Compare, from the return notice's Show
-// changes (host/since-seen.js), or from an activation putting back the one it dropped. It states a base rather than toggling
+// The one way a comparison starts, from a row's Compare or from the return notice's Show
+// changes (host/since-seen.js). It states a base rather than toggling
 // one — the toggle is each press's own reading of it. Everything touching the live page
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
@@ -588,7 +607,6 @@ export function showComparison(base                ) {
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
   setDiff(false, null, base);
-  comparing(base);
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -757,8 +775,6 @@ export function createVersionController({
       .map((keep) => keep())
       .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
-    const comparedFrom = readAtom(selectedBaseAtom);
-    if (comparedFrom !== null) setDiff(false);
     const live = pageDocument();
     const outgoing = authoredSource;
     const outgoingNodes = readPageSource(readAtom);
@@ -811,7 +827,7 @@ export function createVersionController({
         authored: nextAuthored,
         descriptors,
       },
-      draw: async () => {
+      draw: Effect.gen(function* () {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
@@ -833,21 +849,24 @@ export function createVersionController({
           doc.documentElement.getAttribute("data-lf-layout"),
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
+        // The revision's region presents once the root says it has drawn the revision's
+        // source (`pageSourceDrawn`).
         const region = attachApplicationPresentation("document:revision");
-        try {
+        yield* Effect.gen(function* () {
           const ticket = region.present();
           documentRuntime.registry.set(
             authoredRootAtom,
             authoredRootOf(doc.documentElement),
           );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
-          await afterDraw(() => {});
+          yield* Atom.toStream(pageSourceDrawn.atom).pipe(
+            Stream.filter((drawn) => drawn === plan.nodes),
+            Stream.runHead,
+          );
           ticket.resolve(undefined);
-          await ticket.ready;
+          yield* Effect.promise(() => ticket.ready);
           placeAgain();
-        } finally {
-          region.disconnect();
-        }
+        }).pipe(Effect.ensuring(Effect.sync(() => region.disconnect())));
         restoreSelection();
         restoreCarryScroll = restoreCarry(
           carry.records,
@@ -856,7 +875,7 @@ export function createVersionController({
         );
         authoredSource = source;
         authoredRoot = arrivingRoot;
-      },
+      }),
       land: () =>
         continuity.landContinuity(async () => {
           continuity.releaseHolds();
@@ -869,7 +888,6 @@ export function createVersionController({
               void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
-          if (comparedFrom !== null) showComparison(comparedFrom);
           const widgets = readApplication().effective.widgets;
           const outgoingSource = paintedSource(outgoingNodes, widgets);
           const current = paintedSource(readPageSource(readAtom), widgets);
@@ -964,15 +982,13 @@ export function createVersionController({
     return {
       revision: target.revision,
       activates: () =>
-        activates(
-          (node) =>
-            readAtom(selectedBaseAtom) === null &&
-            retains(outgoingNodes, incomingNodes, node, {
-              held: authoredRoot,
-              arriving: layerRoot(doc),
-              pageRoot: PAGE_ROOT,
-              priorRoots: seenAssetRoots,
-            }),
+        activates((node) =>
+          retains(outgoingNodes, incomingNodes, node, {
+            held: authoredRoot,
+            arriving: layerRoot(doc),
+            pageRoot: PAGE_ROOT,
+            priorRoots: seenAssetRoots,
+          }),
         ),
       install: () => {
         cancelReloadWait?.();

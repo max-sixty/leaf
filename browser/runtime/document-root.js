@@ -129,6 +129,7 @@ import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
+import { SourceDrawn } from "./records/leaf-root.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
@@ -566,6 +567,7 @@ const LeafDocument = Html.component({
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    SourceDrawn,
     ShelfRelations,
     ReadingPlace,
   ],

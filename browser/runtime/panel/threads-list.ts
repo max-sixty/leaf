@@ -13,12 +13,11 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
+import { drawInline, inlineText, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
-  AgeProps,
   BandedGroups,
   holdsSearch,
   keepsFocus,
@@ -26,50 +25,12 @@ import {
   optionAttrs,
   PanelAge,
   PanelRowRef,
-  SaidPart,
 } from "./panel-helpers.js";
 
-const DraftRowProps = Schema.Struct({
-  key: Schema.String,
-  context: Schema.String,
-  said: InlineSchema,
-  about: InlineSchema,
-  gone: Schema.Boolean,
-  kind: Schema.String,
-});
-type DraftRowProps = typeof DraftRowProps.Type;
-
-const ThreadHeadingProps = Schema.Struct({
-  pending: Schema.Boolean,
-  name: InlineSchema,
-  titled: Schema.Boolean,
-});
-
-const ThreadRowProps = Schema.Struct({
-  key: Schema.String,
-  heading: ThreadHeadingProps,
-  unread: Schema.Boolean,
-  resolved: Schema.Boolean,
-  userTurn: Schema.Boolean,
-  status: Schema.NullOr(SaidPart),
-  // How old the status is, beside it: when the thread was resolved, or since when the
-  // agent's On it has stood (`workflow.workflowSince`).
-  age: Schema.NullOr(AgeProps),
-});
-type ThreadRowProps = typeof ThreadRowProps.Type;
-
-export const ThreadsListProps = Schema.Struct({
-  drafts: Schema.Array(DraftRowProps),
-  open: Schema.Array(ThreadRowProps),
-  openCount: Schema.Number,
-  resolved: Schema.Array(ThreadRowProps),
-  hasResolved: Schema.Boolean,
-  resolvedCount: Schema.Number,
-  resolvedOpen: Schema.Boolean,
-  searched: Schema.Boolean,
-  phase: Schema.Literals(["loading", "ready", "offline"]),
-});
-export type ThreadsListProps = typeof ThreadsListProps.Type;
+import type { createThreadsController } from "./threads-controller.js";
+export type ThreadsListProps = ReturnType<
+  ReturnType<typeof createThreadsController>["threadsProps"]
+>;
 
 export const ThreadsListEvents = UiSchema.TaggedEnum({
   PressedDraft: { context: Schema.String },

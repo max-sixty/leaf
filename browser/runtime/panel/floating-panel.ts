@@ -231,18 +231,16 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { holdFocus } from "../dom/focus-holds.js";
 import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
 import { whenChanges } from "../dom/geometry.js";
-import { CONNECTING, SEARCH_PROMPTS, type PanelDrawing } from "./panel-host.js";
+import { CONNECTING, SEARCH_PROMPTS } from "./panel-host.js";
 import {
   type FloatingPanelEvents,
   PanelAct,
-  type FloatingPanelProps,
   type PanelCallbacks,
   type PanelFieldProps,
   type PanelControlsProps,
   type PanelHeadProps,
   type PanelModeProps,
   type PanelPeekProps,
-  type PanelStageProps,
 } from "./panel-view.js";
 import {
   createOpening,
@@ -667,7 +665,7 @@ export function createFloatingPanel({
   // The Leaf icon's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
-  function panelProps(get: AtomRead): FloatingPanelProps {
+  function panelProps(get: AtomRead) {
     get(panelFocusedAtom);
     const state = get(store.atom);
     const top = state.trail.at(-1) ?? null;
@@ -767,7 +765,7 @@ export function createFloatingPanel({
       },
       peek: peekProps(folded, get),
       callbacks: panelCallbacks,
-    };
+    } as const;
   }
   let committedOpening = "";
   let pendingLeaveReply: UserIntent | null = null;
@@ -1066,32 +1064,28 @@ export function createFloatingPanel({
     opening = createOpening(id);
     return opening;
   };
-  function stageBody(route: PanelRoute, get: AtomRead): PanelStageProps["body"] {
+  function stageBody(route: PanelRoute, get: AtomRead) {
     switch (route.view) {
       case "errors":
-        return { kind: "errors", props: errorsProps(route, get) };
+        return { kind: "errors" as const, props: errorsProps(route, get) };
       case "versions":
-        return { kind: "versions", props: versionsProps(get) };
+        return { kind: "versions" as const, props: versionsProps(get) };
       case "menu":
-        return { kind: "menu", props: menuProps(get) };
+        return { kind: "menu" as const, props: menuProps(get) };
       case "group":
-        return { kind: "menu", props: groupProps(route.group.name, get) };
+        return { kind: "menu" as const, props: groupProps(route.group.name, get) };
       case "threads":
-        return { kind: "threads", props: threadsProps(get) };
+        return { kind: "threads" as const, props: threadsProps(get) };
       case "on-list":
-        return { kind: "on-list", props: onListProps(get) };
+        return { kind: "on-list" as const, props: onListProps(get) };
       case "thread":
         return {
-          kind: "thread",
+          kind: "thread" as const,
           threadKey: threadOf(route, get(threadStateAtom))?.key ?? route.thread,
         };
     }
   }
-  function stageProps(
-    route: PanelRoute,
-    state: PanelUiState,
-    get: AtomRead,
-  ): PanelStageProps {
+  function stageProps(route: PanelRoute, state: PanelUiState, get: AtomRead) {
     const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
     return {
       openingKey: state.opening,
@@ -2145,10 +2139,10 @@ export function createFloatingPanel({
   // comes to `heardPanel`, the open thread's card reads the field's place for its reply
   // box, the view's landing and its resolution's hold (records/thread/card.js,
   // `PanelThread`), and the view hears what happened outside it (`acts`).
-  const drawing: PanelDrawing = {
+  const drawing = {
     props: Atom.make((get) => panelProps(get)),
     bind,
-    before: (props) => {
+    before: (props: boolean) => {
       drawingProps = props;
       keeping = nodes ? holdFocus(nodes.host, { key: "data-lf-key" }) : null;
     },
@@ -2171,8 +2165,8 @@ export function createFloatingPanel({
     heard: heardPanel,
     settleThreads,
     thread: {
-      drawn: (key) => threadDrawn(key),
-      resolving: (key, reopen) => resolving(key, reopen),
+      drawn: threadDrawn,
+      resolving,
     },
     acts,
   };

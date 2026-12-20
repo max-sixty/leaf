@@ -17,31 +17,11 @@ import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
 
-const ErrorRow = Schema.Struct({
-  id: Schema.Number,
-  message: Schema.String,
-  // When it was raised, in epoch milliseconds, the revision the page showed then, and
-  // the stack it was raised from (transport/errors.js).
-  at: Schema.Number,
-  revision: Schema.NullOr(Schema.Number),
-  stack: Schema.String,
-  // The word of the press that recovers from it, where it has one.
-  press: Schema.NullOr(Schema.String),
-  // Whether that press can run now.
-  stands: Schema.Boolean,
-  // Whether its cause still stands; one that ended keeps its room, emptied.
-  live: Schema.Boolean,
-});
-type ErrorRow = typeof ErrorRow.Type;
-
-export const ErrorsListProps = Schema.Struct({
-  rows: Schema.Array(ErrorRow),
-  // What About this page copies to say which page, Leaf and agent session the page
-  // runs as (panel/page-about.js), which a copy adds after the error; null where the
-  // browser can't copy.
-  details: Schema.NullOr(Schema.String),
-});
-export type ErrorsListProps = typeof ErrorsListProps.Type;
+import type { createMenuController } from "./menu-controller.js";
+export type ErrorsListProps = ReturnType<
+  ReturnType<typeof createMenuController>["errorsProps"]
+>;
+type ErrorRow = ErrorsListProps["rows"][number];
 
 export const ErrorsListEvents = UiSchema.TaggedEnum({
   Pressed: { id: Schema.Number },

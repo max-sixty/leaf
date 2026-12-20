@@ -7,17 +7,13 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
-import {
-  ErrorsListEvents,
-  ErrorsListProps,
-  errorsListView,
-} from "/runtime/panel/errors-list.js";
+import { ErrorsListEvents, errorsListView } from "/runtime/panel/errors-list.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
 
 const ErrorsList = Html.component({
   name: "ErrorsListTestHost",
-  props: ErrorsListProps,
+  props: Schema.Record(Schema.String, Schema.Unknown),
   model: Schema.Struct({}),
   message: ErrorsListEvents,
   events: ErrorsListEvents,

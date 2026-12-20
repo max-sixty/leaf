@@ -38,7 +38,7 @@ import {
 } from "../state/thread/model.js";
 import type { PanelUiState } from "./panel-state.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
-import type { ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
+import type { ThreadsListEvents } from "./threads-list.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
 
@@ -336,7 +336,7 @@ export function createThreadsController({
     };
   }
 
-  function threadsProps(get: AtomRead = readAtom): ThreadsListProps {
+  function threadsProps(get: AtomRead = readAtom) {
     const { rows, searched } = threadsListing(get);
     const drafts = draftsListing(get).rows.map((draft) => ({
       key: draft.key,
@@ -381,7 +381,7 @@ export function createThreadsController({
       resolvedOpen,
       searched,
       phase: phase === "ready" ? "ready" : phase === "offline" ? "offline" : "loading",
-    };
+    } as const;
   }
 
   function heardThreads(event: ThreadsListEvents) {

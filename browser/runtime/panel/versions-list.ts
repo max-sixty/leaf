@@ -22,37 +22,10 @@ import { asReadingRegion } from "../readings/reading-regions.js";
 import { menuRow } from "./menu-row.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
-const VersionRow = Schema.Struct({
-  // The version's key (menu-controller.js, `versionKey`).
-  key: Schema.String,
-  // Its stamp's number, null for a draft, and whether it is the page's active
-  // revision, which showing it reads.
-  version: Schema.NullOr(Schema.Number),
-  active: Schema.Boolean,
-  name: Schema.String,
-  // What its stamp says it changed.
-  note: Schema.NullOr(Schema.String),
-  // Whether the page shows it.
-  current: Schema.Boolean,
-  // Whether Versions opens at it.
-  at: Schema.Boolean,
-  // Whether the picker offers to compare with it, and whether it is the base of the
-  // comparison the page shows.
-  comparable: Schema.Boolean,
-  comparing: Schema.Boolean,
-});
-
-export const VersionsListProps = Schema.Struct({
-  // What the check found in the agent's latest save, where it failed.
-  failed: Schema.NullOr(Schema.Struct({ label: Schema.String, error: Schema.String })),
-  rows: Schema.Array(VersionRow),
-  // The revision shown, as the menu's Versions row says it, for a page with none to
-  // list.
-  token: Schema.String,
-  // Whether the live latest revision is on offer from the revision shown (`l`).
-  latest: Schema.Boolean,
-});
-export type VersionsListProps = typeof VersionsListProps.Type;
+import type { createMenuController } from "./menu-controller.js";
+export type VersionsListProps = ReturnType<
+  ReturnType<typeof createMenuController>["versionsProps"]
+>;
 
 const Show = {
   version: Schema.NullOr(Schema.Number),

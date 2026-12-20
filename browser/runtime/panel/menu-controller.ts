@@ -21,7 +21,7 @@ import { canCopy } from "../transport/copy-control.js";
 import { getService } from "../base/document-context.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import type { NoticePress } from "../transport/notifications.js";
-import type { ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
+import type { ErrorsListEvents } from "./errors-list.js";
 import type { MenuRowItem, MenuViewEvents, MenuViewProps } from "./menu-view.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { statusEntryAtom } from "./page-status.js";
@@ -35,7 +35,7 @@ import {
 } from "./panel-routes.js";
 import type { PanelUiState } from "./panel-state.js";
 import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
-import type { VersionsListEvents, VersionsListProps } from "./versions-list.js";
+import type { VersionsListEvents } from "./versions-list.js";
 
 type PageControlEntry = ReturnType<typeof pageControls>[number];
 type VersionRowEntry = VersionsReading["rows"][number];
@@ -365,7 +365,7 @@ export function createMenuController({
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
   // revision shown.
-  function versionsProps(get: AtomRead = readAtom): VersionsListProps {
+  function versionsProps(get: AtomRead = readAtom) {
     const { rows, picker, selection, latest } = get(versionsAtom);
     return {
       failed: latest.failed
@@ -404,10 +404,7 @@ export function createMenuController({
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
   // as (page-about.js).
-  function errorsProps(
-    { errors }: RouteFor<"errors">,
-    get: AtomRead = readAtom,
-  ): ErrorsListProps {
+  function errorsProps({ errors }: RouteFor<"errors">, get: AtomRead = readAtom) {
     const live = new Set(get(errorsAtom).map((error) => error.id));
     const rows = errors.map((error) => ({
       id: error.id,

@@ -11,6 +11,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import {
   Atom,
+  UiAtom,
   Component,
   Effect,
   Html,
@@ -25,6 +26,7 @@ import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ActiveLeaf,
   FloatingPanelView,
+  landing,
   PanelAct,
   PanelActs,
   PageMatchSteps,
@@ -50,10 +52,12 @@ import { settleHtmlCommands } from "./story-commands.mjs";
 
 // The panel's view as its host draws it, told nothing from outside it (panel-host.js,
 // `PanelActs`).
-const PanelViewHere = Component.provide(
-  FloatingPanelView,
-  Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
-);
+const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
+const PanelViewHere = (atom) =>
+  Component.provide(
+    FloatingPanelView(share(atom)),
+    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+  );
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -105,7 +109,9 @@ const pageField = {
 /** @template T @param {object} props @param {(s: any) => T} steps */
 const scene = (props, steps) =>
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(FloatingPanelView, props);
+    const panel = share(Atom.make(props));
+    const s = yield* HtmlScene.make(FloatingPanelView(panel), landing(props));
+    s.shared(panel, props);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (anchored-comment-box.js).
@@ -144,7 +150,15 @@ const scene = (props, steps) =>
 /** @template T @param {object} props @param {(s: any) => T} steps */
 const story = (props, steps) =>
   Effect.gen(function* () {
-    return steps(yield* Story.make(FloatingPanelView, props));
+    const panel = share(Atom.make(props));
+    const s = yield* Story.make(FloatingPanelView(panel), landing(props));
+    s.shared(panel, props);
+    const change = (f) => {
+      props = f(props);
+      s.shared(panel, props);
+      s.props(() => landing(props));
+    };
+    return steps(s, change);
   }).pipe(Effect.scoped, Effect.runSync);
 
 // The stops the list walk's steps sent so far land on (`LandOnStop`), each settled.
@@ -492,28 +506,26 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
 
 test("expanded thread head and row expand controls both use the collapse icon", async () => {
   const host = document.createElement("div");
-  const root = mountChrome(
-    PanelViewHere,
-    host,
-    Atom.make(
-      baseProps({
-        expanded: true,
-        head: {
-          threadHead: null,
-          threadId: "t1",
-          backLabel: "Back to Threads",
-          title: "Discussion",
-          threadHeading: null,
-          quiet: false,
-          threadKey: "t1",
-          onPage: null,
-          showClose: true,
-          closeUnoffered: false,
-        },
-      }),
-    ),
-    { onEmit: () => {} },
+  const initial = Atom.make(
+    baseProps({
+      expanded: true,
+      head: {
+        threadHead: null,
+        threadId: "t1",
+        backLabel: "Back to Threads",
+        title: "Discussion",
+        threadHeading: null,
+        quiet: false,
+        threadKey: "t1",
+        onPage: null,
+        showClose: true,
+        closeUnoffered: false,
+      },
+    }),
   );
+  const root = mountChrome(PanelViewHere(initial), host, Atom.map(initial, landing), {
+    onEmit: () => {},
+  });
   try {
     const headBtn = host.querySelector(".lf-fp-head-expand");
     const rowBtn = host.querySelector(".lf-fp-expand");
@@ -566,9 +578,14 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
       },
     }),
   );
-  const root = mountChrome(PanelViewHere, host, props.atom, {
-    onEmit: (event) => events.push(event),
-  });
+  const root = mountChrome(
+    PanelViewHere(props.atom),
+    host,
+    Atom.map(props.atom, landing),
+    {
+      onEmit: (event) => events.push(event),
+    },
+  );
   try {
     const editor = host.querySelector(".lf-fp-editors .lf-fp-box leaf-text");
     assert.ok(editor);
@@ -771,13 +788,13 @@ test("renders Menu and Threads views inline and emits their events directly", as
   const settles = [];
   const root = mountChrome(
     Component.provide(
-      PanelViewHere,
+      PanelViewHere(props.atom),
       SettleThreads.toLayer(({ inResolved }) =>
         Effect.sync(() => settles.push(inResolved)),
       ),
     ),
     host,
-    props.atom,
+    Atom.map(props.atom, landing),
     { onEmit: (event) => emitted.push(event._tag) },
   );
   try {
@@ -1331,7 +1348,7 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
         ["t-last", "Last match"],
       ]),
     }),
-    (s) => {
+    (s, change) => {
       s.send({ _tag: "SteppedSearch", direction: -1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
       assert.deepEqual(settleHtmlCommands(s), [
@@ -1353,7 +1370,7 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
         value: "match",
       });
       assert.equal(s.model.searchSelection?.key, "t-last");
-      s.props((props) => ({ ...props, query: "match", queryEdit: 1 }));
+      change((props) => ({ ...props, query: "match", queryEdit: 1 }));
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
       assert.equal(s.model.searchSelection?.queryEdit, 1);
@@ -1381,16 +1398,16 @@ test("story: Threads' search lands in its field as it opens where Threads stands
     closeUnoffered: false,
   });
   const threads = threadsStage("t-find", [["t-first", "First"]]);
-  story(baseProps({ stage: threads, controls: find(false) }), (s) => {
-    s.props((props) => ({ ...props, searchMode: "threads", controls: find(true) }));
+  story(baseProps({ stage: threads, controls: find(false) }), (s, change) => {
+    change((props) => ({ ...props, searchMode: "threads", controls: find(true) }));
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "FloatingPanel.search"],
     ]);
-    s.props((props) => ({ ...props, query: "fir", queryEdit: 1 }));
+    change((props) => ({ ...props, query: "fir", queryEdit: 1 }));
     assert.deepEqual(settleHtmlCommands(s), []);
   });
-  story(baseProps(), (s) => {
-    s.props((props) => ({
+  story(baseProps(), (s, change) => {
+    change((props) => ({
       ...props,
       stage: threads,
       searchMode: "threads",
@@ -1417,7 +1434,11 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ),
     }),
   );
-  const root = mountChrome(PanelViewHere, host, props.atom);
+  const root = mountChrome(
+    PanelViewHere(props.atom),
+    host,
+    Atom.map(props.atom, landing),
+  );
   try {
     const input = host.querySelector("input.lf-fp-search");
     const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
@@ -1481,7 +1502,11 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
 test("mountChrome preserves .lf-fp-editors and the field's editor across stage open and close", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps({ field: pageField, stage: null }));
-  const root = mountChrome(PanelViewHere, host, props.atom);
+  const root = mountChrome(
+    PanelViewHere(props.atom),
+    host,
+    Atom.map(props.atom, landing),
+  );
   const editorIn = (seat) => seat?.querySelector(":scope > .lf-fp-box leaf-text");
   try {
     const seatBefore = host.querySelector(".lf-fp-editors");
@@ -1518,7 +1543,11 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
 test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
-  const root = mountChrome(PanelViewHere, host, props.atom);
+  const root = mountChrome(
+    PanelViewHere(props.atom),
+    host,
+    Atom.map(props.atom, landing),
+  );
   const onListItem = (key, list, card) => ({
     key,
     list,
@@ -1749,7 +1778,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     if (acts) PubSub.publishUnsafe(acts, act);
   };
   const view = Component.provide(
-    FloatingPanelView,
+    FloatingPanelView(share(props.atom)),
     Layer.effect(
       PanelActs,
       Effect.gen(function* () {
@@ -1764,7 +1793,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
       }),
     ),
   );
-  let root = mountChrome(view, host, props.atom);
+  let root = mountChrome(view, host, Atom.map(props.atom, landing));
   try {
     await settled();
     const search = () => host.querySelector("input.lf-fp-search");
@@ -1773,13 +1802,13 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     assert.equal(document.activeElement, search());
     search()?.blur();
     root.close();
-    root = mountChrome(view, host, props.atom);
+    root = mountChrome(view, host, Atom.map(props.atom, landing));
     await settled();
     assert.notEqual(document.activeElement, search());
     // Told as one view goes and another draws, it reaches neither.
     tell(PanelAct.PageSearchAsked());
     root.close();
-    root = mountChrome(view, host, props.atom);
+    root = mountChrome(view, host, Atom.map(props.atom, landing));
     await settled();
     assert.notEqual(document.activeElement, search());
   } finally {

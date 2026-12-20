@@ -16,7 +16,6 @@
    (`PanelHost`). An exported page offers no page controls, so there the box stands
    hidden and binds nothing. */
 import {
-  type Atom,
   Command,
   Component,
   Effect,
@@ -48,9 +47,8 @@ import { offlineInteractive } from "../state/context.js";
 import { PanelSeat, registerLeafIcon, setLeafIconOpen } from "./leaf-icon.js";
 import {
   FloatingPanelEvents,
-  type FloatingPanelProps,
   FloatingPanelView,
-  type PanelAct,
+  landing,
   PanelActs,
   panelLeafView,
   SettleThreads,
@@ -81,16 +79,8 @@ export const SEARCH_PROMPTS = Object.freeze({
  *  thread's place in the view, which its card reads (records/thread/card.js,
  *  `PanelThread`); and what happened outside the view that lands the user in it, which
  *  each view hears while it stands (`acts`, panel-view.js, `PanelActs`). */
-export type PanelDrawing = Readonly<{
-  props: Atom.Atom<FloatingPanelProps>;
-  bind: (host: HTMLElement) => () => void;
-  before: (props: boolean) => void;
-  after: () => void;
-  heard: (event: FloatingPanelEvents) => void;
-  settleThreads: (inResolved: boolean) => void;
-  thread: Parameters<typeof PanelThread.of>[0];
-  acts: Stream.Stream<PanelAct>;
-}>;
+import type { createFloatingPanel } from "./floating-panel.js";
+export type PanelDrawing = ReturnType<typeof createFloatingPanel>["drawing"];
 /** The floating panel, which the document's root draws in the chrome's slot for it
  *  (document-root.ts, `ChromeRoot`) and the application provides (`panelFeatures`). */
 export class FloatingPanel extends Feature.Service<FloatingPanel>()(
@@ -179,7 +169,7 @@ export function panelFeatures(panel: PanelDrawing) {
   // The view's services from the controller: the open thread's card's place in it, how
   // it settles Threads' list, and what happened outside it that lands the user in it.
   const PanelView = Component.provide(
-    FloatingPanelView,
+    FloatingPanelView(PanelProps),
     Layer.mergeAll(
       Layer.succeed(PanelThread, PanelThread.of(panel.thread)),
       threadResolution,
@@ -214,7 +204,7 @@ export function panelFeatures(panel: PanelDrawing) {
         offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
       ).children(
         PanelView(h, {
-          props: h.reads.props,
+          props: landing(h.reads.props),
           onEmit: (event) => PanelMessage.Heard({ event }),
         }),
       );

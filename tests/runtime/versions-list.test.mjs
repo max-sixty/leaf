@@ -14,16 +14,12 @@ import {
   bindComparisonSelection,
   versionsAtom,
 } from "/runtime/features/version-picker.js";
-import {
-  VersionsListEvents,
-  VersionsListProps,
-  versionsListView,
-} from "/runtime/panel/versions-list.js";
+import { VersionsListEvents, versionsListView } from "/runtime/panel/versions-list.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 
 const VersionsList = Html.component({
   name: "VersionsListTestHost",
-  props: VersionsListProps,
+  props: Schema.Record(Schema.String, Schema.Unknown),
   model: Schema.Struct({}),
   message: VersionsListEvents,
   events: VersionsListEvents,

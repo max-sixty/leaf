@@ -23,11 +23,7 @@ import {
   OnListViewProps,
   onListView,
 } from "/runtime/panel/on-list-view.js";
-import {
-  ThreadsListEvents,
-  ThreadsListProps,
-  threadsListView,
-} from "/runtime/panel/threads-list.js";
+import { ThreadsListEvents, threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 
@@ -48,7 +44,7 @@ const wrapView = (name, props, events, render) =>
 const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
-  ThreadsListProps,
+  Schema.Record(Schema.String, Schema.Unknown),
   ThreadsListEvents,
   threadsListView,
 );

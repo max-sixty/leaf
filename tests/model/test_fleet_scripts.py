@@ -85,8 +85,9 @@ def repository(tmp_path: Path) -> Path:
 
 
 def launch(bin_dir: Path, request: object, **env: str) -> tuple[int, dict]:
+    """Run `launch.py` for a Fleet page in the test's directory."""
     result = subprocess.run(
-        [sys.executable, str(SCRIPT)],
+        [sys.executable, str(SCRIPT), str(bin_dir.parent)],
         input=request if isinstance(request, str) else json.dumps(request),
         env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin", **env},
         capture_output=True,
@@ -164,6 +165,25 @@ def test_without_a_branch_the_session_starts_in_the_directory_named(
     assert run["env"]["CLAUDE_BG_ISOLATION"] == "none"
 
 
+def test_a_pasted_image_reaches_the_session_as_its_file_in_fleet_s_page(
+    tmp_path: Path,
+) -> None:
+    bin_dir, plain = fakes(tmp_path), tmp_path / "plain"
+    plain.mkdir()
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "0123456789abcdef.png").write_bytes(b"png")
+    # A link the user typed to a path of their own stays as they wrote it.
+    words = "Match this mockup, not [the old logo](/media/logo.png)"
+    prompt = f"{words}\n\n![Attached image](/media/0123456789abcdef.png)"
+    code, result = launch(
+        bin_dir, {"prompt": prompt, "repo": str(plain), "harness": "claude-code"}
+    )
+    assert code == 0, result
+    [run] = runs(bin_dir, "claude")
+    image = tmp_path.resolve() / "media" / "0123456789abcdef.png"
+    assert run["argv"][-1] == f"{words}\n\n![Attached image]({image})"
+
+
 def test_worktrunk_makes_the_worktree_where_it_is_installed(tmp_path: Path) -> None:
     bin_dir, repo = fakes(tmp_path), repository(tmp_path)
     made = tmp_path / "made-by-wt"
@@ -235,6 +255,14 @@ def test_a_refused_request_says_why_and_starts_nothing(tmp_path: Path) -> None:
             },
             "not a valid branch name",
         ),
+        (
+            {
+                "prompt": "![Attached image](/media/0123456789abcdef.png)",
+                "repo": str(plain),
+                "harness": "claude-code",
+            },
+            "the prompt's image 0123456789abcdef.png is not in",
+        ),
     ]
     for request, error in cases:
         code, result = launch(bin_dir, request)
@@ -269,7 +297,8 @@ def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) 
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
 
     result = module.launch_session(
-        {"prompt": PROMPT, "repo": str(repo), "harness": "codex", "model": "gpt-5"}
+        {"prompt": PROMPT, "repo": str(repo), "harness": "codex", "model": "gpt-5"},
+        tmp_path,
     )
 
     assert result == {

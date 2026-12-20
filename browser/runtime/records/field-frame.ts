@@ -14,9 +14,9 @@
    field, and its owner's nodes beside the words, such as the comment box's ⋯, into
    `trailing`, so the frame's own children stand after them, as the response stylesheet
    expects (`.lf-compose-field > leaf-text`). What the draft holds beside its words, the
-   box's shelf, goes into `shelf`, which the frame stands over the field, or, for a
-   rewrite, in the field under its words, as its message draws its pictures
-   (`sentMedia`).
+   box's shelf, goes into `shelf`, which the frame stands where its owner says
+   (`shelf`): over the field; under it; or, for a rewrite, in the field under its
+   words, as its message draws its pictures.
 
    Send takes presses only once the pointer has rested on it, where it stands over the
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
@@ -73,13 +73,19 @@ const SendProps = Schema.Struct({
 });
 export type SendProps = typeof SendProps.Type;
 
+/** Where a box's shelf stands, so the words the user writes hold still as pictures
+ *  arrive: over the field, in a surface that keeps the field's foot where it is; under
+ *  it, in a surface that keeps its head, as a widget's field in a page's flow does; or,
+ *  for a rewrite, in the field under its words, as its message draws its pictures. */
+export const ShelfPlace = Schema.Literals(["over", "under", "message"]);
+export type ShelfPlace = typeof ShelfPlace.Type;
+
 const FrameProps = Schema.Struct({
   send: Schema.NullOr(SendProps),
   // Whether the box holds words (`data-lf-words`).
   words: Schema.Boolean,
-  // Where the box's shelf stands: in the field under its words for a rewrite, as its
-  // message draws its pictures, else over the field.
-  sentMedia: Schema.Boolean,
+  // Where the box's shelf stands (`ShelfPlace`).
+  shelf: ShelfPlace,
   // The microphone: where a dictation stands (records/dictation.js), and the error it last
   // failed with, if any, `no-speech` where it heard nothing, which the microphone says
   // no more of than Retry; the words it says meanwhile; and whether it stands, and
@@ -365,7 +371,7 @@ export const CompositionFrame = Html.component({
             onEmit: { Pressed: () => FrameMessage.PressedDictate() },
           })
         : null,
-      props.sentMedia ? null : h.slots.shelf,
+      props.shelf === "over" ? h.slots.shelf : null,
       h.div
         .class("lf-compose-field")
         .attr(KEY_SCOPE, frame.scope)
@@ -376,7 +382,7 @@ export const CompositionFrame = Html.component({
         .children(
           h.slots.words,
           h.slots.trailing,
-          props.sentMedia ? h.slots.shelf : null,
+          props.shelf === "message" ? h.slots.shelf : null,
           send
             ? actionPress(
                 h,
@@ -407,6 +413,7 @@ export const CompositionFrame = Html.component({
             .on("pointerdown", FrameMessage.PressedCover(), keepsFocus)
             .children(h.span.children(error ?? "")),
         ),
+      props.shelf === "under" ? h.slots.shelf : null,
       alternate
         ? actionPress(
             h,

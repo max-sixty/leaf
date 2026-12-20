@@ -4,7 +4,8 @@
 # ///
 """Start an agent session for a launch request from Fleet's New session dialog.
 
-Run as `leaf package run fleet launch.py` with one JSON request on stdin:
+Run as `leaf package run fleet launch.py PAGE`, where PAGE is the Fleet page's
+directory, with one JSON request on stdin:
 
     {"prompt": "Fix the flaky bench test", "repo": "~/workspace/worktrunk",
      "harness": "claude-code", "branch": "fix-bench-flake", "model": null}
@@ -16,6 +17,11 @@ the harness holds the session, `{"ok": true, "harness", "session_id", "cwd"}`, w
 chat id, Antigravity's conversation id) and `cwd` the directory it starts in; otherwise
 `{"ok": false, "harness", "error"}`, exiting 1. No field reaches a shell: each goes to
 its program as one argument or as JSON.
+
+An image the user pasted into the dialog reaches the prompt as a Markdown image of the
+Fleet page's media, `![…](/media/<name>)`. The session starts in another directory, where
+that path names no file, so the launcher replaces it with the file's path under PAGE
+(`page_media`). A launch naming an image that PAGE's `media/` lacks is refused.
 
 Without `branch`, the session starts in `repo`, a directory. With one, `repo` is a git
 repository and the session starts in that branch's own worktree: `wt switch` makes it
@@ -117,6 +123,9 @@ ANTIGRAVITY_PROJECTS = Path.home() / ".gemini" / "config" / "projects"
 # Antigravity starts a conversation that names no model on its fastest one.
 ANTIGRAVITY_MODEL = "pro"
 LOOPBACK_TIMEOUT = 30
+# An image pasted into the prompt, as Leaf's text box writes it: a Markdown image of
+# page media, which Leaf names by the digest of its bytes.
+PASTED_IMAGE = re.compile(r"\]\(/media/([0-9a-f]{16}\.[a-z0-9]+)\)")
 
 
 class HarnessError(Exception):
@@ -433,6 +442,18 @@ def start_antigravity(
     return conversation
 
 
+def page_media(prompt: str, page: Path) -> str:
+    """`prompt` with each image pasted into it linked by its file's path in `page`."""
+
+    def located(image: re.Match[str]) -> str:
+        path = page / "media" / image[1]
+        if not path.is_file():
+            raise HarnessError(f"the prompt's image {image[1]} is not in {path.parent}")
+        return f"]({path})"
+
+    return PASTED_IMAGE.sub(located, prompt)
+
+
 def text_field(request: dict, name: str) -> str | None:
     value = request.get(name)
     if value is None:
@@ -442,7 +463,7 @@ def text_field(request: dict, name: str) -> str | None:
     return value.strip() or None
 
 
-def launch_session(request: object) -> dict:
+def launch_session(request: object, page: Path) -> dict:
     if not isinstance(request, dict):
         raise HarnessError("the request must be a JSON object")
     harness = text_field(request, "harness")
@@ -452,6 +473,7 @@ def launch_session(request: object) -> dict:
     repo = text_field(request, "repo")
     if not prompt or not repo:
         raise HarnessError("`prompt` and `repo` are required")
+    prompt = page_media(prompt, page)
     branch, model = text_field(request, "branch"), text_field(request, "model")
     env = launch_environment(dict(os.environ))
     try:
@@ -479,7 +501,11 @@ def main() -> int:
         )
     else:
         try:
-            result = launch_session(request)
+            if len(sys.argv) != 2:
+                raise HarnessError(
+                    "run it as `launch.py PAGE`, PAGE Fleet's page directory"
+                )
+            result = launch_session(request, Path(sys.argv[1]).expanduser().resolve())
         except HarnessError as error:
             result = {"ok": False, "error": str(error)}
     harness = request.get("harness") if isinstance(request, dict) else None

@@ -116,7 +116,7 @@ const REOPEN_THREAD: FieldPress = {
 
 // The keys that would make the press's command from current focus, read through `get`
 // from the keyboard's reading (page-keys/touch-controls.ts, `pressesOf`). Keycap
-// visibility follows `advertisesKeys` separately in `CommentField` (panel/field-readings.ts).
+// visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
 const pressKeys = (press: FieldPress, get: AtomRead) =>
   press.command === null ? [] : pressesOf(get, press.command);
 // Whether a notice's press stands at the field's end now (`pressKeys`). A Resolve

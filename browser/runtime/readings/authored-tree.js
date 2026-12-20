@@ -73,6 +73,7 @@ import {
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
+import { isFormula } from "../lib/formulas.js";
 import { LeafIconFeature, SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
@@ -171,8 +172,7 @@ const holdsMarkup = (
   declarations                                                          ,
 )          => {
   if (element.localName === "template") return true;
-  if (element.localName === "code" && element.classList.contains("language-math"))
-    return true;
+  if (isFormula(element)) return true;
   if (element.localName !== "pre") return false;
   if (declarations) {
     for (const descendant of element.querySelectorAll("*"))

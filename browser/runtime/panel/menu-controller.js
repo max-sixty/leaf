@@ -2,6 +2,7 @@
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
 import { Atom } from "/vendor/effect-ui.js";
+import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import {                readAtom } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
@@ -133,7 +134,7 @@ export function createMenuController({
   }
 
   // A seated row whose item left offer while the menu stayed open stays disabled in its
-  // seat (`menuSeats`), with no key, since no key runs it.
+  // seat (`menuSeatsAtom`), with no key, since no key runs it.
   function disableMenuRow(row             )              {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
     if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
@@ -141,13 +142,8 @@ export function createMenuController({
     return row;
   }
 
-  const groupValue = (group        , all                             )         =>
-    group === "annotate"
-      ? all.find((entry) => entry.key === "command:annotations.toggle")?.label ===
-        "Show annotations"
-        ? "Hidden"
-        : ""
-      : "";
+  const groupValue = (group        , get          )         =>
+    group === "annotate" && get(annotationsHiddenAtom) ? "Hidden" : "";
 
   function offeredMenuRows(
     all                             ,
@@ -183,7 +179,7 @@ export function createMenuController({
         key: `group:${group.name}`,
         name: group.name,
         label: group.label,
-        value: groupValue(group.name, all),
+        value: groupValue(group.name, get),
         disabled: false,
       })),
       { kind: "rule", key: "rule" },
@@ -283,7 +279,7 @@ export function createMenuController({
     // The menu grows upward from the row, so a row news adds or takes away, such as the
     // newer revision an activation offers, would carry every row above it up or down
     // under the reader. So while one opening of the menu stands, its rows keep the
-    // seats they first took (`menuSeats`): a row news takes off offer stands disabled,
+    // seats they first took (`menuSeatsAtom`): a row news takes off offer stands disabled,
     // and one news offers joins at the next opening. Its head holds its own lines while
     // it is drawn (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));

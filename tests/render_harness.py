@@ -1290,6 +1290,21 @@ def refuse(route):
     route.abort("aborted")
 
 
+def reopen_news(page):
+    """Hide the page and show it again. A hidden page ends its news stream and a shown
+    one asks for another, so routes the test set after the page opened its stream
+    reach the page's news from now on; a route can't end a stream already open."""
+    page.evaluate("""() => {
+      let visibility = 'hidden';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true, get: () => visibility,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+
+
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
 # with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
 # reads or rewrites the reading itself drops the header, so the server answers whole.
@@ -4120,6 +4135,22 @@ def still_page(browser, url, width=1200):
     )
     context.clock.set_fixed_time(time.time())
     return open_page(browser, url, context=context)
+
+
+# The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
+# failed read and otherwise only repaints.
+TICK_MS = 2000
+
+
+def ran_its_clock(page):
+    """Wait until the page's shared clock has come round.
+
+    A timer the page sets now, for longer than one round of the clock, fires after each
+    timer that falls due before it, since the page runs its timers in deadline order:
+    the clock's next round comes first, however slowly the machine runs it."""
+    page.evaluate(
+        "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
+    )
 
 
 # Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a

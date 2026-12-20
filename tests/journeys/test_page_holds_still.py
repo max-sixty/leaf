@@ -669,7 +669,7 @@ def wheel(page):
     page.mouse.wheel(0, SCROLL)
 
 
-# A scroll that glides, as a key's or a landing's does.
+# A scroll that glides, as a key's does.
 SMOOTH = f"scrollBy({{top: {SCROLL}, behavior: 'smooth'}})"
 
 

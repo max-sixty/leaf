@@ -73,6 +73,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
+import { isFormula } from "../lib/formulas.js";
 import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
@@ -171,8 +172,7 @@ const holdsMarkup = (
   declarations?: Readonly<Record<string, WidgetDeclaration | undefined>>,
 ): boolean => {
   if (element.localName === "template") return true;
-  if (element.localName === "code" && element.classList.contains("language-math"))
-    return true;
+  if (isFormula(element)) return true;
   if (element.localName !== "pre") return false;
   if (declarations) {
     for (const descendant of element.querySelectorAll("*"))

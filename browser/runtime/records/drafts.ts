@@ -647,12 +647,17 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         readDraftsInLayer();
       };
 
+      // Leaving asks over words that no write will land. A write still out may land
+      // them, but not once the page is reloading onto its server's new delivery, since
+      // the page then refuses every answer, including that write's
+      // (transport/server-client.js, `admitted`).
       const onBeforeUnload = (event: BeforeUnloadEvent) => {
         if (serverClient.takeLeafUnload()) return;
+        const reloading = serverClient.deliveryReloading();
         const stranded = [...draftCache].some(
           ([ctx, { pending }]) =>
             pending &&
-            !FiberMap.hasUnsafe(writeMap, ctx) &&
+            (reloading || !FiberMap.hasUnsafe(writeMap, ctx)) &&
             holdsWork(unsettledDraftRecord(ctx)),
         );
         if (stranded) event.preventDefault();

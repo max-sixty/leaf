@@ -454,8 +454,7 @@ HOLD_MOTION = """
     const motion = inner.apply(this, args);
     // A scroll timeline owns its progress; assigning an absolute time to it throws.
     // The hold is for gesture animations on the document timeline that end. An endless
-    // one has no last frame to step to or finish, as a glide's hold on scroll anchoring
-    // has none (dom/scrolling.js, `holdBox`).
+    // one has no last frame to step to or finish.
     if (
       motion.timeline !== document.timeline ||
       motion.effect?.getComputedTiming().endTime === Infinity

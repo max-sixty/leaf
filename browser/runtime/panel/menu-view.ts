@@ -7,7 +7,7 @@
    - `status`: the page's status summary and explanation lines for the root menu, which
      the head draws; null on search results and group subviews.
    - `rows`: the ordered, keyed menu rows (`errors`, `group`, `control`, `copy`,
-     `thread`, `version`, `rule`), already seated by `floating-panel.js` for the root
+     `thread`, `version`, `rule`), already seated by `menuSeatsAtom` (menu-controller.js) for the root
      menu so rows that leave while the menu stands stay disabled in place.
    - `searchQuery`: non-null when showing menu search results, which shows the empty
      match line when `rows` is empty, followed by the rule and "Search commands for …".

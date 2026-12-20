@@ -7096,7 +7096,7 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(browser, ser
         }"""
     )
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     start = page.evaluate(
         """() => {
@@ -7176,7 +7176,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
     page.set_viewport_size({"width": 1200, "height": 900})
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 1")
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     box = page.locator("#target p").bounding_box()
     assert 0 <= box["y"] and box["y"] + box["height"] <= 900, box

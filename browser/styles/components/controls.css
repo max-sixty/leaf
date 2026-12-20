@@ -2559,9 +2559,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row-plain {
   border-inline-start: 2px solid transparent;
 }
+/* The list and each row's wrapper size their rows through min-content, as tall as their
+   content, because a row sets a minimum height (`browser/browser-support.md`, "A grid
+   item's height after its grid changes width, in Safari"). */
 .lf-rows {
   display: grid;
   grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
+  grid-auto-rows: minmax(min-content, auto);
 }
 .lf-rows > * {
   grid-column: 1 / -1;
@@ -2570,6 +2574,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-rows > * > :where(.lf-row, .lf-row-plain) {
   display: grid;
   grid-template-columns: subgrid;
+  grid-auto-rows: minmax(min-content, auto);
   margin-block: 0;
 }
 .lf-rows > * > :where(.lf-row, .lf-row-plain) {

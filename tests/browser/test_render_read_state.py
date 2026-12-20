@@ -477,18 +477,20 @@ def test_oversized_message_needs_contiguous_traversal(browser, serve):
 def test_unread_routes_never_skip_an_edited_reply_above_an_older_version(
     browser, serve
 ):
-    """The second reply makes this the longest waiting thread. Start at the
-    first so reading down passes both. Neither fits, so landing reads neither."""
+    """The second thread holds the oldest unread version. Its first reply was
+    edited last, so start there to read both in order. Neither reply fits in
+    the panel, so landing reads neither."""
     url = serve(PANEL_PAGE)
+    other = panel_comment(serve.page_dir, "An earlier question.")
     root = panel_comment(serve.page_dir, "What changed?")
     first = thread_model.post_reply(serve.page_dir, {"parent": root}, "Plot.")
     thread_model.post_reply(
         serve.page_dir, {"parent": root}, "The caption changed. " * 200
     )
-    panel_comment(serve.page_dir, "Another thread.", author="agent")
+    thread_model.post_reply(serve.page_dir, {"parent": other}, "A later answer.")
     thread_model.cmd_edit(serve.page_dir, first["id"], "The plot changed. " * 200)
     page = open_page(browser, url)
-    page.keyboard.press("t")
+    open_panel_thread(page, root)
     reply = page.locator(f'.lf-msg[data-lf-message="{first["id"]}"]')
     expect(reply.locator(".lf-msg-new")).to_be_in_viewport(ratio=1)
     page.locator(".lf-fp-head .lf-next-unread").click()

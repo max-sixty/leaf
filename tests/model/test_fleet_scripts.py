@@ -790,7 +790,7 @@ def antigravity_app(home: Path, port: int) -> None:
     )
 
 
-def test_the_list_holds_each_harness_s_running_sessions_and_the_pages_each_holds(
+def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
     tmp_path: Path, monkeypatch, sessions
 ) -> None:
     bin_dir = tmp_path / "bin"
@@ -829,16 +829,6 @@ for line in sys.stdin:
 """,
     )
     monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
-    fleet = tmp_path / "fleet"
-    pages = [
-        {"page": str(fleet), "page_key": "fleet", "claim_session": "fleet-agent"},
-        {"page": "/w/p1", "page_key": "page-1", "claim_session": "cc-1"},
-        {"page": "/w/p2", "page_key": "page-2", "claim_session": None},
-    ]
-    monkeypatch.setenv(
-        "LEAF_BIN",
-        str(fake(bin_dir, "leaf", f"print(json.dumps({{'pages': {pages!r}}}))\n")),
-    )
     home = tmp_path / "home"
     (home / "projects").mkdir(parents=True)
     (home / "projects" / "aviary.json").write_text(
@@ -876,33 +866,23 @@ for line in sys.stdin:
         ThreadingHTTPServer(("127.0.0.1", 0), AntigravityLists)
     ) as server:
         antigravity_app(home, server.server_address[1])
-        listed = sessions.running_sessions(fleet.resolve())
-        everyone = sessions.running_sessions()
+        # Run by Fleet's agent, whose page is Fleet's own.
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "fleet-agent")
+        listed = sessions.running_sessions()
 
-    def session(harness, session, name, cwd, pages=()):
-        return {
-            "harness": harness,
-            "session": session,
-            "name": name,
-            "cwd": cwd,
-            "pages": list(pages),
-        }
+    def session(harness, session, name, cwd):
+        return {"harness": harness, "session": session, "name": name, "cwd": cwd}
 
-    # Each harness's sessions, in its own order by name, and Fleet's own agent left
-    # out where the list is Fleet's.
+    # Each harness's sessions, in its own order by name, with no Leaf asked, and the
+    # session running the script left out.
     assert listed == [
         session("antigravity", "conversation-2", "", "/w/aviary"),
         session("antigravity", "conversation-1", "Poles", "/w/aviary.poles"),
-        session("claude-code", "cc-1", "Fix the bench", "/w/bench", ["page-1"]),
+        session("claude-code", "cc-1", "Fix the bench", "/w/bench"),
         session("codex", "chat-2", "Named chat", "/w/n"),
         session("codex", "chat-1", "Survey the logs", "/w/l"),
     ]
-    assert session("claude-code", "fleet-agent", "Fleet", "/w/leaf", ["fleet"]) in (
-        everyone
-    )
-    assert [run["argv"] for run in runs(bin_dir, "claude")] == [
-        ["agents", "--json"]
-    ] * 2
+    assert [run["argv"] for run in runs(bin_dir, "claude")] == [["agents", "--json"]]
 
 
 def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
@@ -910,11 +890,9 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
 ) -> None:
     monkeypatch.setenv("LEAF_BIN", str(fake(tmp_path / "bin", "leaf", "")))
     page = tmp_path / "fleet"
-    one = [
-        {"harness": "codex", "session": "chat-1", "name": "", "cwd": None, "pages": []}
-    ]
+    one = [{"harness": "codex", "session": "chat-1", "name": "", "cwd": None}]
     readings = iter([one, one, []])
-    monkeypatch.setattr(sessions, "running_sessions", lambda _page: next(readings))
+    monkeypatch.setattr(sessions, "running_sessions", lambda: next(readings))
     pauses = []
 
     def pause(_seconds):

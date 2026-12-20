@@ -3918,6 +3918,7 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
+        "claim_session": f"session-{key}",
         "session_cwd": f"/Users/max/workspace/aviary.{key}",
         "agent": agent,
         "activity": {
@@ -4053,8 +4054,8 @@ def fleet_agent_order(page: Page) -> None:
 
 def fleet_sessions(page: Page) -> None:
     """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
-    sessions `fleet.data.json` lists that hold none of the pages Fleet lists, one of
-    them a page Fleet can't show, each with its Ask for a page."""
+    sessions `fleet.data.json` lists that no row names as its page's session, each with
+    its Ask for a page."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
     if not group.is_visible():

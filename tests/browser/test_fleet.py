@@ -32,6 +32,7 @@ def _listed(origin, key, title, *, questions=(), **activity):
         "page_key": key,
         "url": f"{origin}/fleet-fixture/{key}/",
         "title": title,
+        "claim_session": f"session-{key[:4]}",
         "session_cwd": f"/Users/max/workspace/aviary.{key[:4]}",
         "agent": "Claude",
         "activity": {
@@ -191,13 +192,12 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     importer = "a" * 32
 
-    def running(session, name, harness, cwd, pages=()):
+    def running(session, name, harness, cwd):
         return {
             "harness": harness,
             "session": session,
             "name": name,
             "cwd": f"/Users/max/workspace/{cwd}",
-            "pages": list(pages),
         }
 
     page_data_model.cmd_data_set(
@@ -206,11 +206,9 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
         {
             "sessions": [
                 running("cc-1", "restart-nudge-sessions", "claude-code", "aviary"),
-                # A page Fleet's Leaf can't read is no page Fleet lists.
-                running(
-                    "chat-1", "Count the visitors", "codex", "aviary.census", ["b"]
-                ),
-                running("cc-2", "Importer", "claude-code", "aviary.imp", [importer]),
+                running("chat-1", "Count the visitors", "codex", "aviary.census"),
+                # The importer's row names this session as its page's.
+                running(f"session-{importer[:4]}", "Importer", "claude-code", "imp"),
             ]
         },
     )

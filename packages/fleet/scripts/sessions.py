@@ -9,13 +9,14 @@ message Fleet's agent sends one of them.
 Run through `leaf package run fleet sessions.py COMMAND`:
 
 - `list` prints the running sessions as JSON, `{"sessions": [...]}`, each
-  `{"harness", "session", "name", "cwd", "pages"}`: the session's harness and its id
-  there, its name and working directory as the harness gives them, and the `page_key`
-  of each page `leaf page list` says it holds.
-- `watch PAGE` writes that list, less the session holding PAGE, as PAGE's
-  `fleet-sessions` data, which `<lf-fleet sessions="fleet-sessions">` draws. It reads
-  the list every `POLL` seconds and writes it when it changes, until a later
-  `watch PAGE` takes over, and exits with the error where a harness or Leaf fails.
+  `{"harness", "session", "name", "cwd"}`: the session's harness and its id there,
+  and its name and working directory as the harness gives them. The session running
+  the script is left out: run by Fleet's agent, as `watch` is, it holds Fleet's own
+  page, of which Fleet shows no row.
+- `watch PAGE` writes that list as PAGE's `fleet-sessions` data, which
+  `<lf-fleet sessions="fleet-sessions">` draws. It reads the list every `POLL`
+  seconds and writes it when it changes, until a later `watch PAGE` takes over, and
+  exits with the error where a harness or Leaf fails.
 - `send HARNESS SESSION` sends the message on standard input into a running session,
   as its harness takes a message from outside it, and prints one JSON result,
   `{"ok", "harness", "session_id"}` and either `sent`, saying how, or `error`,
@@ -24,10 +25,10 @@ Run through `leaf package run fleet sessions.py COMMAND`:
 Each harness says which of its sessions run, so the list stands apart from Fleet's own,
 which shows a session only through a page its Leaf can read: a Leaf reads only the
 records of its own shape, so a session on another Leaf, as one keeps the Leaf it
-started with, holds no page Fleet can show. `<lf-fleet>` shows each session none of
-whose `pages` it lists, so a session no Leaf can show stands beside those that never
-opened a page. A harness that isn't on the machine, or whose app isn't running, runs
-no sessions:
+started with, holds no page Fleet can show. `<lf-fleet>` shows each session that no
+row it lists names as the session holding the row's page (`claim_session`), so a
+session whose page Fleet can't read stands beside those that never opened one. A
+harness that isn't on the machine, or whose app isn't running, runs no sessions:
 
 - **Claude Code**: `claude agents --json`, its interactive and background sessions.
   A message goes into a session's messaging socket, as Leaf's own nudges do, which a
@@ -67,12 +68,12 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
-    leaf_pages,
+    own_sessions,
     run,
 )
 
-# How often `watch` reads the sessions again. A reading costs about two seconds of
-# processor time, most of it `leaf page list`'s.
+# How often `watch` reads the sessions again. A reading costs about a quarter of a
+# second of processor time, mostly starting `claude` and the Codex App Server.
 POLL = 60
 # A Codex chat without a name is listed by the first line of its first message.
 NAME_LIMIT = 120
@@ -170,25 +171,19 @@ def antigravity_sessions() -> list[dict]:
     return sessions
 
 
-def running_sessions(page: Path | None = None) -> list[dict]:
-    """Every running session with the pages it holds, in the harnesses' order and then
-    by name, less the session holding `page`, Fleet's own agent, where given."""
+def running_sessions() -> list[dict]:
+    """Every running session but the one running this script, in the harnesses' order
+    and then by name."""
     env = launch_environment(dict(os.environ))
-    held: dict[str, list[str]] = {}
-    fleet = None
-    for entry in leaf_pages():
-        if entry.get("claim_session"):
-            held.setdefault(entry["claim_session"], []).append(entry["page_key"])
-        if page is not None and Path(entry["page"]).resolve() == page:
-            fleet = entry.get("claim_session")
+    own = own_sessions()
     sessions = [
-        {**session, "pages": sorted(held.get(session["session"], []))}
+        session
         for session in [
             *claude_code_sessions(env),
             *codex_sessions(env),
             *antigravity_sessions(),
         ]
-        if session["session"] != fleet
+        if session["session"] not in own
     ]
     return sorted(
         sessions,
@@ -212,7 +207,7 @@ def cmd_watch(page: Path) -> int:
     written = None
     while mine.read_text(encoding="utf-8") == str(os.getpid()):
         try:
-            value = {"sessions": running_sessions(page)}
+            value = {"sessions": running_sessions()}
         except HarnessError as error:
             print(f"Couldn't list the sessions: {error}", file=sys.stderr)
             return 1

@@ -51,16 +51,10 @@ from launch import (
     failure,
     launch_environment,
     leaf_pages,
+    own_sessions,
     run,
 )
 
-# Where each harness names the session a command runs in.
-OWN_SESSION = (
-    "LEAF_SESSION_ID",
-    "CLAUDE_CODE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "ANTIGRAVITY_CONVERSATION_ID",
-)
 # How long to wait for a terminal session to run its SessionEnd hooks and exit before
 # reporting that it is still exiting.
 EXIT_DEADLINE = 60
@@ -148,7 +142,7 @@ def end_session(page: dict) -> str:
     harness, session = page.get("harness"), page.get("claim_session")
     if not session or not page.get("session_alive"):
         return "Nothing to end: no live session holds the page."
-    if session in {os.environ.get(name) for name in OWN_SESSION}:
+    if session in own_sessions():
         raise HarnessError(
             "this is the session running end.py, which holds Fleet; ending it would "
             "leave Fleet with no agent"

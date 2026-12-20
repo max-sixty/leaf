@@ -616,7 +616,8 @@ export function sessionPlace(session              )         {
     : HARNESS_NAMES[session.harness];
 }
 
-/** The running sessions that hold none of the pages Fleet lists, in the order
+/** The running sessions that hold none of the pages Fleet lists, as each page's
+ *  listing names the session holding it (`claim_session`), in the order
  *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
  *  the session's name, where it runs or its directory. Each harness lists its sessions
  *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
@@ -626,11 +627,11 @@ export function sessionsWithoutPage(
   pages                      ,
   search        ,
 )                          {
-  const listed = new Set(pages.map((page) => page.page_key));
+  const holding = new Set(pages.map((page) => page.claim_session));
   const needle = search.trim().toLowerCase();
   return sessions.filter(
     (session) =>
-      !session.pages.some((key) => listed.has(key)) &&
+      !holding.has(session.session) &&
       [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
         text.toLowerCase().includes(needle),
       ),

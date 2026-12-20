@@ -55,7 +55,8 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and the `page_key` of each page it holds (`pages`). Fleet lists the sessions none of whose pages it shows under Sessions without a page.",
+        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), and its name and working directory (`cwd`) as the harness gives them. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page.",
+
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.py watch`, as the fleet package's instructions say, rather than by hand."
         },
@@ -79,15 +80,9 @@
                   },
                   "cwd": {
                     "type": ["string", "null"]
-                  },
-                  "pages": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
                   }
                 },
-                "required": ["harness", "session", "name", "cwd", "pages"],
+                "required": ["harness", "session", "name", "cwd"],
                 "additionalProperties": false
               }
             }

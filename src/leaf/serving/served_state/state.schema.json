@@ -1781,6 +1781,10 @@
       "type": "object",
       "properties": {
         "title": { "type": "string" },
+        "claim_session": {
+          "description": "The claimant session's id in its harness, or null, by which a reader can tell which running session the page belongs to.",
+          "type": ["string", "null"]
+        },
         "session_cwd": {
           "description": "The claimant session's working directory, or null.",
           "type": ["string", "null"]
@@ -1833,6 +1837,7 @@
       },
       "required": [
         "title",
+        "claim_session",
         "session_cwd",
         "agent",
         "activity",

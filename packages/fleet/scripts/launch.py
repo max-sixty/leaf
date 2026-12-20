@@ -132,6 +132,20 @@ class HarnessError(Exception):
     """A step a harness didn't take, in words for the user."""
 
 
+# Where each harness names the session a command runs in.
+OWN_SESSION = (
+    "LEAF_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+)
+
+
+def own_sessions() -> set[str]:
+    """The session running this script, by each name its harness gives it."""
+    return {os.environ[name] for name in OWN_SESSION if os.environ.get(name)}
+
+
 def launch_environment(environ: dict[str, str]) -> dict[str, str]:
     """`environ` less the caller session's identity, runtime and plugin directories."""
     env = {

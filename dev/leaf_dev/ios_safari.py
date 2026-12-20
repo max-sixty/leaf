@@ -24,10 +24,12 @@ from selenium.common.exceptions import JavascriptException
 
 from leaf.source.render_probes import (
     HANDOVER_DEADLINE_MS,
-    STANDING,
+    STANDING_MOVED,
     UNREADY,
     HandoverProgress,
     PageNotReady,
+    asked_again,
+    refuse_unstarted,
 )
 
 # The bound on one script, as `SERVED_TIMEOUT_MS` bounds one Playwright probe.
@@ -137,20 +139,23 @@ SETTLED = """async () => {
 
 def load(driver, address: str, leaf: bool = True) -> None:
     """Open `address` and wait for the new document: a Leaf page until it states it is
-    ready (`pageReadiness`) and has settled, any other page until it has loaded."""
+    ready (`pageReadiness`) and has settled, any other page until it has loaded. No
+    server replaces the probe's, so a Leaf page opens at `asked_again` and one that
+    declares it cannot start fails at once with its own reason."""
     # The old document answers until the new one commits, and a second arm's server
     # can take the first one's port, so the old document is marked as left.
     driver.execute_script("window.__leafProbeLeft = true")
-    driver.get(address)
+    driver.get(asked_again(address) if leaf else address)
     stalls = time.monotonic() + HANDOVER_DEADLINE_MS / 1000
     progress = HandoverProgress()
     standing = (
-        f"({STANDING})({{held: null, through: null}})"
+        f"({STANDING_MOVED})({{asked: {{held: null, through: null}}, refusable: true,"
+        " last: null})"
         if leaf
         else "document.readyState === 'complete' ? 'ready' : ['started', 0]"
     )
     standing_now = f"() => window.__leafProbeLeft ? ['started', 0] : {standing}"
-    while (reached := evaluate(driver, standing_now)) != "ready":
+    while (reached := evaluate(driver, standing_now)) not in ("ready", "refused"):
         if progress.moved(*reached):
             stalls = time.monotonic() + HANDOVER_DEADLINE_MS / 1000
         elif time.monotonic() > stalls:
@@ -161,4 +166,5 @@ def load(driver, address: str, leaf: bool = True) -> None:
             )
         time.sleep(0.1)
     if leaf:
+        refuse_unstarted(Tab(driver))
         evaluate(driver, SETTLED)

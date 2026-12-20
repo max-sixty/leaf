@@ -281,8 +281,7 @@ const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
  *  would open now, which takes a target. */
 export const responseOffer = (get: AtomRead) => {
   const stands =
-    get(suggestOffered.atom) ||
-    (!offlineInteractive && reactionEmoji().length > 0);
+    get(suggestOffered.atom) || (!offlineInteractive && reactionEmoji().length > 0);
   return { stands, opens: stands && boxAnchor(get) !== null };
 };
 /** The box's chips on `anchor`, read through `get`: every reaction the page offers, each

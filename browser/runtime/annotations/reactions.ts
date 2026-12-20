@@ -461,7 +461,10 @@ export function createReactionController({
     return kindWord(addressable) || "the element";
   };
 
-  async function reactHere(emoji: string, anchor: Anchor | null = boxAnchorAt(readAtom)) {
+  async function reactHere(
+    emoji: string,
+    anchor: Anchor | null = boxAnchorAt(readAtom),
+  ) {
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
     if (!choice) return;
     const { inForce } = choice;

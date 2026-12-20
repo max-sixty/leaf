@@ -334,7 +334,9 @@ export const pageStartup = ({
           );
           overlay?.flushLayout();
           landFragment();
-          yield* Effect.promise(() => deferredArrival(arrive(restoration, landArrival)));
+          yield* Effect.promise(() =>
+            deferredArrival(arrive(restoration, landArrival)),
+          );
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
             notifications.notice(`Updated to ${runtime.currentLabel}`, {
               background: true,

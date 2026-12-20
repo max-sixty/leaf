@@ -635,9 +635,8 @@ def message_reading(event: dict, undo: dict | None) -> dict:
 def active_summaries(events: list, threads: dict) -> dict[str, list[dict]]:
     """Current presentation summaries for every thread, by thread id.
 
-    A summary stands until a later one overlapping it replaces it whole, or until a
-    message bounding its range leaves the thread. An edit or a take-back of any other
-    message, the user's or the agent's, leaves it standing as written: the agent hears
+    Only the latest summary whose endpoints remain stands in each thread.
+    Edits leave it standing as written. The agent hears
     of the change, judges whether the summary still holds, and summarizes the range
     again where it doesn't. `thread.cmd_edit` names the summary over a message the
     agent edits, and the handling of the user's edit in a thread that holds a summary
@@ -695,33 +694,26 @@ def progress_completions(thread: dict) -> dict[str, dict]:
 
 
 def _thread_summaries(thread: dict, summaries: list) -> list[dict]:
+    if not summaries:
+        return []
     message_ids = [message["id"] for message in thread["msgs"]]
     positions = {identity: index for index, identity in enumerate(message_ids)}
-    # The summaries in force cover disjoint messages, so each message names the one
-    # summary covering it, and a new summary finds the ones it replaces through the
-    # messages it covers rather than by reading every earlier summary.
-    active: dict[str, dict] = {}
-    holder: dict[str, str] = {}
-    for event in summaries:
+    for event in reversed(summaries):
         start = positions.get(event["from"])
         end = positions.get(event["through"])
-        if start is None or end is None or start > end:
-            continue
-        covers = message_ids[start : end + 1]
-        for replaced in {holder[identity] for identity in covers if identity in holder}:
-            for identity in active.pop(replaced)["covers"]:
-                del holder[identity]
-        active[event["id"]] = {
-            "id": event["id"],
-            "seq": event["seq"],
-            "from": event["from"],
-            "through": event["through"],
-            "covers": covers,
-            "text": event["text"],
-            **({"label": event["label"]} if "label" in event else {}),
-        }
-        holder.update(dict.fromkeys(covers, event["id"]))
-    return sorted(active.values(), key=lambda summary: positions[summary["from"]])
+        if start is not None and end is not None:
+            return [
+                {
+                    "id": event["id"],
+                    "seq": event["seq"],
+                    "from": event["from"],
+                    "through": event["through"],
+                    "covers": message_ids[start : end + 1],
+                    "text": event["text"],
+                    **({"label": event["label"]} if "label" in event else {}),
+                }
+            ]
+    return []
 
 
 def unanswered_updates(thread: dict) -> list[dict]:

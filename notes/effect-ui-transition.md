@@ -486,7 +486,7 @@ have landed. "Completed items" below lists the PRs.
 - **2e. What the kept list could still give up.** The maintainer approved its cuts on
   20 Dec. Each removes a mechanism its owner or Effect already makes unnecessary, with
   no visible change, and Gate 2 checks they went:
-  - **Faults' shortcut: done (#PR1).** Leaf's own code reports a fault by logging it
+  - **Faults' shortcut: done (#10415).** Leaf's own code reports a fault by logging it
     (`base/effect-runtime.ts`), so the document's logger is the only writer of the
     `Faults` queue: a package reader's failed paint from its Mount (`threads.ts`,
     `PrimaryReader`) and the comparison's defect with the document's Layer
@@ -494,12 +494,12 @@ have landed. "Completed items" below lists the PRs.
     resolve, a newer ticket or its renderer's disconnect, and never fails
     (`base/presentation.ts`). The queue and the logger's delayed check stay one per
     document, since Notifications takes its runners before ServerClient exists.
-  - **Arrival watchers' unused modes: done (#PR1).** A watch has one form, `arrive` and
+  - **Arrival watchers' unused modes: done (#10415).** A watch has one form, `arrive` and
     `leave` (`dom/arrivals.ts`, `watchArrivals`), and the thread card follows its held
     news with the parts' watch (`records/thread/message-part.ts`, `watchHeldParts`).
     The watches stay: they hear what an author's script or a widget adds without a
     draw, as Effect UI's `VirtualList` does with a `MutationObserver`.
-  - **Two script-end invalidations: done (#PR1).** Registering or withdrawing a row moves
+  - **Two script-end invalidations: done (#10415).** Registering or withdrawing a row moves
     the page controls' reading at once, and touch controls register theirs in one
     `Atom.batch` (`base/page-controls.ts`, `panel/page-keys/touch-controls.ts`); every
     row's field reads through `get` or is a constant, so neither presentation nor the

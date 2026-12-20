@@ -75,6 +75,7 @@ const {
   loadDraft,
   anchoredCommentBoxCtx,
   anchoredCommentBoxPayload,
+  isAnchoredCommentBoxDraft,
   draftAtom,
   draftsAtom,
   hasWritingPlaceAtom,
@@ -150,15 +151,46 @@ test("words one copy already holds don't come twice", async () => {
   );
 });
 
+const ink = {
+  strokes: [
+    [
+      [0, 0],
+      [10, 10],
+    ],
+  ],
+  box: [100, 100],
+  viewport: [800, 600],
+  scheme: "light",
+};
+/** @param {typeof ink | null} drawing */
+const comment = (drawing) =>
+  anchoredCommentBoxPayload({
+    anchor: { element: "prose" },
+    revision: 1,
+    suggest: false,
+    about: null,
+    drawing,
+  });
+
 test("words joined from both copies keep this document's payload, else the other's", async () => {
   await writesSettled();
   const before = draftWrites.length;
-  writtenElsewhere("comment:mine", "Theirs.", { drawing: "theirs" });
+  const theirInk = comment({
+    ...ink,
+    strokes: [
+      [
+        [10, 0],
+        [0, 10],
+      ],
+    ],
+  });
+  const myInk = comment(ink);
+  writtenElsewhere("comment:mine", "Theirs.", theirInk);
   const mine = told("comment:mine");
-  saveDraft("comment:mine", "Mine.", { drawing: "mine" });
+  saveDraft("comment:mine", "Mine.", myInk);
   assert.deepEqual(await mine, {
     value: "Theirs.\n\nMine.",
-    payload: { drawing: "mine" },
+    payload: myInk,
   });
   await writesSettled();
   assert.equal(
@@ -167,24 +199,46 @@ test("words joined from both copies keep this document's payload, else the other
     "a conflict merge sends one rejected write and one merged write, not a duplicate third",
   );
 
-  writtenElsewhere("comment:theirs", "Theirs.", { drawing: "theirs" });
+  writtenElsewhere("comment:theirs", "Theirs.", theirInk);
   const theirs = told("comment:theirs");
   saveDraft("comment:theirs", "Mine.");
   assert.deepEqual(await theirs, {
     value: "Theirs.\n\nMine.",
-    payload: { drawing: "theirs" },
+    payload: theirInk,
   });
 });
 
-test("words already standing write nothing more, whatever their payload", async () => {
-  writtenElsewhere("comment:touched", "Same words.", { touched: 1 });
-  const same = told("comment:touched");
-  saveDraft("comment:touched", "Same words.", { touched: 2 });
-  assert.deepEqual(await same, {
-    value: "Same words.",
-    payload: { touched: 1 },
-  });
-  assert.equal(server.get("comment:touched")?.attempt, "elsewhere-comment:touched");
+test("an ink edit and a text edit survive either write order, including removing ink", async () => {
+  for (const [before, after] of [
+    [null, ink],
+    [ink, null],
+  ]) {
+    for (const localInk of [true, false]) {
+      const ctx = `comment:${before ? "remove" : "draw"}-${localInk}`;
+      if (before) {
+        saveDraft(ctx, "", comment(before));
+        await writesSettled();
+      }
+      writtenElsewhere(ctx, localInk ? "Note" : "", comment(localInk ? before : after));
+      saveDraft(ctx, localInk ? "" : "Note", comment(localInk ? after : before));
+      await writesSettled();
+      const stored = server.get(ctx);
+      assert.equal(stored?.text, "Note", ctx);
+      assert.ok(isAnchoredCommentBoxDraft(stored?.payload));
+      assert.deepEqual(stored.payload.drawing, after, ctx);
+      assert.equal(loadDraft(ctx)?.attempt, stored?.attempt, ctx);
+    }
+  }
+});
+
+test("a different touch time alone doesn't rewrite a drawing", async () => {
+  const ctx = "comment:touched";
+  const payload = { ...comment(ink), touched: 1 };
+  writtenElsewhere(ctx, "Same words.", payload);
+  const same = told(ctx);
+  saveDraft(ctx, "Same words.", { ...comment(ink), touched: 2 });
+  assert.deepEqual(await same, { value: "Same words.", payload });
+  assert.equal(server.get(ctx)?.attempt, "elsewhere-comment:touched");
 });
 
 test("words this document is sending give way to another tab's", async () => {
@@ -276,31 +330,33 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
 // A comment's drawing is the user's work as its words are, so a draft holding only a
 // drawing that no write carries asks before leaving too.
 test("leaving asks first while a drawing waits that no write carries", async () => {
-  const drawing = {
-    strokes: [
-      [
-        [0, 0],
-        [10, 10],
-      ],
-    ],
-    box: [100, 100],
-    viewport: [800, 600],
-    scheme: "light",
-  };
+  const payload = comment(ink);
   await writesSettled();
   const waiting = draftsWaiting();
   assert.equal(leave(), true);
   unreachable = true;
-  saveDraft("comment:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", payload);
   await writesSettled();
   assert.equal(draftsWaiting(), waiting + 1);
   assert.equal(leave(), false);
   unreachable = false;
-  saveDraft("comment:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", payload);
   await writesSettled();
-  assert.deepEqual(server.get("comment:drawn")?.payload, { drawing });
+  assert.deepEqual(server.get("comment:drawn")?.payload, payload);
   assert.equal(draftsWaiting(), waiting);
   assert.equal(leave(), true);
+});
+
+test("taking a comment back restores its ink beside new words or its words beside new ink", async () => {
+  for (const returnInk of [true, false]) {
+    const ctx = `comment:undo-${returnInk}`;
+    const current = { ...comment(returnInk ? null : ink), about: "design" };
+    saveDraft(ctx, returnInk ? "Note" : "", current);
+    giveBackWords(ctx, returnInk ? "" : "Note", comment(returnInk ? ink : null));
+    assert.equal(loadDraft(ctx)?.text, "Note");
+    assert.deepEqual(loadDraft(ctx)?.payload, { ...current, drawing: ink });
+  }
+  await writesSettled();
 });
 
 // Words an undo gives back to a box the user has begun keep what the box holds, even
@@ -975,7 +1031,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   clearDraft(ctxB);
 
   // clearDraft drops the current writing place and promotes a drawing-only draft behind it.
-  saveDraft(ctxDraw, "", { drawing: { paths: [] } });
+  saveDraft(ctxDraw, "", comment(ink));
   rememberWriting(null, ctxDraw);
   saveDraft(ctxB, "temporary");
   fieldB.value = "temporary";

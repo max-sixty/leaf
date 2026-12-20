@@ -1824,8 +1824,7 @@ def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):
         assert search.get_by_role("searchbox").bounding_box()["width"] >= 60
     following.click()
     expect(count).to_have_text("2 of 11")
-    previous.click()
-    previous.click()
+    previous.dblclick()
     expect(count).to_have_text("11 of 11")
     page.keyboard.type("0")
     expect(count).to_have_text("1 of 1")
@@ -5709,6 +5708,35 @@ def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
     expect(page.get_by_role("combobox", name="Search menu")).to_be_focused()
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] != "undo"
+
+
+def test_back_does_not_pass_a_triple_click_to_the_page(browser, serve):
+    """Back shrinks the panel between presses. The rest of the click run
+    neither selects the newly exposed paragraph nor dismisses Threads."""
+    words = "The review asks whether the second option is the right one. "
+    url = serve(leaf_page("review", f'<p id="copy">{words * 150}</p>'))
+    panel_comment(serve.page_dir, words * 25, author="agent")
+    page = floating(browser, url)
+    open_threads(page)
+    row = page.locator(".lf-fp-thread")
+    row.click()
+    panel_settled(page, view="thread")
+    box = page.locator(".lf-fp-head .lf-fp-back").bounding_box()
+    point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.click(*point)
+    panel_settled(page, view="threads")
+    assert (
+        page.evaluate("([x,y]) => document.elementFromPoint(x,y).id", point) == "copy"
+    )
+    for count in (2, 3):
+        page.mouse.down(click_count=count)
+        page.mouse.up(click_count=count)
+    assert not page.evaluate("getSelection().toString()")
+    expect(row).to_be_focused()
+    # A fresh run on the same spot belongs to the page.
+    page.mouse.click(*point, click_count=3)
+    assert page.evaluate("getSelection().toString()").startswith(words)
+    expect(row).to_be_hidden()
 
 
 def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):

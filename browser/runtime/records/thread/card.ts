@@ -79,6 +79,7 @@ import {
 } from "../../base/reading-continuity.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
+import { hasUnread } from "../../state/thread/model.js";
 import { ThreadActions } from "./actions.js";
 import type { TranscriptCommands } from "./transcript.js";
 import { LISTED_NAME } from "./messages.js";
@@ -681,9 +682,7 @@ const CardWork = Mount.makeStream(
               commands.read.afterPass(() =>
                 offer(
                   ThreadCardMessage.UnreadSeat({
-                    offered:
-                      (threadNamed(key, readAtom(threadStateAtom))?.unread.length ??
-                        0) > 0,
+                    offered: hasUnread(threadNamed(key, readAtom(threadStateAtom))),
                   }),
                 ),
               );
@@ -1127,8 +1126,7 @@ const ThreadCardNoDeps = Html.component({
                 quoteId: h.id("quote"),
                 news: apart ? null : drawn.news,
                 resolution,
-                unread:
-                  line && model.unreadSeat ? drawn.source.unread.length > 0 : null,
+                unread: line && model.unreadSeat ? hasUnread(drawn.source) : null,
                 reply: apart
                   ? null
                   : {

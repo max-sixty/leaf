@@ -19,7 +19,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
    leaf page events <page> \
      | jq -c --arg id <action id> --arg repo <repository> --arg harness <harness> \
        'select(.id == $id) | {repo: $repo, harness: $harness} + .detail' \
-     | leaf package run fleet launch.py
+     | leaf package run fleet launch.py <page>
    ```
 
 3. Open a thread with the result: `leaf thread create <page> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.

@@ -37,7 +37,7 @@
    The editor stands where the message stood and as it read (browser/AGENTS.md,
    "Typed words survive"): a comment box over the message's body, every line of its words
    where it stood and broken where it broke, its pictures under them as the message
-   draws them (`sentMedia`), each with the removal mark a rewrite adds, and the field's
+   draws them (`shelf`), each with the removal mark a rewrite adds, and the field's
    frame and padding in the room around them (response.css, `.lf-msg-editor`). Discard
    and Save stand among the message's head controls as glyphs, where its Edit stood
    (`.lf-msg-edit-actions`), standing over the end of a short head's labels on the
@@ -357,7 +357,7 @@ export function closeRewrite(id: string, { discard }: { discard: boolean }) {
 /** What a rewrite's box says and does (records/comment-field.js), drawn
  *  over the message's body with its Save in the message's head (`seated`): its words
  *  are the rewrite's draft, else the message's own (`blank`), its pictures stand where
- *  the message draws them (`sentMedia`), an emptied box says it deletes the message
+ *  the message draws them (`shelf`), an emptied box says it deletes the message
  *  and its Save turns to Delete, and Enter and Mod+s save it. A draft started from the
  *  message's words while no box shows them, as a picture landing after Escape starts
  *  one, keeps the revision `base` those words come from, as an edit's draft does
@@ -387,7 +387,7 @@ export function rewriteField(
     extraSendKeys: ["Mod+s"],
     content: "always" as const,
     seated: true,
-    sentMedia: true,
+    shelf: "message" as const,
     blank: { text: said, payload: { over: base } },
     inThread: true,
     startRows: [

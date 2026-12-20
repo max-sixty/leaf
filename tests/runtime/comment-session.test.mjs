@@ -20,6 +20,7 @@ const selection = await import("/runtime/annotations/composing/selection.js");
 const { COMMENT_SESSION } =
   await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
+const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 
 // The handoffs the page makes to a box drawn afresh, each settling as the page answers it,
 // without landing.
@@ -43,17 +44,18 @@ const bar = () => {
   const trigger = document.createElement("span");
   drawn.append(input, trigger);
   document.body.append(drawn);
-  const detach = getService(EditorSessions).attach(COMMENT_SESSION, {
-    field: input,
-    draft: null,
-    land: () => {},
-  });
+  const standing = Scope.makeUnsafe();
+  Effect.runSync(
+    getService(EditorSessions)
+      .attach(COMMENT_SESSION, { field: input, draft: null, land: () => {} })
+      .pipe(Scope.provide(standing)),
+  );
   const go = anchoredCommentBox.standBox({ bar: drawn, input, trigger });
   return {
     input,
     go: () => {
       go();
-      detach();
+      Effect.runSync(Scope.close(standing, Exit.void));
       drawn.remove();
     },
   };

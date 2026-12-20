@@ -39,7 +39,9 @@
  * `launch` verb, the prompt as its words and the other fields in its payload, so Escape,
  * closing the dialog, a reload and a revision all keep it. Sending records the `launch`
  * action as that draft's generation, which empties the dialog once the log takes it and
- * gives the words back if it refuses them. The verb asks for the agent's attention:
+ * gives the words back if it refuses them. Images pasted into the prompt upload as the
+ * page's media, as in a comment, and the launcher gives the session each file's path
+ * (`scripts/launch.py`). The verb asks for the agent's attention:
  * Fleet's agent starts the session and answers in a thread on the page
  * (`instructions/author.md`). End session, beside Park in a row's popover, records
  * the `end` action naming the row's page, which asks for the agent's attention the
@@ -1199,9 +1201,6 @@ function renderComposer(h                      , model            , widget      
               label: "Prompt",
               hint: "What should the session do…",
               sends: "start session",
-              // The session reads its prompt in a directory of its own, where the
-              // page's media path leads nowhere.
-              refusesMedia: "Images can be added to comments, not to a new session",
               busy: h.isRunning(SendLaunch),
             },
             onEmit: {

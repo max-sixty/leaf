@@ -453,6 +453,19 @@ leaf-composition-field,
     calc(var(--lf-media-gap) + var(--lf-focus-ring-w) - var(--lf-media-room));
   box-sizing: border-box;
 }
+/* A shelf under its field (records/field-frame.js, `ShelfPlace`) aligns its pictures'
+   tops to the field. They stand below it by the gap or by their marks' reach, whichever
+   is more, as an anchored comment box hangs its shelf below the box
+   (annotation-chrome.css), and end at the shelf's foot. A host that stands its items
+   apart by a gap sets none between the field and its shelf, as a reply row does. */
+leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
+  align-items: flex-start;
+  margin: calc(
+      max(var(--lf-media-gap) + var(--lf-focus-ring-w), var(--lf-media-room)) -
+        var(--lf-media-room)
+    )
+    calc(-1 * var(--lf-media-room)) calc(-1 * var(--lf-media-room));
+}
 /* A mark's reach, the aim floor around it, runs from the item's top corner into the
    item. The item stands at least that tall, with its picture at its top, so under a
    picture shorter than the reach it still ends at the item's foot, clear of the field
@@ -553,11 +566,14 @@ leaf-composition-field,
   background: var(--lf-paper);
   color: var(--lf-ink-2);
 }
+/* The draft's ink is unsent, so the canvas paints it in the user's ink, as the page
+   does, from its own colour (records/comment-field.js, `PaintDrawing`). */
 .lf-compose-drawing > .lf-compose-media-open > canvas {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  color: var(--lf-ok);
   background: var(--lf-paper);
 }
 

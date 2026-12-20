@@ -108,7 +108,7 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { drawingThumbnail } from "./drawing-context.js";
+import { drawingPicture } from "./drawing-context.js";
 
 /** The comment's editing session, which the anchored comment box keeps whatever passage the box
  *  stands on (selection.js; records/editor-sessions.js). */
@@ -452,26 +452,18 @@ const readBox = (get: AtomRead): BoxReading => {
 };
 const boxAtom = Atom.make(readBox).pipe(Atom.withEquality(Equal.equals));
 
-// The comment's drawing as its field's shelf draws it: a thumbnail of the ink over the
+// The comment's drawing as its field's shelf draws it: a picture of the ink over the
 // page behind it, made once for each drawing and target (drawing-context.js,
-// `drawingThumbnail`), which says how far it has got with the page as it settles. Each
-// new picture carries a number of its own, so a reader of the shelf tells its ink from
-// the last picture's.
-let thumbnails = 0;
+// `drawingPicture`), which says how far it has got with the page as it settles.
 const drawingShelf = Atom.make((get): ShelfDrawing | null => {
   const drawing = get(pendingDrawing.atom);
   if (!drawing) return null;
   const anchor = get(pendingAnchor.atom);
-  const target = anchor ? exactTarget(resolveAnchor(anchor)) : null;
-  const made: ShelfDrawing = {
-    strokes: drawing.strokes.length,
-    context: "pending",
-    canvas: drawingThumbnail(drawing, target, (context, detail) =>
-      get.setSelf({ ...made, context, ...(detail && { detail }) }),
-    ),
-  };
-  (made.canvas as HTMLElement).dataset.lfDrawingVersion = String(++thumbnails);
-  return made;
+  return drawingPicture(
+    get,
+    drawing,
+    anchor ? exactTarget(resolveAnchor(anchor)) : null,
+  );
 });
 const DrawingShelf = UiAtom.share(drawingShelf, { name: "AnchoredCommentBox.drawing" });
 const AnchoredCommentBoxReading = UiAtom.share(boxAtom, {

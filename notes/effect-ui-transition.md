@@ -414,7 +414,7 @@ have landed. "Completed items" below lists the PRs.
     a card's thread whose passage an install hides (`records/thread/destination.ts`,
     `carry`). _Case:_
     `test_a_card_open_across_a_revision_opens_where_its_passage_stands[in-a-closed-tab-in-place]`.
-  - **2b-3. Revision admission as one reading: done (#NNNN).** A candidate revision's
+  - **2b-3. Revision admission as one reading: done (#10414).** A candidate revision's
     hold is one reading: what the user is doing that it would replace
     (`annotations/composing/engagement.ts`, `midComposition`, which reads focus, the
     page's selection, drafts, a reply's field and the controls the user changed through

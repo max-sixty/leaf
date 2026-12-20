@@ -913,7 +913,9 @@ def test_a_user_on_a_gap_s_stand_in_stays_there_through_a_revision(browser, serv
     revise(serve.page_dir, ('<p id="c">Gamma stays as it was.</p>\n', ""))
     page = open_page(browser, url)
     compare_with(page, 1)
-    stand_in = page.get_by_role("button", name="1 paragraph removed since v1", exact=True)
+    stand_in = page.get_by_role(
+        "button", name="1 paragraph removed since v1", exact=True
+    )
     stand_in.focus()
     expect(stand_in).to_be_focused()
     page.evaluate(
@@ -967,7 +969,9 @@ def test_words_typed_while_comparing_stay_through_a_revision(browser, serve):
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     select_words(page, "#a")
-    expect(page.get_by_role("group", name=re.compile("^Respond to “Alpha"))).to_be_visible()
+    expect(
+        page.get_by_role("group", name=re.compile("^Respond to “Alpha"))
+    ).to_be_visible()
     page.keyboard.press("c")
     box = page.locator(".lf-response-control")
     words = "Keep this while the page changes."
@@ -981,5 +985,3 @@ def test_words_typed_while_comparing_stay_through_a_revision(browser, serve):
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", words)
     expect(box).to_have_js_property("selectionStart", 1)
-
-

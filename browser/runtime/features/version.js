@@ -974,14 +974,13 @@ export function createVersionController({
     return {
       revision: target.revision,
       activates: () =>
-        activates(
-          (node) =>
-            retains(outgoingNodes, incomingNodes, node, {
-              held: authoredRoot,
-              arriving: layerRoot(doc),
-              pageRoot: PAGE_ROOT,
-              priorRoots: seenAssetRoots,
-            }),
+        activates((node) =>
+          retains(outgoingNodes, incomingNodes, node, {
+            held: authoredRoot,
+            arriving: layerRoot(doc),
+            pageRoot: PAGE_ROOT,
+            priorRoots: seenAssetRoots,
+          }),
         ),
       install: () => {
         cancelReloadWait?.();

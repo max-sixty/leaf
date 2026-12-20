@@ -587,7 +587,7 @@ def test_a_failed_agent_root_restores_the_focused_first_message_box(
 
     page.route("**/api/state*", fail_after_rendering_the_inline_root)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         root = append_carried_log_record(
             serve.page_dir,
@@ -667,7 +667,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
 
     page.route("**/api/state*", fail_after_resolving_the_inline_thread)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             serve.page_dir,
@@ -735,7 +735,7 @@ def test_failed_resolve_candidate_restores_focused_reply(browser, serve):
 
     page.route("**/api/state*", fail_after_resolving_the_focused_thread)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             page_dir,
@@ -796,7 +796,7 @@ def test_a_failed_state_keeps_focus_in_the_open_versions_menu(browser, serve):
 
     page.route("**/api/state*", fail_after_rendering_versions)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         nudge(d)
     expect(versions).to_be_visible()
@@ -3868,7 +3868,7 @@ def test_a_reply_notice_survives_a_failed_state_and_keeps_its_agent(browser, ser
 
     page.route("**/api/state*", fail_after_rendering_the_panel)
     with page.expect_console_message(
-        lambda message: "read failed" in message.text
+        lambda message: "State presentation failed" in message.text
     ) as fault:
         append_carried_log_record(
             d,

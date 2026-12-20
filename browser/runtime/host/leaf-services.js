@@ -58,11 +58,9 @@ export class RecordAction extends Command.Service              ()("leaf/RecordAc
   success: Delivery,
 }) {}
 
-/** Take back the widget's latest standing action of `verb` (or its `unit`), or — when
- *  `verb` is omitted — the latest undoable user widget action standing inside this
- *  element's region (`readUndo`). */
+/** Take back the widget's latest standing action of `verb` (or its `unit`). */
 export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
-  args: { verb: Schema.optional(Schema.String), unit: Schema.optional(Schema.String) },
+  args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
   success: Delivery,
 }) {}
 
@@ -418,8 +416,6 @@ export const leafServicesLayer = (
         return (args) =>
           delivered(() => {
             if (!identity.id) return null;
-            if (args.verb === undefined)
-              return commandDispatch.takeBackInRegion(identity.id);
             return commandDispatch.takeBackWidgetAction(
               identity,
               stripUndefined(args)

@@ -1054,9 +1054,10 @@ def reload_held_by_leaf(page, serve, document):
 def type_into_who(page, box, words):
     """Type `words` at the end of `#who`, by the mouse and keyboard alone, which work on
     a page whose next document is loading, as Playwright's locators and evaluations
-    wait that out."""
+    wait that out. A press past the words puts the caret after them on every platform,
+    where End would not: on macOS, Firefox and WebKit scroll on End and leave the
+    caret where focus put it."""
     page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
-    page.keyboard.press("End")
     page.keyboard.type(words)
 
 
@@ -1144,8 +1145,7 @@ def test_a_reload_leaf_asked_for_that_the_page_s_prompt_holds_leaves_it_taking_t
         )
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
-    who.press("End")
-    who.type(" Lovelace")
+    type_into_who(page, who.bounding_box(), " Lovelace")
     expect(who).to_have_value("Ada Lovelace")
 
 
@@ -1840,8 +1840,7 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
         page.reload(wait_until="commit")
         holding(page, held, 1, "the page's script")
         expect(who).to_have_value("Ada")
-        who.press("End")
-        page.keyboard.type(" local")
+        type_into_who(page, who.bounding_box(), " local")
     wait_until_ready(page)
     expect(who).to_have_value("Ada local")
 

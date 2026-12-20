@@ -19,23 +19,16 @@
      back in one batch has not left, so leaving is decided once the batch is read, from
      where the element stands then.
 
-   `arriveBatch(elements)` may replace `arrive` where an owner must read all matching
-   elements before writing any of them. Each initial stage and mutation delivery is
-   one batch; an explicit offer is a batch of one. `watchArrivals` returns `offer(el)`,
-   which decides one element at once rather than at the next mutation delivery. It
-   first reads the mutations already made as a batch, so a decision made now never
-   runs ahead of a departure made before it. Called with no element it only reads
-   them, for an owner whose readers ask what stands now (readings/reading-regions.js).
-
    An element's connection lifetime is one such watch over the elements a subscription
    stands on, which can be any element: `watchOwner(owner, {connect, disconnect})`
-   connects while the owner stands and
-   disconnects once a batch shows it gone, so a move within one batch keeps it. A new
-   owner connects through `offer`, and a batch decides its departures before its
-   arrivals, so whatever left before an owner connects has released first: a revision
-   evicts a replaced widget before its replacement connects, and a registration only
-   one element may hold passes from one to the other. A connection also ends the
-   batch, so an element removed before it and put back after it leaves and returns.
+   connects while the owner stands and disconnects once a batch shows it gone, so a
+   move within one batch keeps it. A new owner connects at once (`offer`), which first
+   reads the mutations already made as a batch, and a batch decides its departures
+   before its arrivals, so whatever left before an owner connects has released first: a
+   revision evicts a replaced widget before its replacement connects, and a
+   registration only one element may hold passes from one to the other. A connection
+   also ends the batch, so an element removed before it and put back after it leaves
+   and returns.
    The runtime's own subscriptions (data, projections, widget controllers, the layer
    stack's layers) hold it directly, or through `whileConnected` for a resource. A
    widget's own work lives as long as Leaf's view draws the widget, in its component's
@@ -314,12 +307,11 @@ function* matching(node             , kind      )                     {
 const seenRoot = (host         ) =>
   openRoot(host) ?? hostStages.get(host) ?? heardRoots.get(host) ?? null;
 
-/** @param watcher Each arrival goes to `arriveBatch` where there is one, else to `arrive`. */
-export const watchArrivals = (
+export function watchArrivals(
   selector        ,
   attributes          ,
   watcher         ,
-) =>
+) {
   enrollPage(
     watchKind(
       {
@@ -331,9 +323,8 @@ export const watchArrivals = (
       attributes,
       watcher,
     ),
-  ).offer;
-
-
+  );
+}
 
 
 
@@ -342,7 +333,7 @@ export const watchArrivals = (
 function watchKind(
   kind      ,
   attributes          ,
-  { arrive, arriveBatch, leave }         ,
+  { arrive, leave }         ,
 )               {
   const arrived = new WeakSet();
   // Every departure a batch shows is decided before any arrival in it.
@@ -352,17 +343,12 @@ function watchKind(
       if (kind.stands(el) && kind.is(el)) present.push(el);
       else if (arrived.delete(el)) leave(el);
     }
-    if (!arriveBatch) for (const el of present) decide(el);
-    else if (present.length) {
-      for (const el of present) arrived.add(el);
-      arriveBatch(present);
-    }
+    for (const el of present) decide(el);
   };
   const decide = (el         ) => {
     if (kind.stands(el) && kind.is(el)) {
       arrived.add(el);
-      if (arriveBatch) arriveBatch([el]);
-      else arrive(el);
+      arrive(el);
     } else if (arrived.delete(el)) leave(el);
   };
   const beside = (node             ) =>
@@ -393,10 +379,10 @@ function watchKind(
     attributes,
     observer,
     offerMany,
-    offer: (el          ) => {
+    offer: (el         ) => {
       const made = observer.takeRecords();
       if (made.length) read(made);
-      if (el) decide(el);
+      decide(el);
     },
   };
   watches.add(watch);

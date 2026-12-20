@@ -62,7 +62,7 @@ import { sameFields } from "../../base/snapshot.js";
 import { contents, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { growthIsSeen, whenNone } from "../../dom/geometry.js";
+import { growthIsSeen } from "../../dom/geometry.js";
 import {
   currentLocationIn,
   focusDestination,
@@ -73,10 +73,7 @@ import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { focusPlace, holdUserPlace } from "../../readings/user-place.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
-import {
-  readingIsContinuous,
-  watchReadingContinuity,
-} from "../../base/reading-continuity.js";
+import { readingIsContinuous } from "../../base/reading-continuity.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
@@ -112,6 +109,7 @@ import {
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
+import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
@@ -547,22 +545,10 @@ const CardWork = Mount.makeStream(
 
             // The reading the card last measured.
             let decided: ThreadReading | null = null;
-            let watching: (() => void) | null = null;
-            const stopWatching = () => {
-              watching?.();
-              watching = null;
-            };
-            const watch = () => {
-              const unwatch = whenNone([node], growthIsSeen, remeasure);
-              const uninterrupt = watchReadingContinuity((continuous) => {
-                if (!continuous) remeasure();
-              });
-              return () => {
-                unwatch();
-                uninterrupt();
-              };
-            };
-            yield* Effect.addFinalizer(() => Effect.sync(stopWatching));
+            // While the card holds news, it measures again once the news would move
+            // nothing the user sees.
+            const watchHeld = watchHeldParts(node, () => remeasure());
+            yield* Effect.addFinalizer(() => Effect.sync(() => watchHeld(false)));
             // Whether the user stands in the card where they can see it (`focusPlace`).
             const seen = () => {
               const place = focusPlace();
@@ -604,8 +590,7 @@ const CardWork = Mount.makeStream(
             // from this card, as a card drawn anew takes up a hold from elsewhere. While
             // it holds news it watches for that hold's end.
             const decideFor = (next: typeof args) => {
-              if (next.shown?.held) watching ??= watch();
-              else stopWatching();
+              watchHeld(Boolean(next.shown?.held));
               if (!transcript()) return;
               if (decided !== next.reading || next.standing !== next.reading)
                 report(next);

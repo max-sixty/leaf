@@ -10,13 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import {
-  type AtomRead,
-  invalidate,
-  invalidation,
-  readAtom,
-} from "../../base/state-atom.js";
-import { afterScript } from "../../base/rendering.js";
+import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { standsWithheld } from "./margin-layout.js";
 import { foldedRowsAtom, standsFolded } from "./pin-seating.js";
@@ -135,11 +129,8 @@ export function createMarginRoving({
   // window already holds every row it shows. A row crossing the band's edge can change
   // the rail's way in (`syncRoving`). The observer's root is this document's window,
   // which `seenRect` cuts by, rather than the top window a framed page stands in.
-  // The walk's keys read these rows (`visibleRows`), so a report moves the invalidation
-  // their reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
-  // the rows only once the observer reports, after the focus move read its keys.
+  // The walk reads these rows as its key is pressed (`visibleRows`).
   const nearRows: Set<HTMLElement> = new Set();
-  const drawnMargin = invalidation();
   const watchNear = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -147,7 +138,6 @@ export function createMarginRoving({
         if (isIntersecting) nearRows.add(row);
         else nearRows.delete(row);
       }
-      invalidate(drawnMargin);
       scheduleRoving();
     },
     { root: document, rootMargin: "100% 0px" },
@@ -431,7 +421,6 @@ export function createMarginRoving({
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
     if (!hasEntries(get)) return [];
-    get(drawnMargin);
     const row = clusterHere(get);
     // A folded cluster shows its toggle alone until its options open.
     const steps =
@@ -489,15 +478,15 @@ export function createMarginRoving({
   }
 
   // A row drawn, taken away, its face's controls changed, moved by a layout pass, or
-  // shown or hidden with the annotation layer: the walk's rows and the rail's tab stop
-  // read them again (`syncRoving`), once, in the next frame. The room moving or a row
-  // coming near the window or leaving reads them again by itself (`watchRoom`,
-  // `watchNear`).
+  // shown or hidden with the annotation layer: the rail's tab stop reads the rows again
+  // (`syncRoving`), once, in the next frame. The room moving or a row coming near the
+  // window or leaving reads them again by itself (`watchRoom`, `watchNear`). The
+  // margin's keys read only where the user is, the folds, the open options and the
+  // rail's entries, and the walk reads its rows as its key is pressed, so neither
+  // follows the rows themselves.
   function noteRowsChanged() {
-    afterScript(rowsMoved);
     scheduleRoving();
   }
-  const rowsMoved = () => invalidate(drawnMargin);
 
   function clearReveal() {
     revealHost(null);

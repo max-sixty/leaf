@@ -26,13 +26,13 @@
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
- * read, so an Effect atom reading them follows their state atoms.
- * A row whose answer moves outside the page's readings, such as a mode's way out, says
- * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
+ * read, so an atom reading the rows follows what each field reads through `get`; a
+ * field reads nothing else that changes. Registering or withdrawing a row moves the
+ * rows' invalidation at once (state-atom.js), so an owner that registers several rows
+ * together does so in one `Atom.batch`. */
 import { Schema } from "/vendor/effect-ui.js";
 import {                invalidate, invalidation, readAtom } from "./state-atom.js";
 import { capitalized } from "../lib/words.js";
-import { afterScript } from "./rendering.js";
 
 
 // Where each contributor's rows stand, among the others'.
@@ -124,11 +124,11 @@ export function registerPageControl(row             ) {
   if (rows.has(row.key)) throw new TypeError(`Page control ${row.key} is registered`);
   const registered = Object.freeze({ ...row, sequence: sequence++ });
   rows.set(row.key, registered);
-  pageControlsChanged();
+  invalidate(revision);
   return () => {
     if (rows.get(row.key) !== registered) return;
     rows.delete(row.key);
-    pageControlsChanged();
+    invalidate(revision);
   };
 }
 
@@ -182,10 +182,3 @@ export const pageControls = (options
 
 
  ) => readPageControls(readAtom, options);
-
-/** Say that a row's answer moved outside the page's readings. Several in one script are
- * heard once, when it ends. */
-export const pageControlsChanged = () => afterScript(tell);
-function tell() {
-  invalidate(revision);
-}

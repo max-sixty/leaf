@@ -413,7 +413,6 @@ function open(holder: Element, member: Element, from: number) {
   const start = scroller.scrollTop - pastStart(scroller, member);
   setScroll(scroller, {
     top: place ? start : Math.min(from, start),
-    behavior: "instant",
   });
   if (place) {
     restorePlace(place, readingRegionOfBody(scroller));

@@ -82,8 +82,6 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { ThreadActions } from "../records/thread/actions.js";
-import { stopGlide } from "../dom/scrolling.js";
-import { carriersOf } from "../readings/scroll-containers.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
@@ -702,12 +700,6 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
       // than a position (a key's press calls click(), supplying the keys a span doesn't
       // come with), and the record would answer for wherever the pointer is parked, so that
       // one reads the event.
-      //
-      // The press picked words where they stood, and the thread opens without travel, so
-      // a glide under way that carries them stops there, as a spatial command stops one
-      // (dom/scrolling.js, `stopGlide`): the card the thread opens moves no scroller of
-      // its own (readings/scroll-containers.js, `scrollersOf`), so its landing would
-      // leave a walk's glide carrying the clicked words out of the window.
       const { threadActions } = yield* ThreadActions;
       const click = (event            ) => {
         if (!pageClick(event)) return;
@@ -718,9 +710,6 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           : pointerAt();
         const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
         if (!hit) return;
-        const clicked =
-          target instanceof Element ? target : (target?.parentElement ?? null);
-        for (const box of carriersOf(clicked)) stopGlide(box);
         void threadActions.open(hit.id, { travel: false });
       };
       yield* Effect.acquireRelease(

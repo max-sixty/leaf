@@ -93,7 +93,6 @@ import {
 import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
-
 import { nextRender } from "../../lib/frame-pass.js";
 import { onPaper } from "../../lib/paper.js";
 import {
@@ -110,7 +109,6 @@ import {
 } from "./margin-layout.js";
 
 import { foldedRowsAtom } from "./pin-seating.js";
-
 import {
   askedFocus,
   contributionControlShown,
@@ -128,7 +126,6 @@ import {
   canFold,
   clusterProjection,
 } from "../../features/margin-model.js";
-
 import { declareRelease } from "../../dom/focus-layers.js";
 import {
   focusDestination,
@@ -140,11 +137,8 @@ import {
 import { onPressAway } from "../../dom/press.js";
 import { focusByKey, focusKey } from "../../records/carry.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-
 import { nativePress } from "../../dom/keyboard/bindings.js";
-
 import { readingRegionFor } from "../../readings/reading-regions.js";
-
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
@@ -156,13 +150,11 @@ import {
   under,
   closestAcross,
 } from "../../lib/shadow-tree.js";
-
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
 import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
-
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
@@ -178,7 +170,6 @@ import {
 } from "../../base/state-atom.js";
 import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-
 import {
   markControl,
   markedThreadsAtom,
@@ -187,7 +178,6 @@ import {
   setOpenMarkOutlet,
 } from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
-
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import {
@@ -915,7 +905,7 @@ export function createMarginProjection({
     const target = entryPlace(rowOf(control)?.entry);
     const press = nativePress(control);
     if (!target || !press) return false;
-    scrollToElement(target, undefined, "nearest");
+    scrollToElement(target, "nearest");
     // Arrive before activation, then use the exact visible margin entry's own press. A generated
     // route never chooses among the cluster's actions on the user's behalf.
     roving.focusForNavigation(control, "press");

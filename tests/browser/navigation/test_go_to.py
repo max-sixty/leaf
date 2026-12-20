@@ -717,13 +717,7 @@ def test_go_to_s_chips_stand_only_near_the_window(browser, serve):
 
 
 def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, serve):
-    """`g` pressed while a `t` walk glides lands the glide and names what the page shows
-    where the walk left it, as `g` pressed after the walk does. There the thread card the
-    walk opened covers the thread's margin entry, so the entry gets no hint. Read in the
-    task that landed the glide, the card still stood where the glide had carried it, a
-    frame behind the scroll, and the map named the entry, which Tab then walked to first;
-    read again as that scroll ended, before the frame that moved the card, it named it
-    again (dom/arrivals.js, `scrollDrawn`)."""
+    """An immediate Go-to map omits the margin entry the arriving card covers."""
     source = LONG_PAGE.replace(
         "<p id='p20'>Paragraph 20.", "<p id='p20'>Paragraph 20. <a href='#p20'>Mid</a>"
     ).replace(
@@ -738,17 +732,9 @@ def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, s
         page.locator("#p20 a").focus()
         scroll_settled(page)
         rendered(page)
-        start = page.evaluate("scrollY")
         if during:
-            with held_frames(page) as step:
+            with held_frames(page):
                 page.keyboard.press("t")
-                for _ in range(30):
-                    if page.evaluate("scrollY") != start:
-                        break
-                    step()
-                else:
-                    raise AssertionError("the walk's glide never set off")
-                step()
                 page.keyboard.press("g")
         else:
             page.keyboard.press("t")

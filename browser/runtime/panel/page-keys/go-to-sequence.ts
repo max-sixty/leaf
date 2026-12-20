@@ -41,7 +41,7 @@
    and `t` name filters; `i` resumes writing, `b` goes back to the last thread
    (records/thread/destination.js), `v` restores selection and `z` aligns the current
    item at the top; these are excluded from the generated alphabet. `g g` and
-   `g G` glide what `u` and `d` move, a workspace's pane as well as the page, to its
+   `g G` take what `u` and `d` move, a workspace's pane as well as the page, to its
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
@@ -170,8 +170,6 @@ import {
 import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-
-import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
@@ -806,7 +804,7 @@ export function createGoToSequence({
   const FOCUS_ONLY_CONTROLS =
     'audio[controls], video[controls], [role="slider"], [role="spinbutton"], [role="separator"]';
   function press(control: HTMLElement) {
-    scrollToElement(control, undefined, "nearest");
+    scrollToElement(control, "nearest");
     focusDestination(control, "press");
     if (control instanceof HTMLSelectElement) {
       try {
@@ -831,7 +829,7 @@ export function createGoToSequence({
       reach(destination.command, null);
       return;
     }
-    scrollToElement(field, undefined, "nearest");
+    scrollToElement(field, "nearest");
     focusDestination(field, "press");
     beginReplyAt(field);
   }
@@ -939,7 +937,7 @@ export function createGoToSequence({
     targetKind("Tab", tabs, press),
     targetKind("Link", links, followLink),
     targetKind("Fold", disclosures, (summary) => {
-      scrollToElement(summary.parentElement, undefined, "nearest");
+      scrollToElement(summary.parentElement, "nearest");
       focusDestination(summary, "move");
     }),
     targetKind("Field", fields, enterField),
@@ -1271,10 +1269,6 @@ export function createGoToSequence({
     Atom.batch(() => armOrRest(on));
   }
   function armOrRest(on: boolean) {
-    // The map waits for a still scene, so the glides under way land at once, where the
-    // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
-    // where they stood, `g` pressed as `t` set off left the page short of the thread.
-    if (on) landGlides();
     if (on && !armed.peek()) pageKeys = readPageKeys(readAtom);
     armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);

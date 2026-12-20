@@ -112,7 +112,6 @@ import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
-import { scrollBehavior } from "../dom/motion.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -675,7 +674,6 @@ const ActOnGap = Command.make(
       else if (change) {
         reveal(gapHolder(change), retainUserIntent());
         scrollIntoView(gapRange(change), {
-          behavior: scrollBehavior(),
           block: "nearest",
         });
       }

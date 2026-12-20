@@ -99,11 +99,7 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
 def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, serve):
     """u, PageUp or a wheel aimed up a log following its end takes the reader up while
     entries stream in, and a wheel across its long lines takes them across, at its end.
-    u starts a glide whose first frame can leave the box where it stands, and a log
-    follower that read only the box's offset would take the next entry for a reader
-    still at the end, put the log back there and stop the glide, so the press would do
-    nothing. The end keeper every box shares lets a box a glide heads back from go
-    (dom/scrolling.js, `followEnd`). Firefox applies a wheel's or PageUp's scroll a frame or
+    `u` moves away from the end immediately. Firefox applies a wheel's or PageUp's scroll a frame or
     more after the input, and a keeper's write of the end meanwhile would cancel it, a
     wheel across as well; the scroll is the reader's from the input (dom/scrolling.js,
     `aimScroll`). PageUp on a link in the log, read as a key the link took, would be
@@ -114,7 +110,7 @@ def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, 
         # the reader's scroll waits for it to move the page (dom/arrivals.js), so the log
         # keeps its end in a trial: Firefox as late as 800ms after the input, and
         # Chromium in the starved macOS nightly. #6348 tracks a fix in the code or this
-        # test that lets these marks go. `u` glides by Leaf's own scroll, which this
+        # test that lets these marks go. `u` uses Leaf's own scroll, which this
         # doesn't touch.
         request.applymarker(
             pytest.mark.xfail(

@@ -39,15 +39,13 @@ import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
-import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
-import { whereGlidesLand } from "../../dom/scrolling.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasSource } from "../../state/work/source.js";
 import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
-import { scrollBehavior } from "../../dom/motion.js";
 import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -376,8 +374,7 @@ export function createQuestionView({
   // stand in the window while a card in it scrolls its answer out of sight.
   // This adds the one thing that reading
   // cannot know: the arrival is the region's start, so the start has to be standing
-  // clear of the window's head too, read like the question where the glides under way
-  // will leave it (dom/scrolling.js, `whereGlidesLand`).
+  // clear of the window's head too.
   // When a widget hands focus to a question inside itself (`within`, as a deck or
   // wizard advancing in place does), the user is already working in that container:
   // keep the page still while the question's start stands inside the visible band
@@ -390,13 +387,12 @@ export function createQuestionView({
     readable: (node: Element) => boolean,
     within = false,
   ) {
+    const band = landingBand(box);
+    if (!band) return false;
+    const { top } = shownBox(region);
     return (
-      whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && (!within || top < band.bottom);
-      }) &&
+      top >= band.top &&
+      (!within || top < band.bottom) &&
       (within ||
         (readable(item) && readable(source) && sourceControls(source).every(readable)))
     );
@@ -517,13 +513,12 @@ export function createQuestionView({
           // that scrolls its answer does. A question already arrived at requests no
           // motion.
           scroll: !box
-            ? [{ at: target, behavior: scrollBehavior(), block: "center" }]
+            ? [{ at: target, block: "center" }]
             : moving
               ? [
                   {
                     at: source,
                     align: region,
-                    behavior: scrollBehavior(),
                     block: "start",
                   },
                 ]

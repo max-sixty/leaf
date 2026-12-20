@@ -64,8 +64,7 @@
    (`hearScrollsIn`), as the margin enrolls its targets' trees and an armed Go-to map its
    members'. A protocol event dispatched without the options that carry it to Leaf's
    listeners is lost the same way, in silence, so the document and each stage report one
-   (`reportUnheardIn`). Its writes include the reading of the page with boxes scrolled
-   elsewhere and put back in one task (`readScrolled`).
+   (`reportUnheardIn`).
 
    The runtime's own write of a box's scroll offset (`setScroll`) is heard as it is
    made. Any other script's write, a package's, a page's or another vendor's
@@ -486,17 +485,15 @@ function announceScroll(box: Element | null) {
 // (lib/scroll-range.js, `scrollMoves`, says what such a write would do), so a writer may
 // restate a position as often as it likes, as `keeps` lets one restate a DOM value.
 // Stopping a scroll is a write of its own (`stopWhereItStands`).
-export function setScroll(
-  box: Element,
-  to: { top?: number; left?: number; behavior?: "instant" },
-) {
+export function setScroll(box: Element, to: { top?: number; left?: number }) {
   const { scrollTop, scrollLeft } = box;
-  if (!scrollMoves(box, to)) return;
+  if (!scrollMoves(box, to)) return false;
   box.scrollTo({ ...to, behavior: "instant" });
   placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
-  if (box.scrollTop === scrollTop && box.scrollLeft === scrollLeft) return;
+  if (box.scrollTop === scrollTop && box.scrollLeft === scrollLeft) return false;
   drawLater();
   announceScroll(box);
+  return true;
 }
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
@@ -525,7 +522,7 @@ function drawLater() {
 export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)
-// and a glide before it takes over a wheel's motion (`glideTo`). It is the one scroll
+// and a step (`stepTo`). It is the one scroll
 // write meant to move nothing, which the write watch knows by this name
 // (tests/write_watch.js, `EXPECTED_SCROLLS`). An instant write alone stops too little:
 // no instant write, even one that moves the box, stops the smooth scroll a key such as
@@ -541,42 +538,6 @@ export function stopWhereItStands(box: Element) {
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
-}
-// Read the page with each box in `at` scrolled to the offset it names: every box is
-// written, `read` runs, and every box goes back where it stood before the task ends, so
-// no frame draws it there. The browser lays a box's content out as a scroll write
-// lands, sticky boxes, their holders' ends, transforms and nested scrollers included,
-// so a read just after is exact (Chromium 159, Firefox 159), where a model of that
-// layout needs a stuck box's own place, which Firefox can't read. A box Leaf anchors
-// (css-anchors.js) takes a write only at the next frame (browser/browser-support.md,
-// "A reveal of an anchored fixed box before the next frame in Chromium"), so past one
-// its anchor's holder is what to read (readings/scroll-containers.js, `carrying`). `read` only reads: a write of its own would be
-// undone.
-//
-// Each box costs a write and a write back, a few hundredths of a millisecond with the
-// read, and one `scroll` and one `scrollend` at the next rendering update. A write also
-// stops a smooth scroll a script set going in the box (Chromium and Firefox) and
-// Firefox's rubber band of a flick into its edge, though not a key's, as PageDown's. So
-// the only boxes written are those a glide of Leaf's is moving (scrolling.js,
-// `whereGlidesLand`), which nothing else moves: their events fold into those of the
-// glide's own writes, or read as a frame of the glide that moved nothing, and the
-// glide holds the box's scroll sequence open (`holdScroll`), so they end nothing.
-export function readScrolled<T>(
-  at: Iterable<readonly [Element, number]>,
-  read: () => T,
-): T {
-  const stood: [Element, number][] = [];
-  try {
-    for (const [box, top] of at) {
-      if (!scrollMoves(box, { top })) continue;
-      stood.push([box, box.scrollTop]);
-      box.scrollTo({ top, behavior: "instant" });
-    }
-    return read();
-  } finally {
-    for (const [box, top] of stood)
-      if (box.scrollTop !== top) box.scrollTo({ top, behavior: "instant" });
-  }
 }
 const hearing = new WeakSet<Document | ShadowRoot>();
 export function hearScrollsIn(root: Document | ShadowRoot) {
@@ -628,10 +589,7 @@ export function watchScrolls(listener: (box: Element | null) => void) {
 // longer than the spell between its frames, so there the spell can end the reader's
 // scroll before or while it moves.
 // WebKit ends a keyboard scroll on each of its frames (browser/browser-support.md), so
-// there one keypress makes several sequences. A script that moves a
-// box a frame at a time, as the runtime's glide does (scrolling.js, `glideTo`), gets a
-// `scrollend` for each frame, so it holds the box (`holdScroll`), and the sequence ends
-// once, after the hold is released. Every reader of a scroll's end hears it here, once
+// there one keypress makes several sequences. Each reader hears one end
 // per sequence (`watchScrollEnds`): what rides a scroll on an anchor is placed again, a
 // reading place recorded and who chose the position decided once the scroll settles,
 // rather than on each frame, which would trail the scroll a frame behind and cost a
@@ -650,7 +608,6 @@ type Sequence = {
 // last one was, and where the box stood when the reader's input started it
 // (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
-const holds = new Map<Element, number>();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
 const placed: WeakMap<Element, { top: number; left: number }> = new WeakMap();
 // Where the page last heard each box stand: at its scroll events, Leaf's own writes and
@@ -674,32 +631,10 @@ function inSequence(box: Element) {
   nextFrame(() => nextFrame(quiet));
 }
 function endSequence(box: Element) {
-  if (!sequences.has(box) || holds.has(box)) return;
+  if (!sequences.has(box)) return;
   sequences.delete(box);
   placed.delete(box);
   for (const listener of endListeners) listener(box);
-}
-// Hold `box`'s sequence open from now until the returned release. A holder that has
-// landed, its last write leaving the box where it stood, as a glide's last frames move
-// it less than a pixel, owes the box no scroll event and no `scrollend`, so its release
-// ends the sequence. Any other release ends it as a glide's last frame would: at the
-// `scrollend` the last write owes, or after the quiet spell.
-export function holdScroll(box: Element): (landed?: boolean) => void {
-  holds.set(box, (holds.get(box) ?? 0) + 1);
-  sequenceIn(box);
-  let held = true;
-  return (landed = false) => {
-    if (!held) return;
-    held = false;
-    const left = (holds.get(box) ?? 1) - 1;
-    if (left) {
-      holds.set(box, left);
-      return;
-    }
-    holds.delete(box);
-    if (landed) endSequence(box);
-    else inSequence(box);
-  };
 }
 // Start `box`'s sequence at the reader's input asking the browser to scroll it
 // (scrolling.js, `aimScroll`), ahead of the scroll the browser applies later, so the box
@@ -775,12 +710,12 @@ const awaitsReader = (box: Element) => {
 // Whether a scroll sequence is under way anywhere in the page.
 export const scrolling = () => sequences.size > 0;
 // Whether the browser moves `box`, rather than the runtime: a sequence under way in it
-// that no hold keeps open, and that has taken the box from where the runtime last put
+// that has taken the box from where the runtime last put
 // it, or that the reader's input has just asked of it (`startReaderScroll`). The
 // runtime's last write keeps the sequence open while it settles (`inSequence`), and that
 // settling is still the runtime's. Another script's write is the browser's (the header).
 export const browserScrolls = (box: Element) => {
-  if (!sequences.has(box) || holds.has(box)) return false;
+  if (!sequences.has(box)) return false;
   const at = placed.get(box);
   return !at || at.top !== box.scrollTop || at.left !== box.scrollLeft;
 };

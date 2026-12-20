@@ -54,8 +54,7 @@
    when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
    included, may then have arrived past the box's foot. Where the user
    stood at the box's end and their turn and the answer together fit in the box, its end
-   glides to follow the answer into sight, so the turns above slide up as it comes, as
-   the user asked, rather than jumping up in one frame. Otherwise New reply stands at
+   follows the answer into sight. Otherwise New reply stands at
    the box's foot until a press on it, or the user scrolling there, shows the answer, or
    they send another turn, and a user who stood at the end keeps their turn wholly in
    sight above the press, its head included. A user whose wheel or key has the box
@@ -80,7 +79,7 @@
    box at settled height immediately so scroll anchoring and window-foot send landings
    hold the page still.
 
-   Two jumps stand over that box, presses that glide it to the messages' start or end
+   Two jumps stand over that box, presses that take it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A
    press moves focus to the thread, as New reply's does, so it doesn't fall to the page

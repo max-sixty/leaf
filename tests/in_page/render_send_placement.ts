@@ -126,10 +126,7 @@ export function roomUnder(
   const overflow = before.bottom + gap + height - boundary.bottom;
   const moved = makeRoom(
     "bottom",
-    () => {
-      const clear = target.getBoundingClientRect();
-      return { clear, extent: clear, room: ROOM, element: target };
-    },
+    { clear: before, extent: before, room: ROOM, element: target },
     height,
     boundary as Boundary,
     scroller,

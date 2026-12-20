@@ -383,7 +383,7 @@ export const OpenPanel = Command.make(
       }
       if ((how === "press" || how === "reveal") && strip.matches(":popover-open"))
         strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
+      if (pinned) scrollIntoView(host, { block: "start" });
       if (switched) layoutChanged(host);
       return how === "arrival" && open && open.id && open.id !== opens
         ? TabsMessage.SyncedOpen({ id: open.id })

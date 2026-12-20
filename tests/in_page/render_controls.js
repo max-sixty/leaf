@@ -32,7 +32,7 @@ export function contributeCountedBatch()       {
 /** Bring `sample`'s foot clear of the chrome at the window's foot, as a landing of
  *  Leaf's does (`scrollIntoView`). */
 export function landFoot(sample         )       {
-  scrollIntoView(sample, { block: "end", behavior: "instant" });
+  scrollIntoView(sample, { block: "end" });
 }
 
 /** Mount the sample template `first-source` in a new frame at the start of `main`

@@ -63,7 +63,7 @@ CARD = ".lf-margin-preview"
 
 
 @pytest.mark.parametrize(("nested_source", "reduced"), [(False, True), (True, False)])
-def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_question(
+def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     browser, serve, reduced, nested_source
 ):
     """A disclosure extends one reading; a mutually exclusive tab opens at its question.
@@ -152,7 +152,6 @@ def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_questi
         }""")
 
     # The question's source may switch an inner view even when its outer wrapper stays.
-    # A disclosure, by contrast, extends the current view and preserves its glide.
     if nested_source:
         expect(
             page.locator('#source-views [aria-controls="source-context"]')
@@ -179,7 +178,7 @@ def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_questi
     intermediate = [
         frame for frame in trace["frames"] if before + 50 < frame["scroll"] < after - 50
     ]
-    assert bool(intermediate) == (not reduced and not nested_source), trace
+    assert not intermediate, trace
     assert trace["cues"] == [], trace
     if nested_source:
         edge = landing_top("first")
@@ -815,16 +814,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
 
 
 def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serve):
-    """Keys typed while the page still moves add up as if each motion had landed: `m u`
-    typed quickly ends where it ends typed slowly, `d m` lands the ask, `m Shift+m`
-    returns to the ask `m` set off from, `j m` beside an ask `j` leaves in view
-    moves no further than `j`, Back after `m m` returns to where the first `m` lands,
-    `d`, or `d d`, pressed while the browser's own PageDown still moves the page, or
-    before it has, steps on from where PageDown lands, and `m` pressed then lands where
-    it lands alone; PageDown pressed before `d` has moved the page pages on from where
-    `d` lands. Each ends where the same keys typed slowly end.
-    Home pressed before `d` has moved the page keeps it at the top, though at the top
-    Home itself moves nothing."""
+    """Successive steps, walks, Back and native paging compose at any typing speed."""
     asks = "".join(
         f'<div style="height:3000px">Reading on</div><lf-group id="ask-{index}" label="Which route?">'
         f'<h2 id="ask-{index}-h">Which route?</h2><lf-options id="routes-{index}">'
@@ -884,8 +874,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     expect(first).to_be_focused()
     assert settled() == pytest.approx(above + 60, abs=2)
 
-    # The second `m` leaves while the first still glides, so the entry it adds records
-    # where the first is headed, not wherever its glide had reached.
+    # Back after two quick walks returns to the first question.
     from_the_top()
     page.keyboard.press("m")
     expect(first).to_be_focused()
@@ -926,8 +915,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("m")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(landing, abs=2)
-    # The other way round: PageDown pressed before `d` has moved the page pages on from
-    # where `d` lands, and a `d` after it still waits for PageDown's scroll.
+    # Native paging after a step, followed immediately by another step.
     from_the_top()
     with held_frames(page):
         page.keyboard.press("d")
@@ -943,12 +931,8 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     assert settled() == 0
 
 
-def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
-    browser, serve
-):
-    """`m` pressed while the page still glides steps on from where the glide lands, as
-    it does pressed once the glide has landed: an ask the glide carries through the
-    window to end above it is not one the reader sees there."""
+def test_m_after_repeated_steps_uses_the_current_view(browser, serve):
+    """A question carried past the viewport is no longer a visible stop."""
     asks = "".join(
         f'<lf-group id="ask-{index}" label="Question {index}">'
         f'<h2 id="ask-{index}-h">Question {index}: which route?</h2>'
@@ -981,15 +965,8 @@ def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it_lands_alone(
-    request, serve, engine
-):
-    """`d m` typed quickly, on a page whose aside sticks beside the body holding the ask,
-    ends where the same keys typed slowly end: `d`'s glide carries the aside up only
-    until it sticks, so the ask stands in the window where the glide leaves it and `m`
-    moves the page nowhere `d` doesn't. Counted as riding the whole glide, the ask read
-    as leaving the window above, and `m` pulled the page back most of the way to the
-    top."""
+def test_m_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, engine):
+    """Once the aside sticks, its question stays visible and `m` leaves the page still."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
@@ -1018,7 +995,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     page.keyboard.press("d")
     paged = settled()
     stuck = page.evaluate(track_top)
-    # The track rode the start of `d`'s glide, short of the whole of it.
+    # The track stopped before the page did.
     assert 1 < standing - stuck < paged, (standing, stuck, paged)
     page.keyboard.press("m")
     expect(ask).to_be_focused()
@@ -1027,7 +1004,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     focus.release_focus(page)
     page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    # `m` pressed before `d`'s glide has moved the page, on any host.
+    # Press `m` before the next frame.
     with held_frames(page) as step:
         page.keyboard.press("d")
         page.keyboard.press("m")
@@ -1037,15 +1014,10 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_down(
+def test_m_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
     request, serve, engine
 ):
-    """`g g m` typed quickly, on a page whose aside sticks beside the body holding the ask
-    just above the window's foot, ends where the same keys typed slowly end. `g g`'s
-    glide to the top takes the aside's own place back past the line it sticks at, so the
-    aside comes down with the page and carries the ask past the foot, and `m` brings it
-    back. Read as staying stuck, the ask stood whole where the glide leaves it, and `m`
-    left it under the foot."""
+    """Jumping to the top unsticks the aside. Its question now needs a reveal."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)

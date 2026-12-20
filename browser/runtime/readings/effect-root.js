@@ -87,8 +87,7 @@ const leafHost = Layer.succeed(Html.Host, {
   focus: (element) => {
     focusDestination(element, "move");
   },
-  scrollIntoView: (element, { behavior = "auto", block = "start" }) =>
-    scrollIntoView(element, { behavior, block }),
+  scrollIntoView: (element, { block = "start" }) => scrollIntoView(element, { block }),
 });
 
 /** Keep the Effect UI DevTools overlay iframe outside `<body>`, the document root's

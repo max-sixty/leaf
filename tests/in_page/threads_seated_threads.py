@@ -4,4 +4,3 @@
 from leaf_dev.in_page import InPage
 
 growth_at = InPage("tests/in_page/threads_seated_threads.js", "growthAt")
-reveal_replaces = InPage("tests/in_page/threads_seated_threads.js", "revealReplaces")

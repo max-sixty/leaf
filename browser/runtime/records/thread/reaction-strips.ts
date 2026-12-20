@@ -77,7 +77,7 @@ export const RevealReactions = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(palette)));
-      if (trigger) scrollIntoView(trigger, { block: "nearest", behavior: "instant" });
+      if (trigger) scrollIntoView(trigger, { block: "nearest" });
       return Component.noop;
     }),
 );

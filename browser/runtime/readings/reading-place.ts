@@ -64,9 +64,7 @@
  * which a page comment records; `pageReadingBlock` is what the user is reading where
  * focus is not where they are (user-place.js, `focusPlace`), where a walk starts; and
  * `landingPlace` is where a let-go puts them, beside what they let go of where they see
- * it. A glide under way moves where the reader reads and what they see beside them to
- * where it is headed, and leaves what a captured place records where it stands, since a
- * restore puts the page back from where it is.
+ * it.
  */
 import { Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -76,6 +74,7 @@ import {
   clippedContents,
   landingBand,
   placeHolder,
+  seenAtRest,
   seenRect,
   shownBox,
   shownWindow,
@@ -144,14 +143,8 @@ import { recentPlaceInput, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { focusPlace, readingAt, readingLine } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
-import {
-  heldTravel,
-  scrollersOf,
-  seenAhead,
-  seenGlided,
-  seenLanded,
-} from "./scroll-containers.js";
-import { shifted, union } from "../lib/rect.js";
+import { scrollersOf } from "./scroll-containers.js";
+import { union } from "../lib/rect.js";
 import { pointerAt } from "../base/pointer.js";
 import { objectIds } from "../base/ids.js";
 import type { BlockRun, PageReading, Segment } from "./passages.js";
@@ -610,7 +603,7 @@ function readFrame(
   }
 }
 // A frame inside the box a reading reads that scrolls what it holds shows only what
-// stands in its own box, so its band is cut to that box, which a glide of the box around
+// stands in its own box, so its band is cut to that box, which a scroll of the box around
 // it carries with what it holds. The box a reading reads scrolls what it holds against its
 // own box, so its band is the reading's.
 function readInner(
@@ -796,32 +789,22 @@ function readingBounds(region: ReadingRegion | null | undefined) {
 }
 
 // With `inside`, only the blocks under it are read. With `band`, only blocks whose words
-// reach that band are measured. With `ahead`,
-// they are read where the glides under way leave them (scroll-containers.js,
-// `heldTravel`, `seenGlided`), since a key pressed while one runs acts as though it had
-// landed (user-place.js, `focusPlace`). A region a glide around it carries is read
-// where its bounds stand now.
+// reach that band are measured.
 export function* blocksOnScreen(
   region: ReadingRegion | null = null,
   inside: Element | null = null,
   band: Pick<Box, "top" | "bottom"> | null = null,
-  ahead: boolean = false,
 ): Generator<[Element, DOMRect, Segment[][]]> {
   const bounds = readingBounds(region);
   if (!bounds) return;
-  const travel = ahead
-    ? heldTravel(region ? effectiveScroller(region) : pageScroller)
-    : null;
-  const near = travel ? shifted(bounds, -travel.x, -travel.y) : bounds;
   const box = region ? effectiveScroller(region) : pageScroller;
-  for (const [block, rect, runs] of renderedBlocks(box, inside, band ?? near)) {
+  for (const [block, rect, runs] of renderedBlocks(box, inside, band ?? bounds)) {
     if (region ? !under(block, region.body) : effectiveScroller(block) !== pageScroller)
       continue;
     const clips = new Map();
     const onScreen = runs.filter(({ boxes }) =>
       boxes.some((box) => {
-        const now = clippedContents(box, block, clips, travel?.outer);
-        const seen = now && travel ? seenGlided(block, now, travel) : now;
+        const seen = clippedContents(box, block, clips);
         return seen && seen.bottom > bounds.top && seen.top < bounds.bottom;
       }),
     );
@@ -847,7 +830,7 @@ export function readingBlock(
   const column = bounds ? readerColumn(bounds, body) : null;
   let first: Element | null = null;
   let unstuck: Element | null = null;
-  for (const [block, rect] of blocksOnScreen(region, within ?? null, null, true)) {
+  for (const [block, rect] of blocksOnScreen(region, within ?? null)) {
     first ??= block;
     if (stuckBox(block, region?.body ?? null)) continue;
     if (column === null || spans(block, rect, column)) return block;
@@ -905,14 +888,13 @@ function lastDrawn(body: Element) {
 export const pageReadingBlock = () => pageReading({ bodies: false });
 
 // Whether the reader sees a node where they read `block` (`readingBlock`): in its
-// reading region, on screen where the glides under way leave it, and passing each test
+// reading region, on screen, and passing each test
 // `readingBlock` chose the block by, so outside a stuck box unless the block stands in
 // one, as it does where every block on screen rides a fixed shell, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops,
 // which need hold no words (records/current-target.js, `stepFrom`). The block's own readings
 // are taken once, for every node asked. The block is on screen, so a node a window's
-// height or more above or below it is off screen however the glides under way move the
-// region holding both. Such a node is judged by its box alone, without measuring what
+// height or more above or below it is off screen. Skip measuring what
 // clips it, since a walk asks this of every stop the page holds.
 export function seenWhereRead(block: Element): (node: Element) => boolean {
   const region = readingRegionFor(block) ?? null;
@@ -931,7 +913,7 @@ export function seenWhereRead(block: Element): (node: Element) => boolean {
     const shown = shownBox(node);
     return (
       !afar(shown) &&
-      seenLanded(node) &&
+      Boolean(seenRect(node, new Map())) &&
       (stuck || !stuckBox(node, box)) &&
       (column === null || spans(node, shown, column))
     );
@@ -966,18 +948,16 @@ export function sectionsInView() {
   return [...new Set([...sections].sort(renderedOrder).map(({ id }) => id))];
 }
 
-// A let-go lands beside what it let go of while the user sees it where the glides under
-// way leave it: its first block on screen, or, for a node inside a block, that block.
-// Only failing that is it what they are reading, read where the glides leave them too,
-// so Tab pressed as `g g` carries a control away carries on from the page's top.
+// Stay beside the control the user let go of while it is visible. Otherwise
+// resume where they read, so Tab after `g g` carries on from the top.
 export function landingPlace(from: Element | null = null) {
   if (from && from !== document.body && !inChrome(from)) {
     const own = blockIndex().holdsBlocks.has(from) ? from : blockAt(from);
     const region = readingRegionFor(from) ?? null;
-    const shown = own && blocksOnScreen(region, own, null, true).next().value?.[0];
+    const shown = own && blocksOnScreen(region, own).next().value?.[0];
     if (shown) return shown;
     // A widget holding no text block, such as an ask's options, is its own landing.
-    if (!own && seenAhead(from)) return from;
+    if (!own && seenAtRest(from)) return from;
   }
   return pageReading({ bodies: true });
 }
@@ -1393,7 +1373,7 @@ export function restorePlace(
     if (view.end) {
       scrollToEnd(box);
     } else if (view.start && sameScroller(view, box)) {
-      setScroll(box, { top: 0, behavior: "instant" });
+      setScroll(box, { top: 0 });
     } else {
       const band = landingBand(box);
       if (!band) return;
@@ -1420,15 +1400,13 @@ export function restorePlace(
           if (under(box, section))
             setScroll(box, {
               top: rawOffsetFits(view, box) ? view.y : 0,
-              behavior: "instant",
             });
           else
             moveScrollerBy(
               box,
               shownBox(section).top - boxTop - Number(view.elementTop),
             );
-        } else if (rawOffsetFits(view, box))
-          setScroll(box, { top: view.y, behavior: "instant" });
+        } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
       }
     }
   }
@@ -1437,7 +1415,6 @@ export function restorePlace(
   if (currentLocation)
     scrollIntoView(currentLocation, {
       block: "nearest",
-      behavior: "instant",
       kept: true,
     });
   placeKept(box, ...(currentLocation ? scrollersOf(currentLocation) : []));

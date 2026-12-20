@@ -476,13 +476,13 @@ def test_a_rewrite_never_replaces_words_it_did_not_see(browser, serve):
     in_a.locator(".lf-msg-text").dblclick()
     a.keyboard.press("ControlOrMeta+a")
     a.keyboard.type("Saved in A.")
+    # A's keys reach B through the draft the two rewrites share, and A's save clears it.
+    # B acts once it has heard both, so no late draft write lands between its keys.
+    in_b_words = in_b.locator(".lf-msg-editor leaf-text")
+    expect(in_b_words).to_have_js_property("value", "Saved in A.")
     a.keyboard.press("Enter")
     round_trip(a)
-    # A's keys reach B through the draft the two rewrites share, and its save clears it;
-    # B acts once it has heard that, so a late draft write can't land between its keys.
-    expect(in_b.locator(".lf-msg-editor leaf-text")).to_have_js_property(
-        "value", "Fit the north bracket."
-    )
+    expect(in_b_words).to_have_js_property("value", "Fit the north bracket.")
     b.bring_to_front()
     in_b.locator(".lf-msg-editor leaf-text").focus()
     b.keyboard.press("ControlOrMeta+a")

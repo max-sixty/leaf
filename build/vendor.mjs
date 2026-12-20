@@ -892,8 +892,7 @@ const bundles = {
   // Which channels a tip says, how its `format` words each, and the lines it says
   // them in are decided inside Plot's tip mark, by functions Plot doesn't export.
   // The chart's preview says a point by those decisions, so Plot's published module,
-  // `dist/plot.js`, exports them (`tipSources` and `tipRows` in the entry), each line
-  // naming the channel it says.
+  // `dist/plot.js`, exports them (`tipSources` and `tipRows` in the entry).
   //
   // `build/@observablehq__plot.patch` has Plot's pointer pool rank only the pointers
   // that picked something. Unpatched, a pointer or facet that picks nothing outranks a
@@ -920,20 +919,14 @@ const bundles = {
             seam(
               seam(
                 seam(
-                  seam(
-                    source,
-                    "\nfunction getSourceChannels(channels, scales) {",
-                    "\nexport function getSourceChannels(channels, scales) {",
-                    "Plot tip sources",
-                  ),
-                  "\nfunction* formatChannels(i, index, channels, scales, values) {",
-                  "\nexport function* formatChannels(i, index, channels, scales, values) {",
-                  "Plot tip rows",
+                  source,
+                  "\nfunction getSourceChannels(channels, scales) {",
+                  "\nexport function getSourceChannels(channels, scales) {",
+                  "Plot tip sources",
                 ),
-                "yield {",
-                "yield {key,",
-                "Plot tip row channel",
-                4,
+                "\nfunction* formatChannels(i, index, channels, scales, values) {",
+                "\nexport function* formatChannels(i, index, channels, scales, values) {",
+                "Plot tip rows",
               ),
               // Categorical color scales up to `$series.steps` default to Leaf's theme
               // series tokens; larger domains keep Plot's 10-color palette so categories

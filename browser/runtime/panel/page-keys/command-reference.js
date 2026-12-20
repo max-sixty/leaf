@@ -724,10 +724,11 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
 
 // A step of ↑ or ↓ has the panel say where the chosen command stands among the
 // commands the search shows, and go on saying it as the search narrows them or a step
-// the panel declines to say moves it, until the reference closes
-// (records/walk-position.js, `beginWalk`). Each step issues it, so ↓ on the last command
-// says its place again, and a newer step replaces one still waiting. It begins the walk
-// once the search has published the draw that chose `chosen` (the header).
+// the panel declines to say moves it, until the search shows the command no more or the
+// reference closes (records/walk-position.js, `beginWalk`). Each step issues it, so ↓ on
+// the last command says its place again, and a newer step replaces one still waiting.
+// It begins the walk once the search has published the draw that chose `chosen` (the
+// header).
 export const SayPlace = UiCommand.make(
   "CommandReference.walk",
   { args: { chosen: Schema.String }, mode: "switch" },

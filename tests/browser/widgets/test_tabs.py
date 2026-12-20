@@ -77,123 +77,6 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     )
 
 
-def test_pointer_tab_underline_moves_without_delaying_the_view(chromium_browser, serve):
-    """Only adjacent pointer selections travel; a new input retargets or ends the cue.
-    Firefox draws no travel, since it transitions no `anchor()` position
-    (`browser/browser-support.md`, "Tab underline travel between anchors")."""
-    source = leaf_page(
-        "Selection motion",
-        '<h1>Selection motion</h1><section><lf-tabs id="moving-tabs">'
-        + "".join(
-            f'<lf-tab id="view-{i}" label="View number {i}"><p>Content {i}</p></lf-tab>'
-            for i in range(6)
-        )
-        + '</lf-tabs><lf-tabs id="side-tabs" list="side">'
-        '<lf-tab id="side-a" label="First" summary="First context"><p>First.</p></lf-tab>'
-        '<lf-tab id="side-b" label="Second" summary="Second context"><p>Second.</p></lf-tab>'
-        "</lf-tabs></section>",
-        head="<style>#moving-tabs { max-width:480px }</style>",
-    )
-    page = open_page(
-        chromium_browser,
-        serve(source),
-        init_script="""document.addEventListener('transitionrun', event => {
-          if (!event.target.matches('.lf-tab-selection')) return;
-          for (const animation of event.target.getAnimations()) {
-            animation.pause();
-            animation.currentTime = 0;
-          }
-        });""",
-    )
-    page.emulate_media(reduced_motion="no-preference")
-    tabs = page.locator("#moving-tabs").get_by_role("tab")
-    mark = page.locator("#moving-tabs > .lf-tabstrip > .lf-tab-selection")
-    animating = "node => node.getAnimations().length"
-    at = "node => node.getBoundingClientRect().left"
-    advance = "(node, time) => node.getAnimations().forEach(a => a.currentTime = time)"
-
-    def travelling():
-        expect(mark).to_be_visible()
-        page.wait_for_function(
-            "s => {const a = document.querySelector(s).getAnimations(); "
-            "return a.length > 0 && a.every(a => a.playState === 'paused')}",
-            arg="#moving-tabs > .lf-tabstrip > .lf-tab-selection",
-        )
-
-    initial = mark.evaluate(at)
-    tabs.nth(1).click()
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(page.locator("#view-1 p")).to_be_visible()
-    travelling()
-    assert mark.evaluate(at) == pytest.approx(initial, abs=0.5)
-    mark.evaluate(advance, 80)
-    middle = mark.evaluate(at)
-    destination = tabs.nth(1).locator(".lf-tab-name").evaluate(at)
-    assert initial < middle < destination
-    # Reverse while its pixels are between names: no snap back to either endpoint.
-    tabs.first.click()
-    travelling()
-    assert mark.evaluate(at) == pytest.approx(middle, abs=0.5)
-    expect(page.locator("#view-0 p")).to_be_visible()
-    mark.evaluate(advance, 80)
-    assert initial < mark.evaluate(at) < middle
-    # Keyboard selection is immediate, including interruption of pointer motion.
-    page.keyboard.press("ArrowRight")
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    assert mark.evaluate(animating) == 0
-    tabs.first.click()
-    tabs.nth(3).click()
-    assert mark.evaluate(animating) == 0  # A nonadjacent choice does not travel.
-    # Vertical strips keep their selected face, with no travelling mark.
-    side = page.locator("#side-tabs").get_by_role("tab")
-    side.nth(1).click()
-    expect(page.locator("#side-tabs .lf-tab-selection")).to_have_count(0)
-    page.emulate_media(reduced_motion="reduce")
-    tabs.nth(2).click()
-    assert mark.evaluate(animating) == 0
-    page.emulate_media(reduced_motion="no-preference")
-    tabs.first.focus()
-    page.keyboard.press("Home")
-    tabs.nth(1).click()
-    travelling()
-    page.locator("#moving-tabs > .lf-tabstrip").evaluate("node => node.scrollLeft = 30")
-    page.wait_for_function(
-        "document.querySelector('#moving-tabs > .lf-tabstrip > .lf-tab-selection').getAnimations().length === 0"
-    )
-    tabs.first.focus()
-    page.keyboard.press("Home")
-    tabs.nth(1).click()
-    travelling()
-    # Finishing the transition clears data-lf-selection-travel so a later layout shift
-    # inside the strip (such as a page-search match badge on an earlier tab) does not
-    # start a new underline transition.
-    mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
-    strip = page.locator("#moving-tabs > .lf-tabstrip")
-    expect(strip).not_to_have_attribute("data-lf-selection-travel", "")
-    page.evaluate("""() => {
-      window.__laterTabTransitions = [];
-      document.addEventListener('transitionrun', event => {
-        if (event.target.matches('.lf-tab-selection')) {
-          window.__laterTabTransitions.push(event.propertyName);
-        }
-      });
-    }""")
-    page.keyboard.press("/")
-    page.keyboard.type("Content 0")
-    rendered(page)
-    expect(tabs.first.locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "1"
-    )
-    assert page.evaluate("() => window.__laterTabTransitions") == []
-    page.keyboard.press("Escape")
-    tabs.first.focus()
-    page.keyboard.press("Home")
-    tabs.nth(1).click()
-    travelling()
-    resized(page, 390, 844)
-    assert mark.evaluate(animating) == 0
-
-
 def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     """The root strip sticks at the window's top and paints over the document, so what
     passes under it is not on screen: `shownRect`, the one reading of that, clips a
@@ -232,14 +115,10 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     reading = """() => {
       const strip = document.querySelector('#root-tabs > .lf-tabstrip');
       const background = getComputedStyle(strip).backgroundColor;
-      const line = strip.querySelector('.lf-tab-selection');
-      const mark = getComputedStyle(line);
-      const ink = line.getBoundingClientRect();
       return [...strip.querySelectorAll('.lf-tab-btn')].map(tab => {
-        const name = tab.querySelector('.lf-tab-name').getBoundingClientRect();
+        const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
         return {selected: tab.getAttribute('aria-selected') === 'true',
-          marked: mark.display !== 'none' && mark.backgroundColor !== background
-            && ink.left < name.right && name.left < ink.right};
+          marked: parseFloat(name.borderBottomWidth) > 0 && name.borderBottomColor !== background};
       });
     }"""
     for _ in range(2):

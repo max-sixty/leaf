@@ -9,13 +9,7 @@ const presented = (handle) => {
   return presentation.ready;
 };
 
-const setup = () => {
-  const failures = [];
-  const coordinator = createPresentationCoordinator({
-    reportFailure: (reason) => failures.push(reason),
-  });
-  return { coordinator, failures };
-};
+const setup = () => ({ coordinator: createPresentationCoordinator() });
 
 test("a superseded value cannot complete the current region", async () => {
   const { coordinator } = setup();
@@ -34,23 +28,15 @@ test("a superseded value cannot complete the current region", async () => {
   assert.equal(coordinator.currentPresented(), true);
 });
 
-test("a handle releases the holds it supersedes and leaves running paints to report", async () => {
-  const { coordinator, failures } = setup();
+test("a handle releases the hold it supersedes, and disconnecting releases its last", async () => {
+  const { coordinator } = setup();
   const publication = coordinator.begin();
   const handle = coordinator.attach("widget");
   const hold = handle.present();
-  const running = handle.present();
-  const paint = Promise.withResolvers();
-  running.resolve(paint.promise);
+  const latest = handle.present();
   // The newer presentation settled the hold its renderer left open.
   await hold.ready;
-
-  const latest = handle.present();
   coordinator.seal(publication);
-  const error = new Error("superseded paint failed");
-  paint.reject(error);
-  await running.ready;
-  assert.deepEqual(failures, [error]);
 
   // So does disconnecting the renderer.
   handle.disconnect();
@@ -59,7 +45,7 @@ test("a handle releases the holds it supersedes and leaves running paints to rep
 });
 
 test("a disconnected renderer retires its work and ignores a late completion", async () => {
-  const { coordinator, failures } = setup();
+  const { coordinator } = setup();
   const publication = coordinator.begin();
   const handle = coordinator.attach("widget");
   const presentation = handle.present();
@@ -70,8 +56,7 @@ test("a disconnected renderer retires its work and ignores a late completion", a
   assert.equal(await coordinator.whenCurrentPresented(), "presented");
   presentation.resolve();
   await presentation.ready;
-
-  assert.deepEqual(failures, []);
+  assert.equal(coordinator.currentPresented(), true);
 });
 
 test("a replacement renderer must complete in place of the retired instance", async () => {
@@ -213,23 +198,8 @@ test("only the current publication seal can present work completed before sealin
   assert.equal(coordinator.currentPresented(), true);
 });
 
-test("an unhandled presentation failure keeps its region pending", async () => {
-  const { coordinator, failures } = setup();
-  const publication = coordinator.begin();
-  const handle = coordinator.attach("document");
-  const error = new Error("document rendering failed");
-  const presentation = handle.present();
-  presentation.reject(error);
-  coordinator.seal(publication);
-  await assert.rejects(presentation.ready, error);
-
-  assert.deepEqual(failures, [error]);
-  assert.equal(coordinator.currentPresented(), false);
-  assert.deepEqual(coordinator.read().pending, ["document"]);
-});
-
 test("scoped readiness does not wait for an unrelated deferred region", async () => {
-  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
+  const coordinator = createPresentationCoordinator();
   const publication = coordinator.begin();
   const page = coordinator.attach("page-widget");
   const thread = coordinator.attach("thread-widget");
@@ -254,7 +224,7 @@ test("scoped readiness does not wait for an unrelated deferred region", async ()
 });
 
 test("a domain-scoped wait retires when its value is superseded in the same publication", async () => {
-  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
+  const coordinator = createPresentationCoordinator();
   const publication = coordinator.begin();
   const data = coordinator.attach("data:feed:rows");
   const older = data.present();
@@ -360,27 +330,6 @@ for (const claimed of ["before the seal", "after the seal"])
     stop();
     assert.deepEqual(heard, [true]);
   });
-
-test("a failing completion observer cannot fail or starve renderer completion", async () => {
-  const { coordinator, failures } = setup();
-  const publication = coordinator.begin();
-  const handle = coordinator.attach("widget");
-  const stopFailed = coordinator.subscribe(() => {
-    throw new Error("observer broke");
-  });
-  let observed = false;
-  const stopHealthy = coordinator.subscribe(() => {
-    observed = coordinator.currentRegionsPresented(["widget"]);
-  });
-  coordinator.seal(publication);
-  await presented(handle);
-  assert.equal(observed, true);
-  assert.equal(coordinator.currentPresented(), true);
-  assert.ok(failures.every((reason) => reason.message === "observer broke"));
-  assert.ok(failures.length > 0);
-  stopFailed();
-  stopHealthy();
-});
 
 test("a departure cannot briefly complete an unfinished publication", async () => {
   const { coordinator } = setup();

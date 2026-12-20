@@ -5,7 +5,6 @@ import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state
 import { nextFrame, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { layoutBox, pageDocument } from "./passages.js";
-import { pageControlsChanged } from "../base/page-controls.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
 import { shellRight } from "../dom/geometry.js";
@@ -18,7 +17,6 @@ let pending = 0;
 let lastRead = -1;
 let headSizes: ReturnType<typeof sizeObserver> | null = null;
 let watchedHead: Element | null = null;
-let railAvailable: boolean | null = null;
 function readDocumentLayout() {
   const { changed } = readDocumentHeaders();
   const header = layoutHeader();
@@ -29,11 +27,6 @@ function readDocumentLayout() {
     watchedHead = header;
   }
   readFinished?.(changed);
-  const available = railStands();
-  if (available !== railAvailable) {
-    railAvailable = available;
-    pageControlsChanged();
-  }
   if (changed) {
     layoutChanged(pageDocument());
   }

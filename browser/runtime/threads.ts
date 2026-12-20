@@ -36,8 +36,10 @@
 import {
   Atom,
   AtomRegistry,
+  Cause,
   Component,
   Effect,
+  FiberSet,
   Html,
   Layer,
   Mount,
@@ -93,7 +95,7 @@ import { actionPress } from "./lib/controls.js";
 import { contributionEntry } from "./base/contribution-model.js";
 import { entryFace } from "./features/contribution-controls.js";
 import { contents } from "./lib/effect-helpers.js";
-import { documentRuntime, reportFault, syncScheduler } from "./base/effect-runtime.js";
+import { documentRuntime, syncScheduler } from "./base/effect-runtime.js";
 import { sameFields } from "./base/snapshot.js";
 import { asksToPlaceAgain } from "./records/thread/anchor-placement.js";
 import { holdUserPlace } from "./readings/user-place.js";
@@ -462,6 +464,9 @@ const PrimaryReaderMount = Mount.makeStream(
         const threads = getService(ThreadActions, owner.ownerDocument);
         const registry = yield* AtomRegistry.AtomRegistry;
         const claims = yield* presentationClaims(`reader:${owner.id}`);
+        // Where a failed paint is reported, in the Mount's scope, through the document's
+        // logger (base/effect-runtime.js).
+        const report = yield* FiberSet.makeRuntime<never, void, never>();
         let presentation: ThreadPresentationHandle | undefined;
         let emittedCollection: PrimaryCollection | null = null;
         let lastRelease = args.release;
@@ -553,7 +558,7 @@ const PrimaryReaderMount = Mount.makeStream(
             },
           );
           void painted.catch((error: unknown) =>
-            reportFault("Presentation failed", error),
+            report(Effect.logError("Presentation failed", Cause.die(error))),
           );
           return painted;
         };

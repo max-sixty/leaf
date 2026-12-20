@@ -139,9 +139,12 @@ export const touchControlsLayer = Layer.effectDiscard(
       Stream.runForEach((commands) =>
         Effect.sync(() => {
           if (!commands) return;
-          if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
-          for (const command of commands)
-            if (!placed.has(command)) placed.set(command, place(command));
+          // Every row this reading lists, as one change to the page's controls.
+          Atom.batch(() => {
+            if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
+            for (const command of commands)
+              if (!placed.has(command)) placed.set(command, place(command));
+          });
         }),
       ),
       Effect.forkScoped({ startImmediately: true }),

@@ -15,9 +15,9 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { documentRuntime, reportFault } from "/runtime/base/effect-runtime.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
@@ -85,13 +85,12 @@ test("a fault Leaf names reaches ServerClient once, under that name, and no wind
     if (first.startsWith("leaf:")) lines.push(first);
   };
   try {
-    reportFault("Presentation failed", painted);
-    reportFault("Presentation failed", painted);
-    Effect.runSync(
-      Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }).pipe(
-        Effect.provide(documentRuntime.layer),
-      ),
-    );
+    // Leaf's code logs the fault it meets, twice here as two carriers of one would.
+    const report = (effect) =>
+      Effect.runSync(effect.pipe(Effect.provide(documentRuntime.layer)));
+    report(Effect.logError("Presentation failed", Cause.die(painted)));
+    report(Effect.logError("Presentation failed", Cause.die(painted)));
+    report(Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }));
     // The logger waits a task, and ServerClient takes each fault from the queue.
     while (lines.length < 2) {
       flushReports();

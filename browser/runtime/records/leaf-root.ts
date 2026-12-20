@@ -1,6 +1,7 @@
 /* Leaf's root: the page's body source (`SourceNode[]`) kept in `pageSourceAtom` for the
    document root (`document-root.ts`) via `readings/authored-tree.ts`, reconciling
-   incoming `Source` revisions directly by key and reference equality, and running
+   incoming `Source` revisions directly by key and reference equality, saying which
+   source the root has drawn as each draw commits (`SourceDrawn`), and running
    authored scripts into `<head>` once the page it drew stands.
 
    Walks `<template id="lf-source">.content` or detached revision HTML into immutable
@@ -9,11 +10,17 @@
    `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
    before them and the one fact that they have run its own (`runHeadScripts`). Compare
    and `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
-import { walkSource, type ExtractedScript } from "../readings/authored-tree.js";
+import {
+  flushSubscription,
+  walkSource,
+  type ExtractedScript,
+} from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
   PAGE_OUTPUT_SCOPE,
   pageScriptsRan,
+  pageSourceAtom,
+  pageSourceDrawn,
   sealed,
   type SourceElement,
   type SourceNode,
@@ -147,6 +154,27 @@ export function planRevision(
   };
   return { nodes, keeps };
 }
+
+/** Says which source the page shows (state/page-source.js, `pageSourceDrawn`) from each
+ *  draw of the document's root, as that draw commits: the source the draw read. It
+ *  starts after the root's first draw, which drew the source boot published, so it says
+ *  that one as it starts. */
+export const SourceDrawn = flushSubscription(
+  "leaf/SourceDrawn",
+  (registry) => {
+    let drawing = registry.get(pageSourceAtom);
+    pageSourceDrawn.set(drawing);
+    return {
+      before: () => {
+        drawing = registry.get(pageSourceAtom);
+      },
+      after: () => {
+        pageSourceDrawn.set(drawing);
+      },
+    };
+  },
+  pageSourceAtom,
+);
 
 // ---------- post-commit <head> script runner ----------
 

@@ -61,14 +61,6 @@ export function keepsAttributes(
     keeps(node, name, next[name]);
 }
 
-// Set `node.hidden`, writing only where it changes; `"until-found"` is a value too.
-export function keepsHidden(
-  node                                ,
-  hidden                       ,
-) {
-  if (node && node.hidden !== hidden) node.hidden = hidden;
-}
-
 // Set the words of `node` to `text` as a string, writing only where they differ. Null
 // clears the words, as the `textContent` setter reads it.
 export function keepsText(node                         , text         ) {

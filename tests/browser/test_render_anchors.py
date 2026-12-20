@@ -106,7 +106,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.browser import PANEL_THREAD, chromium_alone, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import threads_in_panel
 
@@ -2989,6 +2989,13 @@ MARK_SEAM = """() => {
   const y = (hi + Math.floor(hi) + 0.5) / 2;
   return { x, y, at: at(y), rounded: at(Math.round(y)) };
 }"""
+# The line of `MARK_SEAM_PAGE` whose words the pointer lights, once it lights one.
+LIT_SEAM_LINE = """() => {
+  const [above, , below] = document.getElementById("seam-lines").childNodes;
+  const lit = new Set([...(CSS.highlights.get("lf-mark-lit") ?? [])].map((range) =>
+    range.intersectsNode(above) ? "above" : range.intersectsNode(below) ? "below" : null));
+  return lit.size === 1 ? [...lit][0] : null;
+}"""
 
 
 def mark_each_seam_line(serve):
@@ -3025,8 +3032,10 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
     The seam fixture puts the pointer where the true point and its rounded twin are over
     different marked lines, and a comment on each makes the disagreement a pair of cards
     rather than a hit and a miss — so what is asserted is which thread opened, not whether
-    one did. Which line the true point is over follows where in the pixel the seam fell,
-    so the expected card is read off the point rather than named here."""
+    one did. The expected card is the one whose words the hover lit, rather than one named
+    here. Chromium delivers the pointer at the true point; Playwright's Firefox floors
+    each coordinate of its mouse to a whole pixel, where the two readings meet by
+    construction, so there this case holds only their agreement."""
     url = mark_each_seam_line(serve)
     page = open_page(browser, url)
     expect_open_threads(page, 2)
@@ -3038,10 +3047,11 @@ def test_a_press_on_a_mark_opens_the_thread_under_the_point(browser, serve):
     )
 
     page.mouse.move(seam["x"], seam["y"])
+    promised = page.wait_for_function(LIT_SEAM_LINE).json_value()
     page.mouse.click(seam["x"], seam["y"])
     opened = thread_a_press_opened(page)
-    assert opened and f"About the line {seam['at']}." in opened, (
-        f"the hover promised the thread on the line {seam['at']}, and the press at the "
+    assert opened and f"About the line {promised}." in opened, (
+        f"the hover promised the thread on the line {promised}, and the press at the "
         f"same point opened: {opened}"
     )
 
@@ -3301,7 +3311,9 @@ def test_a_tap_on_a_quote_opens_its_thread(browser, serve):
     pointermove in it: driving the same point with `page.mouse` records the position on
     the way in and passes whatever the click reads. The seam fixture is reused so the
     tap's own rounded twin is on a different line, and a comment on each makes a wrong
-    reading a visible thread rather than a miss."""
+    reading a visible thread rather than a miss. Playwright's Firefox taps at a whole
+    pixel, where the tap and its click name one point, so there this case holds only that
+    the tap opens a thread."""
     url = mark_each_seam_line(serve)
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, color_scheme="light", has_touch=True
@@ -3317,7 +3329,9 @@ def test_a_tap_on_a_quote_opens_its_thread(browser, serve):
 
     page.touchscreen.tap(seam["x"], seam["y"])
     opened = thread_a_press_opened(page)
-    assert opened and f"About the line {seam['at']}." in opened, (
+    assert opened, "a tap on a marked quote opened no thread"
+    chromium_alone(page, "Playwright's Firefox taps at a whole pixel")
+    assert f"About the line {seam['at']}." in opened, (
         f"a tap on the quote of the line {seam['at']} opened: {opened}"
     )
 
@@ -7096,7 +7110,7 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(browser, ser
         }"""
     )
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     start = page.evaluate(
         """() => {
@@ -7176,7 +7190,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
     page.set_viewport_size({"width": 1200, "height": 900})
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 1")
     page.keyboard.press("t")
-    # The walk's landing glides through the page's frames, which `rendered` waits out.
+    # The walk lands once its destination is drawn, which `rendered` waits out.
     rendered(page)
     box = page.locator("#target p").bounding_box()
     assert 0 <= box["y"] and box["y"] + box["height"] <= 900, box

@@ -33,13 +33,10 @@ import { pagePresented } from "../base/page-paint.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { elementBorderFrame } from "./element-axes.js";
 
-// The theme's reduced-motion guard covers CSS animation and transitions; motion
-// driven from JS — smooth scrolls here, Web-Animations moves in widgets — checks
-// this instead.
+// CSS handles its own motion preference. Scripted animations check it here.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set           ();
 export const reducedMotion = () => preference.matches;
-export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here

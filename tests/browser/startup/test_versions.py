@@ -23,6 +23,8 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     expect_preview_words,
+    hold_routes,
+    holding,
     leaf_page,
     open_page,
     open_threads,
@@ -451,13 +453,14 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
     page with it: the comparison fails, and the tab asks its source whether to reload,
     as for any refused answer.
 
-    Only the comparison's answer names another runtime here, so the tab's other reads
-    are admitted and may take down the wait the refusal raised; the failed comparison
-    stands in the Errors list either way."""
+    Only the comparison's answer names another runtime here, so the source answers that
+    it has not moved, and the tab waits for Leaf to finish updating until another of its
+    reads is admitted. That wait is an error newer than the failed comparison, which the
+    panel's field would say in its place, so the source's answer is held while the test
+    reads the failure."""
     url = serve(JOURNEY_V1)
     _publish(serve.page_dir, 2, _card_done(JOURNEY_V1), "moved the card to Done")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
-    asked = []
 
     def another_runtime(route):
         response = route.fetch()
@@ -466,25 +469,21 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
             headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
         )
 
-    def source(route):
-        asked.append(route.request.url)
-        route.continue_()
-
     page.route("**/api/view*", another_runtime)
-    page.route("**/registry.json", source)
-    compare_with(page)
-    # Compare starts an asynchronous read. Wait for its refusal, which Errors lists.
-    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile("v1 not loaded")
-    )
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    expect(
-        page.locator(panel_view("errors"))
-        .locator(".lf-fp-error-words b")
-        .filter(has_text="v1 not loaded")
-    ).to_have_count(1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
-    assert asked, "the refused reading asked no source whether it moved"
+    with hold_routes(page, "**/registry.json") as asked:
+        compare_with(page)
+        # Compare starts an asynchronous read. Wait for its refusal, which the field says.
+        expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+            "placeholder", re.compile("v1 not loaded")
+        )
+        holding(page, asked, 1, "the refused reading's question to its source")
+        panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
+        expect(
+            page.locator(panel_view("errors"))
+            .locator(".lf-fp-error-words b")
+            .filter(has_text="v1 not loaded")
+        ).to_have_count(1)
+        expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 
 
 def test_the_diff_marks_the_card_the_author_reordered_and_no_other(browser, serve):

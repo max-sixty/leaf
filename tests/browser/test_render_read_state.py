@@ -33,6 +33,7 @@ from render_harness import (
     open_page,
     open_threads,
     panel_settled,
+    reopen_news,
     reported_browser_errors,
     resized,
     round_trip,
@@ -211,6 +212,8 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
         route.abort("connectionrefused")
 
     page.route("**/api/**", fail_api)
+    # A server that went down ends the news stream the page already holds.
+    reopen_news(page)
     try:
         # Opening the thread while the server is down may fire at most one read
         # attempt before reach flips unreachable, and must not spin across frames.

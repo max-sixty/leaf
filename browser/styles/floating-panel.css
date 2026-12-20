@@ -707,7 +707,7 @@
 
      Every reading keeps its words, the words selected on the page included, and ends
      in the press the moment offers, else in Comment, or an open thread's Reply, and
-     its key while c enters the field (annotations/composing/surface.js, `commentHint`;
+     its key while c enters the field (annotations/composing/surface.js, `reach`;
      records/comment-field.js, `enters`), so the row says that c goes here and, by losing
      them, that it goes elsewhere. The user chose the word, so every key in a box
      stands with its word, over the key alone, which a reader took for the shortcut of
@@ -795,7 +795,7 @@
     .lf-fp-standing {
     color: var(--lf-quiet);
   }
-  /* A walk's stops as pips at the start of the panel's fields (panel-helpers.ts,
+  /* A walk's stops as pips at the start of the panel's fields (records/walk-position.ts,
      `StopPips`), in
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
      user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
@@ -1676,7 +1676,7 @@
     font: var(--lf-font-code);
     white-space: pre-wrap;
   }
-  /* The errors the user has met (panel/floating-panel.js, `errorsList`): each says what
+  /* The errors the user has met (panel/errors-list.js, `errorsListView`): each says what
      failed in the danger's ink, then what it concerns and when, with its presses. Its
      presses end at the view's edge, where the head's Close ends, so its Dismiss stands
      under that ✕ rather than nearly under it. */

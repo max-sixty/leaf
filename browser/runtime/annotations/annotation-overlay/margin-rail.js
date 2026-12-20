@@ -922,6 +922,9 @@ export function createMarginRail            (host                      ) {
           "data-lf-gen": "1",
           role: "group",
           [KEY_SCOPE]: rowScope(key),
+          // The row's own key, which a history record names a control of it by
+          // (records/carry.js, `focusKey`); more than one row can stand for one target.
+          "data-lf-margin-row": key,
           "data-lf-margin-for": cluster.target,
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,

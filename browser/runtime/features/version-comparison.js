@@ -32,6 +32,7 @@
  * a press and cannot show a block the hunk took out, and over two columns.
  */
 import { kindWord } from "../readings/addressable-names.js";
+import { objectIds } from "../base/ids.js";
 import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
@@ -605,6 +606,16 @@ export function changedSince(
     order: new Map(baseBlocks.map(([block], i) => [block, i])),
   };
 }
+
+// An element's part in a key: its id where it has one, so the element a revision draws
+// anew in its place takes the same key, else the element itself.
+const elementIds = objectIds();
+export const elementKey = (element         ) =>
+  element.id ? `#${element.id}` : `@${elementIds(element)}`;
+/** A change's key: where it stands, and for a gap which side of that element, or in it.
+ *  The comparison read again for a revision finds the same change by it. */
+export const changeKey = ({ at, gap }                            ) =>
+  `${elementKey(at)} ${gap ?? "blocks"}`;
 
 /** The element a change that only took blocks out stands in: the one its gap is in. */
 export const gapHolder = ({ at, gap }                            ) =>

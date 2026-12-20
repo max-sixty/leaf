@@ -22,10 +22,8 @@ const {
   frameFor,
   paintsAsked,
   browserScrolls,
-  holdScroll,
   readerScrolls,
   scrollDrawn,
-  scrolling,
   setScroll,
   startReaderScroll,
   stopWhereItStands,
@@ -543,78 +541,6 @@ test("a frame refuses to paint after removal even before departure delivery", as
   stop();
 });
 
-test("a scroll a script holds ends once, after its release, and stays the script's until the box moves on", async () => {
-  const box = document.createElement("div");
-  document.body.append(box);
-  let at = 0;
-  Object.defineProperties(box, {
-    clientHeight: { value: 100 },
-    scrollHeight: { value: 400 },
-    clientWidth: { value: 100 },
-    scrollWidth: { value: 100 },
-    scrollLeft: { value: 0 },
-    scrollTop: {
-      get: () => at,
-      set: (/** @type {number} */ to) => {
-        at = to;
-      },
-    },
-    scrollTo: {
-      value: (/** @type {ScrollToOptions} */ { top = at }) => {
-        at = Math.min(Math.max(top, 0), 300);
-      },
-    },
-  });
-  /** @type {Element[]} */
-  const ended = [];
-  const stop = watchScrollEnds((end) => ended.push(end));
-  const send = () => {
-    box.dispatchEvent(new window.Event("scroll"));
-    box.dispatchEvent(new window.Event("scrollend"));
-  };
-  /** @param {number} top */
-  const frame = (top) => {
-    setScroll(box, { top });
-    send();
-  };
-  try {
-    const release = holdScroll(box);
-    frame(10);
-    await renderFrame();
-    frame(20);
-    await renderFrame();
-    assert.deepEqual(ended, []);
-    assert.equal(scrolling(), true);
-    release();
-    assert.equal(
-      browserScrolls(box),
-      false,
-      "the released scroll's last frame read as the browser moving the box",
-    );
-    send();
-    await renderFrame();
-    assert.deepEqual(ended, [box]);
-    assert.equal(scrolling(), false);
-    // A scroll that takes the box from where the script left it is the browser's.
-    box.scrollTop = 30;
-    box.dispatchEvent(new window.Event("scroll"));
-    assert.equal(browserScrolls(box), true);
-    box.dispatchEvent(new window.Event("scrollend"));
-    // A holder that has landed, its last write leaving the box where it stood, owes it
-    // no further scroll event, so its release ends the scroll then and there.
-    const landing = holdScroll(box);
-    frame(40);
-    await renderFrame();
-    landing(true);
-    assert.deepEqual(ended, [box, box, box]);
-    assert.equal(scrolling(), false);
-  } finally {
-    stop();
-    box.remove();
-  }
-});
-
-// The `scroll` and `scrollend` the browser sends for a move of `box` it has made.
 const scrolled = (/** @type {Element} */ box) => {
   box.dispatchEvent(new window.Event("scroll"));
   box.dispatchEvent(new window.Event("scrollend"));

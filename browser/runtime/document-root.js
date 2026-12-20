@@ -70,7 +70,6 @@ import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
-import { scrollBehavior } from "./dom/motion.js";
 import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
@@ -130,6 +129,7 @@ import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
+import { SourceDrawn } from "./records/leaf-root.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
@@ -244,7 +244,7 @@ export const ShowOnPage = Command.make(
       await exposure.ready;
       if (!intent() || !stands()) return Component.noop;
       focusDestination(target, "move");
-      scrollIntoView(target, { block: "center", behavior: scrollBehavior() });
+      scrollIntoView(target, { block: "center" });
       return Component.noop;
     }),
 );
@@ -567,6 +567,7 @@ const LeafDocument = Html.component({
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    SourceDrawn,
     ShelfRelations,
     ReadingPlace,
   ],

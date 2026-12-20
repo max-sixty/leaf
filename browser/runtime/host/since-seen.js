@@ -119,7 +119,7 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
       // The newest revision this tab has posted, so a blur and the hide after it send once.
       let posted = 0;
       // Counts arrivals, so a notice stands only until the next arrival
-      // (transport/notifications.js, `stands`). `tellHandle` aborts any prior count
+      // (transport/notifications.js, `stands`). `runTell` aborts any prior count
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime

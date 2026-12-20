@@ -574,7 +574,7 @@ export function labelledBy(element: Element): Element[] {
 
 // Every element the browser draws at or under `root`, through the open shadow trees of
 // the hosts it draws, each tree in its own order, which a reading of the page as drawn
-// walks (render-probes/open-roots.js, `drawnPage`). An element that draws no box of its
+// walks (tests/in_page/render_check.ts). An element that draws no box of its
 // own, under `display: contents` or a slot, is left out and what it holds is walked.
 //
 // Each child is asked whether it is drawn. The first of a box's children it doesn't

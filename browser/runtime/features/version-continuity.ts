@@ -33,8 +33,9 @@
  * page shows another revision since this tab last left it, the view the tab saved as it
  * left (`savedView`, written at `pagehide`) places it. Every reload and full-document
  * traversal returns to its entry's record instead. An in-place patch restores the
- * comparison after activation because its base must be fetched again, and the reading
- * position even so, because content above it may have changed height.
+ * reading position even so, because content above it may have changed height, and leaves
+ * the comparison standing: it reads the revision again as the root draws it
+ * (features/version.js, `comparisonLoad`).
  */
 import { UserInputs } from "../dom/user-inputs.js";
 import {

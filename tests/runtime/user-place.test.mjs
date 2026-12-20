@@ -1,7 +1,7 @@
 /* The user's place in a scroller, and the one hold that keeps it across a change.
 
    Asked over boxes this file states, since happy-dom lays nothing out: focus is where
-   the user is while they see it where the glides under way leave it, a stuck header
+   the user is while they see it on screen, a stuck header
    included, and not once they scrolled it away; a hold puts the node it read
    back where it stood, or its stand-in where the change hid it, paying only for what
    the browser's own anchoring left. The user's place across a reading is the first the
@@ -16,7 +16,7 @@ import test from "node:test";
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
 import { pointerAt } from "/runtime/base/pointer.js";
-import { glideTo, startScroll, stopGlide } from "/runtime/dom/scrolling.js";
+import { startScroll } from "/runtime/dom/scrolling.js";
 import {
   focusPlace,
   holdPlace,
@@ -70,7 +70,7 @@ function laidOut() {
   };
 }
 
-test("focus is where the user is while they see it where the glides leave it", () => {
+test("focus is where the user is while they see it on screen", () => {
   const { scroller, item, scrollTo } = laidOut();
   const [first, second] = [item("a", 1000), item("b", 1250)];
   first.tabIndex = 0;
@@ -90,24 +90,15 @@ test("focus is where the user is while they see it where the glides leave it", (
   assert.equal(focusPlace(), first);
   scrollTo(3000);
   assert.equal(focusPlace(), null, "focus scrolled away was still where the user is");
-  // A walk focuses its stop before gliding there, so a key pressed on the way is meant
-  // for the stop.
-  glideTo(scroller, 1000);
-  assert.equal(focusPlace(), first, "a glide to focus didn't carry the user there");
-  stopGlide(scroller);
-  assert.equal(focusPlace(), null);
-  // A glide carrying focus out of view, as `g g` does, lets go of it as it sets off,
-  // though it is still on screen, since a key pressed then acts where the glide lands.
+  // Visibility follows the scroll position, even before the next paint.
   scrollTo(1000);
-  glideTo(scroller, 4000);
-  assert.equal(focusPlace(), null, "a glide carrying focus away kept it the place");
-  stopGlide(scroller);
-  // One that moves it but leaves it on screen keeps it.
-  glideTo(scroller, 850);
-  assert.equal(focusPlace(), first, "a glide leaving focus in view let go of it");
-  stopGlide(scroller);
+  assert.equal(focusPlace(), first);
+  scrollTo(4000);
+  assert.equal(focusPlace(), null);
+  scrollTo(850);
+  assert.equal(focusPlace(), first);
   scrollTo(3000);
-  // Nor is a key pressed while a card it moved slides from where it stood, though a box
+  // A card sliding into view keeps focus current even while a box
   // clips it meanwhile; an endless animation, as the sheen's, a fade, a slide held paused
   // and one on a pseudo-element bring the user nowhere.
   const sliding =
@@ -156,10 +147,6 @@ test("focus is where the user is while they see it where the glides leave it", (
     heading,
     "a stuck heading in view was not where the user is",
   );
-  // A glide leaves it stuck where it stands.
-  glideTo(scroller, 4000);
-  assert.equal(focusPlace(), heading, "a glide carried a stuck heading away");
-  stopGlide(scroller);
   scroller.remove();
 });
 

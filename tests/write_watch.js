@@ -579,7 +579,7 @@
   // clamps at the editor's end; Effect UI's own internal writes (`keepingScroll`, controlled
   // input selection restore) run inside `vendor/effect-ui.js` (Leaf's `HtmlCommand`
   // scrolls go through `dom/scrolling.js`, whose frame sits on the stack); and a
-  // landing or a glide stops a scroll the browser drives, which this watch can't see
+  // landing or a step stops a scroll the browser drives, which this watch can't see
   // (dom/arrivals.js, `stopWhereItStands`).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),

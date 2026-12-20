@@ -9,8 +9,7 @@ Imperative bridges:
 
 - `chrome-root`: `mountChrome(...)`, a separate Effect UI root mounted by an imperative
   owner.
-- `stage`: a registration or claim on the document pass (`documentStage`,
-  `documentPass.stage`, `presentDocument`, `attachApplicationPresentation`).
+- `stage`: a claim on the page's presentation (`attachApplicationPresentation`).
 - `bus`: an internal `Event` or `CustomEvent` under an `lf-` name outside `OPEN_EVENTS`.
 - `hand-runtime`: an Effect launched imperatively via `Effect.run*`,
   `Scope.makeUnsafe`, or `ManagedRuntime`.

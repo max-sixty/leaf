@@ -16,12 +16,14 @@ from render_harness import (
     cursor_over,
     draft_control,
     leaf_page,
+    margin_control,
     margins_laid_out,
     open_page,
     press_draft_control,
     resized,
     sending,
     stamp_page,
+    suggestion_owner,
     told,
     wait_for_revision,
 )
@@ -334,6 +336,70 @@ def test_an_unchanged_repaint_cannot_cancel_a_margin_entry_press(browser, serve)
     assert badge.evaluate("node => node === window.__heldMarginEntryBadge")
     page.mouse.up()
     expect(marker).to_have_attribute("data-test-clicks", "1")
+
+
+# A suggestion's row and a thread's marker, and the revision installed in place that
+# adds a row above both and rewords their targets.
+HELD_ROWS = leaf_page(
+    "Margin controls held in place",
+    """<h1 id="h">Feeder notes</h1>{added}
+<p id="fence">The feeders stand along the north fence.</p>
+<p id="lead">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<button id="last">Last</button>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize(
+    ("control", "keys"), [("marker", ["Tab"]), ("accept", ["Tab", "Tab"])]
+)
+def test_a_revision_installed_in_place_keeps_the_user_on_the_margin_control_they_reached(
+    request, serve, engine, control, keys
+):
+    """A user who reached a margin control by keyboard, a thread's marker or a
+    suggestion's Accept, stays on it through a revision installed in place that adds a
+    row above it and rewords its target: the chrome stands through the install, and the
+    row keeps the control it drew."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                HELD_ROWS.replace("{added}", ""),
+                events=[_comment_on("fence")],
+            )
+        ),
+    )
+    margins_laid_out(page)
+    on = (
+        page.locator('[data-lf-margin-for="fence"] .lf-margin-marker')
+        if control == "marker"
+        else margin_control(page, suggestion_owner("sug-refill"), "accept")
+    )
+    page.locator("#last").focus()
+    for key in keys:
+        page.keyboard.press(key)
+    expect(on).to_be_focused()
+    birth = page.evaluate("performance.timeOrigin")
+    stamp_page(
+        serve.page_dir,
+        HELD_ROWS.replace(
+            "{added}",
+            '<p id="added">A new finding. <lf-suggestion id="sug-added">'
+            "<lf-new>Add a heated bath.</lf-new></lf-suggestion></p>",
+        )
+        .replace("north fence", "south fence")
+        .replace("half-empty", "nearly empty"),
+        "Add a row above, and reword the targets",
+    )
+    told(page)
+    wait_for_revision(page, 2)
+    assert page.evaluate("performance.timeOrigin") == birth
+    expect(page.locator('[data-lf-margin-for="sug-added"]')).to_have_count(1)
+    expect(on).to_be_focused()
 
 
 def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(

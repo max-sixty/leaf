@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
+    TICK_MS,
     ChromiumSays,
     _traffic,
     consume_browser_errors,
@@ -31,6 +32,7 @@ from render_harness import (
     open_page,
     open_threads,
     panel_field,
+    ran_its_clock,
     refuse,
     sending,
     told,
@@ -107,22 +109,6 @@ SHOW = """visibility => {
   });
   document.dispatchEvent(new Event('visibilitychange'));
 }"""
-
-
-# The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
-# failed read and otherwise only repaints.
-TICK_MS = 2000
-
-
-def ran_its_clock(page):
-    """Wait until the page's shared clock has come round.
-
-    A timer the page sets now, for longer than one round of the clock, fires after each
-    timer that falls due before it, since the page runs its timers in deadline order:
-    the clock's next round comes first, however slowly the machine runs it."""
-    page.evaluate(
-        "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
-    )
 
 
 def test_a_quiet_page_asks_nothing_and_hears_changes_on_its_news(browser, serve):
@@ -663,11 +649,16 @@ def test_a_page_asks_its_source_before_reloading_onto_the_same_document(browser,
             "the page reloaded onto the document it was already being served"
         )
         # The ask leaves the page a beat before the route records it, so the count is
-        # read behind its own wait rather than behind the reads that caused it.
+        # read behind its own wait rather than behind the reads that caused it. The
+        # clock keeps reading a refused page every tick, so answers go on arriving:
+        # count the asks before the answers, and an answer still on its way to its ask
+        # leaves the asks behind rather than ahead.
         holding(page, probes, len(reads), "the asks the refusals made of the source")
-        assert len(probes) == len(reads), (
+        asks = len(probes)
+        answers = len(reads)
+        assert asks <= answers, (
             "one refusal asked the source more than once: "
-            f"{len(probes)} asks over {len(reads)} answers"
+            f"{asks} asks over {answers} answers"
         )
 
         moved["pending"] = True

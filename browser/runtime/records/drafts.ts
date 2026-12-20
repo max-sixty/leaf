@@ -30,7 +30,7 @@
    to the server behind the keystroke (`writeDraft`); a page going away sends what is
    still waiting, and a reload of its tab starts from its copy of it. Words a write
    didn't land, as while the server is out of reach, stay in the tab and go again
-   whenever the page's news arrives and at each tick of its clock (`sendWaiting`,
+   whenever the page's news arrives and at each tick of its clock (`catchUp`,
    host/state-feed.js), and leaving the page before they land asks first
    (`beforeunload`), as it does over a comment's drawing. The server's store names itself, and within
    one store nothing this document heard goes back (`drafts.py`). A store that
@@ -43,8 +43,10 @@
 
    Another tab or device hears a draft change through the news that tells it of the
    log: the news's `drafts` version moves, and the tab reads `/api/drafts`
-   (`hearDrafts`). A served document arrives with the drafts it was served with
-   (`lf-drafts`), so a box opens on its words before any news.
+   (`hearDrafts`). The news names each change once, so a read that lands behind news
+   heard while it was out reads again, and one that didn't land goes again at the
+   clock's next tick (`catchUp`). A served document arrives with the drafts it was
+   served with (`lf-drafts`), so a box opens on its words before any news.
 
    A draft generation has an attempt, its text and any payload. A reply the draft
    holds carries its own attempt (`heldAttempt`), which a settlement carries with
@@ -441,7 +443,7 @@ class DraftTransferError extends Schema.TaggedError<
 export type DraftsService = Readonly<{
   readDrafts: () => void;
   hearDrafts: (news: DraftsNews) => void;
-  sendWaiting: () => void;
+  catchUp: () => void;
   writeDraft: (ctx: string) => void;
 }>;
 
@@ -530,6 +532,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.map(unhandledRunner),
       );
 
+      // What the news last said of the drafts (`hearDraftsInLayer`).
+      let news: DraftsNews | null = null;
+      const behind = ({ store, version }: DraftsNews) =>
+        store !== heard.store || version > heard.version;
+      // A read that lands behind the news, which named a later version of the same store
+      // while it was out, reads again. A read that fails stops, and the clock's tick
+      // tries again (`catchUp`).
       const readDraftsOnce: Effect.Effect<void, never, HttpClient.HttpClient> =
         Effect.gen(function* () {
           const payload = yield* executeHttp(
@@ -553,7 +562,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               }),
           );
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
-        }).pipe(Effect.ignore);
+        }).pipe(
+          Effect.repeat({
+            while: () => news?.store === heard.store && behind(news),
+          }),
+          Effect.ignore,
+        );
 
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
@@ -639,20 +653,32 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // every write. Another store, or a later version of this one, is read again,
       // though a store at version 0 holds no drafts to read. News that reaches the page
       // also sends on the words waiting for the server.
-      const hearDraftsInLayer = ({ store, version }: DraftsNews) => {
+      const hearDraftsInLayer = (heardNews: DraftsNews) => {
+        news = heardNews;
         flushWaiting();
-        if (store === heard.store && version <= heard.version) return;
-        if (version === 0)
-          return hearReading({ store, version, drafts: {} }, flushWaiting);
+        if (!behind(heardNews)) return;
+        if (heardNews.version === 0)
+          return hearReading({ ...heardNews, drafts: {} }, flushWaiting);
         readDraftsInLayer();
       };
+      // The clock's tick sends the words still waiting, and reads the drafts the news
+      // named where no read brought them.
+      const catchUp = () => {
+        flushWaiting();
+        if (news && news.version !== 0 && behind(news)) readDraftsInLayer();
+      };
 
+      // Leaving asks over words that no write will land. A write still out may land
+      // them, but not once the page is reloading onto its server's new delivery, since
+      // the page then refuses every answer, including that write's
+      // (transport/server-client.js, `admitted`).
       const onBeforeUnload = (event: BeforeUnloadEvent) => {
         if (serverClient.takeLeafUnload()) return;
+        const reloading = serverClient.deliveryReloading();
         const stranded = [...draftCache].some(
           ([ctx, { pending }]) =>
             pending &&
-            !FiberMap.hasUnsafe(writeMap, ctx) &&
+            (reloading || !FiberMap.hasUnsafe(writeMap, ctx)) &&
             holdsWork(unsettledDraftRecord(ctx)),
         );
         if (stranded) event.preventDefault();
@@ -719,7 +745,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       return {
         readDrafts: readDraftsInLayer,
         hearDrafts: hearDraftsInLayer,
-        sendWaiting: flushWaiting,
+        catchUp,
         writeDraft: writeDraftInLayer,
       };
     }),

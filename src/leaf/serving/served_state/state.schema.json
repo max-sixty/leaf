@@ -1557,7 +1557,7 @@
           "additionalProperties": { "type": "string" }
         },
         "leading": {
-          "description": "Whose turn the thread is and where it stands: the id of the open question or task that speaks for it (`standing.leading`), in the view's `questions` or `tasks`, or null for nobody's (`served_state.browser._apply_thread_leading`).",
+          "description": "Whose turn the thread is and where it stands: the id of the open question or task that speaks for it (`standing.leading`), in the view's `questions` or `tasks`, or null for nobody's (`served_state.browser._view_threads`).",
           "type": ["string", "null"]
         }
       },

@@ -1143,7 +1143,7 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     expect(card).to_contain_text(COMMENT_ON_QUESTION["text"])
     page.keyboard.press("t")
     expect(card).to_contain_text("torque wrench")
-    # The walk glides the ask into view; the user reads the thread before leaving it.
+    # The walk brings the ask into view; the user reads the thread before leaving it.
     scroll_settled(page)
     leave_card(page)
     page.keyboard.press("Tab")

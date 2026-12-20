@@ -91,7 +91,6 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
-import { objectIds } from "../base/ids.js";
 import {
   CHANGE_CARD,
   changeRedline,
@@ -101,7 +100,7 @@ import {
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { gapHolder } from "./version-comparison.js";
+import { changeKey, elementKey, gapHolder } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
@@ -112,7 +111,6 @@ import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
-import { scrollBehavior } from "../dom/motion.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -142,13 +140,6 @@ export function outlineChange(change               ) {
   documentRuntime.registry.set(outlined, change);
 }
 
-// An element's part in a key: its id where it has one, so the element a revision draws
-// anew in its place takes the same key, else the element itself.
-const elementIds = objectIds();
-const elementKey = (element         ) =>
-  element.id ? `#${element.id}` : `@${elementIds(element)}`;
-// A change's key: where it stands, and for a gap which side of that element, or in it.
-const changeKey = ({ at, gap }        ) => `${elementKey(at)} ${gap ?? "blocks"}`;
 // The id a gap's stand-in wears, by its change's key, which the walk finds it by.
 const standInId = (key        ) => `lf-change-gap-${encodeURIComponent(key)}`;
 
@@ -675,7 +666,6 @@ const ActOnGap = Command.make(
       else if (change) {
         reveal(gapHolder(change), retainUserIntent());
         scrollIntoView(gapRange(change), {
-          behavior: scrollBehavior(),
           block: "nearest",
         });
       }

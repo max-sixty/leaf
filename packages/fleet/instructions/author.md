@@ -40,7 +40,7 @@ The script ends the session the way its harness does and prints its result as JS
 
 ## Ask requests
 
-Fleet shows a session only through a page it can read, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists. Some never opened a page, some hold a page whose server stopped, and some hold a page that Fleet's Leaf can't read: a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and each Leaf reads only what a Leaf of its own record format wrote. A row that leaves Fleet while its session still runs, as the order watcher may report, moves there too, and needs nothing from you until the user asks.
+Fleet shows a session only through a page it can read, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists. Some never opened a page, some hold a page whose server stopped, and some hold a page that Fleet's Leaf can't read: a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and each Leaf reads only what a Leaf of its own record format wrote. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
 
 Ask for a page, beside each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness` and its id there (`session`). `leaf package run fleet sessions.py list` gives its name and directory.
 
@@ -69,7 +69,7 @@ leaf package run fleet sessions.py watch <page>
 
 The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
-It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, new messages in a thread, with its title, or, for a row where questions waited, that it is gone from Fleet. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
+It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. A row that leaves Fleet wakes no one. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
 - Keep the order when the change can't move another row: a question answered that nothing else waited on, or new messages in a row whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed row shows Fleet's own second line until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:

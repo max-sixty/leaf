@@ -429,6 +429,50 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
+  /* A session without a page takes a row's two lines: its name where a row's title
+   * stands, and where it works beside its Ask for a page, where a row's age stands. */
+  .lf-fleet-session {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-inline-size: 0;
+    margin-inline: var(--lf-sp-2);
+    padding: 6px var(--lf-sp-2) 6px calc(var(--lf-sp-2) + 11px);
+  }
+
+  .lf-fleet-session-name,
+  .lf-fleet-session-where {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lf-fleet-session-name {
+    font: var(--lf-font-compact);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-session-sub {
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-1);
+    min-inline-size: 0;
+  }
+
+  .lf-fleet-session-where {
+    flex: 1 1 0;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+
+  /* The press's box overhangs its line, so the entry stands as tall as a row. */
+  .lf-fleet-ask-btn {
+    flex: none;
+    margin-block: -6px;
+    font: var(--lf-font-small);
+  }
+
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */
   .lf-fleet-more-slot {
     position: absolute;

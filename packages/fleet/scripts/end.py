@@ -47,6 +47,7 @@ from launch import (
     HarnessError,
     antigravity_call,
     antigravity_endpoint,
+    claude_agents,
     failure,
     launch_environment,
     run,
@@ -84,13 +85,10 @@ def process_runs(pid: int) -> bool:
 
 
 def end_claude_code(session: str, env: dict[str, str]) -> str:
-    listed = run(["claude", "agents", "--json", "--all"], env)
-    if listed.returncode:
-        raise failure("claude agents", listed)
     entry = next(
         (
             item
-            for item in json.loads(listed.stdout)
+            for item in claude_agents(env, "--all")
             if item.get("sessionId") == session
         ),
         None,

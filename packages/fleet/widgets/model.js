@@ -60,6 +60,7 @@
 
 
 
+
 /** Where a page stands, in words. `dated` words read with the page's age after them,
  *  as "Last checked in 5m ago". */
 
@@ -97,6 +98,8 @@
 
 /** A row's place in the agent's order: its rank, its reason, and what waited on the
  *  user in the row when the agent read it. */
+
+
 
 
 
@@ -180,11 +183,11 @@ export function parseRepoWorktree(cwd               )
   return { repo: last, worktree: "" };
 }
 
-function pageLocation(
-  page                                                      ,
-)                {
-  if (!page.session_cwd) return null;
-  return page.worktree ? `${page.repo} · ${page.worktree}` : page.repo;
+/** Where a session works, as its repository and worktree, or null where nothing says. */
+export function repoLocation(cwd               )                {
+  if (!cwd) return null;
+  const { repo, worktree } = parseRepoWorktree(cwd);
+  return worktree ? `${repo} · ${worktree}` : repo;
 }
 
 /** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
@@ -598,6 +601,27 @@ export function buildRailSections(
   return sections;
 }
 
+/** The running sessions that hold none of the pages Fleet lists, in the order
+ *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
+ *  the session's name, harness or directory. Each harness lists its sessions apart from
+ *  any Leaf, so this shows a session whose page Fleet's Leaf can't read beside one that
+ *  never opened a page. */
+export function sessionsWithoutPage(
+  sessions                         ,
+  pages                      ,
+  search        ,
+)                          {
+  const listed = new Set(pages.map((page) => page.page_key));
+  const needle = search.trim().toLowerCase();
+  return sessions.filter(
+    (session) =>
+      !session.pages.some((key) => listed.has(key)) &&
+      [session.name, session.harness, session.cwd ?? ""].some((text) =>
+        text.toLowerCase().includes(needle),
+      ),
+  );
+}
+
 export function visiblePagesInSections(
   sections                        ,
 )                       {
@@ -677,7 +701,7 @@ export function rowSubtitle(
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text
-      : (pageLocation(page) ?? (page.agent || standing.text));
+      : (repoLocation(page.session_cwd) ?? (page.agent || standing.text));
   const standingWords = label === standing.text;
   return {
     text: label,
@@ -689,7 +713,7 @@ export function rowSubtitle(
 
 export function pageMetaParts(page           )                    {
   const parts           = [];
-  const loc = pageLocation(page);
+  const loc = repoLocation(page.session_cwd);
   if (loc) parts.push(loc);
   if (page.agent) parts.push(page.agent);
   return parts;

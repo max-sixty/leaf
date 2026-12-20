@@ -117,6 +117,7 @@ export type DataUnifiedDiff = string | { "files": ReadonlyArray<{ "path": string
 export type DataCalldiffNode = { "key": string; "label": string; "status": "same" | "added" | "removed"; "kind"?: "call" | "branch"; "file"?: string; "line"?: number; "endLine"?: number; "children": ReadonlyArray<DataCalldiffNode>; };
 export type DataCalldiff = { "mode": "diff"; "from": string; "to": string; "message"?: string; "trees": ReadonlyArray<{ "entry": string; "tree": DataCalldiffNode; }>; };
 export type DataFleetOrder = { "order": ReadonlyArray<{ "page_key": string; "title": string; "why": string; "waiting": { "on_user": ReadonlyArray<string>; "unread": ReadonlyArray<string>; }; }>; };
+export type DataFleetSessions = { "sessions": ReadonlyArray<{ "harness": "claude-code" | "codex" | "antigravity"; "session": string; "name": string; "cwd": string | null; "pages": ReadonlyArray<string>; }>; };
 export type DataMetrics = { "at": string; "metrics": { [key: string]: { "value": number | null; "unit"?: string; "series"?: ReadonlyArray<number | null>; }; }; };
 export type DataPlaywrightTraceBox = { "x": number; "y": number; "width": number; "height": number; };
 export type DataPlaywrightTraceNode = { "path": string; "role": string | null; "name": string | null; "text": string | null; "box": DataPlaywrightTraceBox | null; };
@@ -130,4 +131,4 @@ export type DataPlaywrightTraceImage = { "id": string; "pageId": string; "stream
 export type DataPlaywrightTracePage = { "id": string; "stream": string; "pageId": string; };
 export type DataPlaywrightTraceStream = { "id": string; "origin": string; "playwrightVersion": string | null; "wallTime": number | null; "monotonicTime": number | null; };
 export type DataPlaywrightTrace = { "archive": { "sha256": string; "format": 9 | 10; }; "viewerUrl"?: string; "streams": ReadonlyArray<DataPlaywrightTraceStream>; "pages": ReadonlyArray<DataPlaywrightTracePage>; "actions": ReadonlyArray<DataPlaywrightTraceAction>; "images": ReadonlyArray<DataPlaywrightTraceImage>; };
-export interface DataContracts { "choice": DataChoice; "file-list": DataFileList; "measured-scalar": DataMeasuredScalar; "text-document": DataTextDocument; "source-lines": DataSourceLines; "unified-diff": DataUnifiedDiff; "calldiff": DataCalldiff; "fleet-order": DataFleetOrder; "metrics": DataMetrics; "playwright-trace": DataPlaywrightTrace; }
+export interface DataContracts { "choice": DataChoice; "file-list": DataFileList; "measured-scalar": DataMeasuredScalar; "text-document": DataTextDocument; "source-lines": DataSourceLines; "unified-diff": DataUnifiedDiff; "calldiff": DataCalldiff; "fleet-order": DataFleetOrder; "fleet-sessions": DataFleetSessions; "metrics": DataMetrics; "playwright-trace": DataPlaywrightTrace; }

@@ -1,8 +1,9 @@
 """The Fleet package's scripts: `start.py` initializes and serves a persistent Fleet page
 with an agent session holding it, `launch.py` starts an agent session for a launch
 request, JSON in and JSON out, each harness started where it keeps sessions, in the
-branch's own worktree, with none of the caller session's identity, and `end.py` ends
-the session holding a page the way its harness ends one."""
+branch's own worktree, with none of the caller session's identity, `end.py` ends
+the session holding a page the way its harness ends one, and `sessions.py` lists the
+sessions each harness runs, keeps Fleet's list of them, and messages one."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -29,6 +31,7 @@ SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
 SCRIPT = SCRIPTS / "launch.py"
 START = SCRIPTS / "start.py"
 END = SCRIPTS / "end.py"
+SESSIONS = SCRIPTS / "sessions.py"
 PROMPT = "--fix the flaky bench test; don't `rm -rf` anything"
 
 
@@ -729,3 +732,297 @@ def test_start_starts_no_agent_where_it_cant_tell_who_holds_the_page(
     assert result.returncode == 1
     assert json.loads(result.stdout)["agent"]["ok"] is False
     assert runs(bin_dir, "claude") == []
+
+
+class AntigravityLists(BaseHTTPRequestHandler):
+    """The Antigravity app's language server, answering each method from `answers`,
+    and a conversation it doesn't have with a 404."""
+
+    answers: ClassVar[dict[str, dict]] = {}
+    calls: ClassVar[list[dict]] = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        method = self.path.rsplit("/", 1)[1]
+        self.calls.append({"method": method, "body": body})
+        found = method in self.answers and body.get("conversationId") != "gone"
+        answer = json.dumps(self.answers.get(method, {}) if found else {}).encode()
+        self.send_response(200 if found else 404)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture
+def sessions(tmp_path: Path, monkeypatch):
+    """`sessions.py` as a module whose harnesses are the test's alone: a PATH of the
+    fakes in `tmp_path / "bin"`, and no Codex app or Antigravity app until a test puts
+    one there."""
+    for name in harness_model.IDENTITY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_CSRF_TOKEN", raising=False)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location("fleet_sessions", SESSIONS)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    launch_module = sys.modules["launch"]
+    monkeypatch.setattr(launch_module, "CODEX_BINARY", tmp_path / "no-codex")
+    home = tmp_path / "home"
+    monkeypatch.setattr(launch_module, "ANTIGRAVITY_DAEMON", home / "daemon")
+    monkeypatch.setattr(launch_module, "ANTIGRAVITY_PROJECTS", home / "projects")
+    return module
+
+
+def antigravity_app(home: Path, port: int) -> None:
+    """The Antigravity app's daemon file naming its language server on `port`."""
+    (home / "daemon").mkdir(parents=True, exist_ok=True)
+    (home / "daemon" / "hub_1.json").write_text(
+        json.dumps({"httpPort": port, "csrfToken": "token"}), encoding="utf-8"
+    )
+
+
+def test_the_list_holds_each_harness_s_running_sessions_and_the_pages_each_holds(
+    tmp_path: Path, monkeypatch, sessions
+) -> None:
+    bin_dir = tmp_path / "bin"
+    agents = [
+        {"sessionId": "cc-1", "name": "Fix the bench", "cwd": "/w/bench"},
+        {"sessionId": "fleet-agent", "name": "Fleet", "cwd": "/w/leaf"},
+    ]
+    fake(bin_dir, "claude", f"print(json.dumps({agents!r}))\n")
+    chats = [
+        {
+            "id": "chat-1",
+            "name": None,
+            "preview": "Survey the logs\nthen",
+            "cwd": "/w/l",
+        },
+        {"id": "chat-2", "name": "Named chat", "preview": "Hello", "cwd": "/w/n"},
+    ]
+    codex = fake(
+        bin_dir,
+        "codex",
+        f"""chats = {chats!r}
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    params = message["params"]
+    # Two pages of chats, as the App Server pages a long list.
+    result = (
+        {{"data": chats[1:], "nextCursor": None}}
+        if params.get("cursor")
+        else {{"data": chats[:1], "nextCursor": "next"}}
+        if message["method"] == "thread/list"
+        else {{}}
+    )
+    print(json.dumps({{"id": message["id"], "result": result}}), flush=True)
+""",
+    )
+    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
+    fleet = tmp_path / "fleet"
+    pages = [
+        {"page": str(fleet), "page_key": "fleet", "claim_session": "fleet-agent"},
+        {"page": "/w/p1", "page_key": "page-1", "claim_session": "cc-1"},
+        {"page": "/w/p2", "page_key": "page-2", "claim_session": None},
+    ]
+    monkeypatch.setenv(
+        "LEAF_BIN",
+        str(fake(bin_dir, "leaf", f"print(json.dumps({{'pages': {pages!r}}}))\n")),
+    )
+    home = tmp_path / "home"
+    (home / "projects").mkdir(parents=True)
+    (home / "projects" / "aviary.json").write_text(
+        json.dumps(
+            {
+                "id": "project-1",
+                "projectResources": {
+                    "resources": [{"gitFolder": {"folderUri": "file:///w/aviary"}}]
+                },
+                "environments": {
+                    "environments": [
+                        {
+                            "id": "environment-1",
+                            "resources": {
+                                "resources": [{"folderUri": "file:///w/aviary.poles"}]
+                            },
+                        }
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    conversations = [
+        {
+            "id": "conversation-1",
+            "metadata": {"projectId": "project-1", "environmentId": "environment-1"},
+            "annotations": {"title": "Poles"},
+        },
+        {"id": "conversation-2", "metadata": {"projectId": "project-1"}},
+    ]
+    AntigravityLists.answers = {"ListConversations": {"conversations": conversations}}
+    AntigravityLists.calls = []
+    with running_http_server(
+        ThreadingHTTPServer(("127.0.0.1", 0), AntigravityLists)
+    ) as server:
+        antigravity_app(home, server.server_address[1])
+        listed = sessions.running_sessions(fleet.resolve())
+        everyone = sessions.running_sessions()
+
+    def session(harness, session, name, cwd, pages=()):
+        return {
+            "harness": harness,
+            "session": session,
+            "name": name,
+            "cwd": cwd,
+            "pages": list(pages),
+        }
+
+    # Each harness's sessions, in its own order by name, and Fleet's own agent left
+    # out where the list is Fleet's.
+    assert listed == [
+        session("antigravity", "conversation-2", "", "/w/aviary"),
+        session("antigravity", "conversation-1", "Poles", "/w/aviary.poles"),
+        session("claude-code", "cc-1", "Fix the bench", "/w/bench", ["page-1"]),
+        session("codex", "chat-2", "Named chat", "/w/n"),
+        session("codex", "chat-1", "Survey the logs", "/w/l"),
+    ]
+    assert session("claude-code", "fleet-agent", "Fleet", "/w/leaf", ["fleet"]) in (
+        everyone
+    )
+    assert [run["argv"] for run in runs(bin_dir, "claude")] == [
+        ["agents", "--json"]
+    ] * 2
+
+
+def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
+    tmp_path: Path, monkeypatch, sessions
+) -> None:
+    monkeypatch.setenv("LEAF_BIN", str(fake(tmp_path / "bin", "leaf", "")))
+    page = tmp_path / "fleet"
+    one = [
+        {"harness": "codex", "session": "chat-1", "name": "", "cwd": None, "pages": []}
+    ]
+    readings = iter([one, one, []])
+    monkeypatch.setattr(sessions, "running_sessions", lambda _page: next(readings))
+    pauses = []
+
+    def pause(_seconds):
+        pauses.append(_seconds)
+        if len(pauses) == 3:
+            sessions.watcher_file(page).write_text("1", encoding="utf-8")
+
+    monkeypatch.setattr(sessions.time, "sleep", pause)
+
+    assert sessions.cmd_watch(page) == 0
+
+    written = [
+        (run["argv"][:6], json.loads(run["argv"][-1]))
+        for run in runs(tmp_path / "bin", "leaf")
+    ]
+    data_set = [
+        "data",
+        "set",
+        str(page),
+        "fleet-sessions",
+        "--contract",
+        "fleet-sessions",
+    ]
+    assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
+
+
+def test_send_reaches_each_harness_as_it_takes_a_message(
+    tmp_path: Path, monkeypatch, sessions, socket_dir
+) -> None:
+    bin_dir, env = tmp_path / "bin", dict(os.environ)
+    agents = [
+        {"sessionId": "tty", "pid": 4242, "kind": "interactive"},
+        {"sessionId": "job", "pid": None, "kind": "background", "id": "1a2b3c4d"},
+    ]
+    fake(
+        bin_dir,
+        "claude",
+        f"if sys.argv[1] == 'agents':\n    print(json.dumps({agents!r}))\n",
+    )
+    # A live Claude Code session's record names its messaging socket, which takes an
+    # auth line and a user frame.
+    config = tmp_path / "claude"
+    (config / "sessions").mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    address = str(socket_dir / "peer.sock")
+    (config / "sessions" / "4242.json").write_text(
+        json.dumps({"sessionId": "tty", "messagingSocketPath": address}),
+        encoding="utf-8",
+    )
+    (config / "sessions" / "4242.abc.key").write_text(
+        json.dumps({"peerToken": "secret"}), encoding="utf-8"
+    )
+    received: list[bytes] = []
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.bind(address)
+        listener.listen(1)
+
+        def take() -> None:
+            peer, _ = listener.accept()
+            with peer:
+                while chunk := peer.recv(4096):
+                    received.append(chunk)
+
+        taker = threading.Thread(target=take, daemon=True)
+        taker.start()
+        said = sessions.send_claude_code("tty", "Please open a page", env)
+        taker.join(timeout=STATED_TIMEOUT)
+    assert "messaging socket" in said
+    assert [json.loads(line) for line in b"".join(received).splitlines()] == [
+        {"type": "auth", "token": "secret"},
+        {
+            "type": "user",
+            "session_id": "tty",
+            "message": {"role": "user", "content": "Please open a page"},
+        },
+    ]
+    # A background job whose worker retired has no socket, and resuming it wakes it.
+    assert "retired" in sessions.send_claude_code("job", "Please open a page", env)
+    assert runs(bin_dir, "claude")[-1]["argv"] == [
+        *("--bg", "--resume", "job", "--", "Please open a page")
+    ]
+
+    codex = fake(bin_dir, "codex", "")
+    monkeypatch.setattr(sys.modules["launch"], "CODEX_BINARY", codex)
+    sessions.send_codex("chat-1", "Please open a page", env)
+    assert runs(bin_dir, "codex")[-1]["argv"] == [
+        *("queue", "--thread", "chat-1", "--message=Please open a page")
+    ]
+
+    fake(bin_dir, "agy", "")
+    AntigravityLists.answers = {
+        "ListConversations": {"conversations": []},
+        "GetConversation": {"conversation": {}},
+    }
+    AntigravityLists.calls = []
+    with running_http_server(
+        ThreadingHTTPServer(("127.0.0.1", 0), AntigravityLists)
+    ) as server:
+        antigravity_app(tmp_path / "home", server.server_address[1])
+        sessions.send_antigravity("conversation-1", "Please open a page", env)
+        # `send-message` takes a conversation the app doesn't have without a word.
+        with pytest.raises(sessions.HarnessError, match="no conversation gone"):
+            sessions.send_antigravity("gone", "Please open a page", env)
+    [sent] = runs(bin_dir, "agy")
+    assert sent["argv"] == [
+        *("agentapi", "send-message", "--title=Fleet", "--", "conversation-1"),
+        "Please open a page",
+    ]
+    assert sent["env"]["ANTIGRAVITY_LS_ADDRESS"].endswith(
+        f":{server.server_address[1]}"
+    )

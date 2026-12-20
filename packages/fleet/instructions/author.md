@@ -24,7 +24,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
 
 3. Open a thread with the result: `leaf thread create <page> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.
 
-A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`claude agents`, or the Codex or Antigravity app).
+A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`leaf package run fleet sessions.py list`).
 
 ## End requests
 
@@ -38,15 +38,36 @@ leaf package run fleet end.py <page_key>
 
 The script ends the session the way its harness does and prints its result as JSON. Answer in a thread as for a launch, with what it did (`ended`), or with its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app.
 
+## Ask requests
+
+Fleet shows a session only through a page it can read, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists. Some never opened a page, some hold a page whose server stopped, and some hold a page that Fleet's Leaf can't read: a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and each Leaf reads only what a Leaf of its own record format wrote. A row that leaves Fleet while its session still runs, as the order watcher may report, moves there too, and needs nothing from you until the user asks.
+
+Ask for a page, beside each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness` and its id there (`session`). Find what keeps it off Fleet: `leaf page list` gives each page the session holds (`claim_session`) and whether the page serves (`url`), and `leaf package run fleet sessions.py list` the session's name and directory. Then write the session a short message, which says it comes from Fleet at the user's request:
+
+- holding no page, ask it to show its work on a Leaf page, as the leaf skill says;
+- holding a page that no longer serves, ask it to serve the page again;
+- holding a page that serves, ask it to load the Leaf update, such as `/reload-plugins` in Claude Code; where Fleet's own Leaf is the older one, tell the user instead that Fleet needs the update.
+
+Send the message through the session's harness:
+
+```bash
+printf '%s' "<message>" | leaf package run fleet sessions.py send <harness> <session>
+```
+
+The script prints its result as JSON. Answer in a thread as for a launch, with how it sent the message (`sent`), or with its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and nothing tells the sender, so a Claude Code session still listed a few minutes later may hold it behind a prompt in its terminal. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
+
 ## Ordering the sidebar
 
 As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. Fleet itself moves a row between groups the moment its listing says so: out of Needs attention once nothing waits on the user, and above the working sessions while its session sits idle until they answer. You rank the rows within each group by what answering each is worth, with a few words on why, which a row in Needs attention shows as its second line until what waits on the user there changes. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
 
-Once the page is yours, and before you end your turn, start the watcher with the page's directory as a background command whose exit wakes you, as a background Bash command does in Claude Code:
+Once the page is yours, and before you end your turn, start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 
 ```bash
 leaf package run fleet order.py watch <page>
+leaf package run fleet sessions.py watch <page>
 ```
+
+The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
 It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, new messages in a thread, with its title, or, for a row where questions waited, that it is gone from Fleet. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
@@ -60,7 +81,3 @@ It exits when what waits on the user changes in a row since your last order, and
   > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which rows moved and why.
-
-## Sessions on an older Leaf
-
-Fleet lists every session that still runs, but a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and a newer Leaf may not read what an older one records. Fleet can then drop that session's row, or show its agent as not on the page, while it still works. You learn of a dropped row when the watcher reports one where questions waited as gone from Fleet, or when the user asks after a session. A row also leaves when its session ends, and for a moment while its server restarts, so first check that the row is still missing from Fleet and that the session's harness shows it running (`claude agents`, or the Codex or Antigravity app). If both hold, bring it back: tell the user in a thread which session it is and how it loads the update, such as `/reload-plugins` in that Claude Code session, which `claude attach <id>` opens when it runs in the background.

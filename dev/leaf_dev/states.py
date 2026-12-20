@@ -4051,6 +4051,19 @@ def fleet_agent_order(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_sessions(page: Page) -> None:
+    """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
+    sessions `fleet.data.json` lists that hold none of the pages Fleet lists, one of
+    them a page Fleet can't show, each with its Ask for a page."""
+    fleet_agent_order(page)
+    group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
+    if not group.is_visible():
+        # A phone folds the sidebar behind the shown page's title.
+        page.locator(".lf-fleet-ribbon-trigger").click()
+    group.click()
+    settle(page)
+
+
 @dataclass(frozen=True)
 class State:
     """The page `source` names, brought to this state by `drive` once it has loaded,
@@ -4076,6 +4089,7 @@ STATES = (
         region=".lf-fleet-popover:visible",
     ),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(
         "fleet-composer-picture",
         "fleet",

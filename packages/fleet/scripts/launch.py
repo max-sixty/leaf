@@ -229,6 +229,15 @@ def start_claude_code(
     return found[1] if found else None
 
 
+def claude_agents(env: dict[str, str], *flags: str) -> list[dict]:
+    """The sessions `claude agents --json` lists: each running interactive or background
+    session, and with `--all` each background one that completed too."""
+    listed = run(["claude", "agents", "--json", *flags], env)
+    if listed.returncode:
+        raise failure("claude agents", listed)
+    return json.loads(listed.stdout)
+
+
 class CodexAppServer:
     """The Codex app's own App Server, run for a few requests: staging a chat without
     starting a turn, or archiving one (`end.py`)."""
@@ -384,28 +393,39 @@ def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> d
         return json.loads(response.read())
 
 
-def antigravity_project(main: Path) -> str | None:
-    """The Antigravity project whose git folder is the repository's main worktree."""
+def antigravity_folders() -> tuple[dict[str, Path], dict[str, Path]]:
+    """The folders the Antigravity app's conversations open in: each project's folder,
+    a git folder or a plain one, by the project's id, and each of its environments, a
+    worktree of it, by the environment's id."""
+    projects: dict[str, Path] = {}
+    environments: dict[str, Path] = {}
     for path in sorted(ANTIGRAVITY_PROJECTS.glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            resources = data["projectResources"]["resources"]
-        except (OSError, ValueError, KeyError, TypeError):
+            places = [
+                (projects, data["id"], resource.get("gitFolder", resource)["folderUri"])
+                for resource in data["projectResources"]["resources"]
+            ][:1] + [
+                (
+                    environments,
+                    item["id"],
+                    item["resources"]["resources"][0]["folderUri"],
+                )
+                for item in (data.get("environments") or {}).get("environments", [])
+            ]
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
             continue
-        for resource in resources:
-            uri = (
-                (resource.get("gitFolder") or {}).get("folderUri", "")
-                if isinstance(resource, dict)
-                else ""
-            )
+        for folders, place, uri in places:
             parsed = urllib.parse.urlparse(uri)
-            if (
-                parsed.scheme == "file"
-                and Path(urllib.parse.unquote(parsed.path)).resolve() == main
-                and data.get("id")
-            ):
-                return data["id"]
-    return None
+            if parsed.scheme == "file":
+                folders[place] = Path(urllib.parse.unquote(parsed.path)).resolve()
+    return projects, environments
+
+
+def antigravity_project(main: Path) -> str | None:
+    """The Antigravity project whose folder is the repository's main worktree."""
+    projects, _ = antigravity_folders()
+    return next((project for project, git in projects.items() if git == main), None)
 
 
 def start_antigravity(

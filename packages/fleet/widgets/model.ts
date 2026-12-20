@@ -40,6 +40,7 @@
  * threads also put a row in the Needs attention band (`urgencyRank`). */
 import type {
   DataFleetOrder,
+  DataFleetSessions,
   ServedLivePage,
 } from "../../../browser/types/contract.js";
 
@@ -104,6 +105,8 @@ export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
 export type ParkedMap = Readonly<Record<string, string>>;
+
+export type FleetSession = DataFleetSessions["sessions"][number];
 
 export type CollapsibleBand = "quiet" | "stranded" | "parked";
 
@@ -180,11 +183,11 @@ export function parseRepoWorktree(cwd: string | null): {
   return { repo: last, worktree: "" };
 }
 
-function pageLocation(
-  page: Pick<FleetPage, "session_cwd" | "repo" | "worktree">,
-): string | null {
-  if (!page.session_cwd) return null;
-  return page.worktree ? `${page.repo} · ${page.worktree}` : page.repo;
+/** Where a session works, as its repository and worktree, or null where nothing says. */
+export function repoLocation(cwd: string | null): string | null {
+  if (!cwd) return null;
+  const { repo, worktree } = parseRepoWorktree(cwd);
+  return worktree ? `${repo} · ${worktree}` : repo;
 }
 
 /** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
@@ -598,6 +601,27 @@ export function buildRailSections(
   return sections;
 }
 
+/** The running sessions that hold none of the pages Fleet lists, in the order
+ *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
+ *  the session's name, harness or directory. Each harness lists its sessions apart from
+ *  any Leaf, so this shows a session whose page Fleet's Leaf can't read beside one that
+ *  never opened a page. */
+export function sessionsWithoutPage(
+  sessions: readonly FleetSession[],
+  pages: readonly FleetPage[],
+  search: string,
+): readonly FleetSession[] {
+  const listed = new Set(pages.map((page) => page.page_key));
+  const needle = search.trim().toLowerCase();
+  return sessions.filter(
+    (session) =>
+      !session.pages.some((key) => listed.has(key)) &&
+      [session.name, session.harness, session.cwd ?? ""].some((text) =>
+        text.toLowerCase().includes(needle),
+      ),
+  );
+}
+
 export function visiblePagesInSections(
   sections: readonly RailSection[],
 ): readonly FleetPage[] {
@@ -677,7 +701,7 @@ export function rowSubtitle(
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text
-      : (pageLocation(page) ?? (page.agent || standing.text));
+      : (repoLocation(page.session_cwd) ?? (page.agent || standing.text));
   const standingWords = label === standing.text;
   return {
     text: label,
@@ -689,7 +713,7 @@ export function rowSubtitle(
 
 export function pageMetaParts(page: FleetPage): readonly string[] {
   const parts: string[] = [];
-  const loc = pageLocation(page);
+  const loc = repoLocation(page.session_cwd);
   if (loc) parts.push(loc);
   if (page.agent) parts.push(page.agent);
   return parts;

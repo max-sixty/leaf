@@ -17,9 +17,10 @@
      has left `waiting`, with a reading adopted or an answer that brought none (offline,
      refused, faulted), and no application still runs (`stateApplying`, which
      `StateApplication` sets before adoption publishes). Then it waits for whole-app
-     presentation. A page whose first read fails waits on and presents on a later
-     answer; a page declared failed (`lf-startup-failed`) is its readable fallback
-     (prepaint.js) and never presents.
+     presentation. An answer with no state presents, since the authored page under an
+     unreachable server is a page, and saying so is the page status's job. A page whose
+     first read fails waits on and presents on a later answer; a page declared failed
+     (`lf-startup-failed`) is its readable fallback (prepaint.js) and never presents.
    - Once presented, the arrival lands: on the URL's fragment, the thread it names and
      the entry's record, then the "Updated to" notice where the page shows a revision
      the tab hadn't. The reader's snapshot starts the frame after (panel/reader.js).
@@ -278,7 +279,7 @@ export const pageStartup = ({
         watchMediaImages();
         watchRootHeaders();
         // The page as its scripts leave it, every widget they changed drawn.
-        yield* Effect.promise(whenApplicationPresented);
+        yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
         openDocumentLayout(layoutRead ? { onRead: layoutRead } : {});
         announcePageInterface();
@@ -286,7 +287,7 @@ export const pageStartup = ({
         // Anchoring opened as the page's scripts ran, and placement placed every anchor
         // then (records/thread/anchor-placement.js); the page counts as upgraded once
         // what that, and the steps above, drew stands.
-        yield* Effect.promise(whenApplicationPresented);
+        yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
         // Restoring an editor requires a visible destination. Its placement certifies
@@ -315,7 +316,7 @@ export const pageStartup = ({
           yield* Stream.runForEachWhile(Atom.toStream(awaitingAnswer), (waiting) =>
             Effect.succeed(waiting),
           );
-          yield* Effect.promise(whenApplicationPresented);
+          yield* Effect.promise(() => whenApplicationPresented());
           if (startupFailed) return;
           markPagePresented();
           // The reader's snapshot takes no geometry on the path that gives the reader

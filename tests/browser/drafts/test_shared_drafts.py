@@ -32,6 +32,7 @@ from render_harness import (
     post_event,
     press_draft_control,
     refuse,
+    reopen_news,
     resized,
     restarting,
     round_trip,
@@ -1499,15 +1500,7 @@ def deafen(page):
     news of a drafts store the test is about to replace."""
     refused = []
     page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
-    page.evaluate("""() => {
-      let visibility = 'hidden';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => visibility,
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-      visibility = 'visible';
-      document.dispatchEvent(new Event('visibilitychange'));
-    }""")
+    reopen_news(page)
     holding(page, refused, 1, "the news the page asked for as it showed")
 
 

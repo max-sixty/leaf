@@ -1290,6 +1290,21 @@ def refuse(route):
     route.abort("aborted")
 
 
+def reopen_news(page):
+    """Hide the page and show it again. A hidden page ends its news stream and a shown
+    one asks for another, so routes the test set after the page opened its stream
+    reach the page's news from now on; a route can't end a stream already open."""
+    page.evaluate("""() => {
+      let visibility = 'hidden';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true, get: () => visibility,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+
+
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
 # with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
 # reads or rewrites the reading itself drops the header, so the server answers whole.

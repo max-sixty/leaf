@@ -192,7 +192,7 @@ import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { Side } from "@floating-ui/dom";
-import type { createPrimaryReader } from "./primary-reader.js";
+import type { ReaderDestinations } from "./primary-reader.js";
 import type { ThreadPlacements } from "./placement.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
@@ -283,7 +283,7 @@ export type ThreadDrawn = {
 export type PrimaryPresentation = {
   owner: Element;
   open: OpenPrimary;
-  reader: ReturnType<typeof createPrimaryReader>;
+  reader: ReaderDestinations;
   takes?: ((get: AtomRead, key: string) => boolean) | undefined;
 };
 export function createThreadDestinations({

@@ -83,7 +83,6 @@ import {
   noticeReadingAtom,
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { changeWalk } from "./change-walk.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
@@ -849,8 +848,7 @@ export function createFieldController({
       : null;
 
   // The field's work while the panel's box stands (floating-panel.js, `bind`), which
-  // goes with the box: its presses and edits, Resume writing's way to the page's box,
-  // and the page draft's editing session.
+  // goes with the box: its presses and edits, and Resume writing's way to the page's box.
   function bind(at: { host: HTMLElement; field: HTMLElement }) {
     const { field } = at;
     // Holding the caret, the slot runs to the panel's edges and wears the ring there
@@ -898,11 +896,6 @@ export function createFieldController({
         present: () => pageBox.promise,
       }),
     });
-    // The page's box goes while a thread's view holds the field, and comes back as that
-    // view goes (panel-view.ts, `fieldBoxes`): the panel keeps the page draft's editing
-    // session while it stands, so the box drawn again takes up the caret and history
-    // the last held (records/editor-sessions.js), as the comment box keeps its own.
-    const letSessionGo = getService(EditorSessions).keep(PAGE_DRAFT);
     return () => {
       field.removeEventListener("mousedown", holdCaret);
       field.removeEventListener("pointerdown", pressWords, true);
@@ -910,7 +903,6 @@ export function createFieldController({
       field.removeEventListener("beforeinput", readPassing, { capture: true });
       field.removeEventListener("input", pass, { capture: true });
       unhost();
-      letSessionGo();
     };
   }
 

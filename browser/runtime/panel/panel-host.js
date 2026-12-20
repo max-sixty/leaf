@@ -36,6 +36,8 @@ import { KeepChromeKeys } from "../base/field-keys.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { leafSays } from "../base/voice.js";
 import { isHTML } from "../lib/shadow-tree.js";
+import { PAGE_DRAFT } from "../records/drafts.js";
+import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
 import {
   flushSubscription,
@@ -106,17 +108,24 @@ const propsAtom = Atom.make((get) => {
 const PanelProps = UiAtom.share(propsAtom, { name: "FloatingPanel.props" });
 
 /** The panel's controller for the document's root, whose props the panel draws from
- *  the root's first draw on. */
+ *  the root's first draw on. The page's box goes while a thread's view holds the
+ *  field, and comes back as that view goes (panel-view.js, `fieldBoxes`), so the panel
+ *  keeps the page draft's editing session for the root's life: the box drawn again
+ *  takes up the caret and history the last held (records/editor-sessions.js), as the
+ *  comment surface keeps the comment's. */
 export const panelControllerLayer = (panel              ) =>
   Layer.effect(
     PanelController,
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        propsSource.set(panel.props);
-        return PanelController.of(panel);
-      }),
-      () => Effect.sync(() => propsSource.set(null)),
-    ),
+    Effect.gen(function* () {
+      yield* (yield* EditorSessions).keep(PAGE_DRAFT);
+      return yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          propsSource.set(panel.props);
+          return PanelController.of(panel);
+        }),
+        () => Effect.sync(() => propsSource.set(null)),
+      );
+    }),
   );
 
 // The controller's work on the panel's box, from the host the box draws, for as long as

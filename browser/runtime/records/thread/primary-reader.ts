@@ -1,9 +1,11 @@
 /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws threads, or parts of them, in outlets it
-   names (records/thread/presentation.js, `attachPresentation`). A package's reader
-   paints in the Mount that draws its outlets (threads.js, `PrimaryReader`), and asks it
-   to paint again where something besides its reading moves what its parts show: a
-   part's news or words, and the user arriving in a part (`paintAgain`). */
+   names (records/thread/presentation.js, `attach`). A package's reader paints in the
+   Mount that draws its outlets (threads.js, `PrimaryReader`), and asks it to paint again
+   where something besides its reading moves what its parts show: a part's news or
+   words, and the user arriving in a part (`paintAgain`). The floating panel's view
+   draws its card of each thread itself, so its reader is the card lookup every reader
+   builds on (`cardReader`), with no parts. */
 import { Atom, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
@@ -85,9 +87,8 @@ const OWN_PLACES = Object.freeze([READER, PARTS]);
    exact-version read observation and message widgets (each surface mounts its own `Seat`
    backed by shared `WidgetState`). A thread part is the whole thread, drawn as every
    surface draws one, the thread's card (card.ts), in a box of the reader's; the card
-   holds back its own news. The floating panel draws its card in its own view and offers
-   no outlet, and the reader finds that card where a route asks for the thread
-   (`destination`). A message part is one of its thread's turns (state/thread/model.js,
+   holds back its own news, and a route lands in it as in any card (`cardReader`). A
+   message part is one of its thread's turns (state/thread/model.js,
    `turns`), the messages a card draws: its root, even a reaction, and its spoken
    messages.
    A later reaction stands as the pressed chip on the message it answers, so naming one
@@ -282,6 +283,70 @@ const partBox = (className: string) => {
   generatedElement(node);
   return node;
 };
+/** What a route asks to land on in a thread: the message `message` names, the thread
+ *  whole (`part: "thread"`), or else its reply box. */
+type Landing = { message?: string | null; part?: ThreadPart };
+// The id of the message `message` names in `thread`, null where it names none.
+const messageId = (thread: Pick<ThreadRecord, "msgs">, message: string | null) =>
+  (message && thread.msgs.find((item) => item.key === message)?.id) || null;
+
+/** The cards of threads drawn under `owner`, in its document or a shadow tree its view
+ *  lays parts out in, apart from a reader's own parts (`parts`), which wear a card's
+ *  marks. A route lands in a thread's card on the message it names, the thread whole,
+ *  or its reply box (`destination`); a message drawn as no row of its own, as a later
+ *  reaction, is reached at its thread (focus.js, `threadFocusDestination`). It may land
+ *  inside a card, or on its thread whole or reply box standing apart from it, as the
+ *  floating panel's view and field are (`ownsDestination`). This is the whole reader
+ *  of the floating panel, whose view draws its cards itself. */
+export function cardReader(
+  owner: Element,
+  parts: () => ReadonlySet<Element> = () => new Set(),
+) {
+  const cards = () => {
+    const own = parts();
+    return treesUnder(owner).flatMap((tree) =>
+      [...tree.querySelectorAll(".lf-page-thread[data-lf-thread]")].filter(
+        (node) => !own.has(node),
+      ),
+    );
+  };
+  const cardOf = (id: string) => {
+    const own = parts();
+    for (const tree of treesUnder(owner))
+      for (const node of drawnThreadsWithId(tree, id))
+        if (!own.has(node) && renderedUnder(node, owner)) return node;
+    return null;
+  };
+  return Object.freeze({
+    owner,
+    cards,
+    destination: (
+      thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
+      { message = null, part = null }: Landing = {},
+    ) => {
+      const id = messageId(thread, message);
+      const card = (!message || id) && cardOf(thread.id);
+      if (!card) return null;
+      const node = id ? card.querySelector(messageWithId(id)) : null;
+      if (node) return node;
+      if (message || part === "thread") return wholeThread(card);
+      return threadReplyInput(card) ?? wholeThread(card);
+    },
+    ownsDestination: (node: Element) =>
+      cards().some(
+        (card) =>
+          under(node, card) ||
+          wholeThread(card) === node ||
+          threadPart(card, "reply") === node,
+      ),
+  });
+}
+/** The page's primary reader as a route reaches it (records/thread/destination.js). */
+export type ReaderDestinations = Pick<
+  ReturnType<typeof cardReader>,
+  "owner" | "destination" | "ownsDestination"
+>;
+
 export function createPrimaryReader(
   owner: Element,
   { held: heldBy, laidOut = () => true }: PrimaryParts,
@@ -801,47 +866,22 @@ export function createPrimaryReader(
       renderedUnder(elementById(id, owner), owner),
     );
   }
-  // The card drawn for the thread `id` names: the one in a whole thread's part, or one
-  // the presentation's view draws itself, as the floating panel's does (card.ts), in the
-  // owner's document or a shadow tree its view lays parts out in.
-  const partNodes = () =>
-    new Set<Element>([...views.values()].map((view) => view.node));
-  const cardOf = (id: string) => {
-    const parts = partNodes();
-    for (const tree of treesUnder(owner))
-      for (const node of drawnThreadsWithId(tree, id))
-        if (!parts.has(node) && renderedUnder(node, owner)) return node;
-    return null;
-  };
-  const cards = () => {
-    const parts = partNodes();
-    return treesUnder(owner).flatMap((tree) =>
-      [...tree.querySelectorAll(".lf-page-thread[data-lf-thread]")].filter(
-        (node) => !parts.has(node),
-      ),
-    );
-  };
-  // Where a route lands in `thread`: the message `message` names, the thread, or its
-  // reply box, in the thread's card, else among the parts the reader draws. A message
-  // drawn as no row of its own, as a later reaction or a step of the agent's work, is
-  // reached at its thread (focus.js, `threadFocusDestination`).
-  const destination = (
-    thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
-    {
-      message = null,
-      part = null,
-    }: { message?: string | null; part?: ThreadPart } = {},
+  // The cards drawn of threads under the owner, apart from the reader's own parts, which
+  // wear a card's marks.
+  const cards = cardReader(
+    owner,
+    () => new Set<Element>([...views.values()].map((view) => view.node)),
+  );
+  // Where a route lands in `thread` among the parts the reader draws, where no card of
+  // it stands (`cardReader`): the message `message` names, the first part, or the
+  // thread's reply box.
+  const partDestination = (
+    thread: Pick<ThreadRecord, "key" | "msgs">,
+    { message = null, part = null }: Landing = {},
   ) => {
     const { key } = thread;
-    const id = message ? thread.msgs.find((item) => item.key === message)?.id : null;
+    const id = messageId(thread, message);
     if (message && !id) return null;
-    const card = cardOf(thread.id);
-    if (card) {
-      const node = id ? card.querySelector(messageWithId(id)) : null;
-      if (node) return node;
-      if (message || part === "thread") return wholeThread(card);
-      return threadReplyInput(card) ?? wholeThread(card);
-    }
     const parts = destinations.get(key) ?? [];
     if (id)
       for (const view of parts) {
@@ -855,31 +895,27 @@ export function createPrimaryReader(
   return Object.freeze({
     owner,
     // The reader's own places show what they hold of each thread the reader holds news
-    // of, and of each the reader or its presentation draws a card of (held-news.js,
-    // `showHeld`): its parts, and the cards it or its presentation's view draws. A seat
-    // drawing the same thread keeps what it holds back, so its words stay where the
-    // user reads them.
+    // of, and of each the reader draws a card of (held-news.js, `showHeld`): its parts,
+    // and the cards it or its presentation's view draws. A seat drawing the same thread
+    // keeps what it holds back, so its words stay where the user reads them.
     release: () => {
       for (const [key, thread] of shown) if (thread.held) showHeld(key, OWN_PLACES);
-      for (const card of cards()) {
+      for (const card of cards.cards()) {
         const id = card.getAttribute("data-lf-thread");
         if (id) showHeld(id, OWN_PLACES);
       }
     },
     prepare,
-    destination,
-    // A node a route may land on: inside a part the reader draws or a card the
-    // presentation draws, or a card's thread whole or reply box standing apart from it,
-    // as the floating panel's view and field are.
+    destination: (
+      thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
+      request?: Landing,
+    ) => cards.destination(thread, request) ?? partDestination(thread, request),
+    // A node a route may land on: inside a part the reader draws, a reply part's box, or
+    // one of the cards (`cardReader`).
     ownsDestination: (node: Element) =>
       [...views.values()].some((view) => under(node, view.node)) ||
       [...destinations.keys()].some((key) => replyOf(key) === node) ||
-      cards().some(
-        (card) =>
-          under(node, card) ||
-          wholeThread(card) === node ||
-          threadPart(card, "reply") === node,
-      ),
+      cards.ownsDestination(node),
     cancel() {
       ++generation;
       clear();

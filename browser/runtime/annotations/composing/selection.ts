@@ -222,10 +222,9 @@ export function createAnchoredCommentBox({
   // draft follows an identified subject across a data replacement as `sameAnchor` does;
   // reopened on the re-minted anchor, it posts that anchor, the rendering last aimed at.
   const ANCHORED_COMMENT_BOX_KEY = COMMENT_SESSION;
-  // The comment's editing session, which the anchored comment box keeps for the page's life from
-  // the first box it stands (`standBox`).
+  // The comment's editing session, which the surface keeps for the page's life
+  // (surface.js, `layer`).
   const sessions = () => getService(EditorSessions);
-  let keptSession: (() => void) | null = null;
   // The comment's words: the draft of the passage the box stands on, which the box's
   // field shows and writes (records/comment-field.js), whether or not a box stands, so a moment
   // with no box, as within the draw that moves the box, reads what the next box shows.
@@ -503,9 +502,6 @@ export function createAnchoredCommentBox({
       revision?: number | null;
     } = {},
   ) {
-    // The comment's session outlives each passage's box, from the first the anchored comment box
-    // opens, so what one box hands the next is there as it stands.
-    keptSession ??= sessions().keep(ANCHORED_COMMENT_BOX_KEY);
     closeReactions();
     const ctx = anchoredCommentBoxCtx(anchor || null);
     const previousCtx = anchoredCommentBoxCtx(pendingAnchor.peek());

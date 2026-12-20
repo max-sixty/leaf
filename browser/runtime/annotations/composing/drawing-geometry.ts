@@ -71,5 +71,5 @@ export function drawingGeometry(drawing: DrawingInk, target: Element) {
       return [point.x - box.left, point.y - box.top];
     }),
   );
-  return { box, strokes, target: source };
+  return { box, strokes };
 }

@@ -80,8 +80,8 @@ import { capitalized, counted } from "../lib/words.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { noop } from "../lib/effect-helpers.js";
 import { titleWhereCut } from "../lib/tooltip.js";
-import { closestAcross, isNode } from "../lib/shadow-tree.js";
-import { Adopt } from "../readings/effect-root.js";
+import { closestAcross } from "../lib/shadow-tree.js";
+import { canvas2D } from "../lib/canvas.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -282,13 +282,26 @@ export const takesNoWords = (get          , field                            ) =
 // What the box is
 // ---------------------------------------------------------------------------
 
-/** A drawing's thumbnail in the shelf: its strokes, the canvas its owner made for it once
- *  per drawing (drawing-context.js, `drawingThumbnail`), which the shelf adopts in the
- *  drawing's press, how far that has got with the page behind its ink, and what it says
- *  of that, which the press follows. */
+/** A drawing's picture, which the canvas in its press paints (`PaintDrawing`): its
+ *  strokes, in page pixels, in the box of the page around them (`left`, `top`, `width`,
+ *  `height`), drawn at `scale`, over the crop of the page behind them once it has come
+ *  (`crop`, the URL of its image). */
+export const DrawingPicture = Schema.Struct({
+  strokes: Schema.Array(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+  left: Schema.Number,
+  top: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+  scale: Schema.Number,
+  crop: Schema.NullOr(Schema.String),
+});
+
+
+/** A drawing's thumbnail in the shelf: the picture its owner makes of it once per
+ *  drawing (drawing-context.js, `drawingPicture`), how far that has got with the page
+ *  behind its ink, and what it says of that, which the press follows. */
 export const ShelfDrawing = Schema.Struct({
-  strokes: Schema.Number,
-  canvas: Schema.declare(isNode),
+  picture: DrawingPicture,
   context: Schema.Literals(["pending", "ready", "unavailable"]),
   detail: Schema.optional(Schema.String),
 });
@@ -787,8 +800,9 @@ const AttachEditor = Mount.makeStream(
               closed: () => current.closed,
               box: () => editor.closest             (".lf-compose-seat"),
             });
-            // Presenting the session takes up what the field that last presented it held.
-            const detach = sessions.attach(args.session, {
+            // Presenting the session takes up what the field that last presented it held,
+            // and hands it on as this Mount's scope closes.
+            yield* sessions.attach(args.session, {
               field: editor,
               draft: args.draft,
               get blank() {
@@ -803,7 +817,6 @@ const AttachEditor = Mount.makeStream(
                 delete (editor             )[PUT_MEDIA];
                 if (current.releases) sessions.release(current.session, editor);
                 closeBox(editor, false);
-                detach();
                 unregister();
                 // The errors about this box itself go with the last box on its draft,
                 // as a seated thread's reply and the panel's both show one.
@@ -942,9 +955,67 @@ const keepsFocus = { preventDefault: "always" }         ;
 // A rewrite's picture, by its place among them.
 const SentPicture = Html.ref("CommentField.sentPicture", "p");
 
+// Paints a drawing's picture on the canvas it stands on, at the picture's size: the
+// crop, once its image has come, under the ink. The ink takes the canvas's own colour,
+// which the stylesheet sets to the user's ink. It is a Mount rather than a `Canvas` view,
+// whose shapes name their colour, since a canvas can't take the `light-dark()` the theme
+// writes that ink with (Chromium paints `currentcolor` through one as black).
+const PaintDrawing = Mount.make(
+  "CommentField.paintDrawing",
+  { args: { picture: DrawingPicture } },
+  (canvas                   , { picture: first }, changes) =>
+    Effect.gen(function* () {
+      const crop = canvas.ownerDocument.createElement("img");
+      let picture = first;
+      const paint = () => {
+        const { strokes, left, top, width, height, scale } = picture;
+        const across = Math.ceil(width * scale);
+        const down = Math.ceil(height * scale);
+        if (canvas.width !== across) canvas.width = across;
+        if (canvas.height !== down) canvas.height = down;
+        const ctx = canvas2D(canvas);
+        ctx.clearRect(0, 0, across, down);
+        if (picture.crop && crop.complete && crop.naturalWidth)
+          ctx.drawImage(crop, 0, 0, across, down);
+        ctx.save();
+        ctx.scale(across / width, down / height);
+        ctx.translate(-left, -top);
+        ctx.strokeStyle = getComputedStyle(canvas).color;
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (const stroke of strokes)
+          stroke.forEach(([x, y], index) =>
+            index ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
+          );
+        ctx.stroke();
+        ctx.restore();
+      };
+      const listening = new AbortController();
+      yield* Effect.addFinalizer(() => Effect.sync(() => listening.abort()));
+      yield* Stream.runForEach(changes, ({ picture: next }) =>
+        Effect.sync(() => {
+          picture = next;
+          if (next.crop && crop.getAttribute("src") !== next.crop) {
+            crop.src = next.crop;
+            // An image the page has let go of loads again, and paints once it has.
+            if (!crop.complete)
+              crop.addEventListener("load", paint, {
+                once: true,
+                signal: listening.signal,
+              });
+          }
+          paint();
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
 // A drawing's press opens it in the media viewer (records/media.js), which reads what
-// the press says of the page behind the ink.
-const drawingItem = (h   , { strokes, canvas, context, detail }              ) =>
+// the press says of the page behind the ink and the picture its canvas holds.
+const drawingItem = (h   , { picture, context, detail }              ) =>
   h.span
     .key("drawing")
     .class("lf-compose-media-item lf-compose-drawing")
@@ -961,7 +1032,7 @@ const drawingItem = (h   , { strokes, canvas, context, detail }              ) =
             .attr("data-lf-media-canvas", "")
             .attr(
               "aria-label",
-              `Inspect drawing, ${counted(strokes, "stroke")}${
+              `Inspect drawing, ${counted(picture.strokes.length, "stroke")}${
                 context === "unavailable" ? "; page preview unavailable" : ""
               }`,
             )
@@ -977,8 +1048,11 @@ const drawingItem = (h   , { strokes, canvas, context, detail }              ) =
                   ? "Drawing only; page preview was not ready when opened."
                   : "Drawing only; page preview unavailable.",
             )
-            .onMount(Adopt({ nodes: [canvas] }))
             .children(
+              h.canvas
+                .attr("aria-hidden", "true")
+                .attr("data-lf-drawing-context", context)
+                .onMount(PaintDrawing({ picture })),
               h.span
                 .class("lf-drawing-context-status")
                 .attr("hidden", context === "unavailable" ? undefined : "")

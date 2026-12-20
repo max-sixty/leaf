@@ -2554,11 +2554,16 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     with page.expect_event("dialog"):
         page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
-    # A reload of the user's own, which no Leaf code asks for.
-    with page.expect_event("dialog"):
-        page.evaluate("() => location.reload()")
+    # A reload of the user's own, which no Leaf code asks for, while a write of the
+    # words is out. The page refuses every answer once its own reload is under way, so
+    # that write carries nothing either.
+    with hold_routes(page, "**/api/draft") as held:
+        write(field, "Hello world!")
+        holding(page, held, 1, "the draft's write")
+        with page.expect_event("dialog"):
+            page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]
-    expect(field).to_have_js_property("value", "Hello world")
+    expect(field).to_have_js_property("value", "Hello world!")
 
 
 def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_on_blur(

@@ -133,16 +133,18 @@ def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
         stamp_page(serve.page_dir, executable_revision(LONG_PAGE, "back"), "Revise")
         if when == "before Leaf starts":
             holding(page, module, 1, "the arriving document's entry module")
-            # Firefox can ask for the arriving document's module before that document
-            # commits, so Back waits until the arriving document stands, parsed.
-            page.wait_for_function(
-                "(born) => performance.timeOrigin !== born"
-                " && document.readyState !== 'loading'",
-                arg=born,
-            )
-        else:
-            holding(page, held, 1, "the arriving document's first reading")
+        # Back waits until the arriving document stands, parsed. A held request doesn't
+        # show that: Firefox can ask for the arriving document's module before that
+        # document commits, and the departing document can still read the page's state
+        # after the reload's rename opens the hold.
+        page.wait_for_function(
+            "(born) => performance.timeOrigin !== born"
+            " && document.readyState !== 'loading'",
+            arg=born,
+        )
+        if when == "as the arrival waits":
             wait_until_ready(page, through="upgraded")
+            holding(page, held, 1, "the arriving document's first reading")
         page.evaluate("history.back()")
         page.wait_for_function(
             f"new URL(location.href).searchParams.get('thread') === '{first}'"

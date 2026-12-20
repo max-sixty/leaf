@@ -409,7 +409,10 @@ ARRIVAL_PAGE = leaf_page(
 def hold_the_next_documents_reading(page):
     """Hold every reading of the page's state from the moment the page's address next
     changes, as a revision's reload marks it, so the document that reload brings waits
-    for its first reading; returns the held requests."""
+    for its first reading; returns the held requests. A reload's rename changes the
+    address before the departing document unloads, and that document's own reads in
+    between are held too, so a held request alone doesn't say the arriving document
+    stands."""
     held, gate = [], {"hold": False}
     page.on("framenavigated", lambda frame: gate.update(hold=True))
     page.route(

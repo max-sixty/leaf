@@ -2,10 +2,14 @@
 
 An author runs it once, before writing, so with no entry named it is one read that
 holds everything a first page needs: what each selected package is for, then every
-element with its purpose, its attributes and an example to copy. It is Markdown, since
-the examples are HTML an author copies and JSON would escape them. An entry's
-`instructions`, which cover what an example can't show, are most of the registry's
-bulk and matter only to a page using that entry, so naming the entry prints them.
+element with its purpose, its attributes and an example to copy, then the packages the
+page could add. It is Markdown, since the examples are HTML an author copies and JSON
+would escape them.
+
+An entry's `instructions` cover what an example can't show. They are most of the
+registry's bulk and matter only to a page using that entry, so naming the entry prints
+them. A `$` key or a data contract, which only a widget's author or a data source's
+producer reads, prints as the registry's own JSON.
 """
 
 import json
@@ -20,32 +24,52 @@ from leaf.source.vocabulary import require_candidate
 
 
 def cmd_reference(page_dir: Path, names: tuple[str, ...]) -> str:
-    """The author's guide to the page's packages and elements, or the registry entries
-    `names` gives, whole, as one JSON object."""
+    """The author's guide to the page's packages and elements, or the entries `names`
+    gives in full."""
     registry = require_candidate(page_dir).registry
     record = layer_record(page_dir)
     assert record is not None
     instructions = selected_vocabulary(record, page_dir).instructions
-    registry = {**registry, "$instructions": instructions}
     if names:
-        if missing := [name for name in names if name not in registry]:
-            raise Refused(
-                f"no {', '.join(missing)} on this page; it has {', '.join(registry)}"
-            )
-        return json.dumps({name: registry[name] for name in names}, ensure_ascii=False)
+        return _named(
+            {
+                **registry["$data"]["contracts"],
+                **registry,
+                "$instructions": instructions,
+            },
+            names,
+        )
     advice = instructions.get("author", {})
     return "\n\n".join(
         [
             *(f"# Package `{name}`\n\n{text.strip()}" for name, text in advice.items()),
             "# Elements",
-            *(
-                _element(name, entry)
-                for name, entry in registry.items()
-                if not name.startswith("$")
-            ),
+            *(_element(name, registry[name]) for name in _elements(registry)),
             "# Packages this page could add\n\n" + _unselected(set(advice)),
         ]
     )
+
+
+def _elements(registry: dict) -> list[str]:
+    return [name for name in registry if not name.startswith("$")]
+
+
+def _named(entries: dict, names: tuple[str, ...]) -> str:
+    if missing := [name for name in names if name not in entries]:
+        raise Refused(
+            f"no {', '.join(missing)} on this page; it has {', '.join(entries)}"
+        )
+    elements = _elements(entries)
+    return "\n\n".join(
+        _in_full(name, entries[name])
+        if name in elements and "schema" not in entries[name]
+        else f"## `{name}`\n```json\n{json.dumps(entries[name], ensure_ascii=False)}\n```"
+        for name in names
+    )
+
+
+def _in_full(name: str, entry: dict) -> str:
+    return "\n\n".join(filter(None, [_element(name, entry), entry.get("instructions")]))
 
 
 def _element(name: str, entry: dict) -> str:

@@ -695,13 +695,12 @@ def media(page_dir: Path, files) -> dict:
 @page_argument(renew=False)
 @click.argument("names", metavar="[ELEMENT]...", nargs=-1)
 def reference(page_dir: Path, names: tuple[str, ...]) -> None:
-    """Print the author instructions of the page's packages, then each element it can
-    use with its purpose, attributes and an example.
+    """Print how to write the page: what its packages say to an author, each element it
+    can use with its attributes and an example, and the packages it could add.
 
-    ELEMENT prints that element's whole registry entry as JSON, with its full
-    instructions: `leaf page reference PAGE lf-options table`. A `$` key names a fact of
-    the whole layer, such as '$data' for data contracts or '$public-styling' for the
-    CSS properties and classes a page may use."""
+    ELEMENT prints that element's full instructions, as in `leaf page reference PAGE
+    lf-options table`. The name of a data contract, or a `$` key such as '$data' or
+    '$public-styling', prints what the registry declares under it, as JSON."""
     from leaf.pages.reference import cmd_reference
 
     click.echo(cmd_reference(page_dir, names))

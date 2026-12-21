@@ -3965,9 +3965,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
     assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
-    reading = leaf("page", "reference", page, "$instructions")
-    assert reading.exit_code == 0, reading.output
-    vocab_instructions = json.loads(reading.output)["$instructions"]
+    vocab_instructions = declared_in_reference(page, "$instructions")
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
     assert list(vocab_instructions["author"]) == ["solo", "night"]
     assert vocab_instructions == {
@@ -4335,11 +4333,7 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    reading = leaf("page", "reference", page, "$data")
-    assert reading.exit_code == 0, reading.output
-    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
-        "instructions"
-    ]["producer"]
+    producer = declared_in_reference(page, "unified-diff")["instructions"]["producer"]
     [(package, script)] = re.findall(
         r"\| leaf package run (\S+) (\S+) \| leaf data set ",
         producer,
@@ -4431,6 +4425,13 @@ def test_every_bundled_package_says_when_to_select_it():
     ] == []
 
 
+def declared_in_reference(page: Path, name: str) -> dict:
+    """What `leaf page reference` prints under a `$` key or a data contract's name."""
+    read = leaf("page", "reference", page, name)
+    assert read.exit_code == 0, read.output
+    return json.loads(read.output.split("```json\n")[1].split("\n```")[0])
+
+
 def test_page_reference_tells_an_author_how_to_write_the_page(
     instruction_page, tmp_path
 ):
@@ -4462,13 +4463,10 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
     assert "- `mine` (installed by the user): Weekly notes.\n" in others
     assert "`instructed`" not in others and "`ui`" in others
 
-    named = leaf(
-        "page", "reference", instruction_page, "lf-instruction-owner", "$instructions"
-    )
+    named = leaf("page", "reference", instruction_page, "lf-instruction-owner")
     assert named.exit_code == 0, named.output
-    entries = json.loads(named.output)
-    assert list(entries) == ["lf-instruction-owner", "$instructions"]
-    assert entries["$instructions"] == {
+    assert "Choose the owner's inputs before composing it." in named.output
+    assert declared_in_reference(instruction_page, "$instructions") == {
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
@@ -4660,8 +4658,7 @@ def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
     )
     reading = leaf("page", "reference", instruction_page, "lf-instruction-owner")
     assert reading.exit_code == 0, reading.output
-    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
-    assert instructions == "Use the new candidate contract."
+    assert "Use the new candidate contract." in reading.output
     assert source.read_text() == original_html
 
 

@@ -23,16 +23,16 @@ In the page directory:
 - `revisions/rN-H.html` — the marker of one revision, where N is the order of activation
   and H the start of its manifest's digest. `revisions/rN-H/` beside it holds what the
   author owns in that revision, and is complete on disk before the marker appears, so
-  nobody finds half a revision. The Leaf serving the page supplies the runtime, and the
-  layer that the selected packages make ([layer-registry.md](layer-registry.md)).
-  Bundles share files by hard link, so nothing under `revisions/` is ever written in
-  place (`revision_artifact.py`).
+  nobody finds half a revision. It holds neither the runtime nor the layer that the
+  selected packages make: the Leaf serving the page supplies both
+  ([layer-registry.md](layer-registry.md)). These bundles share files by hard link, so
+  nothing under `revisions/` is ever written in place (`revision_artifact.py`).
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session
   that wrote it, which `event_log.py` takes off before any other code reads the event.
-  How far the agent has acknowledged the log is recorded as events in it, so that lasts
-  exactly as long as the log does.
+  The agent's acknowledgements are events in the log too, so the record of how far it
+  has read lasts exactly as long as the log does.
 
 - `media/` — images shared by all revisions, each named by its content
   (`media.media_name`). `page check` and the message commands refuse any other name.
@@ -50,9 +50,9 @@ In the page directory:
 - `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](layer-registry.md)). The layer they make is stored nowhere.
 
-- `packages/<name>/` — the page's copy of each package it selects by path, because the
-  path names a directory relative to where `page init` ran and no other reader could
-  find it. The next `page init --package` replaces the copy (`vendoring.py`).
+- `packages/<name>/` — the page's copy of each package it selects by path. Leaf copies
+  it because the path is relative to where `page init` ran, so no later reader could
+  find the original. The next `page init --package` replaces the copy (`vendoring.py`).
 
 - `drafts.json` — the user's unsent messages, which every tab and device showing the
   page reads and writes (`drafts.py`). Drafts aren't events or state: no reading of the
@@ -89,17 +89,18 @@ In the page directory:
   is in the state home.
 
 - `preview.json` — marks a developer preview (`service.is_preview`). No session has to
-  watch a preview, hooks neither serve it again nor renew it, and it is left out of the
-  band above Claude Code's prompt and of the counts other pages show.
+  watch a preview, hooks neither serve it again nor renew it to a newer page protocol,
+  and it is left out of the band above Claude Code's prompt and of the counts other
+  pages show.
 
 The page lock writes nothing: it is a lock on the directory itself
 (`leases.page_locked`).
 
-`/versions/vN.html` is an address and not a file. Each `version` event maps a stamped
-version to one revision, so that address goes on showing that revision as later saves go
-live.
+`/versions/vN.html` is an address and not a file. Each `version` event gives one
+revision a version number, and the address for that number keeps showing that revision
+as later saves go live.
 
-In the state home, by page:
+In the state home:
 
 - `<state-home>/claims/<page-key>.json` — the page's claim, which names the one session
   that holds the page (`claims.CLAIM`). Each session also has a directory of links to
@@ -117,14 +118,15 @@ In the state home, by page:
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading
   (`render_reading.py`), which `handover_pass.py` compares the next one with.
 
-- `<state-home>/drawn-visuals/<page-key>.json` — which parts each visual drew when a
-  command asked, kept apart from the reading above so that drawing a visual never marks
-  a revision as checked.
+- `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
+  when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
+  reading above so that drawing one never marks a revision as checked.
 
 - `<state-home>/deliveries/<id>.json` — one batch of the user's input for an agent,
   frozen when it was made (`delivery.py`). It is outside pages because one can carry
   input from several. It never changes, whatever becomes of a harness's own record of
-  it, and the reference an agent answers with is looked up in it.
+  it. Each input in it that is owed an answer has a reference (`answer.ref`), which the
+  agent answers with and Leaf looks up here.
 
 The page listings, render readings and drawn visuals are disposable, and no page's state
 is read from them. `<state-home>/sessions/` holds each session's own files
@@ -134,20 +136,20 @@ is read from them. `<state-home>/sessions/` holds each session's own files
 earlier page at the same path left behind. A record whose pages are all gone is removed
 by the next Leaf that lists it (`state.retire_if_gone`).
 
-Each JSON record is a `state.Record`, declared beside the module that owns it, whose
-functions are its only writers. The names above leave out the record's shape. Every such
-record but `layer.json` carries it before the suffix, as `drafts@<since>.json`, so two
-versions of Leaf with different shapes never touch each other's files
-([layer-registry.md](layer-registry.md), "Page protocol").
+Each JSON record is a `state.Record` declared in the module that owns it, and only that
+module's functions write it. The names above leave out the number of the record's shape.
+Every such record but `layer.json` has it before the suffix, as in
+`drafts@<since>.json`, so two versions of Leaf with different shapes never touch each
+other's files ([layer-registry.md](layer-registry.md), "Page protocol").
 
 ## Revision delivery
 
 The page's root serves the active revision. Revision and version addresses go through
-the same delivery, and all name the root as canonical (`revision_delivery.py`). An open
-tab patches its document for a new revision while the manifest's `executable` digest
-stays the same, and reloads when it moves, as when a script or the layer selection
-changed (`revision_artifact.py`). `features/version.js` decides which widgets a patch
-keeps.
+the same delivery, and all name the root as canonical (`revision_delivery.py`). When a
+new revision goes live, an open tab patches its document if the manifest's `executable`
+digest is unchanged. It reloads if the digest differs, as it does after a change to a
+script or to the layer selection (`revision_artifact.py`). `features/version.js` decides
+which widgets a patch keeps.
 
 An activation that also changes the log stages its bundle, names the bundle in the first
 event it appends, and writes the revision's marker last. If it is interrupted, the next
@@ -156,8 +158,8 @@ transaction on the page finishes it before anyone else reads the page
 
 ## Page state
 
-`leaf page state` prints the reading that `/api/state` serves, put together for an agent
-(`agent_state.py`). It doesn't repeat the document, which an agent reads at
+`leaf page state` takes the reading that `/api/state` serves and prints it arranged for
+an agent (`agent_state.py`). It doesn't repeat the document, which an agent reads at
 `active.file`. `event_seq` is the last event the reading took in, which is what
 `leaf page events --after` takes, and it isn't the acknowledgement cursor. Element ids
 and event ids share one space of names, so `page check` refuses an authored id that an
@@ -167,11 +169,12 @@ event already has.
 
 Record a fact where it is learned. If it changes what the page owes, shows or delivers
 when the log is read again, it is an event. If it only helps a later review say what
-happened, it is an observation in the page's private trace: put down the result, its
-reason codes, its units, and the ids that join it to the work, so that a query can
-answer without parsing messages or applying today's rules to an old run.
+happened, it is an observation in the page's private trace. Put down the result, its
+reason codes, the unit of each measurement, and the ids that join it to the work, so
+that a query can answer without parsing messages or applying today's rules to an old
+run.
 
-Three things a query must allow for:
+A query must allow for this:
 
 - A run over several pages leaves the same observation on each, under one `observation`
   id. Count its cost once.

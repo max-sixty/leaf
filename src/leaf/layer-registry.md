@@ -11,8 +11,8 @@ always match each other. A page's look is one of the listed packages, and Leaf a
 none, so a page that lists no look is drawn in the browser's own defaults.
 
 A revision captures the page's content, its own declarations and modules, and the
-selection. So an approved revision keeps what the user wrote and decided, while
-whichever Leaf serves it draws it.
+selection. So an approved revision keeps what the user wrote and decided, and its look
+comes from the Leaf serving it and may change with that Leaf.
 
 `page init` writes the selection. A new one must compose, and the page's own
 declarations must validate against it, before anything is written, so a refused change
@@ -21,9 +21,9 @@ change. Each records the operation it was admitted under (`events.md`, "Admissio
 `meaning.state`), so a decision the new layer still accepts goes on applying, and any
 other stays in the log and sets nothing.
 
-Reading a page's documents, state or instructions needs only the merged vocabulary,
-which isn't validated. Leaf validates it, and parses the layer's stylesheets and
-modules, only where it uses the whole layer: to serve, check, export or inspect the
+To read a page's documents, state or instructions, Leaf takes the merged vocabulary
+without validating it. It validates the vocabulary, and parses the layer's stylesheets
+and modules, only where it uses the whole layer: to serve, check, export or inspect the
 page, or to capture a revision that names one of the layer's files. So a package that
 breaks after `page init` is refused by `page check` and `server start`, which name the
 repair, and hooks and read-only commands go on working.
@@ -42,7 +42,7 @@ so that a Leaf which would misread it doesn't try.
 - **A record outside the log**, which is a `state.Record` or the comment box's draft
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
-  protocol moves no `since`.
+  protocol moves no `since` but `layer.json`'s, which is the protocol.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. Neither number moves, because no older reader
   meets it. Public package APIs don't move one either while Leaf is in alpha, even where
@@ -65,8 +65,7 @@ checks it before reading anything else in the record (`registry.storage.layer_re
   refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
 - **Lower**: the session holding the page renews it, at its first command that writes to
   the page or its first hook that reads the session's pages (`vendoring.renew_layer`). A
-  read-only command doesn't renew the page. One that needs the layer refuses it, as
-  above.
+  read-only command doesn't renew the page, and refuses it if it needs the layer.
 
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
@@ -76,8 +75,8 @@ Besides `format`, `packages` is the only field a Leaf reads from a layer record 
 another protocol, so both keep their names and meanings through any change to that
 record.
 
-`session-lifetime.md`, "Which Leaf runs a session", says what one Leaf may do to a page
-that a session running another holds.
+`session-lifetime.md`, "Which Leaf runs a session", says what a Leaf may do to a page
+held by a session that runs a different one.
 
 ### A record at another shape
 
@@ -87,15 +86,16 @@ So two versions of Leaf can run side by side. What a file of another shape means
 on the record:
 
 - **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
-  a page's service, and a connection grant. A file of another shape counts as a record
-  in force, whatever it says, so a Leaf refuses to act against it and names the repair.
-  What ends the record ends it at every shape: the session's end, `server stop`,
-  withdrawing the grant, or taking over the page.
+  a page's service, and a grant of authenticated reads (`http_connections.py`). A file
+  of another shape counts as a record in force, whatever it says, so a Leaf refuses to
+  act against it and names the repair. What ends the record ends it at every shape: the
+  session's end, `server stop`, withdrawing the grant, or taking over the page.
 - **Drafts** hold words the user hasn't sent, so `page check` tells the agent about a
   drafts file of another shape.
 - **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
   page protocol.
-- **Every other record** is disposable at another shape.
+- **Every other record** of another shape is ignored, as if there were none, and may be
+  deleted.
 
 ## Layer identity
 
@@ -114,25 +114,27 @@ sent under another. The tab rejects a response with another identity, and reload
 when its own request for the registry reports the new one too, so that it can't loop
 against a server still running older code.
 
-A revision captures the selection and not the identity. A new selection therefore gives
-open tabs a fresh document rather than a patch, while two versions of Leaf that compose
-one selection differently still capture one revision.
+A revision captures the selection and not the identity. A new selection therefore makes
+a new revision, which open tabs load as a fresh document rather than a patch. Another
+version of Leaf makes no new revision, even where it composes the same selection
+differently.
 
 The runtime has an identity of its own, which covers everything a Leaf ships
 (`runtime_selection.py`). A tab opened before a restart under another Leaf rejects the
 new server's responses and reloads, rather than read a newer server's state with older
 code. `runtime/bootstrap.js` also reloads a tab when its server or its layer has
-changed, or on leaf.page the site's release, and reloads a page that never finished
-starting, one time, when that page reaches its server.
+changed, and on leaf.page when the site has a new release. A page that never finished
+starting is reloaded once, when it reaches its server.
 
 ## Composition stamps
 
-Composition writes what several readers would otherwise each derive, over anything a
-package declared under the same name, so that validation and every later reader see one
-complete vocabulary:
+Composition adds these facts to the vocabulary, so that validation and every later
+reader see one complete version instead of each deriving them. They replace anything a
+package declared under the same name:
 
-- `$modules`: the module that draws each element. Having one is what makes a tag an
-  upgraded widget. A page's own `page/widgets/<tag>.js` comes before a package's.
+- `$modules`: the module that draws each element. Having one is what makes a tag a
+  widget that its module draws, rather than one drawn by CSS alone. A page's own
+  `page/widgets/<tag>.js` comes before a package's.
 - `$decisions`: for each widget that asks for a decision, the verb that records it, and
   which of the widget's child elements each outcome takes off the page.
 - `$states`: for each verb, whether the user or the agent writes it, and the operation
@@ -147,6 +149,6 @@ complete vocabulary:
 them.
 
 Python and the browser also read some facts straight from the serving Leaf's kernel
-registry: those `registry.layer.KERNEL_FACTS` names, and what `$events.kinds` says of
-each kind. A package can't change these, and the check commands tell its author when it
-tries.
+registry: the ones listed in `registry.layer.KERNEL_FACTS`, and what `$events.kinds`
+says of each kind. A package can't change these, and the check commands tell its author
+when it tries.

@@ -27,7 +27,7 @@ const VersionsList = Html.component({
 }).make({
   init: () => ({}),
   update: ($, event) => $.emit(event),
-  view: (h) => versionsListView(h, h.props, (event) => event),
+  view: (h) => versionsListView(h, h.props),
 });
 
 const props = versionsReading(

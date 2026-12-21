@@ -23,7 +23,7 @@
    panel's field says it as an error about nothing, with the words and press it adds
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
-   user's first edit there (panel/panel.js). An error no field stands for, or one the user has
+   user's first edit there (panel/field.js, `bind`). An error no field stands for, or one the user has
    passed, waits in the Errors list in the Leaf menu, with a dot on the Leaf icon and on
    the menu's Errors until the user opens the list (`seeErrors`), so the row the
    dotted Leaf icon leads to reads at once. The user chose this over

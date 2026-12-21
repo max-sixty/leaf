@@ -103,13 +103,10 @@ type OnAnswerWords = Extract<OnListItem["answers"], { kind: "answered" }>["endin
 type PlanCard = Exclude<Listed["groups"][number]["items"][number], OnListItem>;
 type WorkSummary = Extract<OnListReading, { kind: "summary" }>["summary"];
 
-type Emit<Msg> = (event: PanelEvents) => Msg;
-
 const planStepView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   step: PlanStep,
-  onEvent: Emit<Msg>,
-): View.Content<Msg> =>
+): View.Content<Msg | PanelEvents> =>
   h.li
     .key(step.key)
     .class("lf-fp-plan-step")
@@ -130,10 +127,7 @@ const planStepView = <Msg>(
             { key: `plan:${step.title}` },
             (press) =>
               press
-                .on(
-                  "click",
-                  onEvent(PanelEvents.TurnedTab({ tab: "user", fromStrip: true })),
-                )
+                .on("click", PanelEvents.TurnedTab({ tab: "user", fromStrip: true }))
                 .children("On Me"),
           )
         : step.runningAge
@@ -152,11 +146,11 @@ const planStepView = <Msg>(
       step.steps.length
         ? h.ol
             .class("lf-fp-plan-steps")
-            .children(step.steps.map((child) => planStepView(h, child, onEvent)))
+            .children(step.steps.map((child) => planStepView(h, child)))
         : null,
     );
 
-const planCardView = <Msg>(h: Html.H<Msg>, goal: PlanCard, onEvent: Emit<Msg>) =>
+const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
   goal.item
     ? h.section
         .key(goal.key)
@@ -164,7 +158,7 @@ const planCardView = <Msg>(h: Html.H<Msg>, goal: PlanCard, onEvent: Emit<Msg>) =
         .children(
           h.ol
             .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step, onEvent))),
+            .children(goal.steps.map((step) => planStepView(h, step))),
         )
     : h.section
         .key(goal.key)
@@ -180,7 +174,7 @@ const planCardView = <Msg>(h: Html.H<Msg>, goal: PlanCard, onEvent: Emit<Msg>) =
             ),
           h.ol
             .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step, onEvent))),
+            .children(goal.steps.map((step) => planStepView(h, step))),
         );
 
 const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) =>
@@ -260,10 +254,9 @@ const itemPress = <Msg>(
 // itself, by its name over what it says. One that commits the answer stands apart, and
 // says the rest on hover.
 const choiceView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   question: string,
   choice: Extract<OnListItem["answers"], { kind: "choices" }>["choices"][number],
-  onEvent: Emit<Msg>,
 ) => {
   const { key, description, recommended } = choice;
   const name = drawInline(h, capitalizeInline(choice.label));
@@ -281,10 +274,7 @@ const choiceView = <Msg>(
       press
         .attr("data-lf-told", told ? "" : undefined)
         .attr("aria-pressed", choice.chosen ? "true" : "false")
-        .on(
-          "click",
-          onEvent(PanelEvents.PressedChoice({ key: question, choiceKey: key })),
-        )
+        .on("click", PanelEvents.PressedChoice({ key: question, choiceKey: key }))
         .children(
           told
             ? [
@@ -305,7 +295,7 @@ const choiceView = <Msg>(
 
 // What answers the item, or says how it was answered or ended, with the presses that
 // follow from that (on-lists.js, `OnAnswers`).
-const answersNodes = <Msg>(h: Html.H<Msg>, item: OnListItem, onEvent: Emit<Msg>) => {
+const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: OnListItem) => {
   const { key, answers } = item;
   const said = (words: OnAnswerWords, ended: AgeProps | null = null) =>
     h.span
@@ -323,7 +313,7 @@ const answersNodes = <Msg>(h: Html.H<Msg>, item: OnListItem, onEvent: Emit<Msg>)
       return [said(answers.outcome, answers.ended)];
     case "choices":
       return answers.choices.map((choice) =>
-        choiceView(h, item.questionId ?? key, choice, onEvent),
+        choiceView(h, item.questionId ?? key, choice),
       );
     case "answered": {
       const { ending, handoff, canUndo, waitingThread } = answers;
@@ -339,14 +329,14 @@ const answersNodes = <Msg>(h: Html.H<Msg>, item: OnListItem, onEvent: Emit<Msg>)
             h,
             "",
             { action: "undo", key: `undo:${key}` },
-            onEvent(PanelEvents.PressedUndo({ key })),
+            PanelEvents.PressedUndo({ key }),
           ),
         waitingThread &&
           itemPress(
             h,
             "lf-fp-reply",
             { key: `reply:${key}` },
-            onEvent(PanelEvents.PressedThread({ key: waitingThread })),
+            PanelEvents.PressedThread({ key: waitingThread }),
             "Reply",
           ),
       ].filter((node) => node !== null && node !== false);
@@ -433,8 +423,6 @@ export const WalkedCard = Mount.make(
 // The message parts the list draws, as it draws them: what they act by, and each
 // thread's messages by key in the order they stand.
 type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
-// What a card draws, its message parts among it, with what those parts need.
-
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
 // finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
@@ -470,21 +458,20 @@ const askedMessage = <Msg>(
 };
 
 const onListItemView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   item: OnListItem,
-  onEvent: Emit<Msg>,
   drawn: Parts | null,
 ) => {
   const { key, message, answers: offered, discussThread, commentTarget } = item;
   const answered = offered.kind === "answered";
-  const answers = answersNodes(h, item, onEvent);
+  const answers = answersNodes(h, item);
   const discuss =
     discussThread &&
     itemPress(
       h,
       "lf-fp-discuss",
       { key: `discuss:${discussThread}` },
-      onEvent(PanelEvents.PressedThread({ key: discussThread })),
+      PanelEvents.PressedThread({ key: discussThread }),
       "Discuss",
     );
   const show =
@@ -493,7 +480,7 @@ const onListItemView = <Msg>(
       h,
       "lf-fp-show",
       { action: "show", key: `show:${key}` },
-      onEvent(PanelEvents.PressedShow({ key })),
+      PanelEvents.PressedShow({ key }),
     );
   const prompt =
     item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
@@ -533,14 +520,14 @@ const onListItemView = <Msg>(
             h,
             "lf-fp-comment",
             { action: "comment", key: `comment:${key}` },
-            onEvent(PanelEvents.PressedComment({ key, target: commentTarget })),
+            PanelEvents.PressedComment({ key, target: commentTarget }),
           ),
         offered.kind === "reply" &&
           itemPress(
             h,
             "lf-fp-reply",
             { action: "reply", key: `reply:${key}` },
-            onEvent(PanelEvents.PressedThread({ key: offered.thread })),
+            PanelEvents.PressedThread({ key: offered.thread }),
           ),
         show,
       );
@@ -601,7 +588,7 @@ const onListItemView = <Msg>(
             "data-lf-resolved",
             !item.opened && (item.list === "done" || answered) ? "" : undefined,
           )
-          .on("click", onEvent(PanelEvents.ToggledItem({ key: item.key })))
+          .on("click", PanelEvents.ToggledItem({ key: item.key }))
           .children(
             h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
             item.walked ? says.onMount(WalkedCard()) : says,
@@ -645,9 +632,8 @@ export const onListWalkStops = (props: OnListReading): string[] => {
 };
 
 export const onListView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   props: OnListReading,
-  onEvent: Emit<Msg>,
   commands: PartCommands | null,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
@@ -657,10 +643,8 @@ export const onListView = <Msg>(
     h,
     groups,
     (item) =>
-      "steps" in item
-        ? planCardView(h, item, onEvent)
-        : onListItemView(h, item, onEvent, parts),
-    (key) => onEvent(PanelEvents.ToggledGroup({ key })),
+      "steps" in item ? planCardView(h, item) : onListItemView(h, item, parts),
+    (key) => PanelEvents.ToggledGroup({ key }),
   );
   const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
     thread,

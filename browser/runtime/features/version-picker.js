@@ -1,5 +1,5 @@
 /* Compiled from version-picker.ts by build/typescript.mjs; edit that file. */ /* The version picker's commands and immutable presentation model, for the floating
- * panel's Versions list (panel/panel.js), menu, field, keyboard controller,
+ * panel's Versions list (panel/versions-list.js), menu, field and keys (panel/keys.js),
  * and page controls (`versions`, `latest`).
  *
  * The picker paints its immutable reading from what it reads of the application's

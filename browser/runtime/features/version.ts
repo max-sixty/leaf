@@ -738,7 +738,7 @@ export function createVersionController({
   patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
-  // Whether the chrome's Versions stands open (panel/panel.js, `doors`).
+  // Whether the chrome's Versions stands open (panel/panel.js, `versionsShown`).
   versionsShown,
 }: {
   initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;

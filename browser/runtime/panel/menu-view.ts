@@ -128,9 +128,8 @@ export const MenuStatus = Html.component({
 });
 
 const itemView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   item: MenuItem,
-  onEvent: (event: PanelEvents) => Msg,
   combobox: boolean,
   selectedKey: string | null,
 ) => {
@@ -180,14 +179,12 @@ const itemView = <Msg>(
             error: `${capitalized(copies.name)} not copied · select it to copy`,
           }).pipe(
             Mount.map((outcome) =>
-              onEvent(
-                outcome === "copied" ? PanelEvents.Copied() : PanelEvents.CopyRefused(),
-              ),
+              outcome === "copied" ? PanelEvents.Copied() : PanelEvents.CopyRefused(),
             ),
           ),
         )
       : press
-        ? row.on("click", onEvent(press))
+        ? row.on("click", press)
         : row,
     { key, side: "inline-end", detail: [item.detail ?? null] },
   );
@@ -197,12 +194,11 @@ export const menuWalkStops = ({ rows }: MenuViewProps): string[] =>
   rows.filter((row) => row.label !== undefined && !row.disabled).map(({ key }) => key);
 
 export const menuView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   { status, rows, empty }: MenuViewProps,
-  onEvent: (event: PanelEvents) => Msg,
   { combobox = false, selectedKey = null as string | null } = {},
 ) => {
-  const items = rows.map((item) => itemView(h, item, onEvent, combobox, selectedKey));
+  const items = rows.map((item) => itemView(h, item, combobox, selectedKey));
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
     empty

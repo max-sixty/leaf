@@ -10,8 +10,8 @@
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`holdThread`, `holdRoom`, `refit`, a click in the view and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
-     heights while news arrives. The view draws the height it holds (panel-state.js,
-     `room`), before the next frame. Each hold of a thread's view takes the height the
+     heights while news arrives. The view draws the height it holds (`heldHeight`;
+     panel.js, `room`), before the next frame. Each hold of a thread's view takes the height the
      view stood at before the change it guards; a head-line control that grows the view
      holds it in its own command before the draw it causes (thread.js, `showNews`,
      `resolving`), so a landing after that draw scrolls the view at the height it holds.
@@ -83,6 +83,8 @@ const flipped = createStateAtom(false);
 export const boxFlippedAtom = flipped.atom;
 const pointerAt = createStateAtom                         ("out");
 export const boxPointerAtom = pointerAt.atom;
+/** Whether the pointer rests over the box at all, wherever on it. */
+export const boxPointedAtom = Atom.make((get) => get(pointerAt.atom) !== "out");
 const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 // The height the open view holds, a list's or a thread's, which it draws; null where it
@@ -133,7 +135,7 @@ function createBoxMotion({ host, card, restBox, field }            ) {
   let pendingHeight                    = null;
   // The box as it stood before the change, which the motion moves from.
   let captured                                      = null;
-  let boxMotion                   = null;
+  let boxAnimation                   = null;
   const innerMotions              = [];
   // A send's wait for its rendering to settle, which a newer send or the box going
   // withdraws; the box is sending while it waits.
@@ -182,8 +184,8 @@ function createBoxMotion({ host, card, restBox, field }            ) {
 
   const clearBoxMotion = () => {
     endExpandMotion();
-    boxMotion?.cancel();
-    boxMotion = null;
+    boxAnimation?.cancel();
+    boxAnimation = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
   };
 
@@ -257,16 +259,16 @@ function createBoxMotion({ host, card, restBox, field }            ) {
         [box(from.box), box(to.box)],
         { duration, easing },
         (finished) => {
-          if (boxMotion === finished) {
-            boxMotion = null;
+          if (boxAnimation === finished) {
+            boxAnimation = null;
             endExpandMotion();
             announceReach();
           }
         },
       );
-      if (anim) boxMotion = anim;
+      if (anim) boxAnimation = anim;
     }
-    const animateInner = playedHeight || boxMotion !== null;
+    const animateInner = playedHeight || boxAnimation !== null;
     if (animateInner) {
       const hold = (el                , frames            ) => {
         if (!el) return;
@@ -424,7 +426,7 @@ function createBoxMotion({ host, card, restBox, field }            ) {
   // Union live and resting rects so opening animations still unveil `seenRect` up to
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
   const unclip = declareRestClip(card, () => {
-    if (!heightMotion.active() && !boxMotion) return null;
+    if (!heightMotion.active() && !boxAnimation) return null;
     const rect = card.getBoundingClientRect();
     const { left, top, right, bottom } = restRect();
     return {
@@ -466,7 +468,7 @@ function createBoxMotion({ host, card, restBox, field }            ) {
   // shows (records/thread/read.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
-    const moving = heightMotion.active() || boxMotion !== null;
+    const moving = heightMotion.active() || boxAnimation !== null;
     const cover =
       height > 0
         ? [left, top, right, bottom].map(atLayoutPrecision).join() + (moving ? "~" : "")
@@ -677,6 +679,13 @@ function createBoxMotion({ host, card, restBox, field }            ) {
     unsettle?.();
     unsettle = null;
     pressed = null;
+    // What the box read of its nodes goes with them.
+    Atom.batch(() => {
+      pointerAt.set("out");
+      flipped.set(false);
+      longDraft.set(false);
+      held.set(null);
+    });
   }
 
   return {

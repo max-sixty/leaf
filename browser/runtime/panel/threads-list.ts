@@ -1,4 +1,4 @@
-/* Threads, a view of the floating panel (panel/panel.js, `VIEWS`): unsent
+/* Threads, a view of the floating panel (panel/panel-nav.js, `VIEWS`): unsent
    drafts under Drafts, open threads (or search matches) under Open / Matches, and
    settled threads folded under Resolved, with an empty line and a loading/offline
    footer where the inventory has not yet arrived.
@@ -6,10 +6,7 @@
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
-   pre-computed relative resolved ages so clock ticks remain tracked by the panel's
-   frame atom. Each draft and thread row renders through `h.lazy` with primitive
-   fields and stable callback references so repainting one row leaves untouched rows
-   unreconciled. */
+   pre-computed relative resolved ages, so the panel's reading follows the clock. */
 import type { Html } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
@@ -38,9 +35,8 @@ type DraftRow = Pick<
 type ThreadRow = ThreadsListProps["open"][number];
 
 const DraftRowView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   { key, context, said, about, gone, kind }: DraftRow,
-  onEvent: (event: PanelEvents) => Msg,
   combobox: boolean,
   selected: boolean,
 ) =>
@@ -54,7 +50,7 @@ const DraftRowView = <Msg>(
       .attr("data-lf-walk-key", key)
       .attr("data-lf-key", key)
       .attr("data-lf-draft", context)
-      .on("click", onEvent(PanelEvents.PressedDraft({ context })))
+      .on("click", PanelEvents.PressedDraft({ context }))
       .children(
         h.span.class("lf-row-lead"),
         h.span
@@ -81,9 +77,8 @@ const DraftRowView = <Msg>(
   );
 
 const ThreadRowView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   { key, heading, unread, resolved, userTurn, status, age }: ThreadRow,
-  onEvent: (event: PanelEvents) => Msg,
   combobox: boolean,
   selected: boolean,
 ) =>
@@ -99,7 +94,7 @@ const ThreadRowView = <Msg>(
       .attr("data-lf-unread", unread ? "" : undefined)
       .attr("data-lf-resolved", resolved ? "" : undefined)
       .attr("data-lf-turn", userTurn ? "user" : undefined)
-      .on("click", onEvent(PanelEvents.PressedThread({ key })))
+      .on("click", PanelEvents.PressedThread({ key }))
       .children(
         h.span.class("lf-row-lead").children(
           h.span
@@ -148,7 +143,7 @@ export const threadsSearchStops = ({ drafts, open }: ThreadsListProps): string[]
 ];
 
 export const threadsListView = <Msg>(
-  h: Html.H<Msg>,
+  h: Html.H<Msg | PanelEvents>,
   {
     drafts,
     open,
@@ -160,7 +155,6 @@ export const threadsListView = <Msg>(
     searched,
     phase,
   }: ThreadsListProps,
-  onEvent: (event: PanelEvents) => Msg,
   { combobox = false, selectedKey = null as string | null } = {},
 ) => {
   const inventoried = phase === "ready";
@@ -188,15 +182,9 @@ export const threadsListView = <Msg>(
       ]
     : [];
   const draftRow = (draft: DraftRow) =>
-    h.lazy(
-      DraftRowView,
-      draft,
-      onEvent,
-      combobox,
-      combobox && draft.key === selectedKey,
-    );
+    h.lazy(DraftRowView, draft, combobox, combobox && draft.key === selectedKey);
   const threadRow = (row: ThreadRow, asOption = combobox) =>
-    h.lazy(ThreadRowView, row, onEvent, asOption, asOption && row.key === selectedKey);
+    h.lazy(ThreadRowView, row, asOption, asOption && row.key === selectedKey);
   const emptyEl =
     open.length || (searched && drafts.length) || !inventoried
       ? null
@@ -250,7 +238,7 @@ export const threadsListView = <Msg>(
                 h,
                 resolvedGroups,
                 (row) => threadRow(row, false),
-                (key) => onEvent(PanelEvents.ToggledGroup({ key })),
+                (key) => PanelEvents.ToggledGroup({ key }),
               ),
             )
         : null,

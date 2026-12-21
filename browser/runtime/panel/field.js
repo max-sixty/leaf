@@ -10,7 +10,7 @@ import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes
 import { documentRuntime } from "../base/effect-runtime.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { clearPanelRow } from "./panel-nav.js";
-import { boxMotion, boxPointerAtom } from "./box-motion.js";
+import { boxMotion, boxPointedAtom } from "./box-motion.js";
 import {                  retainUserIntent } from "../dom/user-intent.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -105,8 +105,7 @@ import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes
 
 
 
-// The page's field's name where no selection is offered.
-// The page's box among the field's, and its name.
+// The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
 const PAGE_FIELD_NAME = "Comment on the page";
 
@@ -299,7 +298,7 @@ export function createField({
   // in the field's words, so the field's width never follows them, and the status
   // changing after them leaves them where they stand. Each part carries its separator
   // in its own speaker's face, so words all Leaf's keep the native placeholder
-  // (`saying`). A mode is named in the row's mode chip (`modeName`).
+  // (`fieldHint`). A mode is named in the row's mode chip (`modeName`).
   const STANDING_PARTS
 
 
@@ -399,7 +398,7 @@ export function createField({
     latestOffered(get(versionsAtom)) ? OPEN_LATEST : onMeLeads(get) ? NEXT_ON_ME : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
-    if (get(boxPointerAtom) === "out") return get(pageOfferAtom);
+    if (!get(boxPointedAtom)) return get(pageOfferAtom);
     let shown                    = get.once(pageOfferAtom);
     let open = false;
     const accept = (next                   ) => {
@@ -537,21 +536,14 @@ export function createField({
   // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
   // `replyTurn`): each drawing is one function for the panel's life, so a paint that
   // gives equal data draws nothing.
-  const panelStatusNodes = (
-    h                                          ,
-    words                                    ,
-  ) => statusNodes(h, words);
   const standingNodes
 
 
      = (h, { standing: lead, rest }) => [
     lead.length
-      ? h.span
-          .key("standing")
-          .class("lf-fp-standing")
-          .children(panelStatusNodes(h, lead))
+      ? h.span.key("standing").class("lf-fp-standing").children(statusNodes(h, lead))
       : null,
-    ...panelStatusNodes(h, rest),
+    ...statusNodes(h, rest),
   ];
 
   // A field's empty words (records/comment-field.js, `hint`), and the
@@ -835,7 +827,6 @@ export function createField({
       return fieldEditor(PAGE_BOX);
     },
     open: writeOnPage,
-    close: () => {},
     offer(passage                      ) {
       if (passage?.quote !== selectedWords.peek()?.quote) selectedWords.set(passage);
     },

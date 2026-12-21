@@ -117,13 +117,7 @@ import {
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import {
-  PANEL_EVENTS,
-  PanelAct,
-  PanelActs,
-  PanelEvents,
-  TabId,
-} from "./panel-events.js";
+import { PANEL_EVENTS, PanelAct, PanelActs, TabId } from "./panel-events.js";
 import {
   Arrange,
   ClosePanel,
@@ -327,9 +321,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 });
 
 
-
-// A list's press, which its view draws as a message of the panel's (`PanelEvents`).
-const pressed = (event             )                       => event;
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -1116,28 +1107,24 @@ const stageView = (
         mountView: callbacks?.mountView ?? null,
       }),
     );
-  if (body.kind === "errors")
-    return base.children(errorsListView(h, body.props, pressed));
-  if (body.kind === "versions")
-    return base.children(versionsListView(h, body.props, pressed));
+  if (body.kind === "errors") return base.children(errorsListView(h, body.props));
+  if (body.kind === "versions") return base.children(versionsListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
-      menuView(h, body.props, pressed, {
+      menuView(h, body.props, {
         combobox: selection.mode === "menu",
         selectedKey: selection.mode === "menu" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "threads")
     return base.children(
-      threadsListView(h, body.props, pressed, {
+      threadsListView(h, body.props, {
         combobox: selection.mode === "threads",
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "on-list")
-    return base.children(
-      onListView(h, body.props, pressed, callbacks?.partCommands ?? null),
-    );
+    return base.children(onListView(h, body.props, callbacks?.partCommands ?? null));
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(

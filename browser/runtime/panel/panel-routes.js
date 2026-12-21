@@ -131,11 +131,9 @@ export const threadTitle = (key        , state             ) => {
 // What one opening of the view over the row keeps, from the change that opens it to
 // the one that puts it away, by its route's key (panel-nav.js, `transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
-// next, and a change that keeps the key keeps the opening. Within it, a field goes
-// back only where what it holds lapses while the view stands: the user's turn, a
-// tab, a list refitting. Each opening draws its view in a node of its own, so nothing
-// the browser keeps on one view's node, such as how far it was scrolled, reaches the
-// next.
+// next, and a change that keeps the key keeps the opening. Each opening draws its view
+// in a node of its own, so nothing the browser keeps on one view's node, such as how
+// far it was scrolled, reaches the next.
 
 
 

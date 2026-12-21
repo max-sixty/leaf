@@ -9,8 +9,7 @@
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
-     relative age text (computed inside the owner's frame atom so clock ticks stay
-     subscribed).
+     relative age text, computed in the reading that draws it, which follows the clock.
    - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
      disclosure heading (`.lf-fp-settled`), followed by its rows. */
 

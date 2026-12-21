@@ -57,7 +57,7 @@
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
-   included (panel/box-motion.js, `GESTURES`). A notice of the user's own command is
+   included (panel/leaf-gestures.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
 import {

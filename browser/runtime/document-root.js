@@ -357,8 +357,8 @@ export const ChromeRoot = Html.component({
               props: h.reads.reactions,
             })
           : null,
-        // The floating panel, which the application makes from its controller
-        // (panel/panel.js, `features`).
+        // The floating panel, which the application provides (panel/panel.js,
+        // `features`).
         FloatingPanel.render(h, {
           key: "panel",
           props: {},

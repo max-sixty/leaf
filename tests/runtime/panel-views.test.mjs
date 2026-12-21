@@ -25,7 +25,6 @@ import {
   onListItem,
 } from "./panel-fixtures.mjs";
 
-const identity = (event) => event;
 const wrapView = (name, props, events, render) =>
   Html.component({
     name,
@@ -36,7 +35,7 @@ const wrapView = (name, props, events, render) =>
   }).make({
     init: () => ({}),
     update: ($, event) => $.emit(event),
-    view: (h) => render(h, h.props, identity),
+    view: (h) => render(h, h.props),
   });
 
 const anyProps = Schema.Record(Schema.String, Schema.Unknown);

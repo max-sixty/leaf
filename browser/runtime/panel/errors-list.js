@@ -1,4 +1,4 @@
-/* Compiled from errors-list.ts by build/typescript.mjs; edit that file. */ /* The Errors list, a view of the floating panel (panel/panel.js, `VIEWS`): the
+/* Compiled from errors-list.ts by build/typescript.mjs; edit that file. */ /* The Errors list, a view of the floating panel (panel/panel-nav.js, `VIEWS`): the
    errors the user has met, newest first, each saying what failed and when, with the
    press that recovers from it where it has one, a press that copies it with its context
    where the browser can copy, and one that dismisses it, whose names carry the error,
@@ -39,10 +39,9 @@ const report = (row                   , details        ) =>
   ].join("\n\n");
 
 const errorView =      (
-  h             ,
+  h                           ,
   { error: row, live, stands }          ,
   details               ,
-  onEvent                             ,
 ) => {
   const at = timeOfDay(row.at);
   const press = row.press && actionName(row.press.action);
@@ -68,7 +67,7 @@ const errorView =      (
               button
                 .attr("aria-label", `${press}: ${named}`)
                 .disabled(!live || !stands)
-                .on("click", onEvent(PanelEvents.PressedError({ id: row.id })))
+                .on("click", PanelEvents.PressedError({ id: row.id }))
                 .children(press),
           )
         : null,
@@ -96,28 +95,25 @@ const errorView =      (
         `Dismiss: ${named}`,
         { key: `dismiss:${row.id}`, name: "Dismiss", action: "close" },
         (press) =>
-          press
-            .disabled(!live)
-            .on("click", onEvent(PanelEvents.DismissedError({ id: row.id }))),
+          press.disabled(!live).on("click", PanelEvents.DismissedError({ id: row.id })),
       ),
     );
 };
 
 export const errorsListView =      (
-  h             ,
+  h                           ,
   { rows, details }                 ,
-  onEvent                             ,
 ) => {
   if (!rows.length)
     return h.div.children(h.p.class("lf-rows-empty").children("No errors."));
   return h.div.children(
-    rows.map((row) => errorView(h, row, details, onEvent)),
+    rows.map((row) => errorView(h, row, details)),
     rows.length > 1
       ? [
           h.hr.class("lf-fp-rule"),
           menuRow(h, "Dismiss all").on(
             "click",
-            onEvent(PanelEvents.DismissedError({ id: null })),
+            PanelEvents.DismissedError({ id: null }),
           ),
         ]
       : [],

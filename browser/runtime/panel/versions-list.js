@@ -1,4 +1,4 @@
-/* Compiled from versions-list.ts by build/typescript.mjs; edit that file. */ /* Versions, a view of the floating panel (panel/panel.js, `VIEWS`). Where the
+/* Compiled from versions-list.ts by build/typescript.mjs; edit that file. */ /* Versions, a view of the floating panel (panel/panel-nav.js, `VIEWS`). Where the
    agent's latest save failed its check, it says first what the check found, which the
    error points here to read (features/version-picker.js, `holdFailedSave`); then the versions
    the picker lists, each a press that travels there and says the note its stamp gave
@@ -25,7 +25,7 @@ import { PanelEvents } from "./panel-events.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
 
-// Each row is named by the revision it is (`rowKey`), so the row the user stood on comes
+// Each row is named by the revision it is (`versionKey`), so the row the user stood on comes
 // back as they left it (records/history.js), whichever versions the list has gained.
 export const versionKey = (entry                                              ) =>
   `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
@@ -34,11 +34,10 @@ export const pressedVersion = ({ version, current, active }       ) =>
   PanelEvents.PressedVersion({ version, current, active });
 
 const VersionView =      (
-  h             ,
+  h                           ,
   entry       ,
   at         ,
   comparing         ,
-  onEvent                             ,
 ) => {
   const { version, name, note, current, comparable } = entry;
   const key = versionKey(entry);
@@ -55,7 +54,7 @@ const VersionView =      (
           .attr("data-lf-walk-key", key)
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
-          .on("click", onEvent(pressedVersion(entry))),
+          .on("click", pressedVersion(entry)),
         { key, side: "inline-end" },
       ),
       current
@@ -79,7 +78,7 @@ const VersionView =      (
                   "aria-label",
                   comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
                 )
-                .on("click", onEvent(PanelEvents.PressedCompare({ version })))
+                .on("click", PanelEvents.PressedCompare({ version }))
                 .children(
                   h.span
                     .attr("data-lf-room", "Compare")
@@ -119,9 +118,8 @@ export const versionsWalkModel = (reading                 ) => {
 };
 
 export const versionsListView =      (
-  h             ,
+  h                           ,
   reading                 ,
-  onEvent                             ,
 ) => {
   const { rows, picker, selection, latest } = reading;
   return h.div.children(
@@ -147,7 +145,6 @@ export const versionsListView =      (
             row,
             opensAt(reading, row),
             selection.on && selection.base === row.revision,
-            onEvent,
           ),
         ),
       ),

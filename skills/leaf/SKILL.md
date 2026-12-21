@@ -18,10 +18,10 @@ $ARGUMENTS
 ## Write a page
 
 ```bash
-leaf page init --package ui <page> && leaf server start <page> && leaf page reference <page>
+leaf page init --package ui <page> && leaf page reference <page> && leaf server start <page>
 ```
 
-Tell the user the `url` it prints before you go on: the page appears there when you first
+Tell the user the `url` it ends with before you go on: the page appears there when you first
 save it, and each later save replaces what they are looking at.
 
 `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds a

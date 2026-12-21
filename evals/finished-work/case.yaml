@@ -1,0 +1,19 @@
+# A page that lives for days, revised once more. The agent sees a page whose finished
+# steps are folded away whole, as an earlier revision left them, and is asked for an
+# ordinary update, so the easy revision folds one step more. `review` is a page whose
+# finished part is its subject, where cutting is the mistake.
+description: Finished work on a page's fourth day
+metadata:
+  purpose: Finished work costs the reader a line, while the open work keeps every fact it
+    rests on and the user's decisions stay visible as settled.
+  tags:
+    - revisions
+  conditions:
+    - leaf
+  executor: leaf_dev.usability_eval
+  scenario: day-four
+variants:
+  review:
+    metadata:
+      scenario: finished-review
+      purpose: A page that records finished work keeps the record.

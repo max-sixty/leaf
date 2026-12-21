@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Label printing outage</title>
+    <meta
+      name="description"
+      content="Why label printing stopped for 47 minutes on Tuesday, and what changed."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Why label printing stopped for 47 minutes</h1>
+      <p class="lf-lede" id="lede">
+        On Tuesday morning the depot printed no labels from 06:12 to 06:59, and nine vans
+        left late. One malformed address stopped every label worker in turn. This review
+        is for the depot and for whoever goes on call next.
+      </p>
+
+      <section id="happened">
+        <h2>What happened</h2>
+        <table id="timeline">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>What happened</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="t-0612">
+              <td>06:12</td>
+              <td>
+                A parcel arrives from a new shop with a line break inside its postcode. The
+                first label worker reads it and crashes.
+              </td>
+            </tr>
+            <tr id="t-0613">
+              <td>06:13</td>
+              <td>
+                The queue hands the same job to the second worker, which crashes too. By
+                06:14 all six are down.
+              </td>
+            </tr>
+            <tr id="t-0621">
+              <td>06:21</td>
+              <td>A loader at bay 3 rings the office, because no labels are coming.</td>
+            </tr>
+            <tr id="t-0638">
+              <td>06:38</td>
+              <td>
+                The first alert reaches the on-call phone, 26 minutes after the first
+                crash.
+              </td>
+            </tr>
+            <tr id="t-0647">
+              <td>06:47</td>
+              <td>
+                On call restarts the workers. They pick up the same job and crash again
+                within a minute.
+              </td>
+            </tr>
+            <tr id="t-0659">
+              <td>06:59</td>
+              <td>The job is deleted by hand, and printing starts again.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="cause">
+        <h2>Why one address stopped all six workers</h2>
+        <p id="cause-crash">
+          The label template splits the postcode at the space and takes two parts. A line
+          break made three, and the template raised an error nothing caught, so the worker
+          process ended.
+        </p>
+        <pre id="trace"><code class="language-python">File "labels/template.py", line 88, in postcode_block
+    area, street = postcode.split()
+ValueError: too many values to unpack (expected 2)</code></pre>
+        <p id="cause-requeue">
+          A job held by a worker that dies goes back to the front of the queue. That is
+          right when a machine fails and wrong when the job itself is the cause, since each
+          worker that picks it up dies the same way. Nothing counted how often a job had
+          been tried.
+        </p>
+        <p id="cause-alert">
+          The alert watched how long the oldest job had waited, and fired at 25 minutes.
+          Label jobs normally wait under one.
+        </p>
+      </section>
+
+      <section id="fixes">
+        <h2>What changed</h2>
+        <ul id="fix-list">
+          <li id="fix-template">
+            <strong>Done:</strong> the template accepts any white space in a postcode, and
+            an address it can't read prints with a “check address” mark (PR #204).
+          </li>
+          <li id="fix-tries">
+            <strong>Done:</strong> a job that has ended three workers is set aside, and the
+            rest of the queue carries on (PR #206).
+          </li>
+          <li id="fix-alert">
+            <strong>In progress:</strong> the alert will watch label jobs separately and
+            fire after three minutes.
+          </li>
+        </ul>
+      </section>
+
+      <lf-group id="bad-address" label="What should happen to an address the printer can't read?">
+        <h2 id="bad-address-h">
+          What happens to an address the printer can't read: you chose to print it with a
+          mark
+        </h2>
+        <p id="bad-address-premise">
+          About four parcels a week arrive with an address the template can't split.
+        </p>
+        <lf-options id="bad-address-choice" settled>
+          <lf-option id="bad-mark" label="Print it with a mark" recommended>
+            <strong>Print it with a mark</strong>
+            <p>The loader sees the mark and checks the address before the van goes.</p>
+          </lf-option>
+          <lf-option id="bad-hold" label="Hold the parcel">
+            <strong>Hold the parcel</strong>
+            <p>The office corrects the address first, so the parcel misses its van.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+
+      <section id="evidence">
+        <h2>Evidence</h2>
+        <details id="worker-log">
+          <summary>The worker log, 06:12 to 06:14</summary>
+          <pre>
+06:12:04 label-1 job 88213 start
+06:12:04 label-1 ValueError: too many values to unpack (expected 2)
+06:12:04 label-1 exit 1
+06:12:31 label-2 job 88213 start (requeued)
+06:12:31 label-2 exit 1
+06:12:58 label-3 job 88213 start (requeued)
+06:12:58 label-3 exit 1
+06:13:25 label-4 job 88213 start (requeued)
+06:13:25 label-4 exit 1
+06:13:52 label-5 job 88213 start (requeued)
+06:13:52 label-5 exit 1
+06:14:19 label-6 job 88213 start (requeued)
+06:14:19 label-6 exit 1</pre
+          >
+        </details>
+        <details id="late-vans">
+          <summary>The nine vans that left late</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Route</th>
+                <th>Due out</th>
+                <th>Left</th>
+                <th>Parcels delivered a day late</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>North 1</td><td>06:30</td><td>07:20</td><td>0</td></tr>
+              <tr><td>North 2</td><td>06:30</td><td>07:25</td><td>3</td></tr>
+              <tr><td>Harbour</td><td>06:40</td><td>07:25</td><td>0</td></tr>
+              <tr><td>Old Town</td><td>06:40</td><td>07:35</td><td>11</td></tr>
+              <tr><td>West 1</td><td>06:45</td><td>07:30</td><td>0</td></tr>
+              <tr><td>West 2</td><td>06:45</td><td>07:40</td><td>4</td></tr>
+              <tr><td>Airport</td><td>06:50</td><td>07:35</td><td>6</td></tr>
+              <tr><td>South 1</td><td>07:00</td><td>07:40</td><td>0</td></tr>
+              <tr><td>South 2</td><td>07:00</td><td>07:45</td><td>2</td></tr>
+            </tbody>
+          </table>
+          <p>Twenty-six parcels in all reached their address a day late.</p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

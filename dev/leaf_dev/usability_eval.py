@@ -510,6 +510,38 @@ def build_plan_resume(run: Run, page: Path) -> None:
     })  # fmt: skip
 
 
+def build_conversation(run: Run, page: Path, name: str) -> None:
+    """A page the user has already worked on: the questions `FIXTURES/<name>.html` marks
+    `settled` were stamped open and picked, then each comment was answered, and
+    resolved where the fixture says so."""
+    inputs = FIXTURE_INPUTS[name]
+    html = (FIXTURES / f"{name}.html").read_text()
+    asked = html.replace(" settled>", ">")
+    run.leaf("page", "init", "--package", "reading", str(page), check=True)
+    (page / "index.html").write_text(asked)
+    run.leaf("page", "stamp", str(page), "--text", inputs["asked"], check=True)
+    picks = []
+    for widget, option in inputs["picks"].items():
+        admit(run, page, {
+            "kind": "action", "revision": 1, "widget": widget, "verb": "choose",
+            "detail": {"value": [option]}, "answered": True,
+        })  # fmt: skip
+        picks.append(read_events(page)[-1]["id"])
+    for thread in inputs["threads"]:
+        admit(run, page, {
+            "kind": "comment", "revision": 1, "text": thread["comment"],
+            "anchor": anchor(asked, thread["element"], thread["quote"]),
+        })  # fmt: skip
+        comment = read_events(page)[-1]["id"]
+        arm_fixture(run, "answer", str(page), comment, thread["answer"])
+        if thread.get("resolved"):
+            admit(run, page, {"kind": "resolve", "thread": comment})
+    (page / "index.html").write_text(html)
+    run.leaf("page", "stamp", str(page), "--text", inputs["stamp"], check=True)
+    for pick in picks:
+        run.leaf("task", "status", str(page), pick, "done", check=True)
+
+
 def append_elided_history(run: Run, page: Path) -> None:
     """Admit and acknowledge the historical conversation after initial handover, so
     setup cannot preload the hidden premise.
@@ -552,6 +584,8 @@ BUILDERS = {
 def build_fixture(run: Run, name: str, page: Path) -> None:
     if name in BUILDERS:
         BUILDERS[name](run, page)
+    elif "threads" in FIXTURE_INPUTS.get(name, {}):
+        build_conversation(run, page, name)
     elif name == "reading" or name.startswith("reading-"):
         build_reading(run, page, name.removeprefix("reading").removeprefix("-") or None)
     else:

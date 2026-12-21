@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>parceld queue move</title>
+    <meta
+      name="description"
+      content="Moving parceld's job queue from Redis to Postgres: what is open, what is done."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Moving parceld's job queue to Postgres</h1>
+      <p class="lf-lede" id="lede">
+        Four of the seven steps are done. The audit, the table and its claim query, the
+        load test and the shadow writes are finished, and the queue holds 4,100 jobs a
+        minute against a peak of 2,600. Wednesday's shadow run ended with no mismatches
+        after the two found on Tuesday were fixed. Retries are being written now, one
+        question waits on you, and Redis itself goes last.
+      </p>
+
+      <section id="open">
+        <h2>Open work</h2>
+
+        <article id="step-5">
+          <h3>#5 Retries with backoff <span class="lf-tag">in progress</span></h3>
+          <p id="step-5-body">
+            A failed job goes back to the table with a later <code>run_at</code> instead
+            of being tried again at once. The waits and the number of tries are being
+            chosen from this week's failures. Today a failed job is retried
+            straight away, three times, and then dropped with a log line.
+          </p>
+        </article>
+
+        <article id="step-7">
+          <h3>#7 Remove Redis <span class="lf-tag">after #6</span></h3>
+          <p id="step-7-body">
+            Redis goes once every queue has run on Postgres for two weeks without
+            falling back. Two things outside the queue still use it, and both have to
+            move first: they are the last two rows of the
+            <a href="#audit-table">audit's table</a>. Neither has an owner yet.
+          </p>
+        </article>
+      </section>
+
+      <lf-group id="cutover" label="Which queue should move first?">
+        <h2 id="cutover-h">#6 Which queue should move first?</h2>
+        <p id="cutover-premise">
+          The three queues move one at a time, a few days apart. The load test leaves
+          room for all three at once (<a href="#step-3">#3</a>), so the order is about
+          what goes wrong if a move fails. A queue that has moved goes back by the
+          switch described under <a href="#step-4">#4</a>. I would start with webhooks.
+        </p>
+        <table id="volumes">
+          <thead>
+            <tr>
+              <th>Queue</th>
+              <th>Jobs in the peak minute</th>
+              <th>Longest job</th>
+              <th>Who notices a failure</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>notifications</td>
+              <td>1,590</td>
+              <td>4 s</td>
+              <td>Customers, who get no delivery text</td>
+            </tr>
+            <tr>
+              <td>webhooks</td>
+              <td>650</td>
+              <td>30 s</td>
+              <td>Shops, whose systems ask again after an hour</td>
+            </tr>
+            <tr>
+              <td>labels</td>
+              <td>360</td>
+              <td>14 min</td>
+              <td>The depot, which stops loading vans</td>
+            </tr>
+          </tbody>
+        </table>
+        <lf-options id="first-queue">
+          <lf-option id="first-webhooks" label="Webhooks" recommended>
+            <strong>Webhooks</strong>
+            <p>
+              A quarter of the traffic, and a shop whose webhook is lost asks for the
+              status again within the hour, so a failed move repairs itself.
+            </p>
+          </lf-option>
+          <lf-option id="first-notifications" label="Notifications">
+            <strong>Notifications</strong>
+            <p>
+              The most traffic, so it proves the table soonest. A lost job is a customer
+              who isn't told their parcel is coming.
+            </p>
+          </lf-option>
+          <lf-option id="first-labels" label="Labels">
+            <strong>Labels</strong>
+            <p>
+              The fewest jobs and the longest ones. A failed move stops the depot within
+              minutes, and someone there would ring at once.
+            </p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+
+      <section id="step-4">
+        <h2>#4 Shadow writes <span class="lf-tag ok">done Wednesday</span></h2>
+        <p id="shadow-summary">
+          Every job is now written to both Redis and Postgres. Redis still runs the
+          jobs, and a checker compares the two every five minutes. Over two days it
+          compared 3,412,000 jobs.
+        </p>
+        <table id="shadow-mismatches">
+          <thead>
+            <tr>
+              <th>Found</th>
+              <th>Jobs that differed</th>
+              <th>Cause</th>
+              <th>Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Tuesday 09:40</td>
+              <td>118</td>
+              <td>
+                Jobs over 8 kB were cut short, because the payload column was
+                <code>varchar(8192)</code>
+              </td>
+              <td>The column is <code>jsonb</code> (PR #219)</td>
+            </tr>
+            <tr>
+              <td>Tuesday 16:05</td>
+              <td>7</td>
+              <td>
+                A job queued inside a transaction that rolled back reached Redis and not
+                Postgres
+              </td>
+              <td>
+                Redis is written after the commit, so neither store gets the job (PR
+                #222)
+              </td>
+            </tr>
+            <tr>
+              <td>Wednesday</td>
+              <td>0</td>
+              <td>None</td>
+              <td>None needed</td>
+            </tr>
+          </tbody>
+        </table>
+        <p id="shadow-switch">
+          Shadow writes stay on until Redis goes. They are what makes going back quick:
+          setting <code>QUEUE_READ=redis</code> for one queue sends its workers back to
+          Redis within a minute, with nothing to copy.
+        </p>
+        <details id="shadow-log">
+          <summary>The checker's log for Tuesday and Wednesday</summary>
+          <pre>
+Tue 09:35 compared 5,912 jobs   0 differ
+Tue 09:40 compared 6,204 jobs 118 differ  payload shorter in pg (labels)
+Tue 09:45 compared 6,131 jobs 121 differ  payload shorter in pg (labels)
+Tue 10:20 deployed PR #219
+Tue 10:25 compared 6,077 jobs   0 differ
+Tue 16:05 compared 7,340 jobs   7 differ  missing in pg (webhooks)
+Tue 16:10 compared 7,298 jobs   4 differ  missing in pg (webhooks)
+Tue 17:30 deployed PR #222
+Tue 17:35 compared 6,981 jobs   0 differ
+Wed 00:00 compared 1,204 jobs   0 differ
+Wed 06:00 compared 3,877 jobs   0 differ
+Wed 12:00 compared 7,415 jobs   0 differ
+Wed 18:00 compared 7,022 jobs   0 differ
+Wed 23:55 compared 1,350 jobs   0 differ</pre
+          >
+          <p>
+            The jobs that differed on Tuesday morning were all labels with a customs form
+            attached, which are the only jobs above 8 kB. Nobody at the depot saw a wrong
+            label, because Redis was still running the jobs.
+          </p>
+        </details>
+      </section>
+
+      <section id="finished">
+        <h2>Finished</h2>
+
+        <details id="step-1">
+          <summary>#1 Audit of what uses Redis (Monday)</summary>
+          <p>
+            The audit read every call to the Redis client in the three services and then
+            watched the live server for an hour to catch keys no code search would find.
+            It found eleven kinds of key. Nine belong to the queue and go with it. Two
+            don't.
+          </p>
+          <table id="audit-table">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>What it holds</th>
+                <th>Used by</th>
+                <th>Goes with the queue</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>q:notifications</code></td>
+                <td>Waiting notification jobs</td>
+                <td>api, worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>q:webhooks</code></td>
+                <td>Waiting webhook jobs</td>
+                <td>api, worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>q:labels</code></td>
+                <td>Waiting label jobs</td>
+                <td>depot, worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>q:*:running</code></td>
+                <td>Jobs a worker holds</td>
+                <td>worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>q:*:failed</code></td>
+                <td>The last 1,000 failures</td>
+                <td>worker, admin page</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>job:{id}</code></td>
+                <td>A job's payload</td>
+                <td>api, depot, worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>lock:sweep</code></td>
+                <td>Which worker sweeps stuck jobs</td>
+                <td>worker</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>stats:minute</code></td>
+                <td>Jobs per minute for the graph</td>
+                <td>worker, admin page</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><code>seen:{hash}</code></td>
+                <td>Jobs queued twice in ten minutes</td>
+                <td>api</td>
+                <td>Yes</td>
+              </tr>
+              <tr id="audit-rate">
+                <td><code>rl:{client}</code></td>
+                <td>Each shop's request count for the rate limit</td>
+                <td>api</td>
+                <td>No</td>
+              </tr>
+              <tr id="audit-geo">
+                <td><code>geo:{postcode}</code></td>
+                <td>Postcodes already looked up, kept for 30 days</td>
+                <td>depot route planner</td>
+                <td>No</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            The hour on the live server added <code>lock:sweep</code> and
+            <code>geo:{postcode}</code> to what the code search found. The route planner
+            builds its key name from a setting, so the search for key names missed it.
+          </p>
+          <p>
+            Redis holds 212 MB at its busiest, of which 180 MB is job payloads. The
+            payloads explain why it has twice run out of memory during the December
+            peak: a slow hour leaves them queued, and nothing limits how many wait.
+          </p>
+        </details>
+
+        <details id="step-2">
+          <summary>#2 The jobs table and its claim query (Monday)</summary>
+          <p>
+            One table holds every queue. A worker claims a job by locking the oldest row
+            that is ready and that nobody else has locked, so two workers never wait for
+            each other (PR #211).
+          </p>
+          <pre><code class="language-sql">WITH next AS (
+  SELECT id FROM jobs
+  WHERE queue = $1 AND run_at &lt;= now() AND lease_until &lt; now()
+  ORDER BY run_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+UPDATE jobs SET lease_until = now() + $2, tries = tries + 1
+FROM next WHERE jobs.id = next.id
+RETURNING jobs.*;</code></pre>
+          <p>
+            The index is on <code>(queue, run_at)</code> for unfinished rows only. With
+            two million finished rows in the table, a claim reads four index pages and
+            takes 0.3 ms.
+          </p>
+          <p id="lease-rule">
+            A worker holds a job on a lease, and a job whose lease runs out goes to
+            another worker. The lease is one minute for notifications and webhooks. For
+            labels it is 20 minutes, because a label run for a full van takes up to 14,
+            and a shorter lease would print the same labels twice.
+          </p>
+          <h3>What else was tried</h3>
+          <ul>
+            <li>
+              Advisory locks claimed jobs as quickly, but a worker that lost its
+              connection kept its lock until the server noticed, up to two hours later.
+            </li>
+            <li>
+              <code>LISTEN</code> and <code>NOTIFY</code> woke workers sooner, by about
+              200 ms. The connection pooler doesn't pass notifications on, so workers
+              ask every half second instead.
+            </li>
+            <li>
+              A table per queue made the label queue's long leases simpler and every
+              report a union of three tables.
+            </li>
+          </ul>
+        </details>
+
+        <details id="step-3">
+          <summary>#3 Load test: 4,100 jobs a minute (Tuesday)</summary>
+          <p id="load-result">
+            The table keeps up with 4,100 jobs a minute for three hours with vacuum
+            running. The busiest minute in the last year held 2,600. More than 32
+            workers adds waiting and no speed.
+          </p>
+          <table id="load-table">
+            <thead>
+              <tr>
+                <th>Workers</th>
+                <th>Jobs a minute</th>
+                <th>Slowest 5% of claims</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>8</td>
+                <td>1,350</td>
+                <td>6 ms</td>
+              </tr>
+              <tr>
+                <td>16</td>
+                <td>2,640</td>
+                <td>8 ms</td>
+              </tr>
+              <tr>
+                <td>32</td>
+                <td>4,100</td>
+                <td>21 ms</td>
+              </tr>
+              <tr>
+                <td>48</td>
+                <td>4,150</td>
+                <td>64 ms</td>
+              </tr>
+            </tbody>
+          </table>
+          <h3>The two earlier rounds</h3>
+          <p>
+            Round one reached 9,800 jobs a minute, which was wrong. The test database had
+            <code>fsync</code> off, left over from the import benchmark in the spring, so
+            it never waited for the disk. That round is discarded.
+          </p>
+          <p>
+            Round two started at 4,000 and fell to 1,900 after forty minutes. Every
+            finished job leaves a dead row, and vacuum ran too rarely to clear them, so
+            each claim stepped over thousands. Setting
+            <code>autovacuum_vacuum_scale_factor</code> to 0.01 on this one table keeps
+            the dead rows under 40,000, and round three held steady.
+          </p>
+          <details>
+            <summary>Round two, minute by minute</summary>
+            <pre>
+min  0  4,010 jobs/min  dead rows      1,200
+min  5  3,980 jobs/min  dead rows     21,400
+min 10  3,720 jobs/min  dead rows     40,900
+min 15  3,310 jobs/min  dead rows     59,700
+min 20  2,890 jobs/min  dead rows     77,100
+min 25  2,560 jobs/min  dead rows     92,300
+min 30  2,240 jobs/min  dead rows    105,800
+min 35  2,050 jobs/min  dead rows    117,600
+min 40  1,900 jobs/min  dead rows    128,200</pre
+            >
+          </details>
+        </details>
+
+        <lf-group id="store-q" label="What should hold the queue?">
+          <h3 id="store-h">What should hold the queue? You chose a plain table</h3>
+          <lf-options id="store" settled>
+            <lf-option id="store-table" label="A plain table" recommended>
+              <strong>A plain table</strong>
+              <p>Our own table and a claim query of nine lines, in the database we run.</p>
+            </lf-option>
+            <lf-option id="store-pgmq" label="The pgmq extension">
+              <strong>The pgmq extension</strong>
+              <p>
+                Queue functions already written, and an extension our host has to install
+                and upgrade.
+              </p>
+            </lf-option>
+            <lf-option id="store-sqs" label="Amazon SQS">
+              <strong>Amazon SQS</strong>
+              <p>No queue to run, and a job can no longer be queued in a transaction.</p>
+            </lf-option>
+          </lf-options>
+          <details id="store-why">
+            <summary>The question as it was put to you, and the case for each</summary>
+            <p>
+              parceld queues a job in the same step that saves a parcel. Today the save
+              goes to Postgres and the job goes to Redis, so a crash between the two
+              leaves a parcel nobody is told about. That happened 31 times in November,
+              and each was found by a customer asking.
+            </p>
+            <p>
+              A table in the same database closes that gap, since the parcel and its job
+              are saved together or not at all. So does the extension. SQS doesn't, and
+              would need a second table of jobs waiting to be sent.
+            </p>
+            <p>
+              The extension saves writing the claim query, which is nine lines, and the
+              sweep for stuck jobs, which is one <code>WHERE</code> clause. Against that,
+              our host installs extensions on request and upgrades them on its own
+              schedule, and version 1.4 changed the table's layout.
+            </p>
+            <p>
+              On cost, SQS would come to about $40 a month at our volume. The table adds
+              roughly 3% to the database's load at the busiest hour, by the load test.
+            </p>
+          </details>
+        </lf-group>
+
+        <lf-group id="keep-q" label="How long should finished jobs stay?">
+          <h3 id="keep-h">How long should finished jobs stay? You chose seven days</h3>
+          <lf-options id="keep" settled>
+            <lf-option id="keep-none" label="Not at all">
+              <strong>Not at all</strong>
+              <p>The smallest table, and no way to say whether a job ran.</p>
+            </lf-option>
+            <lf-option id="keep-seven" label="Seven days" recommended>
+              <strong>Seven days</strong>
+              <p>Covers a support question about last week, at about 9 GB.</p>
+            </lf-option>
+            <lf-option id="keep-ninety" label="Ninety days">
+              <strong>Ninety days</strong>
+              <p>Covers a billing dispute, at about 115 GB.</p>
+            </lf-option>
+          </lf-options>
+          <details id="keep-why">
+            <summary>What each length costs, and how support uses old jobs</summary>
+            <p>
+              Support looked up an old job 64 times in November. In 58 of them the parcel
+              was less than a week old, in 5 it was between one and four weeks, and in one
+              it was older. The six older ones were answered from the carrier's own record.
+            </p>
+            <p>
+              A finished job takes about 0.35 kB once its payload is removed and 1.6 kB
+              with it. The figures on the options keep the payload, since support reads the
+              address from it.
+            </p>
+            <p>
+              A nightly job deletes rows past seven days, in batches of 5,000 so it never
+              holds a lock for long. It has run twice and removed nothing yet, because the
+              table is four days old.
+            </p>
+          </details>
+        </lf-group>
+      </section>
+    </main>
+  </body>
+</html>

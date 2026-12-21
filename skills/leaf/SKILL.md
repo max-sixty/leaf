@@ -69,9 +69,8 @@ recorded as the user's, so press it on a copy: the same packages and files in an
 directory, started with `--lifetime persistent`.
 
 When your turn ends, Leaf reads the page as drawn at every width, and wakes you if something
-on it fails. `leaf page check <page> --render` does that while you wait, and saves screens.
-It is slow, so keep it for a page that must be right before anyone opens it, as one you
-publish must.
+on it fails. `leaf page check <page> --render` does that while you wait and saves pictures at
+those widths and in the dark. It is slow, so keep it for when you need those.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Input on the page wakes you, so there is nothing to wait for. Where your harness shows

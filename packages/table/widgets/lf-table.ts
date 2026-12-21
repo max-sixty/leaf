@@ -315,17 +315,16 @@ const available = (state: WidgetState | undefined, verb: "answer" | "done") => {
   return Boolean(held?.available || (held && "undoable" in held && held.undoable));
 };
 
-// Gives the row `answer`, or, where that is the answer the user gave it, takes theirs off
-// it again, which leaves it as the agent proposed.
+// Gives the row `answer`. An answer the user already gave it stands, so a second press or
+// key never undoes the first; Undo does that.
 const rule = (props: TableProps, id: string, answer: string) => {
   const row = [...read(props).rows.values()].find((each) => each.id === id);
-  if (!row || !available(props.state, "answer")) return [];
-  const next = row.ruling === answer ? "" : answer;
+  if (!row || row.ruling === answer || !available(props.state, "answer")) return [];
   return [
     RecordAction.make({
       verb: "answer",
-      detail: { row: id, answer: next },
-      says: next ? `${next}: ${row.name}` : `No answer: ${row.name}`,
+      detail: { row: id, answer },
+      says: `${answer}: ${row.name}`,
     }).pipe(Command.asNoop),
   ];
 };

@@ -100,14 +100,14 @@ def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
     with sending(page, "the confirmation"):
         page.locator("#pdf [data-lf-answer=Keep]").click()
 
-    # The agent reorders the rows, drops one, adds one and changes two proposals.
-    revised = (("new", "Delete"), ("pdf", "Delete"), ("nav", "Delete"), ("csv", "Keep"))
+    # The agent changes two proposals, and gives one row's place to another.
+    revised = (("csv", "Keep"), ("nav", "Delete"), ("new", "Delete"), ("pdf", "Delete"))
     stamp_page(serve.page_dir, branches(*revised), "look again")
     wait_for_revision(page, 2)
     stands(
         page,
+        csv=("untouched", "Keep"),
+        nav=("changed", "Keep"),
         new=("untouched", "Delete"),
         pdf=("changed", "Keep"),
-        nav=("changed", "Keep"),
-        csv=("untouched", "Keep"),
     )

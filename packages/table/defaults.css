@@ -170,6 +170,9 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
     display: block;
     min-inline-size: 0;
   }
+  lf-table > table > tbody > tr > :first-child {
+    font-weight: 600;
+  }
   lf-table > table > thead {
     display: none;
   }
@@ -186,12 +189,12 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
     display: inline;
     white-space: normal;
     &::before {
-      content: " \00b7  " attr(data-lf-column) " ";
+      content: " \00b7  " attr(data-lf-column) "\00a0";
       color: var(--lf-muted);
       font: var(--lf-font-small);
     }
     &:nth-child(2)::before {
-      content: attr(data-lf-column) " ";
+      content: attr(data-lf-column) "\00a0";
     }
     &:empty::before {
       content: none;
@@ -206,6 +209,7 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
     margin-block-start: var(--lf-sp-1);
     margin-inline-end: var(--lf-sp-2);
     padding: 0 var(--lf-sp-2) 0 0;
+    border: 0;
     border-radius: var(--lf-r);
   }
   /* A row with no marks, as a group's heading, needs no room for them. */

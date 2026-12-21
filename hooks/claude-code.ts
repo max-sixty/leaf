@@ -1,5 +1,5 @@
 /**
- * Leaf's Claude Code hooks module: the runner of Leaf's hooks (`hook`), the band above
+ * Leaf's Claude Code hooks module: the band above
  * the prompt that shows the session's pages, the drawing of Leaf's own rows in the
  * conversation, the limit on how long a foreground command holds the turn while the
  * session holds a page (`limitSteps`), and the runner of the model calls Leaf asks
@@ -14,33 +14,27 @@
  * the main thread is running (`running`), the main thread's last request
  * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
  * (`spawnFork`). A subagent the session spawns runs these hooks too, naming itself
- * (`agentId`), and they leave its calls and turns alone, but for Leaf's hook before a
- * `leaf` command and starting the pages follower after it, as any session's do, and
- * for the end of a spawn fork the module started.
+ * (`agentId`), and they leave its calls and turns alone, but for starting the pages
+ * follower after a `leaf` command, as any session's do, and for the end of a spawn
+ * fork the module started.
  *
- * The module runs `leaf hook` with each payload Leaf's delivery reads, where a
- * command hook would otherwise run it: at a prompt, a tool batch, a Stop and the start
- * after a compaction, with `--if-claimed`, handing the turn the context Leaf prints
- * beside what the hooks beneath add (`delivered`); before each `leaf` command, the
- * PreToolUse hook, which opens the turn the command's claim joins; and as the session
- * ends, `leaf session-end`. Claude Code records and reads a module's context as it
- * does a command hook's, and a Stop's context continues the turn (measured at
- * 2.1.335). Running them here lets one owner see every launch fail, so a broken
- * launcher is reported once rather than after every prompt, tool batch and stop.
+ * The module delivers nothing: `hooks.json`'s command hooks carry the user's input,
+ * whether or not Claude Code runs this module. On a machine with managed settings,
+ * and for a Team or Enterprise login, Claude Code's own `cc-plugin-sec-default` sends
+ * every `classic.*` event past the plugins a person installed, so a hook here on
+ * `classic.Stop`, or on `session.compact` or another event its README lists
+ * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default), never runs
+ * for those users, though it works for everyone else; the events registered below do
+ * run there. An organization can also refuse the module whole (`allowManagedModsOnly`),
+ * which costs its users the band and the forks alone.
+ *
  * Every process the module starts runs in the root of its copy of Leaf rather than
  * in the session's directory, where Claude Code would start it. The agent can remove
  * that directory under the session, as merging a worktree from inside it does, and a
- * process started there fails as if its launcher were missing, which would pause
- * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
- * The first hook or pages follower that fails (`hook` says how) pauses every launch
- * the module makes, until the user retries with `/reload-plugins`, which raises
- * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
- * or the session ends: its diagnostic goes to the transcript (`pause`) and the
- * band says Leaf paused. A report of an instruction that fails is that
- * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
- * command still runs. The background watch registered beneath runs only on a
- * payload a running module marked (`leaf_module`), since without one nothing would
- * deliver what it wakes for (`background-watch.py`).
+ * process started there fails as if its launcher were missing.
+ * Where the pages follower fails, the band says why until one works, and each turn's
+ * start and end tries again (`follow`). A report of an instruction that fails is that
+ * instruction's own failure (`instructions.py`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -73,9 +67,10 @@
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
  * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
- * registrations keep the watch between turns, the one launch Claude Code makes itself.
+ * registrations keep the watch between turns.
  * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
- * broken launcher fails the module's own hooks at the same events, which pause Leaf.
+ * broken launcher fails the command hooks at the same events, which say so
+ * (`scripts/claude-hook`).
  * A watch here would wake with a prompt, which
  * Claude Code drops from an Escape until the user next types, so every wake after
  * an Escape would become a cross-session nudge (measured at 2.1.307 with the
@@ -187,11 +182,8 @@
  * its npm package, so hooks/tsconfig.json type-checks only Pi and its watch owner.
  * `pnpm run check:hooks` also runs `claude plugin validate` from the Claude Code
  * that `package.json` pins, which fails where Claude Code would refuse to load this
- * module, as it refuses a `$.env.get` whose name isn't a string literal. A refused
- * module leaves the session with none of Leaf but the background watch, and Claude
- * Code reports the refusal only in its debug log. The maintainer chose that over
- * command hooks that deliver without the module, whose shell needed a gate of its
- * own to pause.
+ * module, as it refuses a `$.env.get` whose name isn't a string literal, and reports
+ * the refusal only in its debug log.
  */
 
 import type {
@@ -291,10 +283,11 @@ let turning = false;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
-// Whether a launch's failure has paused the module's launches, and how many times a
-// reload or the session's end has started them over, which dates each launch's result.
-let paused = false;
-let generation = 0;
+// The last line of the pages follower's error where the last one failed, which the band
+// shows until one works; and how many times the session has ended, which dates each
+// instruction's result.
+let failing: string | undefined;
+let endings = 0;
 
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
@@ -331,104 +324,20 @@ function stopFollower() {
   return current?.stop();
 }
 
-/** Pause the module's launches, after one that failed with `diagnostic`, until the
- * user retries with /reload-plugins. The diagnostic goes to the transcript, as a dim
- * row the model doesn't read. Claude Code writes its debug log only under `claude
- * --debug`, and the user needs the error to tell whether a retry can clear it. */
-function pause($: EngineInterface, diagnostic: string) {
-  if (paused) return;
-  paused = true;
-  $.ui.log(diagnostic);
-  void stopFollower();
+/** Have the band say that the pages follower failed with `error`, whose last line is
+ * the error itself where it is a traceback. The transcript gets nothing: a launcher
+ * that can't start fails the session's command hooks too, which say so there
+ * (`scripts/claude-hook`). */
+function failed($: EngineInterface, error: string) {
+  $.ui.log(`Leaf: the pages follower failed: ${error}`, { to: "debug" });
+  failing = error.trim().split("\n").at(-1);
   show($, []);
 }
 
-/** The diagnostic of a launch that exited with `code`, ending in its `stderr`. A
- * traceback ends with its error, and the terminal draws only the first 2000
- * characters of a transcript row, so a stderr of several lines is led by its last
- * line. */
+/** The diagnostic of a launch that exited with `code`, ending in its `stderr`. */
 function exited(code: number | null, stderr: string) {
   const text = stderr.trim();
-  if (!text) return `exited with code ${code}`;
-  const last = text.slice(text.lastIndexOf("\n") + 1);
-  return `exited with code ${code}: ${last === text ? text : `${last}\n${text}`}`;
-}
-
-// How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_S` in
-// `harnesses/base.py`, which a test holds this to), and `leaf session-end`'s, within
-// the short bound Claude Code gives the session's end.
-const HOOK_TIMEOUT_MS = 20_000;
-const SESSION_END_TIMEOUT_MS = 3_000;
-
-/** Run `leaf` with `args` on the hook payload `payload`, as Claude Code runs a command
- * hook, and the contexts its output hands the turn (`Harness.hook_context`). A launch
- * that can't start, exits with an error or prints what isn't a hook's output pauses
- * the module's launches. One that runs out of `timeoutMs`, as on a loaded machine, or
- * that the event's hooks were cancelled under (`signal`), as Escape cancels a
- * prompt's, misses its event alone, and the next event's hook tries again; Leaf's
- * ack finds that its context never entered (`delivery.confirm_entered`). */
-async function hook(
-  $: EngineInterface,
-  args: string[],
-  payload: { hook_event_name: string; [field: string]: unknown },
-  signal: AbortSignal | undefined,
-  timeoutMs = HOOK_TIMEOUT_MS,
-): Promise<string[]> {
-  if (paused) return [];
-  const attempt = generation;
-  const named = `Leaf's ${payload.hook_event_name} hook`;
-  const started = await $.clock.now();
-  const failed = async (diagnostic: string) => {
-    if (attempt !== generation) return;
-    if (signal?.aborted)
-      $.ui.log(`${named} was cancelled: ${diagnostic}`, { to: "debug" });
-    else if ((await $.clock.now()) - started >= timeoutMs)
-      $.ui.log(`${named} ran out of its ${timeoutMs} ms: ${diagnostic}`, {
-        to: "debug",
-      });
-    else pause($, `${named} ${diagnostic}`);
-  };
-  try {
-    const ran = await $.process.run([launcher($), ...args], {
-      cwd: $.plugin.root,
-      env: environment(await sessionOf($)),
-      stdin: JSON.stringify(payload),
-      timeoutMs,
-    });
-    if (ran.exitCode !== 0) {
-      await failed(exited(ran.exitCode, ran.stderr));
-      return [];
-    }
-    if (attempt !== generation) return [];
-    const printed = ran.stdout.trim();
-    const context =
-      printed && JSON.parse(printed).hookSpecificOutput?.additionalContext;
-    return context ? [context] : [];
-  } catch (error) {
-    await failed(`failed: ${error}`);
-    return [];
-  }
-}
-
-/** Run Leaf's hook for the classic event `e`, as Claude Code runs the command hooks
- * of one event, beside the hooks beneath, and hand the turn the context of each. */
-async function delivered<
-  E extends { hook_event_name: string },
-  R extends { additionalContext?: string[] },
->(
-  $: EngineInterface,
-  e: E,
-  next: ((e: E) => Promise<R>) & { signal?: AbortSignal },
-): Promise<R> {
-  const [context, beneath] = await Promise.all([
-    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], e, next.signal),
-    next(paused ? e : { ...e, leaf_module: true }),
-  ]);
-  if (context.length === 0) return beneath;
-  return {
-    ...beneath,
-    additionalContext: [...(beneath.additionalContext ?? []), ...context],
-  };
+  return `exited with code ${code}${text ? `: ${text}` : ""}`;
 }
 
 // The command that opens its first argument in this machine's browser.
@@ -530,7 +439,6 @@ function rename($: EngineInterface) {
 
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
-  if (paused) return;
   if (following) {
     followAgain = true;
     return;
@@ -553,7 +461,7 @@ function follow($: EngineInterface, session: string) {
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
   } catch (error) {
-    pause($, `Leaf: the pages follower could not start: ${error}`);
+    failed($, String(error));
     return;
   }
   const current = { stop: () => stream.return(undefined as never) };
@@ -564,6 +472,7 @@ function follow($: EngineInterface, session: string) {
     // Whether it ended to be started again from its tree as that tree now stands,
     // which it says by EX_TEMPFAIL, 75 in sysexits.h (`hooks.cmd_pages`).
     let renewed = false;
+    let error: string | undefined;
     try {
       for await (const chunk of stream) {
         if (chunk.stream === "stderr") {
@@ -575,6 +484,7 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
+        failing = undefined;
         wanted = listed.title;
         if (wanted === undefined) named = undefined;
         if (!turning) rename($);
@@ -583,25 +493,29 @@ function follow($: EngineInterface, session: string) {
       }
       const result = await stream.result;
       renewed = result.code === 75;
-      if (result.code !== 0 && !renewed && following === current) {
-        const diagnostic = `Leaf: the pages follower ${exited(result.code, stderr)}`;
+      if (result.code !== 0 && !renewed) {
+        const diagnostic = exited(result.code, stderr);
         // A wrapper can relay cancellation as 128 + HUP, INT, KILL or TERM.
         if (
           result.signal ||
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
-          $.ui.log(diagnostic, { to: "debug" });
-        else pause($, diagnostic);
+          $.ui.log(`Leaf: the pages follower ${diagnostic}`, { to: "debug" });
+        else error = diagnostic;
       }
-    } catch (error) {
-      if (following === current) pause($, `Leaf: the pages follower failed: ${error}`);
+    } catch (thrown) {
+      error = String(thrown);
     } finally {
       // It exits once the session holds no page, or never starts in one holding none,
       // and to be started again under a Leaf that moved on.
       if (following === current) {
         following = undefined;
-        if (followAgain || renewed) follow($, session);
-        else show($, [], since);
+        if (error !== undefined) failed($, error);
+        else {
+          failing = undefined;
+          if (followAgain || renewed) follow($, session);
+          else show($, [], since);
+        }
       }
     }
   })();
@@ -616,8 +530,6 @@ async function tellLeaf(
   session: string,
   payload: Record<string, unknown>,
 ): Promise<Answer> {
-  if (paused) return;
-  const attempt = generation;
   const ran = await $.process.run(
     [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
@@ -632,7 +544,6 @@ async function tellLeaf(
       timeoutMs: 60_000,
     },
   );
-  if (attempt !== generation || paused) return;
   if (ran.exitCode !== 0) throw new Error(exited(ran.exitCode, ran.stderr));
   const printed = ran.stdout.trim();
   return printed ? JSON.parse(printed) : undefined;
@@ -669,14 +580,14 @@ async function runInstruction(
   instruction: Instruction,
 ) {
   const { id, do: kind, basis } = instruction;
-  const attempt = generation;
+  const during = endings;
   let result: Record<string, unknown>;
   try {
     result = await perform($, instruction);
   } catch (error) {
     result = { failed: String(error) };
   }
-  if (attempt !== generation || paused) return;
+  if (during !== endings) return;
   let answer: Answer;
   try {
     answer = await tellLeaf($, session, { done: id, do: kind, basis, ...result });
@@ -691,6 +602,7 @@ async function runInstruction(
     }).catch(() => undefined);
     return;
   }
+  if (during !== endings) return;
   if (answer?.log) $.ui.log(`Leaf: ${answer.log}`, { to: "debug" });
   await carry($, session, answer?.do);
 }
@@ -924,34 +836,6 @@ async function spawnFork(
 export const register: Register = (on, options) => {
   onMeInTitle = options.on_me_in_title === true;
 
-  on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
-    if (!paused) return next(e);
-    generation++;
-    begun.clear();
-    paused = false;
-    const result = await next(e);
-    $.ui.invalidate("ui.render");
-    follow($, await sessionOf($));
-    return result;
-  });
-
-  on("classic.UserPromptSubmit", ($, e, next) => delivered($, e, next));
-  on("classic.PostToolBatch", ($, e, next) => delivered($, e, next));
-  on("classic.Stop", ($, e, next) => delivered($, e, next));
-  // Only after a compaction: a resumed session's first reply waits on its start
-  // hooks, and Leaf has nothing to add at any other start (`hooks.reload_skill`).
-  on("classic.SessionStart", ($, e, next) =>
-    e.source === "compact" ? delivered($, e, next) : next(e),
-  );
-  on("classic.SessionEnd", async ($, e, next) => {
-    named = wanted = undefined;
-    const [, ended] = await Promise.all([
-      hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
-      next(e),
-    ]);
-    return ended;
-  });
-
   on("session.start", async ($, e, next) => {
     const started = await next(e);
     const session = await sessionOf($);
@@ -967,21 +851,11 @@ export const register: Register = (on, options) => {
       command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
     },
     async ($, e, next) => {
-      // Leaf's PreToolUse hook, before the command: where the session holds no page,
-      // it opens the turn a claim the command makes joins (`hooks.py`).
-      const info = await $.session.info();
-      const payload = {
-        hook_event_name: "PreToolUse",
-        session_id: await sessionOf($),
-        transcript_path: info.transcriptPath,
-        ...(info.promptId === undefined ? {} : { prompt_id: info.promptId }),
-      };
-      await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       const result = await next(e);
       // The command may have taken a page on, so the limit holds from the next call,
       // until a listing the follower takes after it shows none.
       leafCommands += 1;
-      if (!paused) await limitSteps($, true);
+      await limitSteps($, true);
       // A gate on the tool's own call: nothing after its result may fail it.
       void sessionOf($).then((session) => follow($, session));
       return result;
@@ -1065,13 +939,18 @@ export const register: Register = (on, options) => {
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const beneath = await next(e);
-    if ((!paused && leaves.length === 0) || e.props.hasSurvey) return beneath;
+    if ((failing === undefined && leaves.length === 0) || e.props.hasSurvey)
+      return beneath;
     const { Box, Text, Link, Markdown, Button } = $.ui.resolve(e);
-    if (paused)
+    if (failing !== undefined)
       return h(
         Box,
         { flexDirection: "column" },
-        h(Text, { color: "warning" }, "Leaf paused · Run /reload-plugins to retry."),
+        h(
+          Text,
+          { color: "warning", wrap: "truncate-end" },
+          `Leaf isn't running, and tries again at your next prompt: ${failing}`,
+        ),
         beneath,
       ) as RenderElement;
     if (e.surface === "terminal") remote ??= Boolean(await $.env.get("SSH_CONNECTION"));
@@ -1184,9 +1063,9 @@ export const register: Register = (on, options) => {
   });
 
   on("session.end", async ($, e, next) => {
-    generation++;
+    endings++;
     begun.clear();
-    paused = false;
+    named = wanted = failing = undefined;
     show($, []);
     await stopFollower();
     return next(e);

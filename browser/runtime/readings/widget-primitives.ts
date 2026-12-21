@@ -152,7 +152,7 @@ const HostReport = Schema.Union([
   Schema.Struct({ keyScope: Schema.String }),
   Schema.Struct({ failure: FailureBeside }),
 ]);
-export type HostReport = typeof HostReport.Type;
+type HostReport = typeof HostReport.Type;
 
 const ResolvedHostReport = Schema.Struct({
   // The key scopes Leaf names on the widget's element, space-separated.

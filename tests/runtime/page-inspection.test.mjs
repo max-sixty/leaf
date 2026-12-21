@@ -263,7 +263,6 @@ test("an opening reads its revision's source, its whole copy held until it is dr
     s.expect(Locator.text("Page CSS only.")).toExist();
     s.expect(HtmlLocator.role("region", { name: "Authored JavaScript" })).toExist();
     assert.equal(report(s).css.coverage[0], "Page CSS only.");
-    assert.equal(report(s).source_pending, false);
     copies(s);
   });
 });

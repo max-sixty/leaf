@@ -1018,7 +1018,6 @@ const SourceView = (
                   }),
                   current_view: view,
                   source_unavailable: failure,
-                  source_pending: loading,
                 },
                 null,
                 2,

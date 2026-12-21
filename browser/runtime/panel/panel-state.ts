@@ -315,7 +315,6 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
 }
 
 export interface PanelDispatchResult {
-  readonly prev: PanelUiState;
   readonly next: PanelUiState;
   readonly changed: boolean;
 }
@@ -456,7 +455,7 @@ export function createPanelStore(
   const dispatch = (action: PanelAction): PanelDispatchResult => {
     const prev = peek();
     const next = reducePanel(prev, action);
-    if (next === prev) return { prev, next, changed: false };
+    if (next === prev) return { next, changed: false };
     const thread = prev.trail.at(-1)?.thread ?? null;
     const dropped = thread !== null && next.trail.at(-1)?.thread !== thread;
     const before = acted.peek();
@@ -473,7 +472,7 @@ export function createPanelStore(
       if (thread && dropped) letGo(thread);
       acted.set({ ...next, trail, under: dropped ? null : prev.under, left });
     });
-    return { prev, next: peek(), changed: true };
+    return { next: peek(), changed: true };
   };
   const arrive = (
     thread: string,

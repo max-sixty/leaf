@@ -1265,8 +1265,6 @@ export function resolveAnchor(
       return {
         ...resolvedElement({ element: datum }),
         datumElement: datum,
-        exact: true,
-        status: "exact",
       };
     // A passage across data is found in the words from the datum it starts in to this
     // one, the last. While its widget hasn't drawn its first datum, as in a file the
@@ -1298,8 +1296,6 @@ export function resolveAnchor(
             whole: Boolean(block),
           }),
           datumElement: datum,
-          exact: true,
-          status: "exact",
         }
       : {
           ...resolvedElement({ element: datum }),

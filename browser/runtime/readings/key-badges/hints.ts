@@ -687,7 +687,7 @@ export type HintSessionOptions<C extends { code: string }> = {
 };
 /** The commands of a map's walk (`hintWalkRows`), each named under `id`, and the words of
  *  the one that takes the member the walk stands on. */
-export type HintWalk = { id: string; choose: { title: string; description?: string } };
+type HintWalk = { id: string; choose: { title: string; description?: string } };
 /** The live region and notices, which a vocabulary's Command hands each step it runs. */
 type Say = NotificationsService;
 
@@ -695,7 +695,7 @@ type Say = NotificationsService;
  *  keeps from one paint to the next (`key`), the target it names and where it asks to
  *  stand (`at`, `target`, `placement`), and whether it shows: the narrowing keeps it and
  *  the character routes show it, or the walk stands on it. */
-export type HintChip = HintChipProps & {
+type HintChip = HintChipProps & {
   element: Element;
   at: { left: number; top: number };
   target: HintBox;
@@ -729,7 +729,7 @@ type Taken = { code: string; native: boolean; left: number; top: number };
 /** What a map's layer seats (`hintChips`): every member's chip in map order, whether the
  *  page is moving, the boxes the chrome covered when the scene was measured at rest, and
  *  the chip taken as the map ended (`Taken`). */
-export type HintChips = {
+type HintChips = {
   chips: readonly HintChip[];
   moving: boolean;
   barriers: readonly HintBarrier[];
@@ -984,7 +984,7 @@ export function hintState<C extends { code: string }>(walk: HintWalk) {
     }),
   };
 }
-export type HintState<C extends { code: string }> = ReturnType<typeof hintState<C>>;
+type HintState<C extends { code: string }> = ReturnType<typeof hintState<C>>;
 
 // The scene a vocabulary reads has changed meaning, as the character routes its chips
 // may show have: the letters typed and the walk start over, and the scene is read

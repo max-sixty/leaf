@@ -23,8 +23,8 @@ const baseProps = (overrides = {}) => ({
   offers: false,
   asks: false,
   corner: false,
-  resolved: false,
   head: null,
+  thread: null,
   joinedNotice: null,
   stage: null,
   controls: null,
@@ -59,8 +59,6 @@ const menu = (keys, query = "", searching = true) =>
     stage: {
       openingKey: "menu",
       route: "menu",
-      threadId: null,
-      rises: false,
       body: {
         kind: "menu",
         props: menuOf(keys.map((key) => menuControl(key))),
@@ -174,8 +172,6 @@ const versions = () =>
     stage: {
       openingKey: "versions",
       route: "versions",
-      threadId: null,
-      rises: false,
       body: {
         kind: "versions",
         props: versionsReading(

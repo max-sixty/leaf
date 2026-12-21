@@ -38,8 +38,7 @@ import {
   Resolution,
   nextUnreadView,
   headNewsView,
-  ThreadHead,
-} from "../records/thread/thread-head.js";
+  } from "../records/thread/thread-head.js";
 import {
   Command,
   Component,
@@ -83,7 +82,6 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { InlineSchema } from "../lib/inline.js";
 import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -168,36 +166,6 @@ const JoinedNoticeProps = Schema.Struct({
 });
 
 
-const ThreadHeadingWords = Schema.Struct({
-  pending: Schema.Boolean,
-  name: InlineSchema,
-  titled: Schema.Boolean,
-});
-
-const OnPageControl = Schema.Struct({
-  inMessage: Schema.Boolean,
-  // What the press changes besides where the thread shows.
-  says: Schema.NullOr(Schema.String),
-});
-
-const PanelHeadProps = Schema.Struct({
-  threadHead: Schema.NullOr(ThreadHead),
-  threadId: Schema.NullOr(Schema.String),
-  // The question the user in the thread is in (records/thread/thread-keys.ts,
-  // `threadQuestion`).
-  question: Schema.NullOr(Schema.String),
-  backLabel: Schema.NullOr(Schema.String),
-  title: Schema.String,
-  threadHeading: Schema.NullOr(ThreadHeadingWords),
-  quiet: Schema.Boolean,
-  threadKey: Schema.NullOr(Schema.String),
-  onPage: Schema.NullOr(OnPageControl),
-  showClose: Schema.Boolean,
-  closeUnoffered: Schema.Boolean,
-});
-
-
-
 const PanelTabProps = Schema.Struct({
   id: TabId,
   label: Schema.String,
@@ -272,6 +240,8 @@ const PanelPeekProps = Schema.Struct({
 const MountViewSchema = strictRef                                   (
   (value)                                             => typeof value === "function",
 );
+
+
 
 
 
@@ -376,8 +346,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Resolving: { attempt: Schema.String },
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
-  // The open thread's card says this opening offers Next unread.
-  OfferedUnread: {},
   // The stage shows a list the user entered (`PanelStageProps.entry`).
   Entered: {},
   // Threads' list settled at a press of its notice, and draws the rows it held (`keys`);
@@ -524,20 +492,20 @@ const activeSearchKey = (
 // its controls, which both carry the scope's name. An unavailable one stays declared,
 // so `R` on an open thread runs no outer command. Its messages' copy keys are its
 // transcript's, under the second name those places carry (records/thread/thread-keys.ts).
-const threadScope = ({ head, stage, field }                    )                  => {
-  const resolution = head?.threadHead?.resolution ?? null;
-  if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
-  const onPage = head?.onPage && !head.onPage.inMessage;
+const threadScope = ({ thread, field }                    )                  => {
+  if (!thread) return null;
+  const { onPage, controls } = thread;
+  const resolution = controls?.resolution ?? null;
   return {
     scope: PANEL_THREAD_SCOPE,
-    of: stage.threadId,
+    of: thread.id,
     title: "In a thread",
     stands: "around",
     rows: threadRows({
       reply: field?.threadId ? "runs" : "unavailable",
       resolution: { reopen: resolution?.reopen ?? false, drawn: Boolean(resolution) },
-      move: onPage ? "Show on page" : null,
-      news: Boolean(head?.threadHead?.news),
+      move: onPage && !onPage.inMessage ? "Show on page" : null,
+      news: Boolean(controls?.news),
     }),
   };
 };
@@ -1059,10 +1027,23 @@ const viewCloseButton = (h   , unoffered         ) =>
         .on("click", emit(PanelEvents.PressedClose())),
   );
 
-const headView = (h   , head                , expanded         ) => {
-  const hasThreadPresses = head.threadKey !== null;
-  const showAux = hasThreadPresses || head.showClose;
-  const onPage = head.onPage;
+// What each part of the panel standing for the open thread, its view and its head line,
+// wears: the thread's id and the scopes its keys stand in.
+const standsForThread = (thread            ) =>
+  thread && {
+    "data-lf-thread": thread.id,
+    "data-lf-thread-view": "",
+    [KEY_SCOPE]: drawingScopes(PANEL_THREAD_SCOPES, thread.question),
+  };
+const asked = (command        ) => FloatingPanelMessage.AskedOfThread({ command });
+const headView = (
+  h   ,
+  head                ,
+  thread            ,
+  expanded         ,
+  closes         ,
+) => {
+  const { onPage = null, controls = null } = thread ?? {};
   return [
     h.div
       .key("name")
@@ -1082,42 +1063,35 @@ const headView = (h   , head                , expanded         ) => {
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
           .children(
-            head.threadHeading ? viewHeadingNodes(h, head.threadHeading) : [head.title],
+            thread ? viewHeadingNodes(h, thread.heading) : [head.title],
           ),
-        head.threadKey !== null
+        thread
           ? h.span
               .key("facts")
               .class("lf-fp-facts")
               .children(
-                head.threadHead?.news
-                  ? headNewsView(
-                      h,
-                      head.threadHead.news,
-                      FloatingPanelMessage.AskedOfThread({ command: "thread.news" }),
-                      { key: `news:${head.threadKey}` },
-                    )
+                controls?.news
+                  ? headNewsView(h, controls.news, asked("thread.news"), {
+                      key: `news:${thread.key}`,
+                    })
                   : null,
               )
           : null,
       ),
-    showAux
+    thread || closes
       ? h.div
           .key("aux")
-          .class(
-            head.threadKey === null ? "lf-fp-aux" : "lf-fp-aux lf-fp-thread-controls",
-          )
+          .class(thread ? "lf-fp-aux lf-fp-thread-controls" : "lf-fp-aux")
           .children(
-            head.threadKey !== null
+            thread
               ? nextUnreadView(
                   h,
-                  head.threadHead?.unread ?? null,
-                  emit(
-                    PanelEvents.PressedNextUnread({ thread: head.threadKey }),
-                  ),
-                  `unread:${head.threadKey}`,
+                  controls?.unread ?? null,
+                  emit(PanelEvents.PressedNextUnread({ thread: thread.key })),
+                  `unread:${thread.key}`,
                 )
               : null,
-            head.threadKey !== null && onPage !== null
+            onPage
               ? actionPress(
                   h,
                   "symbol",
@@ -1134,7 +1108,7 @@ const headView = (h   , head                , expanded         ) => {
                       .on("click", emit(PanelEvents.PressedShowOnPage())),
                 )
               : null,
-            head.threadKey !== null
+            thread
               ? actionPress(
                   h,
                   "symbol",
@@ -1152,25 +1126,17 @@ const headView = (h   , head                , expanded         ) => {
                       .on("click", emit(PanelEvents.ToggledExpand())),
                 )
               : null,
-            head.threadHead?.resolution
+            thread && controls?.resolution
               ? Resolution(h, {
-                  key: `resolution:${head.threadKey}`,
+                  key: `resolution:${thread.key}`,
                   props: {
-                    at: { scope: PANEL_THREAD_SCOPE, of: head.threadId ?? undefined },
-                    reopen: head.threadHead.resolution.reopen,
-                    label: head.threadHead.resolution.label,
+                    ...controls.resolution,
+                    at: { scope: PANEL_THREAD_SCOPE, of: thread.id },
                   },
-                  onEmit: {
-                    Pressed: () =>
-                      FloatingPanelMessage.AskedOfThread({
-                        command: head.threadHead?.resolution?.reopen
-                          ? "thread.resolution.reopen"
-                          : "thread.resolution.resolve",
-                      }),
-                  },
+                  onEmit: { Pressed: () => asked("thread.resolution") },
                 })
               : null,
-            head.showClose ? viewCloseButton(h, head.closeUnoffered) : null,
+            closes ? viewCloseButton(h, false) : null,
           )
       : null,
   ];
@@ -1179,6 +1145,7 @@ const headView = (h   , head                , expanded         ) => {
 const stageView = (
   h   ,
   stage                 ,
+  thread            ,
   callbacks                       ,
   selection                                                                ,
   regions                                                 ,
@@ -1193,15 +1160,8 @@ const stageView = (
     .attr("tabindex", "-1")
     .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
     .attr("data-lf-route", stage.route)
-    .attr("data-lf-thread", stage.threadId ?? undefined)
-    .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
-    .attr(
-      KEY_SCOPE,
-      stage.threadId !== null
-        ? drawingScopes(PANEL_THREAD_SCOPES, stage.question)
-        : undefined,
-    )
-    .attr("data-lf-rises", stage.rises ? "" : undefined)
+    .attrs(standsForThread(thread) ?? {})
+    .attr("data-lf-rises", stage.route === "thread" ? "" : undefined)
     .onMount(
       PresentView({
         mountView: callbacks?.mountView ?? null,
@@ -1240,9 +1200,10 @@ const stageView = (
         ThreadCard(h, {
           key: body.threadKey,
           props: { thread: body.threadKey, surface: "panel", folded: false },
+          // This opening offers Next unread.
           onEmit: (event                  ) =>
             event._tag === "OfferedUnread"
-              ? FloatingPanelMessage.OfferedUnread()
+              ? emit(PanelEvents.OfferedUnread())
               : undefined,
         }),
       ),
@@ -1621,23 +1582,16 @@ const entered = (
 // A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
 // reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
 // the view lands once it has drawn it (`Resolving`); null with no open thread.
-const resolutionPress = (props                    , reopen         ) => {
-  const { threadId = null, threadKey = null } = props.head ?? {};
-  return threadId === null || threadKey === null
+const resolutionPress = (thread            , reopen         ) =>
+  !thread
     ? null
-    : ResolutionPress.make({
-        key: threadKey,
-        id: threadId,
-        reopen,
-        surface: PANEL,
-      }).pipe(
+    : ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface: PANEL }).pipe(
         Command.map((attempt) =>
           attempt === null
             ? Component.noop
             : FloatingPanelMessage.Resolving({ attempt }),
         ),
       );
-};
 
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
@@ -2068,34 +2022,30 @@ export const FloatingPanelView = (
           ? $.emit(PanelEvents.PressedControl({ key: press.key, binding }))
           : $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
       },
-      OfferedUnread: ($) => $.emit(PanelEvents.OfferedUnread()),
       AskedOfThread: ($, { command }) => {
-        const { threadHead = null, threadId = null } = $.reads.panel.head ?? {};
+        const { thread } = $.reads.panel;
+        if (command === "thread.primary") return $.run(EnterReply.make({}));
+        if (!thread) return $.model;
         switch (command) {
-          case "thread.primary":
-            return $.run(EnterReply.make({}));
           case "thread.resolution.already-resolved":
-            return $.reads.panel.stage?.threadId
-              ? $.run(SayResolved.make({ thread: $.reads.panel.stage.threadId }))
-              : $.model;
+            return $.run(SayResolved.make({ thread: thread.id }));
           case "thread.move":
             return $.emit(PanelEvents.PressedShowOnPage());
           case "thread.news":
-            return threadHead?.news && threadId !== null
-              ? $.emit(PanelEvents.PressedNews({ thread: threadId }))
+            return thread.controls?.news
+              ? $.emit(PanelEvents.PressedNews({ thread: thread.id }))
               : $.model;
-          // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a press of
-          // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
+          // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a
+          // press of a card's resolution does (records/thread/card.ts, `ResolutionPress`).
           default: {
-            const press =
-              threadHead?.resolution &&
-              resolutionPress($.reads.panel, threadHead.resolution.reopen);
+            const { resolution = null } = thread.controls ?? {};
+            const press = resolution && resolutionPress(thread, resolution.reopen);
             return press ? $.run(press) : $.model;
           }
         }
       },
       PressedReopen: ($) => {
-        const press = resolutionPress($.reads.panel, true);
+        const press = resolutionPress($.reads.panel.thread, true);
         return press ? $.run(press) : $.model;
       },
       Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
@@ -2116,7 +2066,6 @@ export const FloatingPanelView = (
         peek,
         callbacks,
       } = props;
-      const headThreadId = head?.threadId ?? null;
       const searchLabel = `Search ${searchMode}`;
       const roomLabel = expanded ? "Less room to write" : "More room to write";
       const walkModel = panelWalkModel(stage, searchMode);
@@ -2197,6 +2146,7 @@ export const FloatingPanelView = (
                   stageView(
                     h,
                     stage,
+                    props.thread,
                     callbacks,
                     { mode: searchMode, selectedKey: activeKey },
                     regions,
@@ -2216,7 +2166,7 @@ export const FloatingPanelView = (
         .ref(EditorsRef)
         // A thread's reply is a box in the thread, so it stands in the question the thread
         // asks and leaves for the thread by its own Escape.
-        .attr(KEY_SCOPE, thread ? (stage?.question ?? undefined) : undefined)
+        .attr(KEY_SCOPE, props.thread?.question ?? undefined)
         .children(boxes ? fieldBox(h, boxes, props.callbacks) : null);
       // When flipped below a seat in a top header, place the comment row and list controls
       // first in both DOM and paint order so they stay pinned to the fixed top edge and
@@ -2269,7 +2219,7 @@ export const FloatingPanelView = (
                   h.div
                     .key("opened")
                     .class("lf-fp-opened")
-                    .attr("data-lf-resolved", props.resolved ? "" : undefined)
+                    .attr("data-lf-resolved", props.thread?.controls?.resolved ? "" : undefined)
                     .children(
                       ((headEl, controlsEl) =>
                         invert
@@ -2278,22 +2228,9 @@ export const FloatingPanelView = (
                         h.div
                           .key("head")
                           .class("lf-fp-head")
-                          .attr("data-lf-thread", headThreadId ?? undefined)
-                          .attr(
-                            "data-lf-thread-view",
-                            headThreadId !== null ? "" : undefined,
-                          )
-                          .attr(
-                            KEY_SCOPE,
-                            headThreadId !== null
-                              ? drawingScopes(
-                                  PANEL_THREAD_SCOPES,
-                                  head?.question ?? null,
-                                )
-                              : undefined,
-                          )
+                          .attrs(standsForThread(props.thread) ?? {})
                           .children(
-                            head ? headView(h, head, expanded) : [],
+                            head ? headView(h, head, props.thread, expanded, controls === null) : [],
                             props.joinedNotice
                               ? h.span
                                   .key("joined")

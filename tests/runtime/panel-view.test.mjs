@@ -49,6 +49,7 @@ import {
   menuControl,
   menuOf,
   menuRule,
+  openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -71,8 +72,8 @@ const baseProps = (overrides = {}) => ({
   asks: false,
   corner: false,
   unfocused: false,
-  resolved: false,
   head: null,
+  thread: null,
   joinedNotice: null,
   stage: null,
   controls: null,
@@ -221,7 +222,9 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
 test("live drawing draws page search and renders the resolved mark", () => {
   scene(
     baseProps({
-      resolved: true,
+      thread: openThread("t-1", {
+        controls: { resolved: true, news: null, resolution: null, unread: null },
+      }),
       searchMode: "page",
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
@@ -263,23 +266,10 @@ test("renders Errors view inline and emits its events directly", () => {
   const said = timeOfDay(at);
   scene(
     baseProps({
-      head: {
-        threadHead: null,
-        threadId: null,
-        backLabel: "Back to Menu",
-        title: "Errors",
-        threadHeading: null,
-        quiet: false,
-        threadKey: null,
-        onPage: null,
-        showClose: true,
-        closeUnoffered: false,
-      },
+      head: { backLabel: "Back to Menu", title: "Errors", quiet: false },
       stage: {
         openingKey: "1",
         route: "errors",
-        threadId: null,
-        rises: false,
         body: {
           kind: "errors",
           props: {
@@ -313,23 +303,10 @@ test("renders Errors view inline and emits its events directly", () => {
 test("renders Versions view inline and emits its events directly", () =>
   scene(
     baseProps({
-      head: {
-        threadHead: null,
-        threadId: null,
-        backLabel: "Back to Menu",
-        title: "Versions",
-        threadHeading: null,
-        quiet: false,
-        threadKey: null,
-        onPage: null,
-        showClose: true,
-        closeUnoffered: false,
-      },
+      head: { backLabel: "Back to Menu", title: "Versions", quiet: false },
       stage: {
         openingKey: "2",
         route: "versions",
-        threadId: null,
-        rises: false,
         body: {
           kind: "versions",
           props: versionsReading([
@@ -353,23 +330,11 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     baseProps({
       searchMode: "threads",
       query: "alpha",
-      head: {
-        threadHead: null,
-        threadId: "t-1",
-        backLabel: null,
-        title: "Thread",
-        threadHeading: { pending: false, name: "Thread title", titled: true },
-        quiet: false,
-        threadKey: "t-1",
-        onPage: { inMessage: false },
-        showClose: false,
-        closeUnoffered: false,
-      },
+      head: { backLabel: null, title: "Thread", quiet: false },
+      thread: openThread("t-1", { heading: { pending: false, name: "Thread title", titled: true }, onPage: { inMessage: false } }),
       stage: {
         openingKey: "3",
         route: "on-list",
-        threadId: null,
-        rises: false,
         body: {
           kind: "on-list",
           props: {
@@ -480,18 +445,8 @@ test("expanded thread head and row expand controls both use the collapse icon", 
   const initial = Atom.make(
     baseProps({
       expanded: true,
-      head: {
-        threadHead: null,
-        threadId: "t1",
-        backLabel: "Back to Threads",
-        title: "Discussion",
-        threadHeading: null,
-        quiet: false,
-        threadKey: "t1",
-        onPage: null,
-        showClose: true,
-        closeUnoffered: false,
-      },
+      head: { backLabel: "Back to Threads", title: "Discussion", quiet: false },
+      thread: openThread("t1", { heading: { pending: false, name: "Discussion", titled: true }, onPage: null }),
     }),
   );
   const root = mountChrome(PanelViewHere(initial), host, Atom.map(initial, landing), {
@@ -526,8 +481,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
       stage: {
         openingKey: "1",
         route: "errors",
-        threadId: null,
-        rises: false,
         body: {
           kind: "errors",
           props: {
@@ -572,8 +525,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
         stage: {
           openingKey: "2",
           route: "versions",
-          threadId: null,
-          rises: false,
           body: {
             kind: "versions",
             props: versionsReading([
@@ -607,8 +558,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
       stage: {
         openingKey: "5",
         route: "menu",
-        threadId: null,
-        rises: false,
         body: {
           kind: "menu",
           props: menuOf([
@@ -638,8 +587,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
       stage: {
         openingKey: "6",
         route: "threads",
-        threadId: null,
-        rises: false,
         body: {
           kind: "threads",
           props: {
@@ -694,7 +641,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
   };
   const props = createStateAtom(
     baseProps({
-      resolved: true,
+      thread: openThread("t-1", {
+        controls: { resolved: true, news: null, resolution: null, unread: null },
+      }),
       callbacks,
       joinedNotice: {
         text: "1 new",
@@ -705,8 +654,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
       stage: {
         openingKey: "4",
         route: "errors",
-        threadId: null,
-        rises: false,
         body: {
           kind: "errors",
           props: { rows: [], details: null },
@@ -744,8 +691,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
         stage: {
           openingKey: "5",
           route: "on-list",
-          threadId: null,
-          rises: false,
           body: {
             kind: "on-list",
             props: {
@@ -828,8 +773,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
       stage: {
         openingKey: "g-1",
         route: "group",
-        threadId: null,
-        rises: false,
         body: {
           kind: "menu",
           props: menuOf([
@@ -867,8 +810,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   const threadsStage = (resolvedOpen) => ({
     openingKey: "t-1",
     route: "threads",
-    threadId: null,
-    rises: false,
     body: {
       kind: "threads",
       props: {
@@ -959,8 +900,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   const onListStage = (doneOpen) => ({
     openingKey: "q-1",
     route: "on-list",
-    threadId: null,
-    rises: false,
     body: {
       kind: "on-list",
       props: {
@@ -1006,8 +945,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     {
       openingKey: "qs-1",
       route: "on-list",
-      threadId: null,
-      rises: false,
       body: {
         kind: "on-list",
         props: {
@@ -1026,15 +963,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     {
       openingKey: "e-1",
       route: "errors",
-      threadId: null,
-      rises: false,
       body: { kind: "errors", props: { rows: [], details: null } },
     },
     {
       openingKey: "th-1",
       route: "thread",
-      threadId: "t-1",
-      rises: false,
       body: { kind: "thread", threadKey: "t-1" },
     },
   ]) {
@@ -1051,8 +984,6 @@ test("story: Versions walks normalize from Compare and Left/Right switch columns
       stage: {
         openingKey: "v-1",
         route: "versions",
-        threadId: null,
-        rises: false,
         body: {
           kind: "versions",
           props: versionsReading([
@@ -1126,8 +1057,6 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
 const threadsStage = (openingKey, names, searched = false) => ({
   openingKey,
   route: "threads",
-  threadId: null,
-  rises: false,
   body: {
     kind: "threads",
     props: {
@@ -1161,8 +1090,6 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       stage: {
         openingKey: "m-2",
         route: "menu",
-        threadId: null,
-        rises: false,
         body: {
           kind: "menu",
           props: menuOf([
@@ -1376,8 +1303,6 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
         stage: {
           openingKey: "e-toggle",
           route: "errors",
-          threadId: null,
-          rises: false,
           body: { kind: "errors", props: { rows: [], details: null } },
         },
       }),
@@ -1431,8 +1356,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     {
       openingKey: "c-menu",
       route: "menu",
-      threadId: null,
-      rises: false,
       body: {
         kind: "menu",
         props: menuOf([menuControl("off", { label: "Off", disabled: true }),
@@ -1442,8 +1365,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     {
       openingKey: "c-threads",
       route: "threads",
-      threadId: null,
-      rises: false,
       body: {
         kind: "threads",
         props: {
@@ -1482,8 +1403,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     {
       openingKey: "c-queue",
       route: "on-list",
-      threadId: null,
-      rises: false,
       body: {
         kind: "on-list",
         props: {
@@ -1516,8 +1435,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     {
       openingKey: "c-versions",
       route: "versions",
-      threadId: null,
-      rises: false,
       body: {
         kind: "versions",
         props: versionsReading([
@@ -1529,8 +1446,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     {
       openingKey: "c-errors",
       route: "errors",
-      threadId: null,
-      rises: false,
       body: { kind: "errors", props: { rows: [], details: null } },
     },
   ];

@@ -8,6 +8,7 @@ import { inlineText } from "../lib/inline.js";
 import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
+import type { ThreadLanding } from "./thread.js";
 import type { RaisedError } from "../transport/errors.js";
 
 // The menu's groups, each a list of the page's controls declaring it, in the menu's place.
@@ -147,18 +148,17 @@ export const threadTitle = (key: string, state: ThreadState) => {
 export interface Opening {
   id: string;
   drawn: boolean;
-  // Whether a thread's arrival in the view has run (panel.js, `arrive`), and
-  // whether its reader has landed the user in it once its card drew it
-  // (panel-thread-controller.js, `drawn`).
+  // Whether a thread's arrival in the view has run (thread.js, `arrive`), and where its
+  // reader lands the user as its card next draws (`drawn`), null for nowhere.
   arrived: boolean;
-  landed: boolean;
+  landing: ThreadLanding | null;
   // The height the open view holds, a list's or a thread's, or null where it fits what
   // it holds, and whether the caret in a rewrite, or in a reply the view's growth would
   // move, holds it (`writing`).
   room: number | null;
   writing: boolean;
   // Settles once the opening's view stands, which its own mount says
-  // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
+  // (thread.js, `mountView`), or once a newer opening replaces it
   // (panel.js, `getOpening`): what waits on the view to be drawn waits on
   // this, and finds the opening replaced where it never drew.
   shown: Promise<void>;
@@ -173,7 +173,7 @@ export function createOpening(id: string): Opening {
     id,
     drawn: false,
     arrived: false,
-    landed: false,
+    landing: { at: "turn" },
     room: null,
     writing: false,
   };

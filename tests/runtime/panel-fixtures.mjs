@@ -55,3 +55,14 @@ export const menuOf = (/** @type {readonly any[]} */ rows, facts = {}) => ({
   rows,
   ...facts,
 });
+
+/** The open thread `key` as the panel's head line reads it (panel/thread.js, `head`). */
+export const openThread = (/** @type {string} */ key, facts = {}) => ({
+  key,
+  id: key,
+  question: null,
+  heading: { pending: false, name: `Thread ${key}`, titled: true },
+  controls: null,
+  onPage: null,
+  ...facts,
+});

@@ -230,6 +230,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
+import { createPanelThread } from "./thread.js";
 import {
   Atom,
   Command,
@@ -258,8 +259,7 @@ import {
 import { blockAttributes } from "../readings/block-anchors.js";
 import { LeafIconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
-import { panelDrawnAtom } from "../records/thread/card.js";
-import { resolutionProps, type ThreadCommands } from "../records/thread/thread-card.js";
+import { type ThreadCommands } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -276,7 +276,6 @@ import {
   SettleThreads,
   type PanelCallbacks,
   type PanelControlsProps,
-  type PanelHeadProps,
   type PanelModeProps,
   type PanelPeekProps,
 } from "./panel-view.js";
@@ -305,7 +304,6 @@ import {
   type OnListControllerOptions,
 } from "./on-list-controller.js";
 import { createField, passing } from "./field.js";
-import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeys } from "./keys.js";
 import { createLeaf } from "./leaf-press.js";
 import {
@@ -326,21 +324,13 @@ import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { hasUnread, threadCounts } from "../state/thread/model.js";
+import { threadCounts } from "../state/thread/model.js";
 import { wordsText } from "../base/voice.js";
-import { threadHeadingWords } from "../records/thread/messages.js";
-import { drawnThreadId, messageWithId, } from "../records/thread/selectors.js";
-import { openWalkedRewrite } from "../records/thread/message-edit.js";
-import { dismissReply } from "../records/thread/replies.js";
-import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
-import { landSent } from "../records/thread/landing.js";
-import { threadQuestion } from "../records/thread/thread-keys.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { retainUserIntent, } from "../dom/user-intent.js";
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
-import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, type Moment, noticeWords } from "../transport/notifications.js";
 import {
@@ -349,7 +339,6 @@ import {
   onCurrentLocation,
   currentLocationIn,
 } from "../dom/focus.js";
-import { openLayer } from "../dom/focus-layers.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import {
   claimReleaseClick,
@@ -364,7 +353,6 @@ import { sizeObserver } from "../lib/frame-pass.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { leavePageModes } from "../dom/page-modes.js";
 
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
@@ -451,11 +439,17 @@ function panelCore({
 }: PanelOptions) {
   const panel = createPanelNav(createPanelState(threadOpening));
   const menu = createMenu(panel);
+  const thread = createPanelThread(panel, {
+    threadActions,
+    registerChromeThreadPresentation,
+    threadOpening,
+    firstUnread,
+  });
   const field = createField(panel, {
     threadActions,
     resumeDraft,
     onMeLeads: onMe.leads,
-    showThread,
+    showThread: thread.showThread,
   });
   const clearedAtom = createStateAtom(false, { registry: panel.registry });
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -498,8 +492,8 @@ function panelCore({
     });
   };
   const panelCallbacks: PanelCallbacks = {
-    mountView: (view) => mountView(view),
-    mountReplyOutlet: (outlet) => mountReplyOutlet(outlet),
+    mountView: thread.mountView,
+    mountReplyOutlet: thread.mountReplyOutlet,
     mountPageBox: field.mountPageBox,
     partCommands: partCommands(messageCommands),
   };
@@ -507,28 +501,9 @@ function panelCore({
   const heard: Acts = {
     ...menu.acts,
     ...field.acts,
+    ...thread.acts,
     PressedBack: () => panel.back(),
     PressedClose: panel.close,
-    PressedNextUnread: ({ thread }) => firstUnread(thread),
-    PressedNews: ({ thread }) => showNews(thread),
-    OfferedUnread: () =>
-      panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id }),
-    // The user's turn lets go of the height a press held (`pressAt`), before the draw of
-    // the sent turn that the view's landing scrolls to (`setReplyLanding`).
-    ReplySent: ({ thread }) => {
-      Object.assign(panel.opening(), { room: null, writing: false });
-      panel.motion()?.syncRoom(panel.openView());
-      setReplyLanding(thread);
-    },
-    ReplyEditLast: ({ id }) =>
-      openWalkedRewrite(panel.openView()?.querySelector(messageWithId(id)) ?? null),
-    PressedShowOnPage: () => {
-      const thread = panel.thread();
-      if (!thread) return;
-      const target = placedThread(readAtom, thread.id)?.messageTarget;
-      if (target) void threadOpening.showElement(target, retainUserIntent());
-      else showOnPage(thread.key);
-    },
     ToggledExpand: () => {
       if (panel.showing("thread")) panel.opening().room = null;
       panel.dispatch({ _tag: "ToggleExpand" });
@@ -561,7 +536,6 @@ function panelCore({
     SelectedArrangement: ({ value }) => selectArrangement(value),
     ToggledFind: () =>
       panel.peek().searching ? panel.closeThreadSearch() : panel.findThreads(),
-    PressedThread: ({ key }) => openRow(key),
     ThreadsEvent: ({ event }) => heardThreads(event),
     OnListEvent: ({ event }) => heardOnList(event),
   };
@@ -601,7 +575,7 @@ function panelCore({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = panel.expanded(get);
-    const head = top ? headProps(top, closeAtFoot, search, get) : null;
+    const parent = state.trail.at(-2);
     return {
       rest: folded ? "mark" : "row",
       flipped: get(panel.flipped.atom),
@@ -614,9 +588,18 @@ function panelCore({
       asks: statusModel.asks,
       corner: !anchored && get(panel.pointer.atom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
-      // Whether the open thread stands resolved as its cards draw it (`headProps`).
-      resolved: Boolean(head?.threadHead?.resolved),
-      head,
+      // The view's head line: the way back to the list it opened over, a ‹ alone that names
+      // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
+      // says and presses there (thread.js, `head`). Its Close stands there where the view
+      // has no foot.
+      head: top
+        ? {
+            backLabel: parent ? `Back to ${panel.titleOf(parent, get)}` : null,
+            title: panel.titleOf(top, get),
+            quiet: Boolean(panel.viewOf(top).quiet?.(top)),
+          }
+        : null,
+      thread: thread.head(get),
       joinedNotice: joinedNoticeProps(get),
       stage: top ? stageProps(top, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, get) : null,
@@ -746,13 +729,9 @@ function panelCore({
   }
   function stageProps(route: PanelRoute, get: AtomRead) {
     const state = get(panel.atom);
-    const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
     return {
       openingKey: state.opening,
       route: route.view,
-      threadId: thread?.id ?? null,
-      question: threadQuestion(get, thread),
-      rises: Boolean(route.thread),
       entry: route.thread ? null : state.entry,
       body: stageBody(route, get),
     };
@@ -774,57 +753,6 @@ function panelCore({
       isFolded: () => panel.row().folded,
       getLeaf: drawnPanelLeaf,
     });
-  // The thread the panel's own act opens lands the user on its view once the view has
-  // arrived, as a send does (`landSent`).
-  function focusThread(route: PanelRoute, arrived: PromiseLike<boolean>) {
-    const intent = retainUserIntent();
-    void arrived.then(() => {
-      const at = panel.shownView();
-      if (at && panel.top() === route && intent()) landSent(at);
-    });
-  }
-  // ---------- thread presentation and handoff ----------
-  const {
-    mountView,
-    mountReplyOutlet,
-    drawn: threadDrawn,
-    showNews,
-    resolving,
-    showOpened,
-    hasPrimaryReader,
-    isPackageReader,
-    setReplyLanding,
-    openInPackage,
-    openRow,
-    showForSample,
-    openThread,
-    showOnPage,
-    captureCurrentLocation,
-    restoreCurrentLocation,
-    bind: bindThreadPresentation,
-  } = createPanelThreadController({
-    box: () => panel.box.nodes,
-    replyOutlet: () => panel.box.nodes?.host.querySelector(".lf-fp-reply-outlet") ?? null,
-    threadActions,
-    registerChromeThreadPresentation,
-    replyInput: () => panel.input(".lf-fp-reply-outlet"),
-    fieldInput: () => (panel.search() ? null : panel.input()),
-    holdThread: (height) => panel.motion()?.holdThread(height) ?? false,
-    refit: () => panel.motion()?.refit(),
-    observeThreadView: (view, outlet) =>
-      panel.motion()?.observeThreadView(view, outlet) ?? (() => {}),
-    getTrail: panel.trail,
-    getOpening: panel.opening,
-    open: panel.open,
-    record: (key) => threadOpening.record(key, "primary"),
-    arrive: () => arrive(),
-    showThread,
-    back: panel.back,
-    close: panel.close,
-    clearQuery: () => {
-      panel.dispatch({ _tag: "SetQuery", query: "" });
-    },
-  });
   const {
     joinedNoticeProps,
     settle: settleThreads,
@@ -834,7 +762,7 @@ function panelCore({
     stateAtom: panel.atom,
     toggleFoldGroup: panel.toggleFoldGroup,
     resumeDraft,
-    openRow,
+    openRow: (key: string) => thread.acts.PressedThread({ _tag: "PressedThread", key }),
     putAwayThen: panel.putAwayThen,
   });
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
@@ -880,63 +808,16 @@ function panelCore({
     getOpening: panel.opening,
     showingOnList: () => panel.showing("on-list"),
     shownView: panel.shownView,
-    hasPrimaryReader,
+    hasPrimaryReader: thread.hasPrimaryReader,
     open: panel.open,
     close: panel.close,
-    openRow,
+    openRow: (key: string) => thread.acts.PressedThread({ _tag: "PressedThread", key }),
     refit: () => panel.motion()?.refit(),
     extendViewMotion: () => panel.motion()?.extendViewMotion(),
     syncRoom: () => panel.motion()?.syncRoom(),
     playPendingHeight: panel.playHeight,
     tell: panel.tell,
   });
-  // The view's head line, in two parts. First its name: the way back to the list it
-  // opened over, a ‹ alone that names that list as its tooltip; the view's name
-  // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
-  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
-  // it. Then the view's presses, ended by its Close where the view has no tabs
-  // (`closeAtFoot`).
-  function headProps(
-    top: PanelRoute,
-    closeAtFoot: boolean,
-    search: SearchMode,
-    get: AtomRead,
-  ): PanelHeadProps {
-    const state = get(panel.atom);
-    const view = panel.viewOf(top);
-    const parent = state.trail.at(-2);
-    const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
-    let onPage = null;
-    if (thread?.anchor) {
-      const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
-      if (inMessage || threadOpening.showsOnPage(get, thread.key))
-        onPage = {
-          inMessage,
-          says:
-            !inMessage && wouldChoose(false) ? `${BESIDE_PASSAGES} from now on` : null,
-        };
-    }
-    // The thread's controls as the view's card draws it, held news included (card.ts).
-    const shown = thread ? get(panelDrawnAtom(thread.key)) : null;
-    return {
-      threadId: thread?.id ?? null,
-      question: threadQuestion(get, thread),
-      threadHead: shown && {
-        resolved: shown.resolved,
-        news: shown.news,
-        resolution: resolutionProps(shown),
-        unread: state.unreadSeat ? hasUnread(shown.source) : null,
-      },
-      backLabel: parent ? `Back to ${panel.titleOf(parent, get)}` : null,
-      title: panel.titleOf(top, get),
-      threadHeading: thread ? threadHeadingWords(get, thread) : null,
-      quiet: Boolean(view.quiet?.(top)),
-      threadKey: thread?.key ?? null,
-      onPage,
-      showClose: !closeAtFoot,
-      closeUnoffered: Boolean(search) && !panel.showing("menu", get) && closeAtFoot,
-    };
-  }
   // The On view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
@@ -1109,66 +990,6 @@ function panelCore({
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(panel, field, openDoor);
   const keys = createPanelKeys(panel, leaf, { visibleOpenItem, foldItem }, onMe);
-  // A thread arriving in the view, which the reading of where the open thread is drawn
-  // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
-  // own act does (`showThread`), opens as any view does (`transition`), once per
-  // opening: over the list it opens from, whose place its way back returns to
-  // (`places`), and leaving the page's mode, which a thread Leaf placed here keeps, as a
-  // send's last resort does (dom/keyboard/AGENTS.md, "Escape"). A view already standing
-  // for the opening, as one a move Leaf made drew, or an arrival asked again, completes
-  // as it stands (`arrival`), and with no thread here nothing arrives. It lands no one;
-  // the route that opened the thread does (records/thread/destination.js). A move Leaf
-  // makes into the primary draws the thread here with no arrival, as a view the user
-  // didn't open (`carry`).
-  function arrive(): Promise<boolean> {
-    const route = panel.top();
-    if (!route?.thread) return Promise.resolve(false);
-    // The view standing as the thread arrives: its own, where a move Leaf made drew it
-    // here before the route, or the one the thread arrives in place of, whose reply's
-    // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
-    const standing = drawnThreadId(panel.shownView());
-    const drawn = threadOpening.drawn(readAtom);
-    const again = standing !== null && standing === drawn?.id;
-    const before = panel.peek().under?.thread;
-    if (standing && !again && before && before !== route.thread) dismissReply(before);
-    panel.arriveThread(route.thread, { open: Boolean(panel.shownView()), again });
-    const opening = panel.opening();
-    const stands = () =>
-      panel.arrival(opening).then((stood) => {
-        if (stood) showOpened();
-        return stood;
-      });
-    if (opening.arrived) return stands();
-    opening.arrived = true;
-    if (!drawn?.placed) leavePageModes();
-    if (opening.drawn) return stands();
-    const parent = panel.trail().at(-2);
-    if (parent && panel.shownView()?.dataset.lfRoute === parent.view) {
-      const place = panel.placeOf();
-      if (place) panel.places.set(parent, place);
-    }
-    if (panel.box.nodes) openLayer(panel.box.nodes.host);
-    return panel.transition(parent, showOpened);
-  }
-  // A thread the panel's own act opens here, as a page comment's send starts one or a
-  // live sample's host shows one: the opening records it in the primary, the view draws
-  // it (`createPanelStore`), and the user lands on it once it has arrived
-  // (`focusThread`). It resolves with whether the thread's view stood. Where the page's
-  // package draws its conversations, its reader shows the thread itself, and says when
-  // it has.
-  function showThread(key: string, { focus = true } = {}): Promise<boolean> {
-    if (isPackageReader())
-      return Promise.resolve(
-        openInPackage(key, { part: "thread", focus, travel: false }),
-      ).then(() => true);
-    threadOpening.record(key, "primary");
-    const top = panel.top();
-    if (top?.thread !== threadByKey(key, readAtom(threadStateAtom))?.key)
-      return Promise.resolve(false);
-    const arrived = arrive();
-    if (focus && top?.thread) focusThread(top, arrived);
-    return arrived;
-  }
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.
@@ -1301,7 +1122,7 @@ function panelCore({
     const stops = [field.bind(at)];
     const moving = moveBox(at);
     panel.stand(moving);
-    stops.push(bindThreadPresentation(at), bindOnList());
+    stops.push(thread.bind(at), bindOnList());
     holdPagePlace(heldWhileIn);
     host.addEventListener("pointerdown", holdFromPointer, true);
     setLeafHandlers(leafHandlers);
@@ -1367,18 +1188,18 @@ function panelCore({
       },
       heard,
       settleThreads,
-      thread: { drawn: threadDrawn, resolving },
+      thread: thread.card,
       acts: panel.acts,
     },
     yieldToMode,
     clearFor: keys.clearFor,
     pageComment: field.pageComment,
     versionsShown: (get: AtomRead) => keys.doorShows("versions", get),
-    showForSample,
-    openThread,
+    showForSample: thread.showForSample,
+    openThread: thread.openThread,
     showTask,
-    captureCurrentLocation,
-    restoreCurrentLocation,
+    captureCurrentLocation: thread.captureCurrentLocation,
+    restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way

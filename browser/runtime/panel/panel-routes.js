@@ -10,6 +10,7 @@ import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
 
+
 // The menu's groups, each a list of the page's controls declaring it, in the menu's place.
 export const GROUPS = Object.freeze([
   { name: "navigate", label: "Navigate" },
@@ -164,7 +165,6 @@ export const threadTitle = (key        , state             ) => {
 
 
 
-
 export function createOpening(id        )          {
   const { promise: shown, resolve: markShown } = Promise.withResolvers      ();
   return {
@@ -173,7 +173,7 @@ export function createOpening(id        )          {
     id,
     drawn: false,
     arrived: false,
-    landed: false,
+    landing: { at: "turn" },
     room: null,
     writing: false,
   };

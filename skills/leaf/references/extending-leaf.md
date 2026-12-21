@@ -452,6 +452,9 @@ outlet an `id`.
 
 ### Cascade layers, sheets, and tokens
 
+A theme that builds on a bundled one is selected after it (`--package ui --package
+./brand`) and states only what it changes.
+
 Stylesheets apply in cascade layers (`lf-theme` for `theme.css`, `lf-base` for
 `defaults.css` and `widget-shadow.css`, `lf-layouts`, `lf-overrides`, `lf-state`; shadow
 trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`,

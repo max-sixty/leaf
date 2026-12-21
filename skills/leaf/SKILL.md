@@ -139,8 +139,8 @@ why it arises and what you'd do and why; its options follow. An option's title s
 choosing it does (“Keep handwritten types”, not “Not now”), and the option shows its result
 rather than describing it wherever a picture, a diff or the wording itself can. Say what
 each costs, your recommendation included. Place a question beside the finding it depends
-on, ask independent ones separately, and keep the main decision on the first screen or
-one link from it.
+on, ask independent ones separately, leave out one that only some answer to another would
+raise, and keep the main decision on the first screen or one link from it.
 
 Anything else you need from them, such as running a command, goes on the same list as a
 question of its own (`conversation-loop.md`, "The On lists").
@@ -199,7 +199,9 @@ which prints the `/media/…` paths to use.
 - With no class, the page is yours: Leaf sets no margins or measure, so your CSS does.
   Lay out a dashboard, a grid or a sticky sidebar this way.
 
-Leaf's own button stands in the window's bottom corner.
+A box that scrolls on its own, such as a log, takes `data-bound="end"` to open at its
+newest entry, or `data-bound="start"`, and a `max-block-size`; Leaf then keeps the user's
+place in it as it grows. Leaf's own button stands in the window's bottom corner.
 
 **Colour and type.** The theme styles plain HTML in light and dark, and your CSS comes
 after it. Take colours from its tokens, so both schemes work: `--lf-paper` (the ground),

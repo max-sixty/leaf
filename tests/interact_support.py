@@ -141,6 +141,7 @@ import os
 from pathlib import Path
 import sys
 
+from leaf.__main__ import main
 from leaf.commands import cli as cli_model
 """
 

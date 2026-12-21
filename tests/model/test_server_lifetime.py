@@ -21,10 +21,12 @@ import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
+    PAGE,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
     claim_page,
+    fetch,
     fixture_service,
     leaf,
     lock_contention,
@@ -1103,6 +1105,32 @@ def test_server_stop_waits_for_the_live_server_to_release_its_lease(
     assert errors == []
     assert outcomes == [True]
     assert not leases_model.lock_is_held(page_dir / "server.lock")
+
+
+def test_a_stopped_server_leaves_nothing_in_the_temporary_folder(
+    page_dir, persistent_server, tmp_path, monkeypatch
+):
+    """A page's live samples each stand in a temporary directory for as long as its
+    server runs, so a server that left them would add a tree to the user's temporary
+    folder for every sample they ever opened."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setenv("TMPDIR", str(scratch))
+    server = persistent_server(page_dir)
+    running = server_model.running_server(page_dir)
+    assert running is not None
+    url = urllib.parse.urlsplit(running["url"])
+    status, answer = fetch(
+        f"{url.scheme}://{url.netloc}/api/samples",
+        data=json.dumps({"source": PAGE}).encode(),
+        token=urllib.parse.parse_qs(url.query)["t"][0],
+    )
+    assert status == 200, answer
+    assert len(list(scratch.iterdir())) == 1
+
+    assert hosting_model.cmd_stop(page_dir) is True
+    server.wait(timeout=STATED_TIMEOUT)
+    assert list(scratch.iterdir()) == []
 
 
 def test_server_run_persistent_declines_the_claim_a_harness_session_offers(

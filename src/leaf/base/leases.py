@@ -159,11 +159,15 @@ _terminated: list[int] = []
 
 
 def release_on_termination() -> None:
-    """Unwind process-owned resources when SIGTERM or SIGHUP ends a command.
+    """Unwind this process when SIGTERM or SIGHUP ends it, as its entry point asks
+    before anything else (`leaf.__main__`).
 
-    Kernel leases release even without unwinding, but a command may also own
-    pending work that its `finally` blocks must retire.
-    SIGKILL still skips that application cleanup.
+    A harness stops a command with SIGTERM, whose default action skips every `finally`
+    block and exit handler, so the command would leave its pending work unretired and
+    its temporary directories behind. SIGKILL still does.
+
+    Only the first signal raises. `uv run` passes on the SIGTERM its process group also
+    received, and a second raise would cut short the cleanup the first began.
 
     The handler raises the exit wherever the main thread is, since only a raise
     ends a blocked lock or condition wait; a handler that returns resumes it.
@@ -182,6 +186,8 @@ def release_on_termination() -> None:
 
 
 def _terminate(signum: int, _frame) -> None:
+    if _terminated:
+        return
     _terminated.append(signum)
     sys.exit(128 + signum)
 

@@ -522,13 +522,56 @@ def pass_after_a_finalizer(*args, **kwargs):
     return read_watch_pass(*args, **kwargs)
 session.read_watch_pass = pass_after_a_finalizer
 sys.argv = ["leaf", "wait", os.environ["PAGE"]]
-cli_model.cli()
+main()
 """,
     )
     _out, err = waiter.communicate(timeout=STATED_TIMEOUT)
     assert "Exception ignored" in err and "SystemExit" in err, err
     assert waiter.returncode == 128 + signal.SIGTERM, err
     assert not leases_model.lock_is_held(page_dir / "waiter.lock")
+
+
+def test_a_stopped_command_finishes_its_cleanup(page_dir, tmp_path, spawn):
+    """A harness stops a command by signalling its process group, and the `uv run` that
+    started it passes the same SIGTERM on, so a second one arrives while the first is
+    being unwound. What the command keeps in the temporary folder still goes."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    stopped = spawn_probe(
+        spawn,
+        page_dir,
+        """\
+import shutil
+import signal
+import tempfile
+
+rmtree = shutil.rmtree
+
+def stop():
+    signal.raise_signal(signal.SIGTERM)
+    # The handler runs at this loop's next bytecode check.
+    for _ in range(1000):
+        pass
+
+def stopped_again(*args, **kwargs):
+    shutil.rmtree = rmtree
+    stop()
+    rmtree(*args, **kwargs)
+
+@cli_model.cli.command("held")
+def held():
+    with tempfile.TemporaryDirectory():
+        shutil.rmtree = stopped_again
+        stop()
+
+sys.argv = ["leaf", "held"]
+main()
+""",
+        TMPDIR=scratch,
+    )
+    _out, err = stopped.communicate(timeout=STATED_TIMEOUT)
+    assert stopped.returncode == 128 + signal.SIGTERM, err
+    assert list(scratch.iterdir()) == []
 
 
 @pytest.mark.parametrize("prepared", [False, True])

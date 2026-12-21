@@ -103,9 +103,8 @@ def release_then_stop(condition, timeout=None):
 
 
 threading.Condition.wait = release_then_stop
-cli_model.cli(
-    ["hook", "--harness", "claude-code", "--if-claimed", "--pages"], prog_name="leaf"
-)
+sys.argv = ["leaf", "hook", "--harness", "claude-code", "--if-claimed", "--pages"]
+main()
 """,
         stdin=subprocess.PIPE,
     )

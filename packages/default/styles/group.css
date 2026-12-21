@@ -52,3 +52,48 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     align-content: normal;
   }
 }
+/* A group whose groups read as a list of questions (`list`): each group in it is one row,
+ * its words and evidence on the left and its `lf-options` beside them, so the answers
+ * run down one column and stay in view while a long row is read. The author's markup is
+ * a plain run of question groups, and where the list is narrow, as on a phone, each
+ * stands as one: the options follow the evidence they rest on.
+ *
+ * A grid's items keep their margins apart, so a row spaces its own blocks. The options'
+ * area reaches past any track the words fill (`1fr`), so options taller than those words
+ * leave their room at the row's foot rather than between a question and its premise.
+ * Only a row's last `lf-options` stands beside it: an earlier one stays in the flow,
+ * since the two would otherwise share one cell. */
+lf-group[list] {
+  container-type: inline-size;
+  & > lf-group {
+    padding-block: var(--lf-sp-2) var(--lf-sp-3);
+    border-block-start: 1px solid var(--lf-rule);
+    & > * {
+      margin-block: var(--lf-sp-2) 0;
+    }
+    & > :first-child {
+      margin-block: 0;
+    }
+    & > :first-child + p {
+      margin-block: 0;
+    }
+  }
+}
+@container (inline-size >= 40rem) {
+  lf-group[list] > lf-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    grid-template-rows: repeat(20, auto) 1fr;
+    column-gap: var(--lf-sp-5);
+    & > * {
+      grid-column: 1;
+    }
+    & > lf-options:last-of-type {
+      grid-area: 1 / 2 / -1;
+      align-self: start;
+      position: sticky;
+      top: calc(var(--lf-top) + var(--lf-sp-2));
+      margin-block: var(--lf-sp-1) 0;
+    }
+  }
+}

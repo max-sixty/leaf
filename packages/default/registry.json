@@ -214,19 +214,27 @@
     "example": "<lf-filter id=\"changes\" by=\"status repository\">\n  <section data-repository=\"Leaf\">\n    <h3>Reviews</h3>\n    <p data-status=\"Merged\">Keep comments in view</p>\n    <p data-status=\"Draft\">Preview a reply</p>\n  </section>\n</lf-filter>"
   },
   "lf-group": {
-    "description": "A named group of what it holds: one part of the page, named by its `label` or opening heading. A widget that asks inside it takes the innermost group as its question.",
+    "description": "A named group of what it holds: one part of the page, named by its `label` or opening heading. A widget that asks inside it takes the innermost group as its question. With `list`, several questions to answer in one sitting, each with its answers beside its words.",
     "attributes": {
       "properties": {
         "label": {
           "type": "string",
           "minLength": 1
+        },
+        "list": {
+          "type": "boolean"
         }
       }
     },
     "reading-role": "group",
-    "flow": true,
+    "flow": {
+      "when": {
+        "list": [false]
+      }
+    },
+    "space": "wide",
     "verbatim": true,
-    "instructions": "Group what belongs together under a name. Leaf names the group from its opening heading (or `<hgroup>`), or from `label` when there is no opening heading or On Me needs shorter wording. `label` is not rendered on the page: write whatever visible heading the page needs inside the group. Leaf places the group's Thread button, which starts a thread on the group and then carries its threads, in the opening heading's top-right corner only when the group opens directly with a visible heading (`h1`–`h6`) or an `<hgroup>` holding one. Otherwise Leaf omits the button, even when `label` or a nested heading is present. A widget that asks the user, such as `lf-options`, stands in the group whose heading or `label` asks its question, with the premise and evidence the answer rests on (`references/authoring-on-me.md`, \"On the page\"); the innermost group round it is its question. A group asks nothing itself, and one holding no question is a named part of the page like any other.",
+    "instructions": "Group what belongs together under a name. Leaf names the group from its opening heading (or `<hgroup>`), or from `label` when there is no opening heading or On Me needs shorter wording. `label` is not rendered on the page: write whatever visible heading the page needs inside the group. Leaf places the group's Thread button, which starts a thread on the group and then carries its threads, in the opening heading's top-right corner only when the group opens directly with a visible heading (`h1`–`h6`) or an `<hgroup>` holding one. Otherwise Leaf omits the button, even when `label` or a nested heading is present. A widget that asks the user, such as `lf-options`, stands in the group whose heading or `label` asks its question, with the premise and evidence the answer rests on (`references/authoring-on-me.md`, \"On the page\"); the innermost group round it is its question. A group asks nothing itself, and one holding no question is a named part of the page like any other. `list` on a group sets each group directly in it as a row: its words and evidence, with its `lf-options` beside them, or under them where the list is narrow. Follow each question with a paragraph giving the fact its answer turns on, in words the user knows. Where that settles it, fold the evidence into a `<details>` whose `<summary>` says what it shows; where it doesn't, leave the evidence open. Put the questions that need thought first, in a list of their own.",
     "example": "<lf-group id=\"night-train\">\n  <h3>Night train to Vienna</h3>\n  <p>Board in Paris at 19:12. Your ticket covers a bunk and breakfast.</p>\n</lf-group>"
   },
   "lf-options": {

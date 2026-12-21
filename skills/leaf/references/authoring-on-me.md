@@ -106,6 +106,10 @@ beside or just before the control, and optional or lengthy detail after it:
 </lf-group>
 ```
 
+When the user has several separate questions to answer, list them so each keeps its own
+premise, evidence and answers in one row (such as `<lf-group list>`; see its registry
+entry).
+
 On a quick-answer page, open with the question and collapse optional detail below it. On a
 dashboard, review, or comparison, place a compact decision beside the top finding, in a
 sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane

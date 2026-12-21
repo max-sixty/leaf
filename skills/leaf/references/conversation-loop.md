@@ -113,7 +113,7 @@ thread with links. Work needing its own user conversation belongs in its own ses
 page.
 
 Brief workers for the page shape you need: ask for backing evidence with each finding
-(`page-authoring.md`, "Show what a claim rests on"), and for user decisions ask for
+(`SKILL.md`, "What a claim rests on"), and for user decisions ask for
 decision material (the question, options titled by concrete outcomes rather than generic
 verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "What a
 question holds").

@@ -165,7 +165,8 @@ def read_answer(text: str, schema: dict) -> dict:
 
 
 def guidance(passages: tuple) -> list[str]:
-    """The agent's guidance in `passages`, each a reference's name and the words
+    """The agent's guidance in `passages`, each a file of the skill, by its path from
+    `references/`, and the words
     that open one of its paragraphs, each paragraph as the agent reads it, with its
     example (`reference_paragraph`)."""
     return [reference_paragraph(*passage) for passage in passages]

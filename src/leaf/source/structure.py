@@ -108,8 +108,8 @@ GLOBAL_ATTRIBUTES = "|".join(
 
 # Blocks a user predictably points at whole rather than quoting: a run of code,
 # a table, a figure, an aside set off from the prose, and a picture, which holds no
-# words to quote — and the sections references/page-authoring.md holds to "Stable
-# anchors". Widgets aren't listed because the registry's schemas already demand ids
+# words to quote — and the sections `skills/leaf/SKILL.md`, "The document", asks for
+# an id on. Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}

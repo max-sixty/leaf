@@ -61,10 +61,23 @@ def setup() -> None:
         with flocked(state_home() / "apt.lock") if linux else contextlib.nullcontext():
             if linux:
                 install_system_packages()
+            # Unless told `--no-remove`, Playwright first reads every checkout's
+            # Playwright on the machine to remove the browsers none of them uses,
+            # and keeps every other setup out of its directory meanwhile. A plain
+            # `playwright install` reclaims that space.
+            #
             # Where CI is set, Playwright reinstalls Chrome on every run, on Linux
             # through apt. Otherwise it installs Chrome only where the host has none,
             # and ends the whole install at a Chrome it finds, so Chrome comes last.
-            run("env", "CI=", *PLAYWRIGHT, "install", *BROWSERS, "chrome")
+            run(
+                "env",
+                "CI=",
+                *PLAYWRIGHT,
+                "install",
+                "--no-remove",
+                *BROWSERS,
+                "chrome",
+            )
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with flocked(ROOT / ".tmp" / "node_modules.lock"):
             run("pnpm", "install", "--frozen-lockfile")

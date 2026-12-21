@@ -20,8 +20,8 @@ parent is this command. A copy's demand for CPU comes and goes, so copies alone 
 test less steadily than loops do. Beside other runs or other
 sessions' work, a run takes longer rather than slowing them, though the band shares out
 CPU and disk, not memory. A CI runner (`CI` set) has no other users to protect, so there
-the copies and loops run at normal priority, as the suite does there, so a dispatch's
-conditions match the suite's. A slower copy reports the same result, because the
+the copies and loops run at normal priority, as the nightly suite does, so a dispatch's
+conditions match the nightly's. A slower copy reports the same result, because the
 suite's results don't depend on execution speed (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
 
@@ -29,7 +29,7 @@ A load flake that a slower CI runner shows and this machine doesn't can need a s
 CPU rather than more copies: `--cpu-throttle RATE` passes the suite's own option, which
 slows every Chromium page the browser fixtures open (`tests/AGENTS.md`, "Races").
 
-A failure only CI's daily macOS job (`test-macos`) shows reproduces on that job's
+A failure only CI's nightly macOS job (`test-macos`) shows reproduces on that job's
 runner, from any machine: dispatch `ci` on a branch with `flake` set to this command's
 arguments, and `test-macos` runs them in place of the suite. Push `main` or a merge base
 to a branch of its own for this, since a red `ci` run on `main` itself files a CI

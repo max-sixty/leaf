@@ -32,7 +32,6 @@ def test_each_failure_is_placed_at_the_landing_it_came_in_with(tmp_path, monkeyp
     git("init", "-q")
     since = land(
         "Last commit tested",
-        conftest="def pytest_addoption(parser):\n parser.addoption('--browser')\n",
         width="WIDTH = 1\nHEIGHT = 1\n",
         test_width="from width import *\n"
         "def test_width():\n assert WIDTH == 1\n"
@@ -68,7 +67,7 @@ def test_each_failure_is_placed_at_the_landing_it_came_in_with(tmp_path, monkeyp
 
     result = CliRunner().invoke(
         culprits.culprits,
-        ["--since", since, "--chromium", str(tmp_path / "results")],
+        ["--since", since, str(tmp_path / "results")],
         catch_exceptions=False,
     )
 

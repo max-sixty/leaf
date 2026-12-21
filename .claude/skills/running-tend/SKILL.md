@@ -145,5 +145,5 @@ Read the matching reference beside this skill when your workflow reaches these t
 - **Review-runs: benchmark costs that grow** (`references/benchmarks.md`): weighing the
   daily `ci` `bench` artifact during `tend-review-runs`.
 - **Weekly tasks** (`references/weekly.md`): `tend-weekly` maintenance — `/ui-sweep`,
-  test budgets and the push run's length, and browser-bundle, Dependabot, and `pnpm`
-  updates.
+  test tier budgets and the `test-macos` cap, and browser-bundle, Dependabot, and
+  `pnpm` updates.

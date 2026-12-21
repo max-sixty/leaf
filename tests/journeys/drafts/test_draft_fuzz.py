@@ -12,11 +12,10 @@ letters checked are those of every word, each found by where it ends in the sour
 while the caret reveals no markup on its line. The one move left to an engine is
 `heading_scroll`'s.
 
-The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so CI's daily
-macOS run explores new drafts. CI's `test` job sets `LEAF_FUZZ_SEED`, so a commit on
-main is held to the drafts the last one was. A failure names its seed, draft and gestures;
-`LEAF_FUZZ_SEED` replays a run and `LEAF_FUZZ_DRAFTS` widens it, as for the Node
-fuzzer."""
+The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each daily
+run explores new drafts. A push to main replays one seed, so a commit is held to the
+drafts the last one was. A failure names its seed, draft and gestures; `LEAF_FUZZ_SEED`
+replays a run and `LEAF_FUZZ_DRAFTS` widens it, as for the Node fuzzer."""
 
 import datetime
 import html

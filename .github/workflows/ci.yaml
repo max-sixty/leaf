@@ -1,22 +1,23 @@
 name: ci
 
-# Every event but a `flake` dispatch runs the type checks, the bundle check and lint
-# (`checks`). The Python suite's selection follows the test tiers, the directories under
-# `tests/` (`tests/conftest.py`, `TIERS`):
-# - a pull request runs the `gate` tier, plus the `main` tests it edits, and the website
-#   gate, on one runner;
-# - a push to main and a manual dispatch run every test, and the tests that take the
-#   `browser` fixture again in Firefox (`test-firefox`), split over parallel runners.
-#   When a push's tests fail, `culprits` names the landing each failure came in with;
-# - the daily schedule and a manual dispatch run every test on macOS (`test-macos`);
+# Every event runs the runtime, browser-framework and bundle gates; the Python suite's
+# selection follows the test tiers, the directories under `tests/`
+# (`tests/conftest.py`, `TIERS`):
+# - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
+#   `journeys` tests it edits, and the website gate;
+# - a push to main runs every product test, split over parallel runners. When some fail,
+#   `culprits` names the landing each failure came in with;
+# - the daily schedule and a manual dispatch run every product test on one runner;
+#   `test-macos` runs them on macOS too, and `test-firefox` runs those that take the
+#   `browser` fixture in Firefox. The daily schedule also runs the benchmark (`bench`),
+#   whose readings gate nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
-# The daily schedule also checks the hooks against the newest harness releases, and runs
-# the developer-tool tests in dev/tests and the benchmark (`bench`), whose readings gate
-# nothing. No other event runs these.
+# The daily schedule also runs the developer-tool tests in dev/tests, which no other
+# event runs.
 # Relevant pushes to main run the website gate in publish-site before deploy.
 #
-# The newest commit on main that passed every test on Linux is the `headSha` of
+# The newest commit on main that passed every product test is the `headSha` of
 #   gh run list -w ci -b main -e push -s success -L 1 --json headSha
 on:
   push:
@@ -29,8 +30,8 @@ on:
       flake:
         description: Arguments for `leaf-dev suite flake` to run on macOS in place of the suite
 
-# One push run at a time. Main can move many times an hour and each run takes a third of
-# the account's runners, so a push waits for the run ahead of it, and GitHub's default
+# One push run at a time. A run takes a third of the account's runners, which every pull
+# request shares, so a push waits for the run ahead of it, and GitHub's default
 # `queue: single` gives the waiting place to the newest commit. A superseded push shows
 # as a cancelled run with no jobs, which tend-ci-failures doesn't report. The run ahead
 # is never cancelled, since its verdict covers every landing since the last one.
@@ -43,66 +44,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
-    if: ${{ !inputs.flake }}
-    runs-on: ubuntu-24.04
-    steps:
-      # A pull request's census of the runtime's old architecture can't grow past its
-      # base's, the merge commit's first parent, so the checkout fetches both.
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - uses: ./.github/actions/setup
-
-      # The bundles build from the installed lock, so a rebuild reproduces the
-      # tracked bytes exactly and any difference is a lock nobody rebuilt from.
-      - name: Check bundles, browser, runtime and Worker
-        run: pnpm run check
-
-      - uses: actions/cache@v6
-        if: ${{ !cancelled() }}
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
-
-      - name: 🔍 Pre-commit hooks
-        if: ${{ !cancelled() }}
-        env:
-          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
-        run: uv run pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
-
-      # The daily run checks `hooks/` again against each harness's newest release, once
-      # the steps reading `node_modules` are done. The pins move with Dependabot's
-      # weekly npm group, while a user's Claude Code updates itself as each release
-      # ships. This step checks the latest releases regardless of the workspace's
-      # minimum release age, so an incompatible hooks API turns the run red within a
-      # day of shipping. The lockfile this step writes is never committed.
-      - name: Check the hooks against the newest Claude Code and Pi
-        if: github.event_name == 'schedule' && !cancelled()
-        env:
-          pnpm_config_minimum_release_age: 0
-        run: |
-          pnpm add --save-dev @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@latest
-          pnpm run check:hooks
-
   test:
-    if: ${{ !inputs.flake && github.event_name != 'schedule' }}
+    if: ${{ !inputs.flake }}
     strategy:
       fail-fast: false
-      # Twelve runners put a push's slowest shard near 20 minutes, of which about 3
-      # are the setup each shard repeats.
+      # Each shard repeats about 3 minutes of setup and then runs a twelfth of the suite.
+      # The first also runs the gates.
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]' || '[1]') }}
     runs-on: ubuntu-24.04
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
       # py-spy's sampling rate, which `leaf-dev suite profile` reads to turn samples
       # into minutes.
       PY_SPY_RATE: 2
-      # The draft fuzzers replay one seed here, so a commit fails only on drafts the
-      # last one was held to. `test-macos` draws new drafts each day.
-      LEAF_FUZZ_SEED: 11
 
     steps:
       # A pull request's checkout is its merge commit, whose first parent is the base:
@@ -130,6 +85,35 @@ jobs:
           sudo sysctl -w kernel.yama.ptrace_scope=0
           uvx py-spy@0.4.2 --version
 
+      # The bundles build from the installed lock, so a rebuild reproduces the
+      # tracked bytes exactly and any difference is a lock nobody rebuilt from.
+      - name: Check bundles, browser, runtime and Worker
+        if: matrix.shard == 1
+        run: pnpm run check
+
+      - uses: actions/cache@v6
+        if: matrix.shard == 1
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # Hooks rewrite what they flag, so they run in a worktree of their own: a rewrite
+      # must not reach the Python tests and website build reading this checkout. A pull
+      # request's census of the runtime's old architecture can't grow past its base's,
+      # the merge commit's first parent, which the checkout's depth of 2 fetched.
+      - name: 🔍 Pre-commit hooks
+        id: lint
+        if: matrix.shard == 1
+        background: true
+        env:
+          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/lint"
+          cd "$RUNNER_TEMP/lint"
+          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
+          uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
+
+      # The synchronous gates fail before Python spends its runner time.
       # Two workers can leave much of the runner's four vCPUs idle, and four can slow
       # each test, so three take the idle share without saturating the deadlines
       # browser tests wait under.
@@ -155,6 +139,9 @@ jobs:
           timeout --verbose --signal=INT --kill-after=1m 5h bash -euo pipefail <<'SUITE' > >(tee .tmp/test-results/output.log) 2>&1
           trap '' INT
           export PYTHONUNBUFFERED=1
+          # The draft fuzzer replays one seed on a push, so a commit is held to the drafts
+          # the last one was. The daily run draws new ones.
+          ${{ github.event_name == 'push' && 'export LEAF_FUZZ_SEED=11' || '' }}
           # Each worker charges its tests' CPU to a cgroup of its own under this one
           # (`dev/leaf_dev/commands/suite/profile.py`). Owning it lets the workers make and join
           # theirs without root, and this shell joins it so pytest starts inside.
@@ -205,8 +192,22 @@ jobs:
 
       # wait runs even when the build fails. Propagate both results and finish
       # Python's artifacts before Docker or the unconditional upload below.
-      - name: Wait for the Python tests
-        wait: [python-tests]
+      - name: Wait for lint and Python tests
+        wait: [lint, python-tests]
+
+      # The daily run checks `hooks/` again against each harness's newest release, once
+      # the steps reading `node_modules` are done. The pins move with Dependabot's
+      # weekly npm group, while a user's Claude Code updates itself as each release
+      # ships. This step checks the latest releases regardless of the workspace's
+      # minimum release age, so an incompatible hooks API turns the run red within a
+      # day of shipping. The lockfile this step writes is never committed.
+      - name: Check the hooks against the newest Claude Code and Pi
+        if: github.event_name == 'schedule' && !cancelled()
+        env:
+          pnpm_config_minimum_release_age: 0
+        run: |
+          pnpm add --save-dev @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@latest
+          pnpm run check:hooks
 
       - name: Check website deployment
         if: github.event_name == 'pull_request'
@@ -236,10 +237,10 @@ jobs:
   # Names the landing that each test failing on main came in with: it reruns the failing
   # tests on this commit and, for those that fail again, on the landings since the last
   # commit a push run finished on (`dev/leaf_dev/commands/suite/culprits.py`). Tend reads
-  # its log or the `culprits` artifact before it diagnoses the run, so this job is part
-  # of the run rather than a later one.
+  # the `culprits` artifact as it starts to diagnose the run, so this job is part of the
+  # run rather than a later one.
   culprits:
-    needs: [test, test-firefox]
+    needs: test
     if: ${{ failure() && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     steps:
@@ -262,13 +263,14 @@ jobs:
         run: |
           since=$(gh run list -w ci -b main -e push -L 100 --json headSha,conclusion \
             --jq 'map(select(.conclusion == "success" or .conclusion == "failure"))[0].headSha')
-          uv run leaf-dev suite culprits --since "$since" .tmp/results/pytest-results-* | tee culprits.md
-          cat culprits.md >> "$GITHUB_STEP_SUMMARY"
+          uv run leaf-dev suite culprits --since "$since" .tmp/results | tee .tmp/culprits.md
+          cat .tmp/culprits.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: culprits
-          path: culprits.md
+          path: .tmp/culprits.md
           retention-days: 30
 
   # The developer-tool tests (dev/AGENTS.md, "Tests"), daily only, on a runner of
@@ -401,18 +403,14 @@ jobs:
           summary-always: true
 
   # Every product test on macOS, the platform Leaf's local sessions run on. Only the
-  # daily schedule and a dispatch run it, since the account has five macOS runners and
-  # the suite holds four of them for over an hour; a failure turns the run red for tend
-  # like `test`'s. The Linux job's website checks and profiles are platform-independent
-  # or Linux-only, so this job runs the suite alone. A failure only this job shows is
+  # daily schedule and a dispatch run it, since it adds a runner for as long as the
+  # nightly suite takes, and a failure turns the run red for tend like `test`'s. The
+  # Linux job's gates, website checks and profiles are platform-independent or
+  # Linux-only, so this job runs the suite alone. A failure only this job shows is
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
   # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
   test-macos:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(inputs.flake && '[1]' || '[1, 2, 3, 4]') }}
     runs-on: macos-15
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
@@ -462,8 +460,7 @@ jobs:
         run: |
           mkdir -p .tmp/test-results
           uv run gtimeout --verbose --signal=INT --kill-after=1m 345m \
-            pytest tests -n 4 -v --run-main --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
-            --junitxml=.tmp/test-results/results.xml \
+            pytest tests -n 4 -v --run-main --junitxml=.tmp/test-results/results.xml \
             2>&1 | tee .tmp/test-results/output.log
 
       # `flake` holds `leaf-dev suite flake`'s arguments (its `--help` says what each
@@ -481,7 +478,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pytest-results-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ inputs.flake && '.tmp/flake/' || '.tmp/test-results/' }}
           if-no-files-found: ignore
           retention-days: 30
@@ -491,15 +488,12 @@ jobs:
   # and runs only the tests that have no Firefox case of their own, which `test` already
   # runs there (`tests/conftest.py`, `_firefox_adds`).
   # Users read Leaf in Firefox too, and a test written in Chromium can fail there on a
-  # fault in the page or in its own timing that Chromium never shows. The suite runs
-  # alone here, as in `test-macos`, with the overrun deadline inside `uv run` for the
-  # same reason.
+  # fault in the page or in its own timing that Chromium never shows. Only the daily
+  # schedule and a dispatch run it, and a failure turns the run red for tend like
+  # `test`'s. The suite runs alone here, as in `test-macos`, with the overrun deadline
+  # inside `uv run` for the same reason.
   test-firefox:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.flake)
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.flake)
     runs-on: ubuntu-24.04
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
@@ -526,8 +520,7 @@ jobs:
         run: |
           mkdir -p .tmp/test-results
           uv run timeout --verbose --signal=INT --kill-after=1m 5h \
-            pytest tests -n 3 -v --run-main --browser firefox --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
-            --junitxml=.tmp/test-results/results.xml \
+            pytest tests -n 3 -v --run-main --browser firefox --junitxml=.tmp/test-results/results.xml \
             > .tmp/test-results/output.log 2>&1 || status=$?
           grep -E '^(FAILED|ERROR) |^=+ .* in [0-9.]+s' .tmp/test-results/output.log || true
           exit "${status:-0}"
@@ -536,7 +529,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pytest-results-${{ github.job }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/test-results/
           if-no-files-found: ignore
           retention-days: 30

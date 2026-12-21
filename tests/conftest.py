@@ -256,8 +256,8 @@ def pytest_addoption(parser):
         "--shard",
         metavar="K/N",
         type=_shard,
-        help="Run the Kth of N even parts of the selection, as each runner of CI's "
-        "split jobs does",
+        help="Run the Kth of N even parts of the selection, as each runner of a "
+        "push run does",
     )
 
 
@@ -321,8 +321,8 @@ def pytest_runtest_call(item):
 
 # A test's directory under `tests/` is its tier, which says when CI runs it. The
 # `gate` tier runs in every selection: a pull request, `wt merge`, and broad
-# discovery. A `main` test can land without running, and runs on each push to main and
-# in a manual dispatch (`--run-main`), which run both tiers.
+# discovery. A `main` test can land without running. Each push to main, the daily
+# schedule and a manual dispatch run both tiers (`--run-main`).
 # `leaf_dev.commands.suite.profile.BUDGETS` holds what a test in each directory may
 # cost.
 TESTS = Path(__file__).parent

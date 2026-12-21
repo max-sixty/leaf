@@ -1,11 +1,10 @@
 """Name the landing that each test failing on main came in with.
 
-    uv run leaf-dev suite culprits --since SHA --chromium DIR --firefox DIR
+    uv run leaf-dev suite culprits --since SHA RESULTS
 
 A push run on main covers every landing since the last push run that finished, so its
-failures don't say which landing broke them. DIR holds that run's `pytest-results-*`
-artifacts, unpacked, for the jobs that lent each engine as `browser`. The tests that
-failed there run again:
+failures don't say which landing broke them. RESULTS holds that run's `pytest-results-*`
+artifacts, unpacked. The tests that failed there run again:
 
 - on this checkout's commit. One that passes now fails only sometimes on the same code,
   which is a race rather than a landing's break (`tests/AGENTS.md`, "Failing tests");
@@ -37,11 +36,6 @@ from leaf_dev.arms import run_directory
 from leaf_dev.commands.suite._runs import collected, pytest, read_junit, run
 
 OUT = ROOT / ".tmp" / "culprits"
-# As many as CI's own jobs run on a runner of this size.
-WORKERS = "-n3"
-
-# A test as one engine runs it: the engine lent as `browser`, and the node id.
-Test = tuple[str, str]
 
 
 def git(*args: str) -> str:
@@ -58,116 +52,95 @@ def prepare(tree: Path) -> None:
     )  # fmt: skip
 
 
-class Search:
-    """Reruns of one set of failures at the commits that could have caused them."""
+def failing(tree: Path, tests: set[str], out: Path) -> set[str]:
+    """Those of `tests` that `tree` has and that don't pass there."""
+    modules = sorted({test.partition("::")[0] for test in tests})
+    here = [module for module in modules if (tree / module).exists()]
+    if not here:
+        return set()
+    listing = out.with_name(f"{out.name}-collect.log")
+    pytest(tree, "--collect-only", "-q", "-n0", *here, out=listing)
+    items = sorted(tests & set(collected(listing)))
+    if not items:
+        return set()
+    # Three workers, as many as CI's own shards run on this size of runner.
+    outcomes = run(tree, tuple(items), items, out, "-n3")
+    return {
+        test
+        for test, outcome in outcomes.items()
+        if outcome.result not in ("passed", "skipped")
+    }
 
-    def __init__(self, scratch: Path, out: Path):
-        self.scratch, self.out = scratch, out
 
-    def failing(self, tree: Path, name: str, tests: set[Test]) -> set[Test]:
-        """Those of `tests` that `tree` has and that don't pass there."""
-        red = set()
-        for engine in sorted({engine for engine, _ in tests}):
-            wanted = {node for lent, node in tests if lent == engine}
-            modules = {node.partition("::")[0] for node in wanted}
-            here = sorted(module for module in modules if (tree / module).exists())
-            if not here:
-                continue
-            listing = self.out / f"{name}-{engine}-collect.log"
-            pytest(
-                tree, "--collect-only", "-q", "-n0", f"--browser={engine}", *here,
-                out=listing,
-            )  # fmt: skip
-            if items := sorted(wanted & set(collected(listing))):
-                outcomes = run(
-                    tree, tuple(items), items, self.out / f"{name}-{engine}",
-                    f"--browser={engine}", WORKERS,
-                )  # fmt: skip
-                red |= {
-                    (engine, node)
-                    for node, outcome in outcomes.items()
-                    if outcome.result not in ("passed", "skipped")
-                }
-        return red
-
-    def failing_at(self, commit: str, tests: set[Test]) -> set[Test]:
-        tree = self.scratch / commit
-        git("worktree", "add", "--detach", str(tree), commit)
+def failing_at(commit: str, tests: set[str], scratch: Path, out: Path) -> set[str]:
+    """`failing` in a worktree of `commit`."""
+    tree = scratch / commit
+    git("worktree", "add", "--detach", str(tree), commit)
+    try:
         prepare(tree)
-        return self.failing(tree, commit[:9], tests)
-
-    def landings(
-        self, tests: set[Test], commits: list[str]
-    ) -> Iterator[tuple[str, set[Test]]]:
-        """Each landing among `commits`, oldest first, with the tests that came in with
-        it. All of `tests` fail at the last commit, and none before the first."""
-        if not tests:
-            return
-        if len(commits) == 1:
-            yield commits[0], tests
-            return
-        middle = len(commits) // 2
-        early = self.failing_at(commits[middle - 1], tests)
-        yield from self.landings(early, commits[:middle])
-        yield from self.landings(tests - early, commits[middle:])
+        return failing(tree, tests, out / commit[:9])
+    finally:
+        git("worktree", "remove", "--force", str(tree))
 
 
-def report(heading: str, tests: set[Test]) -> None:
+def landings(
+    tests: set[str], commits: list[str], scratch: Path, out: Path
+) -> Iterator[tuple[str, set[str]]]:
+    """Each landing among `commits`, oldest first, with the tests that came in with it.
+    All of `tests` fail at the last commit, and none before the first."""
+    if not tests:
+        return
+    if len(commits) == 1:
+        yield commits[0], tests
+        return
+    middle = len(commits) // 2
+    early = failing_at(commits[middle - 1], tests, scratch, out)
+    yield from landings(early, commits[:middle], scratch, out)
+    yield from landings(tests - early, commits[middle:], scratch, out)
+
+
+def report(heading: str, tests: set[str]) -> None:
     if tests:
-        click.echo(f"\n{heading}\n")
-        for engine, node in sorted(tests, key=lambda test: (test[1], test[0])):
-            click.echo(f"- `{node}`" + (" in Firefox" if engine == "firefox" else ""))
+        click.echo(f"\n{heading}\n\n" + "\n".join(f"- `{t}`" for t in sorted(tests)))
 
 
 @click.command()
 @click.option("--since", required=True, help="The last commit a push run finished on.")
-@click.option(
-    "--chromium", type=click.Path(exists=True, file_okay=False, path_type=Path),
-    help="The unpacked results of the jobs that lent Chromium.",
-)  # fmt: skip
-@click.option(
-    "--firefox", type=click.Path(exists=True, file_okay=False, path_type=Path),
-    help="The unpacked results of the jobs that lent Firefox.",
-)  # fmt: skip
-def culprits(since: str, chromium: Path | None, firefox: Path | None) -> None:
+@click.argument(
+    "results", type=click.Path(exists=True, file_okay=False, path_type=Path)
+)
+def culprits(since: str, results: Path) -> None:
     """Name the landing that each test failing on main came in with.
 
-    Reruns the tests that failed in a push run's results on this commit, on the last
-    commit tested, and on the landings between.
+    Reruns the tests that failed in RESULTS, a push run's unpacked `pytest-results-*`
+    artifacts, on this commit, on the last commit tested, and on the landings between.
     """
     tests = {
-        (engine, node)
-        for engine, results in (("chromium", chromium), ("firefox", firefox))
-        if results
+        test
         for junit in results.rglob("results.xml")
-        for node, outcome in read_junit(junit).items()
+        for test, outcome in read_junit(junit).items()
         if outcome.result in ("failed", "error")
     }
     if not tests:
         click.echo("No test failed.")
         return
+    out = run_directory(OUT)
     head = git("rev-parse", "--short=9", "HEAD")
+    commits = git("rev-list", "--reverse", "--first-parent", f"{since}..HEAD")
     with tempfile.TemporaryDirectory(prefix="leaf-culprits-") as directory:
-        search = Search(Path(directory), run_directory(OUT))
-        try:
-            again = search.failing(ROOT, "head", tests)
-            report(
-                f"Passed when rerun on {head}, so the failure comes and goes:",
-                tests - again,
-            )
-            older = search.failing_at(since, again) if again else set()
-            report(
-                f"Already failing on {since[:9]}, the last commit tested before this run:",
-                older,
-            )
-            commits = git(
-                "rev-list", "--reverse", "--first-parent", f"{since}..HEAD"
-            ).splitlines()
-            for commit, found in search.landings(again - older, commits):
-                report(
-                    f"Came in with {git('show', '-s', '--format=%h %s', commit)}:",
-                    found,
-                )
-        finally:
-            for tree in search.scratch.iterdir():
-                git("worktree", "remove", "--force", str(tree))
+        scratch = Path(directory)
+        again = failing(ROOT, tests, out / "head")
+        report(
+            f"Passed when rerun on {head}, so the failure comes and goes:",
+            tests - again,
+        )
+        older = failing_at(since, again, scratch, out) if again else set()
+        report(
+            f"Already failing on {since[:9]}, the last commit tested before this run:",
+            older,
+        )
+        for commit, found in landings(
+            again - older, commits.splitlines(), scratch, out
+        ):
+            subject = git("show", "-s", "--format=%h %s", commit)
+            report(f"Came in with {subject}:", found)

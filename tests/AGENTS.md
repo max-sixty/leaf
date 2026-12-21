@@ -89,9 +89,9 @@ work. While iterating, run the browser tests you name in Chromium alone, unless 
 change is about how engines differ, and check CPU, memory pressure and other running
 suites before widening a selection or its parallelism. For anything wider, such as a
 whole browser file, a tier, or the other engines on the head you hand over, dispatch
-`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs every
-test on Linux and on macOS, and those that take `browser` again in Firefox, on GitHub's
-runners, which cost nothing for this public repository, and leaves the host free. `pnpm run check` runs the gates pre-commit and pytest don't: the
+`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs
+every test, with a macOS job beside it, on GitHub's runners, which cost nothing for this
+public repository, and leaves the host free. `pnpm run check` runs the gates pre-commit and pytest don't: the
 `worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
 delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site verify
 website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
@@ -167,7 +167,7 @@ per worker, as `firefox_browser` and `webkit_browser` share their engine's proce
 case takes another engine only where the engine decides what it asserts, such as a
 native scroll, a focus move, layout or paint, and not where Leaf's code does. Every
 test that takes `browser` among its fixtures or as an engine parameter also runs in
-Firefox on each push to main, where `--browser firefox` lends Firefox as `browser` (the
+Firefox each night, where `--browser firefox` lends Firefox as `browser` (the
 `test-firefox` job); one that asks for it by name at run time stays in Chromium. So a
 test asserts what the user depends on in both engines, and takes a reading only
 Chromium gives, such as `devtools` or a trace, through `chromium_alone`, which skips
@@ -312,7 +312,7 @@ slower runner, outside the input window that credits it, which a slower CPU show
 load alone rarely does: flake's background band, `--load` and `--cpu-throttle` each
 give one (its module header says how), and one can miss what another reproduces.
 
-A failure only the daily macOS job (`test-macos`) shows reproduces on its runner from
+A failure only the nightly macOS job (`test-macos`) shows reproduces on its runner from
 any machine, through a `ci` dispatch that `leaf-dev suite flake`'s module header
 describes.
 

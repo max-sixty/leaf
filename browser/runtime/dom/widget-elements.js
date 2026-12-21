@@ -34,6 +34,7 @@ import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
 import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
+import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
@@ -93,6 +94,12 @@ const widgetsDrawn = (elements                    ) =>
     ),
   );
 
+// The user input under which a reveal last opened something (`inputCount`). Travel
+// reads it so a walk glides only through a view the user already saw
+// (features/anchor-travel.js, `arrive`), however far the route drew before it landed.
+let openedUnder = -1;
+export const openedThisInput = () => openedUnder === inputCount();
+
 export function reveal(el                , mayReveal               ) {
   const chain            = [];
   const settling = new Set                      ();
@@ -104,6 +111,7 @@ export function reveal(el                , mayReveal               ) {
     if (!mayReveal()) break;
     const owners = chain.slice(0, at + 1);
     for (const closing of closings(a)) {
+      openedUnder = inputCount();
       if (closing === "details") {
         const details = a                      ;
         // Setting `details.open` queues a browser `toggle` task; a widget-drawn

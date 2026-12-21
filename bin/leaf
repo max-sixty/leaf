@@ -64,4 +64,15 @@ fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
+# A person who has just installed Leaf reads these two in their harness. Leaf's
+# locks (`base/state.py`) need a POSIX system, and a shell on native Windows sets OS,
+# which WSL's does not.
+if [ "${OS:-}" = Windows_NT ]; then
+    echo "Leaf runs on macOS and Linux. On Windows, run your agent inside WSL 2 and install Leaf there: https://learn.microsoft.com/windows/wsl/install" >&2
+    exit 1
+fi
+if ! command -v uv >/dev/null; then
+    echo "Leaf needs uv, which isn't on PATH. Install it from https://docs.astral.sh/uv/getting-started/installation/ and restart your agent from a new terminal." >&2
+    exit 1
+fi
 exec uv run -q --no-dev --project "$root" python -P -m leaf "$@"

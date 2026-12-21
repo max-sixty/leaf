@@ -53,12 +53,11 @@ private copy, or [explore the examples](https://leaf.page/examples/):
 
 ## Install
 
-Install the Leaf plugin for your harness. It bundles the `leaf` application and
-harness integration with the skills; copying the skills alone doesn't install
-Leaf.
+Leaf runs on macOS and Linux, including WSL 2, and needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/). Where Chrome is
+installed, the agent also checks how each page looks before handing it over.
 
-Claude Code 2.1.275 or later, with hooks modules (an early-access Claude Code
-feature), which Leaf's hooks need:
+Claude Code 2.1.287 or later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
@@ -84,6 +83,10 @@ pi install git:github.com/max-sixty/leaf
 ```
 
 Then ask: “Use Leaf to write up the options for this change.”
+
+Leaf's hooks and page server run with your own permissions, outside your agent's
+sandbox. Leaf also makes model calls of its own on your plan, such as the one that
+names a comment thread.
 
 ## Explore and extend
 

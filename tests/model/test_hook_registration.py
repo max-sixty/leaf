@@ -81,6 +81,29 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
     assert "has lost its files; run /reload-plugins" in refused.stderr
 
 
+@pytest.mark.parametrize(
+    ("env", "says"),
+    [
+        ({"PATH": "/usr/bin:/bin"}, "Leaf needs uv, which isn't on PATH. Install it"),
+        ({"OS": "Windows_NT"}, "On Windows, run your agent inside WSL 2"),
+    ],
+    ids=["no-uv", "windows"],
+)
+def test_a_machine_that_cannot_run_leaf_is_told_what_to_do(env, says):
+    """Every harness starts Leaf through the launcher and shows the person what it
+    prints as it fails."""
+    refused = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+        env=os.environ | env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (refused.returncode, refused.stdout) == (1, ""), refused.stderr
+    assert says in refused.stderr
+
+
 def _registrations(harness):
     path = PLUGIN_ROOT / REGISTRATIONS[harness]
     raw = json.loads(path.read_text())

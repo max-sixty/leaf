@@ -141,7 +141,8 @@ needs is on the page and never in a tooltip alone.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only the sheen on work in progress runs on. Script plays
-  motion through `runtime/dom/motion.js`, which answers the reduced-motion setting.
+  motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
+  setting.
 
 ### A region that must scroll behaves like the document
 
@@ -152,9 +153,10 @@ scrolling the page.
 
 ## Styles and layouts
 
-`wt lint` refuses raw colours, radii and durations, viewport width queries, names
-without `lf-`, and selectors that make the browser restyle elements they don't match.
-Each message says what to write. These are the choices no lint sees:
+`wt lint` refuses raw colours, radii and durations, viewport width queries, a Layout's
+class read outside `layouts.css`, a control built without its role, and selectors that
+make the browser restyle elements they don't match. Each message says what to write. The
+rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.

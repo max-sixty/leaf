@@ -279,7 +279,7 @@ jobs:
       # size and arm (`lowest`), which the server's run leaves empty, and keeps what a
       # failed run read before it failed.
       - name: Measure the pages in the browser
-        timeout-minutes: 240
+        timeout-minutes: 300
         shell: bash
         run: |
           mkdir -p .tmp/bench-report

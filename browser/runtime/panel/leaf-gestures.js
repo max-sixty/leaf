@@ -1,6 +1,7 @@
 /* Compiled from leaf-gestures.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon's gestures: a brief keyframe motion on its mark as
    `transport/notifications.js` says a moment, and the check it wears once On Me empties. */
 import { Atom, Option } from "/vendor/effect-ui.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -124,8 +125,9 @@ export const clearedAtom = Atom.keepAlive(
   }),
 );
 
-// The moment the Leaf icon last answered, by its ordinal.
-let answered = 0;
+// The moment the Leaf icon last answered, by its ordinal, which outlasts the box, so a
+// box that stands again plays only a moment told since.
+const answered = createStateAtom(0);
 /** Plays each moment on the Leaf icon once, while the box `host` stands: one told before
  *  the box stood plays as it does. */
 export function followGestures(host             ) {
@@ -133,8 +135,8 @@ export function followGestures(host             ) {
   const stop = documentRuntime.registry.subscribe(
     gestureAtom,
     ({ moment, beat }) => {
-      if (beat === answered) return;
-      answered = beat;
+      if (beat === answered.peek()) return;
+      answered.set(beat);
       const mark = moment && drawnPanelLeaf()?.querySelector("svg");
       if (!mark) return;
       playing?.cancel();

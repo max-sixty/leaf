@@ -101,6 +101,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
 import { registered } from "../lib/effect-helpers.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
@@ -263,6 +264,11 @@ export const chosenGrouping = preference({
   schema: Schema.NullOr(Schema.Literals(ON_ME_GROUPINGS)),
   defaultValue: () => null,
 });
+/** The grouping the user chooses for On Me, one of `ON_ME_GROUPINGS` by its name. */
+export function chooseGrouping(name        ) {
+  const grouping = ON_ME_GROUPINGS.find((one) => one === name);
+  if (grouping) documentRuntime.registry.set(chosenGrouping, grouping);
+}
 export const groupingLabel = (grouping          , agent        ) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;

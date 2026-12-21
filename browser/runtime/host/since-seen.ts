@@ -73,12 +73,7 @@ import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
-import {
-  comparableAt,
-  revisionBase,
-  sawLast,
-  versionsShown,
-} from "../features/version-picker.js";
+import { comparableAt, revisionBase, sawLast } from "../features/version-picker.js";
 import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
@@ -100,9 +95,11 @@ const seenContextAtom = Atom.make((get) => ({
 
 export type SinceSeenOptions = Readonly<{
   markSeen: (revision: number) => unknown;
+  // Whether the floating panel's Versions stands open (panel/panel-state.js).
+  versionsShown: (get: AtomRead) => boolean;
 }>;
 
-export const sinceSeenLayer = ({ markSeen }: SinceSeenOptions) =>
+export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;

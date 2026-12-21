@@ -128,6 +128,7 @@ import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
 import {
   createSelectMode,
+  PageSearchAsks,
   pickerLayer,
   searchLayer,
   SelectMode,
@@ -146,6 +147,8 @@ import { createDesignMode } from "./annotations/design.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createPanel } from "./panel/panel.js";
+import { PanelActs, viewChannel } from "./panel/panel-events.js";
+import { panelShows } from "./panel/panel-state.js";
 import {
   openPageMap,
   pageMapDialogContains,
@@ -349,7 +352,6 @@ function createApplication({
     captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
     restoreQuestionCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
-    versionsShown: (get) => floatingPanel.versionsShown(get),
   });
 
   engagement = createEngagement({
@@ -416,6 +418,7 @@ function createApplication({
   const appSinceSeenLayer = sinceSeenLayer({
     markSeen: (revision) =>
       getService(Delivery).deliverBookkeeping({ kind: "seen", revision }, receiveState),
+    versionsShown: (get) => panelShows("versions", get),
   });
   const read = createReadTracking({
     markRead,
@@ -841,6 +844,10 @@ function createApplication({
     // What the owners hear on every page, the keys they offer among it, in the order the
     // owners are made.
     projectionStamp,
+    // What reaches the floating panel's view from outside it, which its tellers and the
+    // view share (panel/panel-events.js, `viewChannel`).
+    viewChannel(PanelActs),
+    viewChannel(PageSearchAsks),
     navigation.layer,
     undo.layer,
     read.layer,

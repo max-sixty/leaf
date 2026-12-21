@@ -241,7 +241,7 @@ import {
   underPanel,
 
 } from "./panel-nodes.js";
-import { createOnLists } from "./on-lists.js";
+import { agentLayout, createOnLists } from "./on-lists.js";
 import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
@@ -250,7 +250,6 @@ import {
   Effect,
   Html,
   Layer,
-  PubSub,
   Mount,
   Schema,
   Stream,
@@ -337,8 +336,7 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { heardChannel, PanelAct, PanelActs } from "./panel-events.js";
-import { PageSearchAsks, SelectMode } from "../annotations/composing/select-mode.js";
+import { PanelAct, tellView } from "./panel-events.js";
 import {
   CommentOnItem,
   LandOnReply,
@@ -347,7 +345,7 @@ import {
   PressFieldEnd,
   PressLeaf,
   PressPanelKey,
-  PressTab,
+  TurnTab,
   ResumeDraft,
   SavePage,
   SendPage,
@@ -369,7 +367,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-
+import { chosenGrouping,                       } from "./on-list-walk.js";
 
 
 
@@ -470,18 +468,6 @@ function panelCore({
   messageCommands,
   commentOnTarget,
 }              ) {
-  // What happened outside the view that lands the user in it, published to the view
-  // through the channel the panel's Layer holds while it stands (`features`).
-  let toView                                 = null;
-  const tellView = (act          ) => {
-    if (toView) PubSub.publishUnsafe(toView, act);
-  };
-  const tellsView = (acts                         ) => {
-    toView = acts;
-    return () => {
-      if (toView === acts) toView = null;
-    };
-  };
   const menu = createMenu();
   const threads = createThreads(resumeDraft);
   const thread = createPanelThread({
@@ -496,14 +482,12 @@ function panelCore({
     onMe,
     commentOnTarget,
     hasPrimaryReader: thread.hasPrimaryReader,
-    tellView,
   });
   const field = createField({
     threadActions,
     resumeDraft,
     onMeLeads: onMe.leads,
     showThread: thread.showThread,
-    tellView,
   });
   const panelCallbacks                 = {
     mountView: thread.mountView,
@@ -634,9 +618,16 @@ function panelCore({
     const state = get(panelAtom);
     return {
       openingKey: state.opening,
-      // The view's own node, drawn afresh, from its top, as the user asks for that
-      // (`fromTop`).
-      viewKey: `${state.opening}:${state.fromTop}`,
+      // The view's own node, drawn afresh from its top only where the user asks for a
+      // list anew, by turning On to its other list or choosing another arrangement of
+      // it, never by an arrangement news brings, as the grouping the agent's first plan
+      // leads On Me to.
+      viewKey:
+        route.view === "on-list"
+          ? `${state.opening}:${state.onListTab}:${
+              state.onListTab === "user" ? get(chosenGrouping) : get(agentLayout)
+            }`
+          : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
       room: heldHeight(get),
@@ -885,11 +876,10 @@ function panelCore({
       // What the view's presses run of what the panel's parts were made with
       // (presses.js).
       commands: Layer.mergeAll(
-        PressTab.toLayer(({ tab }) =>
+        TurnTab.toLayer(({ tab, enters }) =>
           Effect.sync(() => {
-            boxMotion()?.refit();
             threads.settle(false);
-            turnPanelTab(tab);
+            turnPanelTab(tab, { enters });
           }),
         ),
         PressLeaf.toLayer(() => Effect.sync(leaf.press)),
@@ -916,12 +906,10 @@ function panelCore({
       ),
       settleThreads: threads.settle,
       thread: thread.card,
-      tellsView,
     },
     yieldToMode,
     clearFor: keys.clearFor,
     pageComment: field.pageComment,
-    versionsShown: (get          ) => keys.doorShows("versions", get),
     showForSample: thread.showForSample,
     openThread: thread.openThread,
     showTask: onLists.showTask,
@@ -1144,18 +1132,6 @@ export function createPanel(options              ) {
           yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
-      ),
-    ).pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          heardChannel(PanelActs, drawing.tellsView),
-          Layer.unwrap(
-            Effect.gen(function* () {
-              const picker = yield* SelectMode;
-              return heardChannel(PageSearchAsks, picker.tellsAsks);
-            }),
-          ),
-        ),
       ),
     ),
     icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(drawing.commands))),

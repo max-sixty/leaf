@@ -298,6 +298,11 @@ The landings, in order:
   through named acts and each press runs its Command (`panel/presses.ts`); page search
   reads Select mode's own state (`PageSearch`); the root's views take the sync Scheduler
   once (`browser/leaf.ts`). `readThreadsFrom` and `destination.ts`'s Scheduler are 3c's.
+- **3a′. Panel motion and arrival** (`panel/box-motion.ts`, `panel/panel-nav.ts`,
+  `transport/notifications.ts`): the box moves as panel state changes, from the box's
+  `Mount`, so the `standing` slot, the opening record (`standingOpening`), `arriving`,
+  `places`, the page box's `present` promise, the field's `leftReply` and the four
+  pass-through hops in `notifications.ts` go.
 - **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
   onto 3a. Each piece of the box's state is private to the module that writes it,
   readers get a read-only `StateReading`, and the box's second copy of the draft
@@ -348,7 +353,9 @@ Goal: the panel's walks and dialogs no landing above rebuilds (`navigation.ts`,
 `declareKeys`), the shared runtime helpers (`base/document-context.ts`,
 `base/state-atom.ts`, `base/effect-runtime.ts`, `readings/effect-root.ts`,
 `lib/effect-helpers.ts`), and the listeners `dom/focus.ts` and `dom/press.ts` start at
-import. Name the user or package behavior each surviving boundary serves; the
+import, with the panel's state they hold or memo (`walkedCard` and `held` behind
+`standsAt` and `holdPagePlace`, `iconUrls`, `loadingReading`, `pendingSeats` and the
+Leaf icon's seat registry). Name the user or package behavior each surviving boundary serves; the
 zoomed-out review reports any without one before the transition is called complete.
 
 ## Out of scope

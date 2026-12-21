@@ -2,7 +2,7 @@
    draws): each press or edit is a message of the view's, whose update runs the Command
    that does it; and what happened outside the view that lands the user in it. */
 import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { registered } from "../lib/effect-helpers.js";
+import { getService } from "../base/document-context.js";
 import { ON_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(ON_TABS);
@@ -24,7 +24,7 @@ export const PANEL_EVENTS = {
   PressedKey: { command: Schema.String },
   PressedMinimize: {},
   PressedTab: { tab: TabId },
-  TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
+  TurnedTab: { tab: TabId },
   SelectedArrangement: { value: Schema.String },
   ToggledFind: {},
   // A row that opens a list over the menu, Errors or a group's; and a row of the page's
@@ -96,19 +96,16 @@ export const PanelAct = UiSchema.TaggedEnum({
 export class PanelActs extends Context.Service                                    ()(
   "leaf/FloatingPanel.acts",
 ) {}
-/** A channel the view hears (`service`), for as long as the Layer stands, handed to
- *  `tells`, which publishes to it until what it returns lets go: the panel's acts
- *  (panel.js, `tellView`), and the page search's asks (select-mode.js, `tellsAsks`). */
-export const heardChannel =       (
-  service                                  ,
-  tells                                           ,
-) =>
+/** The panel's view's channel for `service`, open for as long as the document's Layer
+ *  stands: the panel's acts (`PanelActs`) and the page search's asks
+ *  (select-mode.js, `PageSearchAsks`). The application provides each once, to the
+ *  view that hears it and the owners that tell it alike (application.js). */
+export const viewChannel =       (service                                  ) =>
   Layer.effect(
     service,
-    Effect.gen(function* () {
-      const channel = yield* PubSub.unbounded   ();
-      yield* Effect.addFinalizer(() => PubSub.shutdown(channel));
-      yield* registered(() => tells(channel));
-      return channel;
-    }),
+    Effect.acquireRelease(PubSub.unbounded   (), (channel) => PubSub.shutdown(channel)),
   );
+/** Tells the panel's view `act` (`PanelActs`). */
+export const tellView = (act          ) => {
+  PubSub.publishUnsafe(getService(PanelActs), act);
+};

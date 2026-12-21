@@ -44,7 +44,11 @@ import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
-import { PageSearch, SelectMode } from "/runtime/annotations/composing/select-mode.js";
+import {
+  PageSearch,
+  PageSearchAsks,
+} from "/runtime/annotations/composing/select-mode.js";
+import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   documentContextFor,
   getService,
@@ -317,9 +321,11 @@ const panelRoot = (panel) =>
     })
     .pipe(
       Component.provide(
-        // No page search asks the panel for its field here (select-mode.js).
+        // The channels the application provides the panel's view (application.js).
         panel.features.panel.pipe(
-          Layer.provide(Layer.succeed(SelectMode, { tellsAsks: () => () => {} })),
+          Layer.provide(
+            Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
+          ),
         ),
       ),
     );
@@ -591,7 +597,10 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   t.after(
     provideDocumentLayer(
       document,
-      sinceSeenLayer({ markSeen: (rev) => seenMarks.push(rev) }).pipe(
+      sinceSeenLayer({
+        markSeen: (rev) => seenMarks.push(rev),
+        versionsShown: () => false,
+      }).pipe(
         Layer.provide(
           Layer.succeed(DocumentConfig, {
             ...readDocumentConfig(document),

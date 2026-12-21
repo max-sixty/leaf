@@ -84,11 +84,6 @@ export interface PanelUiState {
   } | null;
   readonly left: ThreadDrawn | null;
   readonly openItem: string | null;
-  // How many times the user has asked for a list from its top, by turning On to its other
-  // list or choosing another arrangement of it. The view's node is keyed by it, so only
-  // such an act draws the list afresh, never an arrangement news brings, as the agent's
-  // first plan does.
-  readonly fromTop: number;
   readonly copyRefused: boolean;
   // How the user entered the list standing now, published with the act that shows it
   // (`PanelEntry`), else null: the view lands them in it as it draws it.
@@ -138,7 +133,6 @@ export type PanelAction =
       readonly tab: OnListTab;
       readonly entry?: PanelEntering;
     }
-  | { readonly _tag: "ShowFromTop" }
   | { readonly _tag: "ToggleExpand" }
   | { readonly _tag: "ClearFieldExpanded" }
   | { readonly _tag: "ToggleFoldGroup"; readonly key: string }
@@ -166,7 +160,6 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   under: null,
   left: null,
   openItem: null,
-  fromTop: 0,
   copyRefused: false,
   entry: null,
 });
@@ -307,14 +300,11 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
         : {
             ...state,
             onListTab: action.tab,
-            fromTop: state.fromTop + 1,
             openItem: null,
             entry: action.entry
               ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
               : null,
           };
-    case "ShowFromTop":
-      return { ...state, fromTop: state.fromTop + 1 };
     case "ToggleExpand": {
       const top = state.trail.at(-1);
       return top?.view === "thread"
@@ -628,8 +618,6 @@ export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
 export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
 export const selectOnListTab = (tab: OnListTab, entry?: PanelEntering) =>
   act({ _tag: "SelectOnListTab", tab, ...(entry ? { entry } : {}) });
-/** Draws the standing list afresh, from its top. */
-export const showFromTop = () => act({ _tag: "ShowFromTop" });
 export const toggleExpand = () => act({ _tag: "ToggleExpand" });
 export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });
 export const toggleUnfolded = (key: string) => act({ _tag: "ToggleFoldGroup", key });

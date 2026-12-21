@@ -361,5 +361,5 @@ export function createPanelKeys(
       else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
       giveWay(node);
     });
-  return { scopes, press, clearFor, doorShows, giveWayAt };
+  return { scopes, press, clearFor, giveWayAt };
 }

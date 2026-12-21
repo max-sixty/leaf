@@ -373,12 +373,13 @@ export function turnList(tab           , entry                ) {
 // A tab keeps the user on it, as turning between the lists always has, so the press
 // that stands Threads in the list's place leaves focus on the Threads tab. The menu and
 // Threads are views of their own, so turning to or from either stands the other view in
-// its place.
+// its place. The box then fits what the view shows (box-motion.js, `refit`).
 export function turnPanelTab(tab            , { enters = false } = {}) {
   const entry = enters ? entering() : undefined;
   const listed = tab === "user" || tab === "agent";
+  boxMotion()?.refit();
   Atom.batch(() => {
-    if (listed) turnList(tab, entry);
+    if (listed) selectOnListTab(tab, entry);
     else setQuery("");
     if (!listed || !panelShows("on-list"))
       openPanel(

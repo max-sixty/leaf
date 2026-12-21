@@ -145,7 +145,6 @@ import {
   PressFieldEnd,
   PressLeaf,
   PressPanelKey,
-  PressTab,
   RefuseCopy,
   ResumeDraft,
   SavePage,
@@ -756,7 +755,7 @@ export const PanelWalk = Mount.make(
   "FloatingPanel.walk",
   {
     args: {
-      openingKey: Schema.NullOr(Schema.String),
+      viewKey: Schema.NullOr(Schema.String),
       walkable: Schema.Boolean,
       rovingKeys: Schema.Array(Schema.String),
       defaultAtKey: Schema.NullOr(Schema.String),
@@ -766,14 +765,14 @@ export const PanelWalk = Mount.make(
   (
     card: HTMLElement,
     args: {
-      openingKey: string | null;
+      viewKey: string | null;
       walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
       walkTo: string | null;
     },
     changes: Stream.Stream<{
-      openingKey: string | null;
+      viewKey: string | null;
       walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
@@ -866,10 +865,10 @@ const LandOnStop = Command.make(
     }),
 );
 
-// What the panel's search field names of the drawn panel: whether Menu or Threads search
-// holds it, and the match the combobox names.
+// What the panel's search field names of the drawn panel: which search holds it, Menu's
+// and Threads' each naming its own list, and the match the combobox names.
 const SearchFacts = {
-  listSearching: Schema.Boolean,
+  searchMode: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
 };
 type SearchFacts = Schema.Struct.Type<typeof SearchFacts>;
@@ -891,14 +890,14 @@ export const PanelSearchField = Mount.makeStream(
         const describe = (next: SearchFacts) =>
           Effect.gen(function* () {
             const row =
-              next.listSearching && next.activeKey !== null
+              isListSearch(next.searchMode) && next.activeKey !== null
                 ? Option.getOrNull(
                     yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                   )
                 : null;
             if (input.ariaActiveDescendantElement !== row)
               input.ariaActiveDescendantElement = row;
-            const controls = next.listSearching
+            const controls = isListSearch(next.searchMode)
               ? Option.getOrNull(yield* refs.lookup(ListboxRef))
               : null;
             if ((input.ariaControlsElements?.[0] ?? null) !== controls)
@@ -1868,14 +1867,12 @@ export const FloatingPanelView = (
               );
         return after ? step.run(after) : step;
       },
-      // A turn from the strip, or from a step of the plan that waits on the user, keeps
-      // them on the tab it turns to.
-      TurnedTab: ($, { tab, fromStrip }) =>
-        fromStrip
-          ? $.run(TurnTab.make({ tab, fromStrip })).run(
-              HtmlCommand.focus(TabRef.at(tab), noop),
-            )
-          : $.run(TurnTab.make({ tab, fromStrip })),
+      // A turn from a step of the plan that waits on the user keeps them on the tab it
+      // turns to.
+      TurnedTab: ($, { tab }) =>
+        $.run(TurnTab.make({ tab, enters: false })).run(
+          HtmlCommand.focus(TabRef.at(tab), noop),
+        ),
       // The field is a controlled input bound to `props.query`. Typing changes the
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
@@ -1918,7 +1915,7 @@ export const FloatingPanelView = (
         const at = tabs.findIndex((tab) => tab.id === from);
         const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
         if (to === undefined) return $.model;
-        const turned = $.run(TurnTab.make({ tab: to, fromStrip: fromTab !== null }));
+        const turned = $.run(TurnTab.make({ tab: to, enters: fromTab === null }));
         return fromTab !== null
           ? turned.run(HtmlCommand.focus(TabRef.at(to), noop))
           : turned;
@@ -2007,7 +2004,7 @@ export const FloatingPanelView = (
       PressedLeaf: ($) => $.run(PressLeaf.make()),
       PressedKey: ($, { command }) => $.run(PressPanelKey.make({ command })),
       PressedMinimize: ($) => $.run(Fold.make()),
-      PressedTab: ($, { tab }) => $.run(PressTab.make({ tab })),
+      PressedTab: ($, { tab }) => $.run(TurnTab.make({ tab, enters: false })),
       SelectedArrangement: ($, { value }) => $.run(Arrange.make({ value })),
       ToggledFind: ($) => $.run(ToggleFind.make()),
       PressedErrors: ($) => $.run(OpenErrors.make()),
@@ -2109,7 +2106,7 @@ export const FloatingPanelView = (
           { preventDefault: true },
         )
         .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
-        .onMount(PanelSearchField({ listSearching, activeKey }));
+        .onMount(PanelSearchField({ searchMode, activeKey }));
       // The picker takes edits as they are typed. Its published search query is trimmed
       // for matching, so writing it back would erase a space before the next word.
       const searchField = ScopeKeys(h, {
@@ -2196,7 +2193,7 @@ export const FloatingPanelView = (
             .class("lf-fp-card")
             .onMount(
               PanelWalk({
-                openingKey: stage?.openingKey ?? null,
+                viewKey: stage?.viewKey ?? null,
                 walkable: walkModel.stops.length > 0,
                 rovingKeys: walkModel.rovingKeys,
                 defaultAtKey: walkModel.defaultAtKey,

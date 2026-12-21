@@ -23,6 +23,7 @@ import {
   Html,
   Layer,
   ListNavigation,
+  Option,
   PubSub,
   Schema,
   Stream,
@@ -98,7 +99,6 @@ import { scrollToPassage } from "../../features/anchor-travel.js";
 import {
   EMPTY_PAGE_SEARCH,
   EMPTY_SEARCH_MATCHES,
-  freezeSearchMatches,
   type PageSearchState,
 } from "../../state/page-search.js";
 import type { PageReading, Segment } from "../../readings/passages.js";
@@ -214,8 +214,7 @@ export const pageSearchOpen = (get: AtomRead) => pickerShows(get) === "search";
 /** The page's search asked for, each time, standing already or not, which the floating
  *  panel's view hears while it stands to take its field afresh, its words cleared, and
  *  land the user in it once the page's name and prompt are drawn, so a reader hearing
- *  the focus event learns which search opened (panel/panel-view.js, `SearchAsked`).
- *  The panel's Layer holds it and hands it to Select mode to tell (`tellsAsks`). */
+ *  the focus event learns which search opened (panel/panel-view.js, `SearchAsked`). */
 export class PageSearchAsks extends Context.Service<
   PageSearchAsks,
   PubSub.PubSub<void>
@@ -267,27 +266,31 @@ function matchRange(segments: Match): StaticRange {
   const [, , endContainer, endOffset] = segmentBounds(segments.at(-1)!);
   return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
 }
-// Each list of matches as ranges, made once for each match as the list grows, which the
-// search's reading hands on whole while it holds as many (`PageSearch`).
-const rangesFor = new WeakMap<
-  readonly Match[],
-  { taken: number; ranges: StaticRange[]; shown: readonly StaticRange[] }
->();
-function matchRangesOf(found: readonly Match[]): readonly StaticRange[] {
-  let made = rangesFor.get(found);
-  if (!made)
-    rangesFor.set(
-      found,
-      (made = { taken: 0, ranges: [], shown: EMPTY_SEARCH_MATCHES }),
-    );
-  if (found.length > made.taken) {
-    for (const segments of found.slice(made.taken))
-      if (segments.length) made.ranges.push(matchRange(segments));
-    made.taken = found.length;
-    made.shown = freezeSearchMatches(made.ranges);
-  }
-  return made.shown;
-}
+// The matches as ranges, made once for each match: a slice that grows the list in place
+// adds the ranges of its own matches to the ones this reading last held for that list
+// (`get.self`), and the list stays the same where a reading follows only a step.
+type MatchRanges = {
+  readonly found: readonly Match[];
+  readonly taken: number;
+  readonly ranges: readonly StaticRange[];
+};
+const foundRanges = Atom.make((get): MatchRanges => {
+  get(matchesGrew);
+  const found = get(matches.atom);
+  const held = Option.getOrUndefined(get.self<MatchRanges>());
+  const from =
+    held?.found === found ? held : { found, taken: 0, ranges: EMPTY_SEARCH_MATCHES };
+  if (found.length === from.taken) return from;
+  const added = found
+    .slice(from.taken)
+    .filter((segments) => segments.length > 0)
+    .map(matchRange);
+  return {
+    found,
+    taken: found.length,
+    ranges: Object.freeze([...from.ranges, ...added]),
+  };
+});
 const sameSearch = (a: PageSearchState, b: PageSearchState) =>
   a.open === b.open &&
   a.query === b.query &&
@@ -297,17 +300,18 @@ const sameSearch = (a: PageSearchState, b: PageSearchState) =>
 /** The page's search as widgets read it: whether it stands, the words its matches
  *  match, whether it still finds more, the match it stands on, and each match's words
  *  as a range, in reading order. Stepping between matches keeps `matches` the same
- *  list, and each slice found grows it. */
+ *  list, and each slice found grows it. It is a reading of Select mode's own state
+ *  rather than that state shared, so a widget that reads it has no Command to write it
+ *  (`UiAtom.share` gives a shared writable atom a `.set`). */
 export const PageSearch: UiAtom.Shared<"PageSearch", PageSearchState> = UiAtom.share(
   Atom.make((get): PageSearchState => {
     if (!pageSearchOpen(get)) return EMPTY_PAGE_SEARCH;
-    get(matchesGrew);
     return {
       open: true,
       query: get(searchedFor.atom),
       finding: get(pending.atom) !== null,
       active: get(activeMatch.atom),
-      matches: matchRangesOf(get(matches.atom)),
+      matches: get(foundRanges).ranges,
     };
   }).pipe(Atom.withEquality(sameSearch)),
   { name: "PageSearch" },
@@ -863,7 +867,7 @@ export function createSelectMode({
   function setPageSearch(on: boolean) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     if (on) {
-      if (asks) PubSub.publishUnsafe(asks, undefined);
+      PubSub.publishUnsafe(getService(PageSearchAsks), undefined);
       getService(Notifications).announce("Search the page.");
     } else {
       clearMatches();
@@ -1374,15 +1378,6 @@ export function createSelectMode({
       document.addEventListener(LAYOUT, refreshMatchWalk, { signal });
     }),
   );
-  // Where the search's asks go, while the panel that hears them stands
-  // (`PageSearchAsks`).
-  let asks: PubSub.PubSub<void> | null = null;
-  const tellsAsks = (held: PubSub.PubSub<void>) => {
-    asks = held;
-    return () => {
-      if (asks === held) asks = null;
-    };
-  };
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
   function pressRow(
     command: string,
@@ -1441,7 +1436,6 @@ export function createSelectMode({
     search,
     closeSelectMode,
     layer,
-    tellsAsks,
     pressRow,
   };
 }

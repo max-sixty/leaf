@@ -743,6 +743,27 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
         expect(cards.nth((first + step) % 3)).to_have_attribute("data-lf-walked", "")
 
 
+def test_a_regrouping_that_keeps_on_me_s_order_keeps_one_tab_stop(browser, serve):
+    """Regrouping On Me draws the list afresh from its top even where every card keeps
+    its place in the order, and the list's one tab stop comes with it, so Tab still
+    reaches the list."""
+    page = open_page(browser, serve(WALKED_PAGE))
+    view = open_on_me(page)
+    cards = view.locator(".lf-fp-on-item")
+    expect(cards).to_have_count(8)
+    order = cards.evaluate_all("cards => cards.map((card) => card.dataset.lfWalkKey)")
+    stops = view.locator('.lf-fp-on-item[tabindex="0"]')
+    expect(stops).to_have_count(1)
+    page.get_by_role("combobox", name="Group On Me").select_option("kind")
+    # Grouped by kind, each card names its part.
+    expect(cards.locator(".lf-fp-on-place")).to_have_count(8)
+    assert (
+        cards.evaluate_all("cards => cards.map((card) => card.dataset.lfWalkKey)")
+        == order
+    )
+    expect(stops).to_have_count(1)
+
+
 def _ask(name, heading):
     return (
         f'<lf-group id="{name}" label="Question {name}?"><{heading}>Question {name}?'

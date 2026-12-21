@@ -32,7 +32,7 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
-import { heardChannel, PanelActs } from "/runtime/panel/panel-events.js";
+import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
@@ -53,18 +53,14 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
-// The channels the panel's Layer holds for its view (panel.js, `features`): its acts,
-// which tests tell nothing, and the page search's asks (`askPageSearch`).
-let asks = null;
-const askPageSearch = () => asks && PubSub.publishUnsafe(asks, undefined);
+// The channels the application provides the panel's view (panel-events.js,
+// `viewChannel`): its acts, which tests tell nothing, and the page search's asks
+// (`askPageSearch`).
+const asks = Effect.runSync(PubSub.unbounded());
+const askPageSearch = () => PubSub.publishUnsafe(asks, undefined);
 const channels = Layer.mergeAll(
-  heardChannel(PanelActs, () => () => {}),
-  heardChannel(PageSearchAsks, (held) => {
-    asks = held;
-    return () => {
-      if (asks === held) asks = null;
-    };
-  }),
+  viewChannel(PanelActs),
+  Layer.succeed(PageSearchAsks, asks),
 );
 const PanelViewHere = (atom) =>
   Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), channels);
@@ -444,7 +440,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.turnTab", { tab: "user", fromStrip: true }],
+        ["FloatingPanel.turnTab", { tab: "user", enters: false }],
       ]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
@@ -460,7 +456,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.tab", { tab: "threads" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.turnTab", { tab: "threads", enters: false }],
+      ]);
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.showOnPage", {}]]);
       s.click(HtmlLocator.role("button", { name: "Expand" }));
@@ -1075,12 +1073,12 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
     (s) => {
       s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.turnTab", { tab: "agent", fromStrip: false }],
+        ["FloatingPanel.turnTab", { tab: "agent", enters: true }],
       ]);
       assert.deepEqual(settleHtmlCommands(s), []);
       s.send({ _tag: "SteppedTab", direction: -1, fromTab: "menu" });
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.turnTab", { tab: "threads", fromStrip: true }],
+        ["FloatingPanel.turnTab", { tab: "threads", enters: false }],
       ]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[threads]"],

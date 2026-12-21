@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
-import { heardChannel, PanelActs } from "/runtime/panel/panel-events.js";
+import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
@@ -80,10 +80,7 @@ async function panel(props) {
       UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
       shownAnew(state.atom),
     ),
-    Layer.mergeAll(
-      heardChannel(PanelActs, () => () => {}),
-      heardChannel(PageSearchAsks, () => () => {}),
-    ),
+    Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
   );
   const root = mountChrome(view, host, Atom.make({}));
   await settled();

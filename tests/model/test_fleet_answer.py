@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
+import threading
 
 import pytest
 
@@ -46,10 +46,10 @@ def answer(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "fetch", lambda _u, _p: {"data": {"sources": sources}})
 
     def run(*arguments):
-        monkeypatch.setattr(sys, "argv", ["answer.py", str(tmp_path), *arguments])
-        module.main()
+        module.main([str(tmp_path), *arguments])
         return sources["fleet-answers"]["value"]["answers"], opened
 
+    run.module = module
     return run
 
 
@@ -86,3 +86,25 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
     assert "needs --title and --text" in refused("a1", "Started")
     answer("a1", "Started", *message)
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)
+
+
+def test_answers_given_at_once_each_stand(answer, monkeypatch):
+    """The second starts while the first is opening its thread, and waits its turn."""
+    message = ("--title", "Survey", "--text", "Ended it.")
+    second = threading.Thread(target=answer, args=("a2", "Ended", *message))
+    create = answer.module.leaf
+
+    def leaf(*arguments, **options):
+        if arguments[0] == "thread" and second.ident is None:
+            second.start()
+            second.join(timeout=0.5)
+        return create(*arguments, **options)
+
+    monkeypatch.setattr(answer.module, "leaf", leaf)
+    answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
+    second.join()
+    answers, _ = answer("a1", "Started")
+    assert {request: held["line"] for request, held in answers.items()} == {
+        "r1": "Started",
+        "r2": "Ended",
+    }

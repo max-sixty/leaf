@@ -17,12 +17,12 @@ background job's record or a desktop chat (`harness.owner_lives`). When a harnes
 process exits, a session it owned ends. A session whose owner outlives the process only
 has its turn closed, and it goes on holding its pages (`sessions.end_harness_instance`).
 
-A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
-by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
-there is one. The Stop hook or the host closes it. A turn id that has closed never
-reopens. A command acts in its session's turn whoever ran it, a subagent included. Ask
-`sessions.session_live`, `turn_open` and `turn_closed` about the record rather than
-reading its stamps.
+A turn is opened by a prompt, by a host that starts turns through Codex's App Server, by
+what Leaf reads in Codex's transcript, or by the agent acknowledging a delivery, and
+takes the harness's own id for it where there is one. The Stop hook or the host closes
+it. A turn id that has closed never reopens. A command acts in its session's turn
+whoever ran it, a subagent included. Ask `sessions.session_live`, `turn_open` and
+`turn_closed` about the record rather than reading its stamps.
 
 A page has at most one **claim** (`claims.CLAIM`), which names the session and
 generation that receive its input. `leaf server start` from an agent harness,
@@ -53,7 +53,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   after its turn closed. No harness says which input a step was for, so this refines the
   status the page shows for the agent, and never the one it shows on a message.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
-  file, or a record naming it, proves nothing (`leases.py`).
+  file, or a record naming it, proves nothing (`leases.py`). A watch counts only where
+  the Leaf running it speaks this page protocol, since another can't read the page.
 - **Pickups** prove how far a delivery got, and never that work began.
 
 The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
@@ -172,9 +173,9 @@ and reading it to the end with `leaf delivery read` acknowledges it
 (`agents/delivery.py`).
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
-command noted, waits in the session's queue for its next prompt or tool boundary
-(`agents/agent_queue.py`). A line that gives the agent something to do also wakes an
-idle session. Only `vendoring.follow_copy` queues such a line.
+command noted, waits in the session's queue for its next prompt or tool boundary, or on
+Pi for its next input (`agents/agent_queue.py`). A line that gives the agent something
+to do also wakes an idle session. Only `vendoring.follow_copy` queues such a line.
 
 ### Serving again at the next prompt
 
@@ -209,12 +210,13 @@ the record, so a session that takes the page after its server retired can revive
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
-`leaf wait`. A page whose revival is refused, or whose server dies again, is **lost**. A
-`leaf wait` that names one page ends when that page is lost. One that covers all the
-session's pages ends once none of them is left to watch. A watch between turns then ends
-without waking the session, and leaves the page to the next prompt. A stopped server
-isn't lost: stopping is the agent's choice, and `page init` stops a server for a moment
-too, so a wait goes on watching the page.
+`leaf wait`. A page that was never served, whose revival is refused, or whose server
+dies again, is **lost**. A `leaf wait` that names one page ends when that page is lost.
+One that covers all the session's pages ends once none of them is left to watch. A watch
+between turns then ends without waking the session, unless a line queued to wake it
+still waits, and leaves the page to the next prompt. A stopped server isn't lost:
+stopping is the agent's choice, and `page init` stops a server for a moment too, so a
+wait goes on watching the page.
 
 A session that ends has neither finished its work nor stopped its pages, so its tasks
 and its services stay as they were.
@@ -254,8 +256,8 @@ installing a new version of Leaf never frees a page by accident:
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
 - After a change to the claim's shape, the session has no claim the new Leaf can read,
-  so nothing moves its pages to the new copy and their input waits until it runs
-  `leaf page claim` on each.
+  so nothing moves its pages to the new copy. Their servers go on under the old one, and
+  their input waits until the session runs `leaf page claim` on each.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.
 
@@ -274,15 +276,16 @@ Everything a session keeps in the state home's `sessions/` carries its key
 While a claim on a page that still exists names the session, its files stay, because the
 page shows that session's last turn. Only what its hooks observed
 (`sessions.SESSION_RUNTIME`) goes. A session that never used Leaf leaves no file. A page
-server also removes, as it starts, the files of sessions that no claim names and whose
-owner died without a SessionEnd (`service.retire_dead_sessions`).
+server also removes, as it starts, the files of sessions that no claim names and that
+have ended or whose owner died without a SessionEnd (`service.retire_dead_sessions`).
 
 ### Starting a server
 
 Starting a server first sets up what carries input to the session, such as Codex's
 adapter, then starts the server, and publishes the claim last. So a start that is
 refused or cancelled takes the page from nobody, and `service.json` says what it said
-before. Every claim publication has an id of its own (`acquisition`), and a rollback
+before. A persistent serve, or one from a bare shell, claims nothing and sets up no
+delivery. Every claim publication has an id of its own (`acquisition`), and a rollback
 compares those ids rather than times or lifecycle fields.
 
 Locks are taken in this order, and nothing is taken under the last:
@@ -293,9 +296,11 @@ Locks are taken in this order, and nothing is taken under the last:
    first left;
 2. the page lock (`leases.page_locked`), for service changes, for `page init`, and for a
    command that checks the page and then appends to its log, which holds the lock across
-   both;
+   both. A start holds it from before its socket is bound until it is accepted or
+   refused, so that no other start or stop takes up a server that may yet be withdrawn;
 3. the log's lock, which a `transaction.PageTransaction` holds;
-4. the session lock, never for long;
+4. the session lock. A start publishes the service and then the claim under it, and does
+   no other work with a harness or a network there;
 5. the claims lock (`claims.claims_lock`).
 
 A page's own server never takes the serving lock, since a restart holding it waits for

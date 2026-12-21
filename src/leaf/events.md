@@ -21,8 +21,8 @@ Said in threads:
 
 - <a id="kind-comment"></a>**`comment`**, by the user or the agent, opens a thread,
   which is keyed by the comment's id. `about: "design"` marks a comment on how the page
-  looks, made in Design mode. `holds` names the widget it was sent from, when the user
-  chose there to put the widget on hold until the thread closes.
+  looks, made in Design mode. `holds` names the widget the comment is anchored to, when
+  the user chose there to put the widget on hold until the thread closes.
 - <a id="kind-reply"></a>**`reply`**, by the user or the agent, is a message in the
   thread of its `parent`. An agent's answer names the input it answers in `responds`
   ("Turns"). It may also open a task (`task`) or move the thread (`anchor`).
@@ -45,9 +45,9 @@ Done by the user on the page:
 
 Done by the agent:
 
-- <a id="kind-report"></a>**`report`** sets widget state under a verb that declares
-  `writer: "agent"`. It applies until a `version` lists it in `settles`, and then that
-  version's markup stands in its place.
+- <a id="kind-report"></a>**`report`** sets the state of a widget on the page, never of
+  one in a message, under a verb that declares `writer: "agent"`. It applies until a
+  `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. `gates` lists the widget questions to keep off On
@@ -80,10 +80,11 @@ Recorded by Leaf itself, as author `page`:
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An
   `opened` pickup that names owed work without a ref for it is a reminder of that work,
-  which may be a task of the agent's own (`delivery.reminded`). A pickup never means
-  that work has begun.
+  which may be a task of the agent's own (`delivery.reminded`). Recording the same step
+  again appends nothing, except a reminder. A pickup never means that work has begun.
 - <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
-  log through seq `through`. The greatest `through` is the acknowledgement cursor.
+  log through seq `through`. The greatest `through` is the acknowledgement cursor, which
+  never goes back.
 - <a id="kind-error"></a>**`error`** is a failure the page's runtime reported in front
   of the user.
 - <a id="kind-render"></a>**`render`** holds what the server's render check newly found
@@ -117,7 +118,8 @@ An anchor on something other than authored words uses other fields:
 - **`part`** names a declared part of a picture.
 - **`name`** is the accessible name of what a design comment landed on. It describes the
   target without identifying it, so unless the target has an id of its own or a quote
-  places it, the comment is on the whole `element`.
+  places it, the comment is on the whole `element`. What a user has typed into an input
+  never goes into a `name` or a quote.
 - **`detached: true`** keeps the words of a selection that the browser couldn't tell
   from an identical passage, and claims no place for them.
 
@@ -170,8 +172,9 @@ thread.
 
 ## Undo
 
-The user may withdraw any event of their own whose kind `$events.kinds` marks
-`undoable`, however far the agent has got with it. An undo can't be withdrawn.
+The user may withdraw any event of their own that they haven't withdrawn already and
+whose kind `$events.kinds` marks `undoable`, however far the agent has got with it. An
+undo can't be withdrawn.
 
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
@@ -184,11 +187,11 @@ task stands on the thread it opened. Then it keeps its place with no words, and 
 longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
 answer the agent already gave it still settles the inputs before it.
 
-The undo shortcut withdraws the user's newest event or does nothing. Where that event no
-longer sets anything on the page, such as a pick of an option that a later revision
-restated, the shortcut does nothing rather than reach past it to an older one. The
-server serves the list it walks (`served_state/document.py`), and the browser applies no
-rule of its own.
+The undo shortcut withdraws the newest of the user's events, passing over bookkeeping
+and what is already withdrawn, or does nothing. Where that event no longer sets anything
+on the page, such as a pick of an option that a later revision restated, the shortcut
+does nothing rather than reach past it to an older one. The server serves the list it
+walks (`served_state/document.py`), and the browser applies no rule of its own.
 
 ## Authorship and attention
 
@@ -282,6 +285,9 @@ the user's decisions:
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
    late doesn't answer it. Editing the markup without `restated` asks nothing again.
+
+The server serves each decision as it now stands (`value`), and the browser folds that
+rather than the event's own detail.
 
 ## Following the log
 
@@ -407,5 +413,6 @@ serves.
   against the page's registry when it is written, and shows as literal text in the
   user's.
 - **Images.** A pasted image is uploaded to the page's `media/` first and linked from
-  the message as Markdown, so no event has an attachment field. Leaf keeps the file of
-  an abandoned draft, because nothing can prove that no event or revision links it.
+  the message as Markdown, so no event has an attachment field. An agent's message that
+  links a `/media/` file the page doesn't have is refused. Leaf keeps the file of an
+  abandoned draft, because nothing can prove that no event or revision links it.

@@ -8,7 +8,7 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { registerPageControl } from "/runtime/base/page-controls.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createMenu } from "/runtime/panel/menu.js";
@@ -130,4 +130,12 @@ test("a menu row shows only a key that runs its command from where focus stands"
     ],
   );
   assert.equal(rows.at(-1)?.press?.query, "borr");
+
+  // A group's own rows end with neither.
+  const { rows: grouped } = menu.group("page", readAtom);
+  assert.ok(grouped.some(({ key }) => key === "test:borrows"));
+  assert.equal(
+    grouped.some(({ key }) => key === "rule" || key === "find-commands"),
+    false,
+  );
 });

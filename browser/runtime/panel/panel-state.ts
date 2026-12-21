@@ -19,8 +19,8 @@
      its lists, and the view's `opening`.
    - `createPanelStore(doc, ...)` holds what the panel's acts leave in one state atom
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
-     registry resets it cleanly), exposing the composed state as `atom`, `trailAtom`
-     and `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
+     registry resets it cleanly), exposing the composed state as `atom` and
+     `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
 import { onListsAtom } from "../state/on-list-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
@@ -343,7 +343,6 @@ export interface PanelDispatchResult {
 
 export interface PanelStore {
   readonly atom: Atom.Atom<PanelUiState>;
-  readonly trailAtom: Atom.Atom<readonly PanelRoute[]>;
   /** The state, without following it. */
   peek(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
@@ -461,7 +460,7 @@ export function createPanelStore(
   );
   // A composed trail standing for the views the last did keeps its identity, and its
   // routes' with it, which readers of the trail compare and the panel keys each list's
-  // place by (`trailAtom`; panel.js, `places`, `focusThread`).
+  // place by (panel-nav.js, `places`).
   let lastTrail: readonly PanelRoute[] = EMPTY_TRAIL;
   const stable = (state: PanelUiState): PanelUiState => {
     if (state.trail === lastTrail) return state;
@@ -517,7 +516,6 @@ export function createPanelStore(
   };
   return {
     atom,
-    trailAtom: Atom.make((get) => get(atom).trail),
     peek,
     dispatch,
     arrive,

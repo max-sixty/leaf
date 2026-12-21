@@ -9,7 +9,8 @@ import { Atom, UiAtom, Component, Layer, Stream } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView, landing, PanelActs } from "/runtime/panel/panel-view.js";
+import { FloatingPanelView, landing } from "/runtime/panel/panel-view.js";
+import { PanelActs } from "/runtime/panel/panel-events.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 

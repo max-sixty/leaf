@@ -1,6 +1,6 @@
 /* What the floating panel's views say, each event a press or an edit the user made there
    (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
-import { Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Context, Schema, type Stream, UiSchema } from "/vendor/effect-ui.js";
 
 export const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
 export type TabId = typeof TabId.Type;
@@ -79,3 +79,28 @@ export type Acts = {
 /** Runs what `event` does. */
 export const hear = (acts: Acts, event: PanelEvents) =>
   (acts[event._tag] as (event: PanelEvents) => unknown)(event);
+
+/** What happened outside the panel's view that lands the user in it, as the panel
+ *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
+ *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
+ *  history names, as the user left it (`PutAway`); On's open card folded back to its line (`ItemFolded`); an own task's row opened in On
+ *  <agent> (`TaskShown`). */
+export const PanelAct = UiSchema.TaggedEnum({
+  PageFieldAsked: {},
+  PutAway: {
+    row: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+    rowTop: Schema.NullOr(Schema.Number),
+    scroll: Schema.NullOr(Schema.Number),
+    coarse: Schema.Boolean,
+  },
+  ItemFolded: { key: Schema.String },
+  TaskShown: { key: Schema.String, press: Schema.Boolean },
+});
+export type PanelAct = typeof PanelAct.Type;
+/** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
+ *  view hears each act published while it stands, and none before. */
+export class PanelActs extends Context.Service<
+  PanelActs,
+  Readonly<{ acts: Stream.Stream<PanelAct> }>
+>()("leaf/FloatingPanel.acts") {}

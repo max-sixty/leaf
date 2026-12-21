@@ -6,7 +6,7 @@ import type { PlanStep } from "./on-list-view.js";
 import type { Panel } from "./panel-nav.js";
 import type { Acts } from "./panel-events.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
-import { PanelAct } from "./panel-view.js";
+import { PanelAct } from "./panel-events.js";
 import type { ServedPlanStep } from "../../types/contract.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";

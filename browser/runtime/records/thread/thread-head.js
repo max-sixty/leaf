@@ -30,11 +30,6 @@ export const headControls = {
   // data-lf-unoffered).
   unread: Schema.NullOr(Schema.Boolean),
 };
-/** A thread's head as a surface that draws it apart from the thread draws it, from what
- *  the thread's cards show (card.ts): its controls, and whether it stands resolved. */
-export const ThreadHead = Schema.Struct({ ...headControls, resolved: Schema.Boolean });
-
-
 export const headNewsView =    (
   h           ,
   news            ,

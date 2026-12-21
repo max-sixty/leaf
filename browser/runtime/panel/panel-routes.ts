@@ -117,10 +117,6 @@ export interface PanelView<R extends PanelRoute> {
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };
 
-export type ViewLookup = <K extends PanelRoute["view"]>(
-  route: RouteFor<K>,
-) => PanelView<RouteFor<K>>;
-
 export const threadByKey = (key: string | null | undefined, state: ThreadState) =>
   key ? threadNamed(key, state) : null;
 

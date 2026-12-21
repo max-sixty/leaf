@@ -20,19 +20,8 @@ import {
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
-import {
-  ActiveLeaf,
-  FloatingPanelView,
-  landing,
-  PanelActs,
-  PageMatchSteps,
-  PanelFocus,
-  PanelSearchField,
-  PanelWalk,
-  PresentView,
-  panelWalkModel,
-  SettleThreads,
-} from "/runtime/panel/panel-view.js";
+import { ActiveLeaf, FloatingPanelView, landing, PageMatchSteps, PanelFocus, PanelSearchField, PanelWalk, PresentView, panelWalkModel, SettleThreads } from "/runtime/panel/panel-view.js";
+import { PanelActs } from "/runtime/panel/panel-events.js";
 import {
   askPageSearch,
   PressPicker,

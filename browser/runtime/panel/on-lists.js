@@ -6,7 +6,7 @@ import { layoutPx } from "../lib/keeps.js";
 
 
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
-import { PanelAct } from "./panel-view.js";
+import { PanelAct } from "./panel-events.js";
 
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf } from "../base/voice.js";

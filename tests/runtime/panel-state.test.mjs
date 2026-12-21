@@ -1,6 +1,6 @@
 /* Pure state machine and document-scoped Effect Atom store for the floating panel
-   (`panel/panel-state.ts`): route transitions, openingId invariants, trailAtom
-   selectivity, and the thread the reading puts over the panel's lists. */
+   (`panel/panel-state.ts`): route transitions, openingId invariants, trail
+   identity, and the thread the reading puts over the panel's lists. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -292,44 +292,41 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
   assert.equal(reducePanel(q2, { _tag: "Close" }).openItem, null);
 });
 
-test("createPanelStore backs state in documentRuntime.registry and keeps trailAtom selective", () => {
+test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
   const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
   let atomRuns = 0;
-  let trailAtomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
     atomRuns += 1;
   });
-  const stopTrailAtom = runtime.registry.subscribe(store.trailAtom, () => {
-    trailAtomRuns += 1;
-  });
+  const trail = () => runtime.registry.get(store.atom).trail;
   try {
     assert.equal(atomRuns, 0);
-    assert.equal(trailAtomRuns, 0);
+    const none = trail();
     assert.equal("trail" in store, false);
 
-    // Non-trail writes (query, expand, onListTab, unfold) update the Atom without waking trailAtom.
+    // Non-trail writes (query, expand, onListTab, unfold) update the Atom and keep the trail itself.
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, true);
     assert.equal(store.dispatch({ _tag: "SetQuery", query: "find" }).changed, false);
     store.dispatch({ _tag: "ToggleExpand" });
     store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
     store.dispatch({ _tag: "ToggleFoldGroup", key: "resolved" });
-    assert.equal(trailAtomRuns, 0);
+    assert.equal(trail(), none);
     assert.equal(atomRuns, 4);
     assert.equal(runtime.registry.get(store.atom).query, "find");
     assert.equal(runtime.registry.get(store.atom).onListTab, "agent");
 
-    // Opening a route updates Atom and trailAtom synchronously.
+    // Opening a route updates the trail synchronously.
     store.dispatch({ _tag: "Open", route: { view: "threads" } });
-    assert.equal(trailAtomRuns, 1);
-    assert.equal(runtime.registry.get(store.trailAtom).length, 1);
+    assert.equal(trail().length, 1);
 
-    // Closing twice only notifies trailAtom once (empty trail identity preserved).
+    // Closing twice changes the trail once.
     store.dispatch({ _tag: "Close" });
-    assert.equal(trailAtomRuns, 2);
+    const closed = trail();
+    assert.equal(closed.length, 0);
     assert.equal(store.dispatch({ _tag: "Close" }).changed, false);
-    assert.equal(trailAtomRuns, 2);
+    assert.equal(trail(), closed);
 
     // Resetting the registry resets the Atom back to INITIAL_PANEL_STATE.
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
@@ -338,7 +335,6 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     assert.deepEqual(store.peek(), INITIAL_PANEL_STATE);
   } finally {
     stopAtom();
-    stopTrailAtom();
     runtime.registry.reset();
   }
 });

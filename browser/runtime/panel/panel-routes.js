@@ -117,10 +117,6 @@ export function pathToRoute(route            )                        {
 
 
 
-
-
-
-
 export const threadByKey = (key                           , state             ) =>
   key ? threadNamed(key, state) : null;
 

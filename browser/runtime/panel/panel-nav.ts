@@ -36,7 +36,7 @@ import {
   tabLabel,
   threadTitle, type OnListTab, type PanelDoor, type PanelTabId } from "./panel-routes.js";
 import type { PanelEntering, PanelState } from "./panel-state.js";
-import { PanelAct } from "./panel-view.js";
+import { PanelAct } from "./panel-events.js";
 
 type BoxMotion = ReturnType<typeof standBox>;
 export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };

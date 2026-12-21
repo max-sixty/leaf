@@ -270,8 +270,6 @@ import {
   FloatingPanel,
   FloatingPanelView,
   landing,
-  PanelAct,
-  PanelActs,
   panelLeafView,
   SEARCH_PROMPTS,
   SettleThreads,
@@ -295,7 +293,7 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu, } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { type Acts, hear, PanelEvents } from "./panel-events.js";
+import { type Acts, hear, PanelAct, PanelActs, PanelEvents } from "./panel-events.js";
 import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createLeaf } from "./leaf-press.js";

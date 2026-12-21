@@ -58,7 +58,6 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Context } from "/vendor/effect-ui.js";
 import type { View, UiAtom } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
@@ -119,7 +118,7 @@ import {
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { PanelEvents, TabId } from "./panel-events.js";
+import { PanelAct, PanelActs, PanelEvents, TabId } from "./panel-events.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
@@ -238,30 +237,6 @@ const FloatingPanelModel = Schema.Struct({
 });
 type FloatingPanelModel = typeof FloatingPanelModel.Type;
 
-/** What happened outside the panel's view that lands the user in it, as the panel
- *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
- *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); On's open card folded back to its line (`ItemFolded`); an own task's row opened in On
- *  <agent> (`TaskShown`). */
-export const PanelAct = UiSchema.TaggedEnum({
-  PageFieldAsked: {},
-  PutAway: {
-    row: Schema.NullOr(Schema.String),
-    from: Schema.NullOr(Schema.String),
-    rowTop: Schema.NullOr(Schema.Number),
-    scroll: Schema.NullOr(Schema.Number),
-    coarse: Schema.Boolean,
-  },
-  ItemFolded: { key: Schema.String },
-  TaskShown: { key: Schema.String, press: Schema.Boolean },
-});
-export type PanelAct = typeof PanelAct.Type;
-/** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
- *  view hears each act published while it stands, and none before. */
-export class PanelActs extends Context.Service<
-  PanelActs,
-  Readonly<{ acts: Stream.Stream<PanelAct> }>
->()("leaf/FloatingPanel.acts") {}
 const FloatingPanelMessage = UiSchema.TaggedEnum({
   Emit: { event: PanelEvents },
   UpdatedQuery: { value: Schema.String },

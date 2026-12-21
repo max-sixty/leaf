@@ -43,7 +43,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { readAtom } from "../base/state-atom.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import {  focused, onCurrentLocation } from "../dom/focus.js";
-import { createOnLists } from "./on-lists.js";
+
 import { PanelEvents } from "./panel-events.js";
 import {
   MeasureParts,

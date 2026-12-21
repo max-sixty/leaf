@@ -64,6 +64,7 @@ import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
+  applicationRegionsPresented,
   applicationState,
   readApplicationPresentation,
   whenApplicationPresented,
@@ -311,7 +312,10 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     },
   });
   const id = `verdict-${tags}`;
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const other = `verdict-other-${tags}`;
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}"></${tag}><${tag} id="${other}"></${tag}>`,
+  );
   try {
     await whenApplicationPresented();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
@@ -320,11 +324,37 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
+    // The widget whose state moved owes the page its draw from the publication on; the
+    // one whose reading the publication left alone owes nothing.
     pushWidgetState({ [id]: "hold" });
+    assert.equal(applicationRegionsPresented([`widget:${id}:render`]), false);
+    assert.equal(applicationRegionsPresented([`widget:${other}:render`]), true);
     await whenApplicationPresented();
-    await settled();
     assert.equal(shown(el), "hold");
     assert.deepEqual(parts(), ["output:hold"]);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+// An undo refused in the step that published it moves the widget's reading and puts an
+// equal one back before anything draws, so Effect UI draws the widget nothing new.
+test("a widget whose reading comes back to what it shows before it draws owes the page nothing", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `verdict-${tags}`;
+  pushWidgetState({ [id]: "hold" });
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const undoes = stateEntries.at(-1)?.event.id;
+    applicationState.enqueue({ kind: "undo", undoes, attempt: "refused-undo" }, "now");
+    assert.equal(applicationRegionsPresented([`widget:${id}:render`]), false);
+    applicationState.refuse("refused-undo");
+    await settled();
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    assert.equal(shown(mountedTree.host.querySelector(tag)), "hold");
   } finally {
     mountedTree.close();
   }
@@ -5081,64 +5111,78 @@ test("the render check's replay draws every widget's state again and waits for w
   }
 });
 
-test("the render check's replay waits for a widget that holds the page a flush after its copy arrives", async () => {
-  const { replayStates, replayDrawn } =
-    await import("../../src/leaf/source/render-probes/replay.js");
-  /** @type {PromiseWithResolvers<void>[]} */
-  const drawings = [];
-  const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
-  // Its update answers a new copy with a Command, whose answer places the `Busy` in the
-  // next flush.
-  const Start = Command.make("test/StartCopy", {}, () =>
-    Effect.succeed(Copy.Started()),
-  );
-  const Finish = Command.make("test/FinishCopy", {}, () =>
-    Effect.promise(async () => {
-      const drawing = Promise.withResolvers();
-      drawings.push(drawing);
-      await drawing.promise;
-      return Copy.Drew();
-    }),
-  );
-  const Late = Html.component({
-    name: "LateCopy",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({ drawing: Schema.Boolean }),
-    message: Copy,
-  }).make({
-    init: () => ({ drawing: false }),
-    onPropsChange: (props, previous) =>
-      props.state === previous.state ? undefined : Copy.Arrived(),
-    update: {
-      Arrived: ($) => $.run(Start.make()),
-      Started: ($) => $.evolve({ drawing: true }).run(Finish.make()),
-      Drew: ($) => $.evolve({ drawing: false }),
-    },
-    view: (h, { drawing }) =>
-      drawRoot(h, (root) =>
-        root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
-      ),
-  });
-  const tag = registerWidget(`lf-effect-${++tags}`, Late, {
-    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
-  });
-  const id = `late-${tags}`;
-  pushWidgetState({ [id]: "ship" });
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-  try {
-    await settled();
-    await whenApplicationPresented();
+// Effect UI starts a hundred Commands in one step and the rest a step later, so among
+// many widgets a seat can hear of a `Busy` a step after the flush that placed it.
+for (const count of [1, 60])
+  test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
+    const { replayStates, replayDrawn } =
+      await import("../../src/leaf/source/render-probes/replay.js");
+    /** @type {PromiseWithResolvers<void>[]} */
+    const drawings = [];
+    const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
+    // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+    // next flush.
+    const Start = Command.make(`test/StartCopy-${count}`, {}, () =>
+      Effect.succeed(Copy.Started()),
+    );
+    const Aside = Command.make(
+      `test/AsideCopy-${count}`,
+      { args: { at: Schema.Number } },
+      () => Effect.succeed(Component.noop),
+    );
+    const Finish = Command.make(`test/FinishCopy-${count}`, {}, () =>
+      Effect.promise(async () => {
+        const drawing = Promise.withResolvers();
+        drawings.push(drawing);
+        await drawing.promise;
+        return Copy.Drew();
+      }),
+    );
+    const Late = Html.component({
+      name: `LateCopy-${count}`,
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({ drawing: Schema.Boolean }),
+      message: Copy,
+    }).make({
+      init: () => ({ drawing: false }),
+      onPropsChange: (props, previous) =>
+        props.state === previous.state ? undefined : Copy.Arrived(),
+      update: {
+        Arrived: ($) => $.run(Start.make()),
+        Started: ($) =>
+          [1, 2, 3].reduce(
+            (next, at) => next.run(Aside.make({ at })),
+            $.evolve({ drawing: true }).run(Finish.make()),
+          ),
+        Drew: ($) => $.evolve({ drawing: false }),
+      },
+      view: (h, { drawing }) =>
+        drawRoot(h, (root) =>
+          root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+        ),
+    });
+    const tag = registerWidget(`lf-effect-${++tags}`, Late, {
+      decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+    });
+    const ids = Array.from({ length: count }, (_, at) => `late-${tags}-${at}`);
+    pushWidgetState(Object.fromEntries(ids.map((id) => [id, "ship"])));
+    const mountedTree = mountMarkup(
+      ids.map((id) => `<${tag} id="${id}"></${tag}>`).join(""),
+    );
+    try {
+      await settled();
+      await whenApplicationPresented();
 
-    replayStates();
-    await settled();
-    assert.equal(drawings.length, 1);
-    assert.equal(replayDrawn(), false);
-    drawings[0]?.resolve();
-    while (!replayDrawn()) await settled();
-  } finally {
-    mountedTree.close();
-  }
-});
+      replayStates();
+      await settled();
+      assert.equal(drawings.length, count);
+      assert.equal(replayDrawn(), false);
+      for (const drawing of drawings) drawing.resolve();
+      while (!replayDrawn()) await settled();
+    } finally {
+      mountedTree.close();
+    }
+  });
 
 test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
   const Held = Html.component({

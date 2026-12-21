@@ -1,27 +1,20 @@
 /* Compiled from semantic-state.ts by build/typescript.mjs; edit that file. */ /* The page's application state, `applicationState`: one immutable root that compiled
-   pure folds publish synchronously, and the presentation of each publication. DOM nodes
-   and network promises stay out of the root, in the modules that own them. Importing
-   this module mounts no view and starts no delivery.
+   pure folds publish synchronously, and the page's presentation of what they publish
+   (base/presentation.js). DOM nodes and network promises stay out of the root, in the
+   modules that own them. Importing this module mounts no view and starts no delivery.
 
-   Each publication begins the page's presentation and seals it at once: no owner claims
-   a region before it, and one that claims a region as it hears the publication, as a
-   package's reader does as its reading changes (records/thread/presentation.js), joins
-   the publication's presentation in that task, before any waiter reads it
-   (base/presentation.js, `whenCurrentRegionsPresented`). */
+   Each owner a publication leaves behind holds its region of the presentation from the
+   publication's step until it has drawn what it now reads, as a seat does
+   (host/widget-seat.js, `makeSeatLayer`) and a package's reader (threads.js,
+   `PrimaryReader`). */
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
-import { createPresentationCoordinator } from "../base/presentation.js";
+import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
 
-const presentation = createPresentationCoordinator();
-presentation.seal(presentation.begin());
-
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
-  onBegin: () => {
-    presentation.seal(presentation.begin());
-  },
 });
 
 // The root, read once.
@@ -62,26 +55,24 @@ const history = selectPart((root) => ({
 export const readHistory = (get          ) => get(history.atom);
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
-export const attachApplicationPresentation = (region        ) =>
-  presentation.attach(region);
+/** Claims `region` of the page's presentation, unfinished until the returned release. */
+export const attachApplicationPresentation = presentation.hold;
 export const widgetRegion = (widget        , drawing                ) =>
   drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
 
-export const whenApplicationPresented = () => presentation.whenCurrentPresented();
-export const applicationPresented = () => presentation.currentPresented();
-/** Whether the current publication has sealed and which of its regions have yet to
- *  present. A reader outside the page whose wait for presentation ran out names them. */
+export const whenApplicationPresented = () => presentation.whenPresented();
+export const applicationPresented = () => presentation.presented();
+/** The regions of the page whose presentation work stands. A reader outside the page
+ *  whose wait for presentation ran out names them. */
 export const presentationStanding = () => presentation.read();
 export const whenWidgetsPresented = (widgets                   ) =>
-  presentation.whenCurrentRegionsPresented(
-    widgets.map((widget) => widgetRegion(widget)),
-  );
+  presentation.whenPresented(widgets.map((widget) => widgetRegion(widget)));
 export const whenApplicationRegionsPresented = (
   regions                  ,
   current                ,
-) => presentation.whenCurrentRegionsPresented(regions, current);
+) => presentation.whenPresented(regions, current);
 export const applicationRegionsPresented = (regions                   ) =>
-  presentation.currentRegionsPresented(regions);
+  presentation.presented(regions);
 export const whenProjectionRegionsPresented = (
   widgets                   ,
   current                ,

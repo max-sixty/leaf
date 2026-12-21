@@ -435,8 +435,8 @@ _PAINTS_ASKED = """() => {
   return (asked ?? []).map((el) => `<${el.localName}${el.id ? ' id=' + el.id : ''}>`);
 }"""
 # Where the page's presentation stands (`presentationStanding` in runtime/state/
-# semantic-state.js): whether its current publication has sealed, and the regions it
-# claimed that have yet to present, which name the widget or stage the page waits on.
+# semantic-state.js): the regions whose work stands, which name the widget or stage the
+# page waits on.
 _PRESENTATION_STANDING = """() => document.querySelector('script[data-lf-entry]')
   ?.lfPresentationStanding?.() ?? null"""
 
@@ -574,9 +574,7 @@ def wait_until_ready(
     if stage in ("upgraded", "presented") and (
         presenting := _bounded_read(page, _PRESENTATION_STANDING)
     ):
-        if not presenting["sealed"]:
-            message += ", and its presentation had not sealed"
-        elif waiting := presenting["pending"]:
+        if waiting := presenting["pending"]:
             message += f", and its presentation still waited on {', '.join(waiting)}"
         else:
             message += ", with its presentation complete"

@@ -1940,7 +1940,7 @@ def restarting(page):
 
     End the block on the assertion that proves the restart landed — the new heading, the
     new layer, the replacement server's answer — since that is what puts the interrupted
-    fetches behind the discard. Current coordinator readiness waited for here is a settle
+    fetches behind the discard. The current readiness waited for here is a settle
     rather than that proof: a page that never reloaded may still become ready again.
     """
     mark = len(page.lf_errors)

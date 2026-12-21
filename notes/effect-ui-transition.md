@@ -148,8 +148,7 @@ have landed. "Completed items" below lists the PRs.
   `dom/root-headers.ts`, `margin-layout.ts`, `readings/passages.ts`,
   `anchor-placement.ts`, `host/delivery.ts`) serve calls made mid-script, which no
   draw's commit covers, as a refused gesture's error waits for every answer listener
-  (`host/delivery.ts`). Keep region and rendering
-  completion (`base/presentation.ts`, `createPresentationCoordinator`;
+  (`host/delivery.ts`). Keep region and rendering completion (`base/presentation.ts`;
   `host/presentation-claims.ts` consumed by `host/widget-seat.ts`;
   `host/pending-tasks.ts`) and root `ReadingPlace`. Whole-app presentation
   (`whenApplicationPresented`) waits for the whole publication, unrelated busy widgets
@@ -191,10 +190,8 @@ have landed. "Completed items" below lists the PRs.
        (`records/thread/anchor-placement.ts`, `followed`). The coverage stamp
        (`records/projection/presentation.ts`) is written once the draw it waits for has
        committed, since the publication queues the root's flush ahead of the wait's
-       answer. The render check's replay keeps its hop past the flush that draws the
-       copies (`host/widget-seat.ts`, `replayWidgets`), since a widget can claim its
-       region a flush later. It deleted `upgradeWidgets` with its two waits, the
-       hand-set `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
+       answer. It deleted `upgradeWidgets` with its two waits, the hand-set
+       `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
        placement's own checks of anchoring, and the `afterDraw`s before the page's
        scripts and the stamp. The rest of the sequence is the page's startup (C2).
      - **Component requirements reach `mountDocument`: done (#10286).** Each component
@@ -372,12 +369,17 @@ have landed. "Completed items" below lists the PRs.
        boot's `startPage` and `presentPage`, `lf-presentation` with its two dispatches
        and its listeners, the reader snapshot's hand-run build, `buildReactBox` with the
        `reactionCommands` atom, and `buildBulkAnswers`.
-     - **G. A seat's hold as it publishes stays.** The producer's region reopens as it
-       publishes its outputs (`host/widget-seat.ts`, `PublishOutputs`), so a consumer
-       that claims a flush after taking the value joins before a whole-app wait ends,
-       as the replay's hop lets a widget that answers its copy a flush later join
-       (`replayWidgets`). A flush alone misses both cases. Keep both waits until
-       consumers declare the work they owe in time for the wait to include it.
+     - **G. A consumer's answer a flush later: done (#10466).** A widget that answers a
+       value it is given, such as its producer's output or the render check's copy of
+       its state (`host/widget-seat.ts`, `replayWidgets`), with a Command whose answer
+       places a `Busy` holds the page until it has drawn the value. Its seat stands
+       behind from the step that changes its reading until its place reports, after the
+       draw of the reading has committed, that it has nothing more to draw (`settle`).
+       Effect UI starts Commands in the order they were issued, so the widget's answer
+       has placed the `Busy` by that report. Cases:
+       `data-subscriptions.test.mjs`, a consumer that answers a flush later;
+       `effect-widget.test.mjs`, the replay among 60 widgets whose answers start a step
+       later.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
@@ -573,17 +575,21 @@ remaining uncertainties in isolation.
   frame later, the hold the Mount took beside the mark's (`reachSurface`), reach's count
   of the regions on a body, and the layers that held a region part for the board, a
   diagram's drawing and the trace timeline's scroller.
-- **Present a widget update.** Try tracking only unfinished work across the
-  producer, consumers and page check. Exercise G above, a replacement, a
-  disconnection, a custom task and a wait excluding an unrelated busy widget.
-  Release work on evidence of the commit, such as a Mount reporting what it
-  drew. Account for unchanged inputs too. A quiet microtask alone gives no
-  such evidence.
-  Check that an outgoing widget never sees the next revision's data. Trace
-  the first server answer through `held-news.ts` too, including whether the
-  `applied` event carries anything the state cannot say. Resolve the growth in
-  `atom-pump`, `atom-read` and `hand-runtime` under the existing ratchet.
-  Even removing the stale `lf-presentation` census entry goes through trigger 3.
+- **Present a widget update: done (#10466).** The page's presentation keeps only
+  unfinished work (`base/presentation.ts`): an owner holds each piece from the step
+  that makes it until the draw that finishes it has committed, so a replacement's work
+  and its predecessor's are two pieces and an old completion can't end the new one. A
+  seat's one reading of whether it stands drawn at what it reads (`host/widget-seat.ts`,
+  `makeSeatLayer`, `stands`) holds its region and is what the data version waits on
+  (`host/data.ts`, `joinDataDelivery`). The seat falls behind in the step that changes
+  its reading, a reading that comes back to what it drew owes nothing, and it stands
+  level once its place has reported after the draw committed (G above). A held reading
+  follows the page's first answer as state (`readings/presentation.ts`,
+  `stateAppliedAtom`; `effect-widget.ts`, `HoldReading`). It deleted the coordinator's
+  publications, seal, region records, tickets and departure microtask, `onBegin` and
+  `sealed`, the producer's hold as it publishes, the replay's `afterDraw` hop, the
+  first answer's `applied` event, and the data version's own record of what each seat
+  drew.
 - **Install a held revision: done (#10461).** A revision's admission and its install
   share one plan (`records/leaf-root.ts`, `planRevision`). Admission makes the plan
   against the page as it stands, the hold asks it whether what the user works in stands

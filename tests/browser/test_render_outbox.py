@@ -132,15 +132,14 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     expect(page.locator(PANEL_THREAD)).to_contain_text(
         "A message the server will refuse"
     )
-    # Observe the first task after the immutable rejection publishes and seals, as a
-    # reader outside the page first can.
+    # Observe the first task after the immutable rejection publishes, as a reader
+    # outside the page first can.
     render_outbox.watch_rejection(page, PANEL_THREAD)
     held.pop().fulfill(
         status=200, json={"ok": False, "final": True, "error": "refused"}
     )
     round_trip(page)
     reading = render_outbox.rejection_presentation.wait(page).json_value()
-    assert reading["sealed"] is True, reading
     assert not (reading["presented"] and reading["shown"]), reading
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 

@@ -278,7 +278,7 @@ export function paintEndlessly(owner: Element): void {
 /** Claim the presentation of the drawing of the widget `id` and never finish it, as a
  *  widget whose drawing never presents. */
 export function presentNever(id: string): void {
-  void attachApplicationPresentation(widgetRegion(id)).present();
+  attachApplicationPresentation(widgetRegion(id));
 }
 
 /** Each widget's recorded decision the runtime hands the gate to replay, as the

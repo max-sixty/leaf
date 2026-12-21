@@ -66,7 +66,7 @@ export function observePublishedOutputs(
 }
 
 /** A producer's `Output` atom, its own from now until the scope closes. What it gives
- *  publishes `outputs` and says whether they differ from the last it published. */
+ *  publishes `outputs` where they differ from the last it published. */
 export const outputProducer = ({
   id,
   tag,
@@ -93,7 +93,7 @@ export const outputProducer = ({
         }),
     ),
     ({ atom, token }) =>
-      (outputs: Readonly<Record<string, unknown>>): boolean => {
+      (outputs: Readonly<Record<string, unknown>>) => {
         const published = Object.freeze({ widget: id, tag, outputs, token });
         const changed = documentRuntime.registry.modify(atom, (last) =>
           last?.token === token && Equal.equals(last.outputs, outputs)
@@ -101,7 +101,6 @@ export const outputProducer = ({
             : [true, published],
         );
         if (changed) for (const listener of outputObservers) listener(published);
-        return changed;
       },
   );
 

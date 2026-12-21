@@ -923,7 +923,9 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(browser, ser
     of that column, and the page stays where the user's pointer and the rest of the long
     column are, both while they hold the card and once they drop it."""
     page = open_page(browser, serve(INBOX_PAGE))
-    page.locator("#report-20").evaluate("card => card.scrollIntoView({block: 'center'})")
+    page.locator("#report-20").evaluate(
+        "card => card.scrollIntoView({block: 'center'})"
+    )
     scroll_settled(page)
     before = page.evaluate("scrollY")
     grip = page.locator("#report-20 .lf-grip").bounding_box()
@@ -1091,6 +1093,24 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
     page.unroute("**/api/event")
     consume_browser_errors(page, http_error_console(400))
     assert len(picks()) == 2
+
+
+def test_a_card_that_shows_an_answer_leads_to_its_question(browser, serve):
+    """A user scanning the board opens the case behind a card from its title. A title
+    the author linked keeps their link."""
+    source = ANSWERS_BOARD_PAGE.replace(
+        '<lf-column id="col-next" label="Next" value="next"></lf-column>',
+        '<lf-column id="col-next" label="Next" value="next">'
+        '<lf-card id="card-own" label="Own link" shows="rail">'
+        '<strong><a href="#t">Own link</a></strong></lf-card></lf-column>',
+    ).replace("<lf-board", '<div style="height: 200vh"></div><lf-board')
+    page = open_page(browser, serve(source))
+    link = page.get_by_role("link", name="Keep the rail")
+    link.scroll_into_view_if_needed()
+    expect(page.locator("#rail")).not_to_be_in_viewport()
+    link.click()
+    expect(page.locator("#rail")).to_be_in_viewport()
+    expect(page.get_by_role("link", name="Own link")).to_have_attribute("href", "#t")
 
 
 def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(

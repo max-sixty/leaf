@@ -56,7 +56,8 @@
  *   document's scrollers, not a panel's shadow tree, where the slot follows at the next
  *   move or frame.
  * - The hold and a keyboard grab's end as focus leaves are Subscriptions that stand
- *   while the Model holds a card.
+ *   while the Model holds a card. So is Escape while a pointer drags one, which the
+ *   document hears, since the dragged card holds no focus (lf-card.ts).
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
  *   still under way, and brings a moved card the keyboard is on into view where it
@@ -701,8 +702,8 @@ function drop(
   return send($, columns, cards, released, drag.card, drag.from.column, to, drag);
 }
 
-// The card held, returned to where it was picked up. The card's own Escape brings the
-// user back to its grip (lf-card.ts); focus leaving takes no one back.
+// The card held, returned to where it was picked up. Escape on a grabbed card's grip
+// leaves the user there; focus leaving takes no one back.
 function cancel($: Step, cards: readonly CardView[], next: Partial<Model> = released) {
   const { drag } = $.model;
   if (!drag) return $.evolve(next);
@@ -834,11 +835,17 @@ export const Board = Html.component({
     rtl: false,
   }),
   // While the user holds a card, their hand on the board; while a keyboard grab holds
-  // one, focus leaving its grip; while a pointer drags one, scrolls under it, and frames
-  // scrolling at an edge.
+  // one, focus leaving its grip; while a pointer drags one, Escape, scrolls under it, and
+  // frames scrolling at an edge.
   subscriptions: ({ model }) => [
     model.drag !== null && Holding,
     model.drag !== null && model.drag.pointer === null && LeavingGrip,
+    model.drag?.pointer &&
+      HtmlSubscription.onDocument(
+        "keydown",
+        ({ key }) => (key === "Escape" ? BoardMessage.PressedCancel() : undefined),
+        { capture: true, preventDefault: true },
+      ),
     model.drag?.pointer &&
       HtmlSubscription.onWindow("scroll", BoardMessage.ScrolledPage(), {
         capture: true,
@@ -959,8 +966,6 @@ export const Board = Html.component({
       const held =
         drag?.card === press.card ? drag : taken($.props, columns, cards, press.card);
       if (!held) return $.evolve({ press: null });
-      // The held card owns the keyboard too, through its grip's scope, so Escape can
-      // cancel the drag.
       const dragging = {
         ...held,
         pointer: { at, hand: press.hand, edge: false },

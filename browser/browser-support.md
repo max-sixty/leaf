@@ -794,6 +794,16 @@ in Chromium. API presence alone does not prove preservation.
 Chromium 153.0.8010.12 also left a focused node unmatched by its own
 `:focus-within` after moves through a hidden parent on 2026-10-12. Leaf's focus
 marks follow rendered ancestry; selectors for the focused editor use `:focus`.
+
+Playwright Chromium 160.0.8195.19 scrolls the page to a focused element as `moveBefore`
+moves it, or a node holding it, in the same call. On 2026-12-21, on a page of 60
+paragraphs scrolled to 3,750 px, moving the paragraph whose button had focus to the top
+of the page scrolled to 0, with scroll anchoring off as well. Without focus in it, or
+moved by `insertBefore` and focused again with `preventScroll`, the page stayed; Firefox
+162.0 kept its place with `moveBefore` too. Effect UI moves keyed nodes this way, so a
+board's card holds no focus while a pointer drags it (`lf-card.ts`). Recheck with
+`test_dragging_a_card_from_far_down_a_board_holds_the_page_still` in
+`tests/browser/widgets/test_boards.py`.
 Recheck with a focused input moved into a hidden parent and back out.
 
 Chromium 158.0.8127.18 kept `:hover` on a node moved while the pointer was over

@@ -22,10 +22,9 @@ runtime simpler to change than before.
 The transition finishes when the milestones below land (or the maintainer pauses it):
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
-  chrome surfaces. Two roots stay outside the document tree by design: `<lf-age>`
-  (`BrowserHost.defineElement`) and `primary-reader.ts:partView`, which keeps its own
-  root for tooltip and shadow-root scoping, with its `mountChrome`, `relayedKeyboard`
-  and `afterDraw` boundary.
+  chrome surfaces. One root stays outside the document tree by design: `<lf-age>`
+  (`BrowserHost.defineElement`). A package's primary reader draws inside the document
+  tree (3c).
 - No document-pass stage scheduler runs. Region completion and supersession
   (`base/presentation.ts`, `host/presentation-claims.ts`) let a gesture wait for its own
   widgets and a render check wait for the whole page. Replacing or disconnecting a
@@ -341,7 +340,11 @@ The landings, in order:
   (`test_a_card_open_across_a_revision_opens_where_its_passage_stands`), a widget seat
   and a package's primary reader, plus forced return after the available readers change
   and a second navigation started during the first. It precedes 3d so that the margin's
-  rebuild reads the destination 3c leaves, a call the maintainer may reverse.
+  rebuild reads the destination 3c leaves, a call the maintainer may reverse. The
+  primary reader's own root (`primary-reader.ts:partView`) goes with this landing, with
+  its `mountChrome`, `relayedKeyboard` and `afterDraw` boundary and the props its `draw`
+  writes in from outside. Where a package author would have to change their code, the
+  maintainer sees that change before 3c lands.
 - **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
   around 3c's destination. The margin reports what it can present and draws the result,
   and makes no second decision about which thread stays open (`followCard`'s choice

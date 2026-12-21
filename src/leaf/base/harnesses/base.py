@@ -28,9 +28,8 @@ from leaf.base.sessions import hooks_ran
 DeliveryAck = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
-# `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
-# Claude Code's module set (`hooks/pi.ts`, `hooks/claude-code.ts`), which
-# `test_hook_registration` holds to this.
+# `timeout` (`hooks/hooks.json`, `hooks/codex.json`, `hooks.json`) and the bound Pi's
+# extension sets (`hooks/pi.ts`), which `test_hook_registration` holds to this.
 HOOK_TIMEOUT_S = 20
 # What opens every nudge Leaf sends a session (`wake.wake_page`); the hooks module
 # draws the nudge's row by it.

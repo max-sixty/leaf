@@ -30,8 +30,8 @@ accepted message finalization or a live turn boundary records the ack.
 The payload names the session and turn: hook subprocesses need not have the tool
 process's environment. It also names the session's directory (`cwd`), and a claim
 the prompt hook takes back records that directory rather than the hook's working
-directory (`reconnect`), since Claude Code's module starts Leaf in its own copy
-(`hooks/claude-code.ts`). Stop or Interrupt closes that observed turn, including a
+directory (`reconnect`), since Claude Code's hooks start Leaf in its own copy
+(`hooks/scripts/claude-hook`). Stop or Interrupt closes that observed turn, including a
 turn not yet claimed by any page; a newer prompt protects its own epoch. A payload
 that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
 as the Interrupt from Pi's extension does (`sessions.close_session_turn` says which
@@ -40,15 +40,18 @@ turns such a close leaves as they are).
 Most sessions with the plugin installed never claim a page, so a hook run
 `--if-claimed` returns early in `main` without recording session state when the
 session holds no claim: Codex's tool hook, Antigravity's `PreInvocation` and `Stop`,
-and every Claude Code hook but PreToolUse. Codex's other hooks record the provider
+and every Claude Code hook but PreToolUse, which `hooks/scripts/claude-hook` ends
+before this process starts. Codex's other hooks record the provider
 turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
-once before each `leaf` command, and in an unclaimed session opens the turn the
-skipped prompt hook would have, so a claim that command makes joins it. Hooks that
+before each `leaf` command, and in an unclaimed session opens the turn the
+skipped prompt hook would have, so a claim that command makes joins it. A command whose
+parts Claude Code can't tell apart matches both of its registrations, and the second run
+finds that turn open. Hooks that
 do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
 reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
 `codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
-between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
-Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
+between turns (`cmd_watch`). Leaf's Claude Code hooks module runs none of these, and
+follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
 with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
@@ -66,8 +69,8 @@ Before it opens its turn, the prompt hook serves again each page the session sti
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
 turn and claims nothing; after a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`). Claude Code's module
-runs Leaf's start hook only then (`hooks/claude-code.ts`), since a resumed session's
+Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs
+Leaf's start hook only then (`hooks/hooks.json`), since a resumed session's
 first reply waits for its start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
@@ -269,8 +272,8 @@ def reload_skill(session_id: str) -> str | None:
     """What a compaction tells an agent holding pages: to reread the skill if its full
     text isn't in context, to reread any references or widget instructions the work
     in progress needs, which compaction drops, and `instructions` from `config.toml`
-    when set (omitted on `Refused`, so an invalid config never exits a hook non-zero and
-    pauses Claude Code's hooks module; the next `leaf` command reports it).
+    when set (omitted on `Refused`, so an invalid config never fails the hook; the next
+    `leaf` command reports it).
 
     Claude Code keeps a model-written summary, the last few files read and the skills
     loaded through its Skill tool. The rest of what the agent read is gone, which takes
@@ -637,7 +640,7 @@ def main(
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
-        # Claude Code's module runs this only before a command naming `leaf`, so a
+        # Claude Code's registration runs this only before a command naming `leaf`, so a
         # session that never runs one opens no road out (`bridge.py`).
         hooked = hook_harness(harness, sid)
         if hooked.sandbox_bridge:

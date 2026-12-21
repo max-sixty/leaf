@@ -57,8 +57,7 @@ Install the Leaf plugin for your harness. It bundles the `leaf` application and
 harness integration with the skills; copying the skills alone doesn't install
 Leaf.
 
-Claude Code 2.1.275 or later, with hooks modules (an early-access Claude Code
-feature), which Leaf's hooks need:
+Claude Code 2.1.287 or later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf

@@ -1,6 +1,6 @@
 /**
  * Leaf's watcher and hook transport in Pi: the extension does for a Pi session what
- * `claude-code.ts` and the background watch in `hooks.json` do for a Claude Code one
+ * `claude-code.ts` and the command hooks in `hooks.json` do for a Claude Code one
  * (`PiHarness` in `src/leaf/base/harnesses/pi.py`).
  *
  * Highly experimental: a trial of Leaf on Pi. The site and most references
@@ -55,7 +55,7 @@ const LEAF = path.join(ROOT, "bin", "leaf");
 // The prompt and Stop hooks' timeout (`HOOK_TIMEOUT_S` in `harnesses/base.py`, which a test
 // holds this to).
 const HOOK_TIMEOUT_MS = 20_000;
-// SessionEnd's timeout, as `claude-code.ts` sets it.
+// SessionEnd's timeout, as `hooks.json` sets it.
 const SESSION_END_TIMEOUT_MS = 3_000;
 // The report step's timeout, as `claude-code.ts`'s `tellLeaf` sets it.
 const FORK_TIMEOUT_MS = 60_000;

@@ -1262,12 +1262,11 @@ flowchart TD
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
                 <p id="claude-hooks">
-                  Leaf's hooks module runs <code>leaf hook</code> at Claude Code's
-                  prompt, tool-batch and Stop hooks, and <code>leaf session-end</code>
+                  <code>leaf hook</code> handles Claude Code's prompt, tool-batch and
+                  Stop hooks, and <code>leaf session-end</code>
                   releases the session's pages. A background Stop hook runs
                   <code>leaf hook --watch</code> and wakes the session when an update
-                  arrives. A failing launcher pauses the module's hooks until
-                  <code>/reload-plugins</code>.
+                  arrives. A hook that fails says so once, and the next one tries again.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
@@ -1414,9 +1413,9 @@ flowchart TD
                   Claude Code installs each update as a new copy in its plugin cache; a
                   running process stays on its loaded copy until restart, resume, wake,
                   or
-                  <code>/reload-plugins</code> (and the hooks module asks for
-                  <code>/reload-plugins</code> if Claude Code removes the old cache
-                  directory). Its hooks module runs that copy's <code>bin/leaf</code>,
+                  <code>/reload-plugins</code>, which it also needs if Claude Code
+                  removes the old cache directory. Its hooks run that copy's
+                  <code>bin/leaf</code>,
                   and bare <code>leaf</code> on <code>PATH</code> resolves to the same
                   launcher.
                 </p>
@@ -1871,8 +1870,8 @@ flowchart TD
                 <summary>Per-harness sandbox bridge and command-cap mechanics</summary>
                 <ul>
                   <li>
-                    <strong>Claude Code:</strong> the hooks module starts a localhost
-                    bridge outside the sandbox before <code>leaf</code> runs (tunneled
+                    <strong>Claude Code:</strong> a <code>PreToolUse</code> hook starts a
+                    localhost bridge outside the sandbox before <code>leaf</code> runs (tunneled
                     through Claude Code’s HTTP proxy once <code>127.0.0.1</code> is
                     allowed), and the hooks module sets
                     <code>CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS</code> to 90 s while

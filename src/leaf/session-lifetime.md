@@ -197,8 +197,8 @@ updates a page's previous owner received and left unanswered.
 
 ### The hook
 
-Each harness registers its hooks in `hooks/claude-code.ts` (Claude Code's module, beside
-the background watch in `hooks/hooks.json`), `hooks/codex.json`, `hooks/pi.ts` or
+Each harness registers its hooks in `hooks/hooks.json` (Claude Code),
+`hooks/codex.json`, `hooks/pi.ts` or
 `hooks.json` (Antigravity), passing its name to `leaf hook --harness`, and the hook
 takes the session from its payload (`harness.hook_harness`). `hooks.py` owns what each
 hook does before it reads a page. SessionEnd runs `leaf session-end`, which calls
@@ -313,13 +313,20 @@ place, so the session's next hook runs the update. A path names no version there
 Leaf identifies a copy by its path and commit, or without `.git`, by its path and
 install timestamp (`layer.payload_provenance`).
 
-In Claude Code, the first of Leaf's hooks or its follower to fail pauses the others
-for that session (`hooks/claude-code.ts`). The hooks module logs the first
-diagnostic to the transcript and shows the retry command above the prompt. Running
-`/reload-plugins` permits another launch, even when the installed copy is the same. A
-manual `leaf` command remains available while the session is paused. A page whose log
+In Claude Code, a hook that fails costs Leaf that one event. The next event's hook
+tries again, so delivery comes back with whatever broke it, and nothing the user does
+or forgets to do keeps it stopped. The conversation shows the first failure of a run of
+them (`hooks/scripts/claude-hook`), and the line above the prompt shows the pages
+follower's until one works (`hooks/claude-code.ts`). A page whose log
 this Leaf can't read fails none of them: the hooks, the watch and the follower skip it,
 and the prompt hook names it to the agent (`refusals.PageUnreadable`).
+
+Delivery in Claude Code rests on command hooks alone. Claude Code can leave Leaf's hooks
+module out, or run it and skip some of its events, for reasons a user doesn't choose
+(`hooks/claude-code.ts`), so the module adds the line above the prompt and the
+conversation's forks, and nothing the user's input waits on. Where settings turn off
+command hooks too, taking a page tells the agent so, with the `leaf wait` that then
+carries the page's input (`Harness.hooks_silent`).
 
 Each hook records the root of the Leaf it runs (`sessions.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,

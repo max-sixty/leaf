@@ -1302,16 +1302,13 @@ SHOW_AS = """(state) => {
 def reopen_news(page):
     """Hide the page and show it again. A hidden page ends its news stream and a shown
     one asks for another, so routes the test set after the page opened its stream
-    reach the page's news from now on; a route can't end a stream already open."""
-    page.evaluate("""() => {
-      let visibility = 'hidden';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => visibility,
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-      visibility = 'visible';
-      document.dispatchEvent(new Event('visibilitychange'));
-    }""")
+    reach the page's news from now on; a route can't end a stream already open. Both
+    changes happen in one task, so nothing else runs while the page is hidden."""
+    page.evaluate(f"""() => {{
+      const showAs = {SHOW_AS};
+      showAs("hidden");
+      showAs("visible");
+    }}""")
 
 
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it

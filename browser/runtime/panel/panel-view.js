@@ -108,6 +108,7 @@ import {
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
+  ON_TABS,
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
@@ -197,7 +198,7 @@ const PanelHeadProps = Schema.Struct({
 });
 
 
-const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
+const TabId = Schema.Literals(ON_TABS);
 
 
 const PanelTabProps = Schema.Struct({
@@ -2419,7 +2420,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-cleared": badges.cleared ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-unfocused": props.unfocused ? "" : undefined,
-        [KEY_SCOPE]: "panel",
+        [KEY_SCOPE]: PANEL_SCOPE,
         "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
       })
       .onMount(PanelFocus({}))

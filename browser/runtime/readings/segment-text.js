@@ -266,13 +266,7 @@ export function fenceEdge(
   at        ,
   before         ,
 ) {
-  let low = 0;
-  let high = fences.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if ((fences[middle]          ) < at) low = middle + 1;
-    else high = middle;
-  }
+  const low = firstPassing(fences, (fence) => fence >= at);
   if (!before) return fences[low] ?? raw.length;
   return fences[low] === at ? at : (fences[low - 1] ?? 0);
 }

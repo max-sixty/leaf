@@ -48,18 +48,17 @@ passage and the user's answers, and asks two things for them:
 - Take an answer you need through a widget that records it, such as `lf-options`. Nothing
   else on the page reaches you.
 
-As soon as the page is written, serve it and give the user its URL, then look at it while
-they read:
+As soon as the page is written, serve it and tell the user its URL, so they can read while
+you look it over. Each later save shows on the page they have open.
 
 ```bash
 leaf server start <page>
-leaf page check <page> --render
 ```
 
-The check draws the page at a desktop, a phone and the widths between, in light and dark.
-Fix each `error`, look at the screens it saves, and weigh its `advice` at the sizes your
-user has. A save that breaks the page stays off it, so once the page holds together, a
-small fix needs no second check.
+Then run `leaf page check <page> --render`, which draws the page at a desktop, a phone and
+the widths between, in light and dark. Fix each `error`, look at the screens it saves, and
+weigh its `advice` at the sizes your user has. A save that breaks the page stays off it, so
+once the page holds together, a small fix needs no second check.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Input on the page wakes you, so there is nothing to wait for. Where your harness shows

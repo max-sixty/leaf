@@ -60,7 +60,7 @@ export const optionAttrs = (
       }
     : {};
 
-export const SaidPart = Schema.Struct({
+const SaidPart = Schema.Struct({
   text: Schema.String,
   voice: Schema.Literals(["agent", "leaf"]),
 });

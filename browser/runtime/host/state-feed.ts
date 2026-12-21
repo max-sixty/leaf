@@ -13,11 +13,11 @@
 
    A failed fetch is an offline answer: the authored page and local comments remain
    useful, while Decisions await the complete reading their actions need. Fixed status
-   chrome reports the loss; a request still in flight remains loading. A read in flight
-   waits for its answer, however slow, until the news stream fails, the page's sign that
-   the server no longer stands behind its reads: every read still out then ends as a lost
-   request (`abandonReads`). A hang bound covers what the stream doesn't
-   (`STATE_READ_TIMEOUT_MS`). A successful response with malformed state is not an
+   chrome reports the loss; a request still in flight remains loading. A request in
+   flight, a read or a send, waits for its answer, however slow, until the news stream
+   fails, the page's sign that the server no longer answers: every one still out then
+   ends as a lost request (transport/server-client.js, `abandonRequests`, whose header
+   gives the bound on what the stream doesn't cover). A successful response with malformed state is not an
    offline answer. A live server's error is no state either, but the status names it as
    the server's fault. Parsing or rendering errors pass to the recovery boundary and
    leave the candidate sequence unresolved; authored content stays readable while
@@ -103,13 +103,11 @@ function readStateEffectWith({
   httpClient,
   serverClient,
   traffic,
-  signal,
 }: {
   config: DocumentConfigShape;
   httpClient: HttpClient.HttpClient;
   serverClient: ServerClientService;
   traffic: TrafficService;
-  signal?: AbortSignal | undefined;
 }): Effect.Effect<{ state: CompletedState | null; fault: string | null }, unknown> {
   return Effect.sync(() => traffic.count("asked")).pipe(
     Effect.andThen(
@@ -129,10 +127,7 @@ function readStateEffectWith({
           config.pageUrl("api/state"),
           {
             headers: serverClient.layerHeaders(heldHeaders(held)),
-            signal: globalThis.AbortSignal.any([
-              globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
-              ...(signal !== undefined ? [signal] : []),
-            ]),
+            signal: serverClient.answerSignal(),
           },
           (res) =>
             Effect.gen(function* () {
@@ -332,28 +327,23 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         const cleanups: Array<() => void> = [];
         let disposed = false;
         let readAnswered = false;
-        // What every state read started by this feed listens to besides its own bound.
-        let abandonment = new AbortController();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             disposed = true;
-            abandonment.abort();
             for (const stop of cleanups.splice(0)) stop();
           }),
         );
 
-        const readStateNow = (signal?: AbortSignal | undefined) =>
-          readStateEffectWith({
-            config,
-            httpClient,
-            serverClient,
-            traffic,
-            signal,
-          });
+        const readState = readStateEffectWith({
+          config,
+          httpClient,
+          serverClient,
+          traffic,
+        });
 
-        const buffer = (abandonSignal?: AbortSignal): Promise<BufferedRead> =>
+        const buffer = (): Promise<BufferedRead> =>
           runHttpPromise(
-            readStateNow(abandonSignal).pipe(
+            readState.pipe(
               Effect.map((answer): BufferedRead => answer),
               Effect.catch((error): Effect.Effect<BufferedRead> =>
                 Effect.succeed({ error }),
@@ -361,12 +351,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             ),
           );
 
-        // End every state read in flight as a lost request, and give later reads a fresh
-        // signal so status reflects unreachable and the read slot releases immediately.
-        const abandonReads = () => {
-          abandonment.abort();
-          abandonment = new AbortController();
-        };
         // What the page has adopted or has in hand, and so needs no read for.
         const readingInHand = () => stateInHand()?.reading ?? null;
 
@@ -404,9 +388,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // A read and its application together, for the callers that want to be told when the
         // page has taken the answer in: the buffered first read, and a revision
         // activation, which asks for the state it is about to show.
-        async function readAndApply(
-          read: Promise<BufferedRead> = buffer(abandonment.signal),
-        ) {
+        async function readAndApply(read: Promise<BufferedRead> = buffer()) {
           const answer = await read;
           if ("error" in answer) throw answer.error;
           const { state, fault } = answer;
@@ -465,7 +447,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               Effect.gen(function* () {
                 for (;;) {
                   const returned = readingReturn();
-                  const outcome = yield* readStateNow(abandonment.signal).pipe(
+                  const outcome = yield* readState.pipe(
                     Effect.map((answer) => ({ ok: true as const, answer })),
                     Effect.catch((error) =>
                       Effect.succeed({ ok: false as const, error }),
@@ -607,10 +589,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             const path = followsPages(registry) ? "api/news?pages=1" : "api/news";
             // A stream that ends, as a capture's does after its one reading, is asked for
             // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
-            // page's sign that the server no longer stands behind its reads: every read
-            // still out ends as a lost request, and the page asks for state at once.
-            // Interrupting the fiber aborts the stream and skips the failure handler, so
-            // hiding the tab never mutates session state, abandons reads, or reschedules.
+            // page's sign that the server no longer answers: every request still out ends
+            // as a lost one, and the page asks for state at once. Interrupting the fiber
+            // aborts the stream and skips the failure handler, so hiding the tab never
+            // mutates session state, abandons a request, or reschedules.
             const follow: Effect.Effect<never> = streamHttp(
               config.pageUrl(path),
               { headers: serverClient.layerHeaders() },
@@ -627,7 +609,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               Effect.provideService(HttpClient.HttpClient, httpClient),
               Effect.catch(() =>
                 Effect.sync(() => {
-                  abandonReads();
+                  // An updated server refuses this document its news, and still takes the
+                  // gestures the owed reload waits for.
+                  if (!serverClient.deliveryReloading()) serverClient.abandonRequests();
                   item();
                 }),
               ),
@@ -765,17 +749,6 @@ const TICK_MS = 2000;
 // counts it lost. A dead server's connection ends at once; this catches a server that
 // hangs and a network that drops the connection without a word.
 const SILENCE_MS = 10_000;
-
-// How long a state read may go unanswered before it ends on time alone, as a completed
-// offline answer that releases the slot for a retry. While the page follows its news, a
-// failed stream ends a read first, so this bound decides only for a read that hangs
-// while the stream stands, and for reads no stream stands beside: the first, since the
-// stream opens once it is answered, and a read out while the page follows no news, because
-// it is hidden, a sample or a passive leaf.page session. The first read sets the value: the interface
-// is usable at upgrade while it finishes, so its network slot is bounded outside the
-// hosted deploy gate's 120-second revision wait, rather than aborting a live
-// container's answer while the gate is still waiting for it.
-const STATE_READ_TIMEOUT_MS = 120_000;
 
 // A read nothing answered.
 const NOTHING = Object.freeze({ state: null, fault: null });

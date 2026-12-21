@@ -218,7 +218,9 @@ Transports own only their input boundary (which kinds and fields they accept).
 `thread.post_reply` matches its own `attempt` before admission by kind and response
 address, so a repeated failure answer returns the first; a CLI answer's `attempt` covers
 its whole write, so only an identical retry matches. Attempt identity compares every
-field except those the server assigns (`event_log._attempt_payload`). `$events.ownership`
+field except those the server assigns and those saying where the sender stood
+(`revision`, `viewing`), since one draft's attempt can be sent from two tabs or again
+after a reload (`event_log._attempt_payload`). `$events.ownership`
 lists the `derived` fields supplied only by admission and the `browser_discard` fields
 dropped at browser ingress; the running kernel fixes this list, and no layer overrides
 it.

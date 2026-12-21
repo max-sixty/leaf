@@ -2,7 +2,11 @@
    browser application owner; this module owns only POST, retry, and queue progress.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
-   user is told when one cannot get through. A kind `$events` declares `bookkeeping`
+   user is told when one cannot get through. A gesture stands in this document alone
+   until its request is out, so leaving the page asks first (`beforeunload`) while any
+   waits behind another or between tries, as it does over draft words no write carries
+   (records/drafts.js). A request that is out may still land once the page has gone
+   (`keepalive`), so leaving behind it asks nothing. A kind `$events` declares `bookkeeping`
    never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
@@ -115,6 +119,8 @@ function createDelivery({
     options?: { readonly onlyIfMissing?: boolean },
   ) => unknown;
 }) {
+  // The attempt whose request is out, or null between tries.
+  let out: string | null = null;
   const attemptOnce = (
     entry: Entry,
     retrying: ReturnType<ErrorsService["holdingError"]>,
@@ -127,7 +133,11 @@ function createDelivery({
       const kind = eventKindWord(event);
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
+      const notSaved = (reason: string) =>
+        `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${reason}`;
+      out = event.attempt;
       const answered = yield* serverClient.postEventEffect(event, held).pipe(
+        Effect.ensuring(Effect.sync(() => (out = null))),
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -141,7 +151,10 @@ function createDelivery({
           }),
         ),
       );
-      if (!answered) return { accepted: null };
+      if (!answered) return { accepted: null, refusal: notSaved("Leaf has been updated") };
+      // The page reloads onto the server that took it once the queue is empty, and that
+      // document draws it.
+      if ("logged" in answered) return { accepted: answered.logged };
       const { response, decoded } = answered;
       // `503` is the server saying it cannot take this yet, as leaf.page's container
       // host does while no container is free for the page. The loop already retries;
@@ -176,7 +189,7 @@ function createDelivery({
         return {
           accepted: null,
           ...(answer.state ? { state: completeState(answer.state, held) } : {}),
-          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${answer.error || "it was refused"}`,
+          refusal: notSaved(answer.error || "it was refused"),
         };
       }
       retrying(`${capitalized(kind)} not through yet — trying again…`);
@@ -286,7 +299,9 @@ function createDelivery({
     );
   };
 
-  return { drain, drainEffect };
+  const stranded = () => ledger.sending().some((attempt) => attempt !== out);
+
+  return { drain, drainEffect, stranded };
 }
 
 // Send one bookkeeping event and apply the state its answer carries. Resolves
@@ -304,7 +319,12 @@ async function deliverBookkeeping(
   } catch {
     return "unreached";
   }
-  if (!answered || answered.response.status === 503 || "error" in answered.decoded)
+  if (
+    !answered ||
+    "logged" in answered ||
+    answered.response.status === 503 ||
+    "error" in answered.decoded
+  )
     return "unreached";
   const { response } = answered;
   const answer: EventResponse = answered.decoded.answer;
@@ -331,12 +351,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
-        const { drain, drainEffect } = createDelivery({
+        const { drain, drainEffect, stranded } = createDelivery({
           ...options,
           serverClient,
           errors,
           runDrain,
         });
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+          if (stranded()) event.preventDefault();
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
+        );
         return {
           drain,
           drainEffect,

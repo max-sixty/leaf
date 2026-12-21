@@ -28,6 +28,8 @@ export function createPendingLedger({
   const sending = () => readApplication().effective.sending;
 
   return {
+    /** The attempts still waiting for their answer, in the order the user made them. */
+    sending,
     enqueue(event: PendingCommand) {
       const attempted = { ...event, attempt: event.attempt || newAttempt() };
       // An attempt names one gesture while the application's ledger holds it or its

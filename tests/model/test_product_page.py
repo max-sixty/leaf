@@ -6,15 +6,10 @@ import shlex
 from pathlib import Path
 
 import click
-from interact_support import leaf
 from unidiff import PatchSet
 
-from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.base.state import kernel_registry
 from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import event_contracts as event_contracts_model
-from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.source.registry import validation as registry_validation
 from leaf.source.registry.contract import complete_declarations
@@ -92,17 +87,13 @@ def links(name: str) -> set[tuple[str, str]]:
     return found
 
 
-def test_extension_references_follow_the_concepts_they_explain():
+def test_extending_lists_the_developer_galleries():
     extending = {href for href, _ in links("extending")}
-    assert {"#keys", "/how-it-works/#event-log"} <= extending
     # The developer galleries are listed beside the bundled packages they show.
     assert {
         "/examples/feature-gallery/",
         "/examples/thread-panel-gallery/",
     } <= extending
-    assert {("/extending/#keys", "registry"), ("#event-log", "event log")} <= links(
-        "how-it-works"
-    )
 
 
 def test_package_catalog_routes_every_optional_package_to_inspectable_content():
@@ -142,10 +133,6 @@ def test_package_tutorial_registry_entry_is_valid(page_dir):
     assert declaration_advice(entry, registry, "package tutorial") == []
 
 
-# The event log is How it works' "Event log" tab.
-EVENT_LOG = named_source("how-it-works")
-
-
 def code_block(page: SourceDocument, block_id: str) -> str:
     """The text of one authored `lf-code`'s `<pre>`, as the widget reads it
     (lib/data-body.js, `bodyText`): leading blank lines, such as the one after the
@@ -155,11 +142,11 @@ def code_block(page: SourceDocument, block_id: str) -> str:
     return select_one_result_2.text.lstrip("\n")
 
 
-def test_how_it_works_shows_the_example_widget_as_the_page_runs_it():
-    """How it works' "Package interface" tab reads a whole widget line by line and runs
-    that widget beside the reading, from the package `docs/verdict`. Each file the tab
+def test_extending_shows_the_example_widget_as_the_page_runs_it():
+    """Extending's "A widget that records a choice" reads a whole widget line by line and
+    runs that widget beside the reading, from the package `docs/verdict`. Each file it
     shows is the file that runs, so its notes, which name lines, describe that file."""
-    page = SourceDocument(named_source("how-it-works").read_text())
+    page = SourceDocument(named_source("extending").read_text())
     package = ROOT / "docs" / "verdict"
     for block_id, file in {
         "verdict-declaration": "registry.json",
@@ -228,188 +215,11 @@ def test_pr_walkthrough_excerpts_match_the_captured_patch():
         assert str(hunk) in [str(candidate) for candidate in captured], shown.path
 
 
-def shown_log(records: list[dict]) -> str:
-    """Stored records as the event-log page prints them: each record's JSON as
-    `leaf page events` writes it, broken before and after each object-valued field and
-    before `id`, so a record reads in a few lines rather than one wide one. An
-    object too long for one line puts each of its members on a line of its own,
-    including nested state definitions and their detail schemas."""
-    width = 96
-
-    def field(key, value, indent=0):
-        line = f"{json.dumps(key)}: {json.dumps(value)}"
-        if not isinstance(value, dict) or len(line) + indent <= width:
-            return line
-        members = [field(k, v, indent + 2) for k, v in value.items()]
-        return (
-            f"{json.dumps(key)}: {{" + (",\n" + " " * (indent + 3)).join(members) + "}"
-        )
-
-    shown = []
-    for record in records:
-        groups, current = [], []
-        for key, value in record.items():
-            nested = isinstance(value, dict)
-            if current and (nested or key == "id"):
-                groups.append(current)
-                current = []
-            current.append(field(key, value))
-            if nested:
-                groups.append(current)
-                current = []
-        if current:
-            groups.append(current)
-        shown.append("{" + ",\n ".join(", ".join(group) for group in groups) + "}")
-    return "\n".join(shown)
-
-
-def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
-    """The page's log was captured from its own sample driven in a browser. The
-    commands it records go back through the append door on the same markup, and
-    what the door stores now has to be what the page shows, `id` and `ts` aside.
-    A changed field, meaning, or refusal fails here with the records to paste."""
-    source = SourceDocument(EVENT_LOG.read_text())
-    select_one_result_7 = source.tree.select_one("lf-sample#try-sample")
-    assert select_one_result_7 is not None
-    sample = select_one_result_7.inner_html
-    (page_dir / "index.html").write_text(
-        '<!doctype html><html lang="en"><head><title>Release question</title>'
-        '<meta name="description" content="The sample."></head>'
-        f"<body><main>{sample}</main></body></html>"
-    )
-    stamped = leaf("page", "stamp", page_dir, "--text", "v1")
-    assert stamped.exit_code == 0, stamped.output
-
-    shown_text = code_block(source, "captured-log")
-    decoder, shown, at = json.JSONDecoder(), [], 0
-    while shown_text[at:].strip():
-        at += len(shown_text[at:]) - len(shown_text[at:].lstrip())
-        record, at = decoder.raw_decode(shown_text, at)
-        shown.append(record)
-    assert [record["kind"] for record in shown] == [
-        "action",
-        "action",
-        "action",
-        "undo",
-        "undo",
-        "undo",
-    ]
-
-    # The browser's command: what it posts, before the door stamps anything.
-    command_fields = (
-        "kind",
-        "revision",
-        "widget",
-        "verb",
-        "detail",
-        "answered",
-        "attempt",
-    )
-    ids = {}
-    with transaction_model.PageTransaction(page_dir) as page:
-        for record in shown:
-            command = {k: record[k] for k in command_fields if k in record}
-            if "undoes" in record:
-                command["undoes"] = ids[record["undoes"]]
-            accepted, _ = event_contracts_model.append_admitted(
-                page, {**command, "author": "user"}
-            )
-            ids[record["id"]] = accepted["id"]
-    stored = events_model.read_events(page_dir)[1:]
-    # The shown ids and times stand in for the replay's own, which are fresh.
-    comparable = [
-        {
-            **replayed,
-            "id": record["id"],
-            "ts": record["ts"],
-            **({"undoes": record["undoes"]} if "undoes" in record else {}),
-        }
-        for replayed, record in zip(stored, shown, strict=True)
-    ]
-    assert comparable == shown, (
-        "the door now stores these records; paste them into #captured-log:\n"
-        + shown_log(comparable)
-    )
-    assert shown_text.rstrip("\n") == shown_log(shown)
-
-    # Each note sits under the line that opens what it describes (lf-note's authoring
-    # instruction), so it is placed by the record layout rather than by hand: pasted
-    # records that shift the lines fail here with the lines to write instead.
-    lines = shown_text.rstrip("\n").split("\n")
-    starts = [n for n, line in enumerate(lines, 1) if line.startswith("{")]
-
-    def last_line(record: int) -> int:
-        return starts[record + 1] - 1 if record + 1 < len(starts) else len(lines)
-
-    def line_of(record: int, key: str) -> int:
-        """The line `key` opens in the `record`th shown record; `shown_log` starts a
-        line at each object-valued field and at `id`."""
-        [found] = [
-            n
-            for n in range(starts[record], last_line(record) + 1)
-            if lines[n - 1].lstrip().startswith(f'"{key}": ')
-        ]
-        return found
-
-    answered = next(
-        n for n, record in enumerate(shown) if "answer" in record.get("meaning", {})
-    )
-    undo = next(n for n, record in enumerate(shown) if record["kind"] == "undo")
-    expected = [
-        starts[0],  # what the browser sent, from the record's first line
-        line_of(0, "meaning"),  # stamped meaning, from the line that opens it
-        line_of(0, "id"),  # the minted id and seq
-        line_of(answered, "answer"),  # the answer that record's meaning names
-        starts[undo],  # the gesture an undo names, on its first line
-    ]
-    notes = source.tree.select("lf-code#captured-log > lf-note")
-    assert '"answer": ' in lines[expected[3] - 1]
-    positions = []
-    for note in notes:
-        position = note.attrs["at"]
-        assert isinstance(position, str)
-        positions.append(int(position))
-    assert positions == expected, f"place #captured-log's notes at {expected}"
-
-
-def test_the_event_log_page_quotes_the_registry():
-    """The declaration the page annotates is `lf-options`' own, and each note stands
-    at the line it explains."""
-    source = SourceDocument(EVENT_LOG.read_text())
-    entry = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())["lf-options"]
-    block = code_block(source, "options-verbs")
-    shown = json.loads("{" + block + "}")
-    assert shown == {
-        "verbs": entry["verbs"],
-        "awaits": {"value": entry["awaits"]["value"]},
-    }
-    lines = block.splitlines()
-    noted = []
-    for note in source.tree.select("lf-code#options-verbs > lf-note"):
-        position = note.attrs["at"]
-        assert isinstance(position, str)
-        noted.append(lines[int(position) - 1].strip())
-    explained = [
-        '"choose": ',
-        '"record": ',
-        '"unit": "option"',
-        '"creates": ',
-        '"answer": ',
-        '"awaits": ',
-        '"value": ',
-    ]
-    assert [line[: len(key)] for line, key in zip(noted, explained, strict=True)] == (
-        explained
-    ), noted
-
-
 def test_every_command_the_docs_show_is_one_leaf_has():
     """A shown command is a promise the user will type it.
 
-    The pages narrate the agent's half of the loop and `how-it-works.html` now shows
-    it, and a renamed subcommand is what quietly breaks that: the transcript is prose
-    to every other gate here, so a stale command would go on being published
-    indefinitely. The names are resolved against click's own tree rather than listed
+    A renamed subcommand is what quietly breaks that: a shown command is prose to every
+    other gate here, so a stale one would go on being published indefinitely. The names are resolved against click's own tree rather than listed
     in this file, because a list here is a second copy of the command surface and goes
     stale the same way the page does.
     """
@@ -480,13 +290,13 @@ def test_data_structures_page_lists_every_declared_schema():
     assert targets - entries <= {"events"}
 
 
-def test_how_it_works_harness_matrix_covers_every_environment_harness():
-    """How it works' Harnesses tab compares every registered environment harness."""
+def test_how_it_works_says_what_every_environment_harness_supports():
+    """How it works' "Support by harness" has a row for each registered one."""
     from leaf.base.harness import HOOK_HARNESSES
 
     tree = SourceDocument(named_source("how-it-works").read_text()).tree
-    columns = {
-        cell.attrs["data-harness"]
-        for cell in tree.select("table#harness-support-table thead th[data-harness]")
+    rows = {
+        row.attrs["data-harness"]
+        for row in tree.select("table#harness-support-table tr[data-harness]")
     }
-    assert columns == set(HOOK_HARNESSES)
+    assert rows == set(HOOK_HARNESSES)

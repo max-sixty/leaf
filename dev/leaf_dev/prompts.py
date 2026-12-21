@@ -1,16 +1,15 @@
-"""The prompts Leaf sends a model in Claude Code, for How it works to show beside the
-prose that describes each (`docs.compose`, `lf-text-document[data-prompt]`).
+"""The prompts Leaf sends a model in Claude Code, for the site's "Leaf's model calls"
+page (`docs/model-calls.html`) to show beside the prose that describes each
+(`docs.compose`, `lf-text-document[data-prompt]`).
 
 Each entry of `PROMPTS` calls the function that writes its prompt, so the page shows
 Leaf's text, and the references it quotes, as the code has them now. This module
 supplies only the values a prompt is written around. The messages of a fork journey
-(`line`, `delivery`), which How it works' "Anatomy of a fork journey" shows
-beside the timings and Claude Code's text of one recorded run, are written around that
-run's own values (`JOURNEY`). The rest come from one
-illustrative scenario: a page, a thread on it, the user's newest message there and a
+(`line`, `delivery`) are written around the values of the run that the page's "A
+recorded run" follows (`JOURNEY`). The rest come from one illustrative scenario: a page, a thread on it, the user's newest message there and a
 page's facts. A delivery's handling clauses and envelope are derived from its batch
 (`delivery`). The values take the shapes Leaf gives them, and
-`test_how_it_works_shows_each_prompt_as_leaf_writes_it` holds each delivery to the
+`test_the_model_calls_page_shows_each_prompt_as_leaf_writes_it` holds each delivery to the
 schema a stored one meets (`delivery.DELIVERY`).
 
 Leaf's other model requests carry text a page supplies, such as a widget's
@@ -264,7 +263,7 @@ def references() -> list[Path]:
     ]
 
 
-# Each prompt by the name its slot on How it works gives (`data-prompt`).
+# Each prompt by the name its slot on the page gives (`data-prompt`).
 PROMPTS = {
     "line": line,
     "delivery": delivery_context,

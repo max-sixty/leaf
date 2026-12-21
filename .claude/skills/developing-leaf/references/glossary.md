@@ -209,7 +209,7 @@ text into an agent's context.
 | **Resolution** | The closing in force on a thread: a `resolve` by either side, or a widget action whose answer names the thread | `resolve`; an `action`'s `meaning.answer` | `Thread.resolved` | `thread resolve`, `--resolve` | **Resolve**, **Resolved** | *close*, *settle* |
 | **Reopen** | Ending a thread's resolution, explicitly or by a substantive reply or the user's edit | `reopen` | | `thread reopen` | **Reopen**, **Reply to reopen…** | *unresolve*, *settle* |
 | **Page comment** | A thread about the whole page, with no place on it | `comment` with no `anchor` | `anchor: null` | `thread create` with no `--quote` or `--element` | **Comment on the page**, **The page** | *general*, *page-level*, *unanchored* |
-| **Detached thread** | A thread that claims no place on the page: detached by a reply or a revision, or quoting words that repeat | `anchor: null` on a `reply` or `reanchor`; `anchor.detached` | `anchor`, `gone_element` | `--detach` | **Not in the latest version**, **Not found** | |
+| **Detached thread** | A thread that claims no place on the page: detached by a reply or a revision, or quoting words that repeat | `anchor: null` on a `reply` or `reanchor`; `anchor.detached` | `anchor`, `gone_element` | `--detach` | **Not on the page now**, **Not found** | |
 
 ## Page source and versions
 

@@ -332,7 +332,7 @@ def test_product_pages_select_the_sources_packages(site):
         ], page.name
 
 
-@pytest.mark.parametrize("name", ["index", "using", "how-it-works"])
+@pytest.mark.parametrize("name", ["index", "using", "extending"])
 def test_published_product_page_renders(site, browser, name):
     """The render check passes the published product pages: the landing page, a
     guide of prose, tables and a live sample, and the page that holds every widget
@@ -1227,10 +1227,10 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
-        if name == "how-it-works.html":
+        if name == "website.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
-            diagram = page.locator("#agent-browser-architecture")
+            diagram = page.locator("#request-path")
             expect(diagram).to_be_visible()
             width = diagram.evaluate(
                 "element => ({client: element.clientWidth, scroll: element.scrollWidth})"

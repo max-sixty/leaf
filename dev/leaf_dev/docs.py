@@ -14,8 +14,6 @@ it here from that owner as it reads the source (`page_fixtures.authored_markup`)
   `<meta name="description">`;
 - `.example-packages` inside a catalog link: each bundled package whose element the
   example's markup uses, in package order;
-- `table#all-verbs`'s body: every verb (`verbs`) the kernel and the bundled packages
-  declare, in registry order;
 - `nav.reference-index` and `div.reference-list`: the core layer's `$keys`
   (`browser/registry.json`);
 - `div.schema-list`: each declared schema in the group its `data-schemas` names
@@ -36,7 +34,7 @@ from pathlib import Path
 from leaf.base.schema import ASSETS, BUNDLED_PACKAGES, MEDIA_DIR
 from leaf.base.state import KERNEL_REGISTRY
 from leaf.serving.media import media_name
-from leaf.source.registry.contract import complete_declarations, is_element_name
+from leaf.source.registry.contract import is_element_name
 from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
@@ -103,47 +101,9 @@ def site_nav(current: str) -> list[str]:
     return links
 
 
-def markup_record(verb_state: dict) -> str:
-    """What a verb's current state reads as in markup."""
-    if "creates" in verb_state:
-        return f"creates an <code>{verb_state['creates']['child']}</code>"
-    shape = verb_state.get("record")
-    if shape is None:
-        return "none"
-    if shape["kind"] == "position":
-        return f"position in an <code>{shape['within']}</code>"
-    if shape["kind"] == "body":
-        return "body"
-    written = ", written by the agent" if verb_state.get("writer") == "agent" else ""
-    return f"<code>{shape['attr']}</code> attribute{written}"
-
-
 def registries() -> list[Path]:
     """The core layer's registry, then each bundled package's."""
     return [ASSETS / "registry.json", *sorted(BUNDLED_PACKAGES.glob("*/registry.json"))]
-
-
-def verb_rows() -> list[str]:
-    """A row for each verb, read as composition completes its declaration, so a verb
-    that names no `unit` shows the one its record decides."""
-    rows = []
-    for path in registries():
-        declared = complete_declarations(json.loads(path.read_text(encoding="utf-8")))
-        for tag, element in declared.items():
-            if not is_element_name(tag):
-                continue
-            for verb, verb_state in element.get("verbs", {}).items():
-                unit = verb_state["unit"]
-                cells = (
-                    f"<code>{tag}</code>",
-                    f"<code>{verb}</code>",
-                    "the widget" if unit == "widget" else f"<code>detail.{unit}</code>",
-                    markup_record(verb_state),
-                )
-                rows.append(
-                    "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>"
-                )
-    return rows
 
 
 def example_packages(source: Path) -> str:
@@ -619,7 +579,7 @@ def inputs(source: Path) -> list[Path]:
         for link in tree.select("a.example-link")
         if (name := example_name(link))
     ]
-    composed = tree.select("table#all-verbs, nav.reference-index, div.reference-list")
+    composed = tree.select("nav.reference-index, div.reference-list")
     schemas = tree.select("div.schema-list")
     packaged = tree.select("a.example-link .example-packages")
     quoted = tree.select("lf-text-document[data-prompt]")
@@ -684,8 +644,6 @@ def compose(source: Path, markup: str, *, assets: Path | None = None) -> str:
                 fill(caption, html.escape(description, quote=False))
             for packages in link.select(".example-packages"):
                 fill(packages, example_packages(EXAMPLES / f"{name}.html"))
-    for body in document.tree.select("table#all-verbs > tbody"):
-        fill(body, verb_rows())
     for nav in document.tree.select("nav.reference-index"):
         fill(nav, key_index())
     for listing in document.tree.select("div.reference-list"):

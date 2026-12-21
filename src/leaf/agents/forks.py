@@ -1,9 +1,9 @@
 """The line fork: a fork of a Claude Code session's conversation that posts the
 agent's progress message on a thread's waiting messages as the user writes them. It
 runs in every Claude Code session, and only there, from Leaf's hooks module
-(`hooks/claude-code.ts`). How it works' Forks tab (`docs/how-it-works.html`) explains
-the design, diagrams included; this header holds the rules this module keeps and the
-choices behind them.
+(`hooks/claude-code.ts`). The site's page on Leaf's model calls
+(`docs/model-calls.html`) shows its prompt and a recorded run; this header holds the
+rules this module keeps and the choices behind them.
 
 On a real page the session's answer to a thread message takes tens of seconds, longer
 when it is busy, and the thread shows nothing from the agent after a message until the

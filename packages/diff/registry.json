@@ -139,17 +139,8 @@
       },
       "dependentSchemas": {
         "before": {
-          "anyOf": [
-            {
-              "required": ["after"]
-            },
-            {
-              "required": ["for"]
-            }
-          ],
-          "not": {
-            "required": ["source"]
-          }
+          "anyOf": [{ "required": ["after"] }, { "required": ["for"] }],
+          "not": { "required": ["source"] }
         }
       }
     },
@@ -185,20 +176,10 @@
     "description": "A rendered Markdown diff between two texts of a document, collapsing long unchanged stretches into disclosures while keeping prose typography and word commenting.",
     "attributes": {
       "properties": {
-        "label": {
-          "type": "string",
-          "minLength": 1
-        }
+        "label": { "type": "string", "minLength": 1 }
       },
       "required": ["id", "before"],
-      "oneOf": [
-        {
-          "required": ["after"]
-        },
-        {
-          "required": ["for"]
-        }
-      ]
+      "oneOf": [{ "required": ["after"] }, { "required": ["for"] }]
     },
     "content": "empty",
     "inputs": {
@@ -221,9 +202,7 @@
     "description": "A commentable call-tree diff, linked to the `lf-diff` that holds its patch.",
     "attributes": {
       "properties": {
-        "diff": {
-          "type": "string"
-        }
+        "diff": { "type": "string" }
       },
       "required": ["id", "source", "diff"]
     },
@@ -243,9 +222,7 @@
   },
   "lf-worktree-diffs": {
     "description": "A supplied set of expandable worktree snapshots, with aggregate change totals and independent diff readers.",
-    "attributes": {
-      "required": ["id"]
-    },
+    "attributes": { "required": ["id"] },
     "content": "members",
     "space": "wide",
     "instructions": "Supply `lf-worktree` members in review order; the collection lists unavailable snapshots apart from its totals.\n\nGive `lf-worktree-diffs` one `lf-worktree` per snapshot in review order (no limit on how\nmany) and set `open` on the first useful snapshot. Set count attributes when the patch\nomits files (such as untracked or binary-only changes). Name the comparison and inclusion\nscope (`merge-base..HEAD` vs working tree, and how untracked files are handled).\n`status=\"clean\"` describes that comparison, not necessarily an uncommitted working tree;\nexplain an unavailable snapshot in its body. Snapshots may come from different\nrepositories; label illustrative evidence as such.\n\nInside each `lf-worktree`, open with a paragraph for the commit subject and working-tree\nstate, an optional `<aside>` for commentable agent commentary (omit when the evidence\nspeaks for itself), a `<details><summary>Snapshot details</summary>` listing full commit\nand comparison-base hashes, repository path (and worktree path if commentable), scope,\nand capture time, and an `lf-diff` (describing binary changes in prose when there is no\ntextual patch). `lf-worktree-diffs` displays supplied snapshots; it does not discover\ndirectories or run Git in the browser.",

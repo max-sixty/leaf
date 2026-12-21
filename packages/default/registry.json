@@ -9,29 +9,20 @@
         "schema": {
           "type": "object",
           "properties": {
-            "value": {
-              "type": "string"
-            },
+            "value": { "type": "string" },
             "options": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "value": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "label": {
-                    "type": "string"
-                  }
+                  "value": { "type": "string", "minLength": 1 },
+                  "label": { "type": "string" }
                 },
                 "required": ["value", "label"],
                 "additionalProperties": false
               }
             },
-            "disabled": {
-              "type": "boolean"
-            }
+            "disabled": { "type": "boolean" }
           },
           "required": ["value", "options", "disabled"],
           "additionalProperties": false
@@ -90,21 +81,10 @@
         "schema": {
           "type": ["string", "object"],
           "properties": {
-            "key": {
-              "type": "string",
-              "minLength": 1
-            },
-            "name": {
-              "type": "string",
-              "minLength": 1
-            },
-            "text": {
-              "type": "string"
-            },
-            "revision": {
-              "type": "string",
-              "minLength": 1
-            }
+            "key": { "type": "string", "minLength": 1 },
+            "name": { "type": "string", "minLength": 1 },
+            "text": { "type": "string" },
+            "revision": { "type": "string", "minLength": 1 }
           },
           "required": ["name", "text"],
           "additionalProperties": false
@@ -171,14 +151,7 @@
       "required": ["id"],
       "if": {
         "not": {
-          "anyOf": [
-            {
-              "required": ["source"]
-            },
-            {
-              "required": ["for"]
-            }
-          ]
+          "anyOf": [{ "required": ["source"] }, { "required": ["for"] }]
         }
       },
       "then": {
@@ -200,7 +173,7 @@
     "example": "<lf-text-document id=\"changelog-fix\" label=\"CHANGELOG.md\" preview=\"markdown\"><pre>**Fixed** a crash when `--config` names a missing file.</pre></lf-text-document>"
   },
   "lf-toc": {
-    "description": "An outline of the document’s h2–h6 headings for navigating its sections and showing the reader’s position.",
+    "description": "An outline of the document\u2019s h2\u2013h6 headings for navigating its sections and showing the reader\u2019s position.",
     "attributes": {
       "properties": {
         "max-level": {
@@ -218,10 +191,8 @@
     "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
-    "description": "A newest-first feed of the page’s comments, actions, reports, and stamped versions.",
-    "attributes": {
-      "required": ["id"]
-    },
+    "description": "A newest-first feed of the page\u2019s comments, actions, reports, and stamped versions.",
+    "attributes": { "required": ["id"] },
     "content": "empty",
     "bound": "start",
     "instructions": "Write it empty with a stable id.",
@@ -293,9 +264,7 @@
       "add": {
         "detail": {
           "properties": {
-            "option": {
-              "type": "string"
-            },
+            "option": { "type": "string" },
             "text": {
               "type": "string",
               "minLength": 1
@@ -314,9 +283,7 @@
       }
     },
     "outputs": {
-      "choice": {
-        "contract": "choice"
-      }
+      "choice": { "contract": "choice" }
     },
     "instructions": "It asks as written, and the user's pick reaches you, so leave picks out of the markup. A card has a `label` and opens with its title in a `<strong>`, and can hold a drawing, a diff or a table; a compact option has no `label`, only its words. Options read down the list; `across` sets them side by side where each still reads: the column holds two cards, `data-width=\"wide\"` three, `available` four. `multiple` takes several as one answer. An Another option field takes an answer you didn't list, and `closed` leaves it out. Mark the option you advise `recommended`, and give the reason in the prose beside the options.\n\nOn Me holds the question until the user picks. Titled cards read at about 18rem for a title and a sentence, and cards that hold pictures want `available`; compact bare-label options fit up to four across in a column or workspace pane. Keep them reading down where that share would shrink the pictures below the size at which their difference reads. Add no catch-all option of your own. Set `closed` when only the listed options can answer, such as yes/no, permission, and fixed enumerated choices, or a page that draws its own choice. The user can still say more in a comment. Use `for` only to point at sections or work items that exist apart from the question. A `multiple` `lf-options` needs the user's Done even when `selected` is authored. The log keeps the user's pick (including any option they added) across revisions. Leaf reflects the current pick in the `selected` attribute on each chosen `<lf-option>` across clicks, keyboard shortcuts, Undo, reload, and other browser tabs. From a page script, read `lf-option[selected]` and observe `<lf-options>` with `{ subtree: true, childList: true, attributeFilter: [\"selected\"] }` (`references/page-behavior.md`, \"Follow widget state\"). Once you have finished applying the decision, give the `lf-options` `settled`: it stops asking and collapses to the pick while keeping its options and anchors. Wrap a long list of options in `<lf-filter>` to add search, field menus, and Selected / Unselected toggles.",
     "example": "<lf-group id=\"run-status-decision\">\n  <h2>Where should run status appear?</h2>\n  <p>I'd put it on the run list: finding a failure takes two clicks today.</p>\n  <lf-options id=\"run-status\">\n    <lf-option id=\"rs-column\" label=\"Status on the run list\" recommended>\n      <strong>Status on the run list</strong>\n      <svg class=\"lf-drawing\" width=\"200\" viewBox=\"0 0 200 40\" role=\"img\" aria-label=\"Each run's row ends in its status, the failed one in red\">\n        <rect class=\"line\" x=\"8\" y=\"10\" width=\"130\" height=\"6\"/><circle class=\"ok\" cx=\"180\" cy=\"13\" r=\"5\"/>\n        <rect class=\"line\" x=\"8\" y=\"26\" width=\"130\" height=\"6\"/><circle class=\"danger\" cx=\"180\" cy=\"29\" r=\"5\"/>\n      </svg>\n      <p>A failure shows without a click.</p>\n    </lf-option>\n    <lf-option id=\"rs-leave\" label=\"Leave the list alone\">\n      <strong>Leave the list alone</strong>\n      <svg class=\"lf-drawing\" width=\"200\" viewBox=\"0 0 200 40\" role=\"img\" aria-label=\"Run rows carry no status\">\n        <rect class=\"line\" x=\"8\" y=\"10\" width=\"130\" height=\"6\"/><circle class=\"ghost\" cx=\"180\" cy=\"13\" r=\"5\"/>\n        <rect class=\"line\" x=\"8\" y=\"26\" width=\"130\" height=\"6\"/><circle class=\"ghost\" cx=\"180\" cy=\"29\" r=\"5\"/>\n      </svg>\n      <p>A failure stays one click away, on the run's own page.</p>\n    </lf-option>\n  </lf-options>\n</lf-group>"
@@ -329,9 +296,7 @@
           "type": "string",
           "minLength": 1
         },
-        "for": {
-          "type": "string"
-        },
+        "for": { "type": "string" },
         "recommended": {
           "type": "boolean"
         },
@@ -395,7 +360,7 @@
     "instructions": "Set at to the line number as the parent numbers it: 1-based by default, or the source number declared in lines. The note stands under that line, so a note about a key, field or definition names the line it starts on."
   },
   "lf-chart": {
-    "description": "An Observable Plot chart authored with Plot’s API and sized to its place in the page.",
+    "description": "An Observable Plot chart authored with Plot\u2019s API and sized to its place in the page.",
     "attributes": {
       "properties": {
         "data-height": {
@@ -405,9 +370,7 @@
       }
     },
     "content": "data",
-    "visual": {
-      "prefixes": ["point:", "axis:", "legend:", "text:"]
-    },
+    "visual": { "prefixes": ["point:", "axis:", "legend:", "text:"] },
     "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. `ariaLabel` is required. Leave out `width`, `height` and `title`: the chart fills its place, `data-height` sets another height, and the heading or prose names it. Pointing at a mark already shows its values. Write dates as ISO strings on a `utc` scale. Categories take the theme's series colours; for one colour use `var(--lf-series-1)` to `var(--lf-series-5)`.\n\nRead `width` to fit the ticks to the room. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. The reader sees each point's value by pointing at it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. When `page check --render` reports overlapping labels, use fewer category ticks, choose them by `width`, or give the axis label more margin. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
     "example": "<lf-chart id=\"review-latency\"><pre>\n{\n  ariaLabel: \"Hours to first review by week: backend fell from 31 to 12, frontend from 18 to 11\",\n  x: {type: \"utc\", ticks: \"monday\", label: null},\n  y: {grid: true, label: \"hours to first review\"},\n  color: {legend: true},\n  marks: [\n    Plot.lineY(\n      [\n        {week: \"2026-05-04\", team: \"backend\", hours: 31},\n        {week: \"2026-05-18\", team: \"backend\", hours: 12},\n        {week: \"2026-05-04\", team: \"frontend\", hours: 18},\n        {week: \"2026-05-18\", team: \"frontend\", hours: 11},\n      ],\n      {x: \"week\", y: \"hours\", stroke: \"team\", marker: true},\n    ),\n  ],\n}\n</pre></lf-chart>"
   },
@@ -467,7 +430,7 @@
       }
     },
     "instructions": "For grouped work and status; ask for a decision with `lf-options` rather than by having cards moved. A card's `label` names it and isn't drawn, so its title is its first `<strong>`.\n\nThe log keeps the user's card moves across revisions; to retract a move on purpose, mark the card, not the board, `restated` (`authoring-revisions.md`, \"Honor user state\").\n\n## One answer in its question and on a board\n\nFor this composition, read the `lf-options` and `lf-option` instructions too.\n\nWhen the user answers proposals beside their cases and also needs every answer in one\nview to compare or rearrange, keep each answer in its question's `lf-options` and add a\nboard whose cards show those answers, rather than asking twice. Give each option a\n`value` naming the answer it gives, in words every question shares, and the board one\ncolumn per value with that `value`, plus one column without a value for proposals not\nyet answered or answered in the user's own words. An option without a `value` answers\nwith its id, which no other question shares. Each card's `shows` names its\nquestion's `lf-options`, and the card appears in the column matching that pick's value:\n\n```html\n<lf-group id=\"rail-q\">\n  <h2>Keep the rail?</h2>\n  <p>…the case for the rail…</p>\n  <lf-options id=\"rail-choice\">\n    <lf-option id=\"rail-next\" value=\"next\">Next</lf-option>\n    <lf-option id=\"rail-later\" value=\"later\">Later</lf-option>\n  </lf-options>\n</lf-group>\n<!-- … the other proposals' questions … -->\n<lf-board id=\"plan\">\n  <lf-column id=\"plan-open\" label=\"Undecided\">\n    <lf-card id=\"plan-rail\" label=\"Keep the rail\" shows=\"rail-choice\"><strong>Keep the rail</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"plan-next\" label=\"Next\" value=\"next\"></lf-column>\n  <lf-column id=\"plan-later\" label=\"Later\" value=\"later\"></lf-column>\n</lf-board>\n```\n\nA drop on the board answers through the `lf-options`, so the page holds one answer,\nwhich Undo, or `restated` on the picked option, takes back in both views. Options of one question may share\na `value`: a pick of any of them puts the card in that value's column. The user can't\nmove the card into that column on the board, since a drop wouldn't say which option\nthey pick; they pick in the question. The user can't reorder a\ncard that shows an answer within its column; where the order within a column is itself\nthe user's call, ask for it as its own question.",
-    "example": "<lf-board id=\"feeder-board\">\n  <lf-column id=\"col-todo\" label=\"To do\">\n    <lf-card id=\"card-heater\" label=\"Heated perch\">\n      <small class=\"lf-tag\">M</small> <strong>Heated perch</strong>\n      <p>Wire the south feeder.</p>\n    </lf-card>\n  </lf-column>\n  <lf-column id=\"col-done\" label=\"Done\"></lf-column>\n</lf-board>"
+    "example": "<lf-board id=\"feeder-board\">\n  <lf-column id=\"col-todo\" label=\"To do\">\n    <lf-card id=\"card-heater\" label=\"Heated perch\">\n      <small class=\"lf-tag\">M</small> <strong>Heated perch</strong>\n      <p>Wire the south feeder.</p>\n      <details><summary>Why the south feeder</summary><p>It gets the morning sun, so the heater runs least there.</p></details>\n    </lf-card>\n    <lf-card id=\"card-baffle\" label=\"Squirrel baffle\"><small class=\"lf-tag\">S</small> <strong>Squirrel baffle</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"col-doing\" label=\"Doing\">\n    <lf-card id=\"card-camera\" label=\"Camera mount\"><strong>Camera mount</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"col-done\" label=\"Done\"></lf-column>\n</lf-board>"
   },
   "lf-column": {
     "description": "One named board column, including empty columns the user can move a card into.",
@@ -530,14 +493,8 @@
       }
     },
     "content": "members",
-    "views": {
-      "members": "lf-tab"
-    },
-    "flow": {
-      "when": {
-        "flow": ["page"]
-      }
-    },
+    "views": { "members": "lf-tab" },
+    "flow": { "when": { "flow": ["page"] } },
     "instructions": "Page views go directly in a `<main>` with no Layout class, after its `<header>`, each tab holding one child with a Layout class of its own. Inside a column, `flow=\"page\"` drops the box around them. `list=\"side\"` puts the tabs beside the open view, each with its `summary`, for a queue or for more labels than fit one row.\n\nThe first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give one `flow=\"page\"` to share the document's space without a frame (`page-layout.md`, \"Page views\"), or omit it for a boxed view holder; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. The default top bar keeps the open view at full width under one row of tab labels (omitting `summary` and `group`), scrolling sideways when they don't fit; use it when labels fit on one row or a view needs full width (boards, a region beside the view's body, sidenotes). `list=\"side\"` puts the tab list beside the open view (collapsing to a drawer bar when narrow); use it when labels don't fit on one row, when tabs need `summary` subtitles, `group` headings, or a question's answer under the label, or when grouped entries replace nested tabs (on a split window it takes wide-block margin room, and with two or three views most of the list stays empty). Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab.",
     "example": "<lf-tabs id=\"views\">\n  <lf-tab id=\"tab-implementation\" label=\"Implementation\">\n    <p id=\"rollout-plan\">Wire the first site this week.</p>\n  </lf-tab>\n  <lf-tab id=\"tab-vision\" label=\"Vision\">\n    <p id=\"product-vision\">Keep the original outcome and constraints in reach.</p>\n  </lf-tab>\n</lf-tabs>"
   },
@@ -545,9 +502,7 @@
     "description": "A count of the open questions in one region, such as the decisions left in a queue, split into those waiting on the user and those waiting on the agent.",
     "attributes": {
       "properties": {
-        "for": {
-          "type": "string"
-        },
+        "for": { "type": "string" },
         "next": {
           "type": "boolean"
         }
@@ -594,9 +549,7 @@
     "content": "markdown",
     "verbatim": true,
     "outputs": {
-      "text": {
-        "contract": "text-document"
-      }
+      "text": { "contract": "text-document" }
     },
     "awaits": {
       "value": "edit",
@@ -621,9 +574,7 @@
         "label": {
           "type": "string"
         },
-        "interactive": {
-          "type": "boolean"
-        },
+        "interactive": { "type": "boolean" },
         "window": {
           "type": "boolean"
         },
@@ -633,11 +584,7 @@
       },
       "required": ["id"]
     },
-    "exhibit": {
-      "when": {
-        "interactive": [false]
-      }
-    },
+    "exhibit": { "when": { "interactive": [false] } },
     "instructions": "`interactive` lets the user operate the controls inside, which ask nothing. The page doesn't show the `label`. For a live Leaf page inside this one, read `live-samples.md`.\n\nIts `label` names it wherever Leaf names it, such as a thread on it; the page doesn’t show it. Use interactive for inline controls that share this page’s state and Undo; they ask nothing, so none goes on On Me. For an isolated live child page, put its main content in one direct template[data-sample] with a stable id. Use window for a whole Leaf window including its chrome. Read live-samples.md for child-page interaction, reset, and isolation.",
     "example": "<lf-sample id=\"spec-gear\" label=\"next season's kit\">\n  <lf-options id=\"sp-kit\">\n    <lf-option id=\"sp-paper\">Paper maps</lf-option>\n    <lf-option id=\"sp-gps\">Dedicated GPS</lf-option>\n  </lf-options>\n</lf-sample>"
   },

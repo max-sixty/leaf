@@ -156,7 +156,7 @@ it depends on, ask independent ones separately, leave out one that only some ans
 another would raise, and keep the main decision on the first screen or one link from it.
 
 Anything else you need from them, such as running a command, goes on the same list as a
-question of its own (`conversation-loop.md`, "The On lists").
+question of its own (`references/conversation-loop.md`, "The On lists").
 
 Where the user would choose by trying, let the control that tries an option also record
 the pick, which is what a playground does.
@@ -249,18 +249,18 @@ would on any page: filter, sort, step a drawing, compute from inputs. Three thin
 
 ## More on one part
 
-Read one of these from `references/` before writing the part it names, and no others:
+Read one of these before writing the part it names, and no others:
 
-- `page-layout.md`: a workspace's regions, page views in tabs, a box that scrolls on its own.
-- `page-behavior.md`: modules, custom elements, following a widget's state, live data.
-- `authoring-on-me.md`: a decision with several drawn or captured options, permission for
+- `references/page-layout.md`: a workspace's regions, page views in tabs, a box that scrolls on its own.
+- `references/page-behavior.md`: modules, custom elements, following a widget's state, live data.
+- `references/authoring-on-me.md`: a decision with several drawn or captured options, permission for
   an action, retiring a question.
-- `authoring-evidence.md`: captures before and after, a file on disk shown live,
+- `references/authoring-evidence.md`: captures before and after, a file on disk shown live,
   recordings.
-- `page-margins-and-layers.md`: margin notes, a CSS framework or reset, a page modal,
+- `references/page-margins-and-layers.md`: margin notes, a CSS framework or reset, a page modal,
   restyling Leaf's controls.
-- `live-samples.md`: a Leaf page the user operates inside this one.
-- `extending-leaf.md`: an element or theme of your own.
+- `references/live-samples.md`: a Leaf page the user operates inside this one.
+- `references/extending-leaf.md`: an element or theme of your own.
 
 ## Respond to input
 

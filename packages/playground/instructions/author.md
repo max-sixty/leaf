@@ -17,13 +17,11 @@ possible.
 
 When changing an existing design, put it beside the alternatives, labelled **Existing** or
 with its branch name, such as `main`, and label the version that follows the choices
-**Proposed**. Call a preset that reproduces the current design **Match existing**. Give
-several alternatives a descriptive name each. A single preview needs no label.
+**Proposed**. Call a preset that reproduces the current design **Match existing**.
 
 Keep the controls and the parts being compared still as settings change
 (`references/page-margins-and-layers.md`, "Space for changing text"). Whole pages can run
-in `<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can play several
-animations in sync.
+in `<lf-sample window>` (`references/live-samples.md`).
 
 ## Arrange the comparison
 
@@ -37,8 +35,8 @@ headers and previews of alternatives level. A preview that adapts to its width w
 Let the reader compare alternatives together and inspect one closely; let them switch tall
 ones between a scaled overview and actual size. Give each alternative its own radio in its
 card, so the reader picks it where they see it, and show the selection on the design itself
-with `:has(:checked)`. Clicking the body of a card with a single radio selects it. Keep a
-setting separate when the reader might want it with any design.
+with `:has(:checked)`. Keep a setting separate when the reader might want it with any
+design.
 
 Give each `<fieldset>`, option `<label>` or card, and `<lf-playground-preset>` its own `id`,
 so the reader can comment on it. Name each option in a few words, and say what it means and

@@ -1,230 +1,132 @@
 # Agent context delivery
 
-This file maps every path through which Leaf puts text into an agent's context:
-hooks, Codex adapter and App Server deliveries, between-turn wakes and nudges,
-background forks, and CLI pull commands. It states what triggers each path, what
-bounds its size today, where unbounded edges remain, and which modules own each
-surface. Exact strings, clause lengths, and envelope byte budgets live in one
-reviewable snapshot rather than here (`tests/model/test_agent_context.py`).
+This is the map of every path by which Leaf puts text into an agent's context: what sets
+each off, what it carries, what bounds its size, and what doesn't yet. A bound is named
+here by its constant, whose value and reason are beside the code.
+`tests/model/test_agent_context.py` records the exact strings and sizes ("Budget and
+wording review").
 
-For claim ownership, watcher mechanics, and turn lifecycles, see
-`src/leaf/session-lifetime.md`. For the delivery envelope schema and thread
-digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
+`session-lifetime.md` says when each harness wakes and holds a turn.
+`../../skills/leaf/references/conversation-loop.md` says what a delivery holds and how
+its thread digests are cut down.
 
 ## Delivery paths
 
 ### Prompt and tool-boundary hooks
 
-- **Hook events**: `UserPromptSubmit`, `PostToolBatch`, `PostToolUse`,
-  `PreInvocation`, `message_end`, `turn_end` (Pi).
-- **Carries**: An inline delivery envelope (events, thread digests, and
-  handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
-  pointer to `leaf delivery read`; multi-line `turn_end_check` and `summary_fork`
-  notices queued in `.agent_queue`; status-line reminders at tool boundaries; and, on
-  prompt hooks, continuation remedies, reconnect failures, and pointer reminders
-  for already-acknowledged updates still owed an answer.
-- **Bounds and unbounded edges**: When a delivery batch is present,
-  `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
-  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
-  owns digest pruning, `SHOWN`, `SECTION_EXCERPT_CHARS`, and stripping internal
-  `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
-  reminders. Unbounded today: single-message user text (one long message forces
-  pointer fallback), non-delivery hook output (printed inline without checking
-  `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`
-  queue depth, on-hold own tasks in `batch["on_hold"]`, and repeated `$events.handling`
-  and `$events.answering` clauses across turns in a session.
-- **Owners**: `src/leaf/commands/hook_transport.py`,
-  `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
-  `src/leaf/agents/delivery.py`,
-  `src/leaf/agents/codex.py`, `src/leaf/log/thread_context.py`,
-  `src/leaf/log/action_words.py`, `browser/runtime/kernel-registry.json`.
+- **Hook events**: `UserPromptSubmit`, `PostToolBatch`, `PostToolUse`, `PreInvocation`,
+  `message_end`, `turn_end`.
+- **Carries**: new input, whole or as a pointer that the agent reads with
+  `leaf delivery read`. Each event in it brings the clauses of `$events.handling` and
+  `$events.answering` that match its case. With it come the lines queued for the agent
+  (`agent_queue.py`) and, at a tool boundary, a reminder to renew the status line. A
+  prompt also says what the agent still owes and which pages could not be served.
+- **Bounded by** `Harness.hook_context_bytes`, past which a harness wouldn't show the
+  model all of it, and by `hook_transport.CONFIRM_WITHIN`, past which the hook might be
+  stopped before it recorded the delivery. Either turns the delivery into a pointer. A
+  thread's digest is cut to `thread_context.SHOWN` messages. `sessions.STATUS_RENEWAL`
+  spaces the reminders.
+- **Not bounded**: one long message of the user's, which makes the whole delivery a
+  pointer. What a hook says beside a delivery or without one, which is never measured.
+  The queue's length, the tasks on hold that each delivery lists, and clauses that
+  repeat from one turn to the next.
+- **Owners**: `src/leaf/commands/hook_transport.py`, `src/leaf/agents/delivery.py`,
+  `src/leaf/log/thread_context.py`, and `src/leaf/agents/codex.py` for Codex.
 
 ### Stop hook
 
-- **Hook events**: `Stop`, `agent_before_settle` (Pi).
-- **Carries**: Continuation remedies for updates owed an answer, due own tasks,
-  unready or unwritable page findings, or unwatched pages; pointer reminders for
-  already-acknowledged updates still owed an answer; and inline or pointer delivery whenever
-  `Harness.watches_between_turns()` is false (including Codex even with an
-  active adapter, Antigravity, and `--print` sessions; see
-  `src/leaf/session-lifetime.md`).
-- **Bounds and unbounded edges**: `Harness.hook_context_bytes` and
-  `CONFIRM_WITHIN` apply when a delivery batch is offered (`src/leaf/session-lifetime.md`
-  owns repeated-Stop continuation). Unbounded today: the count of owed items
-  listed together in one remedy block.
-- **Owners**: `src/leaf/commands/hook_transport.py`,
-  `src/leaf/commands/hooks.py`, `src/leaf/agents/codex.py`,
-  `src/leaf/base/harnesses/claude_code.py`,
-  `src/leaf/base/harnesses/codex.py`,
-  `src/leaf/base/harnesses/antigravity.py`.
+- **Hook events**: `Stop`, `agent_before_settle`.
+- **Carries**: why the turn goes on, which is an answer or a task still owed, a page
+  nobody watches, or a layer that couldn't be renewed. Where no watch follows the turn
+  (`Harness.watches_between_turns`), it carries new input too.
+- **Bounded by** the same limits as the prompt hook. **Not bounded**: how many owed
+  items one reason lists.
+- **Owners**: `src/leaf/commands/hook_transport.py`.
 
 ### SessionStart after compaction
 
 - **Hook events**: `SessionStart`.
-- **Condition**: Fires with `source == "compact"` (Claude Code's module runs
-  Leaf's hook only then, `hooks/claude-code.ts`; unfiltered in
-  `hooks/codex.json`).
-- **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
-  tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
-  full text is absent, along with any of the skill's `references/` files dropped by
-  compaction and `leaf page reference`. When `instructions` is set in `config.toml`, it also
-  appends `machine.user_instructions()` inline.
-- **Bounds and unbounded edges**: Fixed template; fires once per compaction on
-  sessions holding a page. Unbounded today: inline `instructions` from
-  `config.toml` is not truncated before printing (long guides belong in a skill
-  it names).
-- **Owners**: `src/leaf/commands/hooks.py`, `src/leaf/base/machine.py`,
-  `hooks/claude-code.ts`, `hooks/codex.json`.
+- **Carries**: to an agent holding a page, a note naming what compaction removed (the
+  skill, its references and `leaf page reference`), and the user's `instructions` from
+  `config.toml`.
+- **Bounded by** a fixed text, once a compaction. **Not bounded**: `instructions`. A
+  long guide belongs in a skill that they name.
+- **Owners**: `src/leaf/commands/hooks.py` (`reload_skill`), `src/leaf/base/machine.py`.
 
 ### Codex adapter and App Server deliveries
 
-- **Triggers**: Detached Codex adapter (`codex queue` or desktop App Server)
-  and website host (`EmbeddedHarness`) turn starts.
-- **Carries**: `codex queue` shows just the XML pointer (`delivery.delivery_pointer_xml`)
-  as a user message. A desktop router or website host that starts the turn directly
-  sends the complete envelope inline (`delivery.inline_context`) as a
-  `leaf_delivery` tool output.
-- **Bounds and unbounded edges**: The queued pointer has a fixed length.
-  `leaf delivery read` pages its output (`READ_BYTES`, `READ_CHARS`).
-  Unbounded today: inline App Server `leaf_delivery` tool outputs do not check
-  `hook_context_bytes` and have no pointer fallback.
-- **Owners**: `src/leaf/agents/codex_adapter.py`, `src/leaf/agents/codex.py`,
-  `src/leaf/agents/codex_desktop.py`, `worker/leaf_website/server.py`.
+- **Set off by** the Codex adapter and by the website's host, as they start a turn.
+- **Carries**: a pointer as the session's next message where `codex queue` takes it, and
+  otherwise the whole delivery as the output of a `leaf_delivery` tool call.
+- **Bounded by** the pointer's fixed length. **Not bounded**: the whole delivery, which
+  is neither measured nor turned into a pointer.
+- **Owners**: `src/leaf/agents/codex_adapter.py`, `src/leaf/agents/codex_desktop.py`,
+  `worker/leaf_website/server.py`.
 
 ### Between-turn wakes and unwatched nudges
 
-- **Triggers**: Between-turn watch wake (`session.watch_between_turns`, Pi
-  `sendMessage`) and unwatched turn-ending nudges (`Harness.nudge`).
-- **Carries**: One line, the same by either route. For new input, `wake.input_line`
-  quotes every pending user message, rewrite, and answering widget pick verbatim
-  (`delivery.quoted_input`). For what the closed turn left owed, `wake.left_line` names
-  each update, with the command that answers it and the user's words, and each own
-  task, with what the agent can do about it. A line Leaf queued that wakes the session is
-  the wake itself (`agent_queue.waking`).
-- **Bounds and unbounded edges**: `MAX_WAKE_ATTEMPTS` bounds unwatched wake
-  retries per turn ending (`src/leaf/session-lifetime.md` owns wake cadence).
-  Unbounded today: verbatim user input embedded by `delivery.quoted_input` has
-  no length cap.
-- **Owners**: `src/leaf/commands/session.py`, `src/leaf/agents/wake.py`,
-  `src/leaf/agents/delivery.py`, `src/leaf/base/harnesses/claude_code.py`,
-  `src/leaf/base/harnesses/antigravity.py`, `hooks/pi.ts`.
+- **Set off by** a watch that finds input or something the closed turn left owed, and by
+  a nudge where there is no watch.
+- **Carries**: one line, the same by either route. It quotes what the user said or
+  chose, because Claude Code's auto mode judges the agent's next actions by its user
+  turns and would find no request behind them otherwise (`delivery.quoted_input`). For
+  owed work it names each item and what the agent can do about it. A queued line that
+  wakes the session is the wake itself.
+- **Bounded by** `wake.MAX_WAKE_ATTEMPTS` in number. **Not bounded**: the quote, which
+  is whole on purpose, since a cut one could hide a condition the user made.
+- **Owners**: `src/leaf/agents/wake.py`, `src/leaf/commands/session.py`,
+  `src/leaf/agents/delivery.py`.
 
-### Background forks (Claude Code only)
+### Background forks
 
-- **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
-  `turn_end_check` at each turn's end, `line_fork` for a progress message, `summary_fork`,
-  and the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
-- **Carries**: `turn_end_check` sends `src/leaf/agents/turn-end-check.md`,
-  guidance excerpts, the answer schema, page facts, and rendered `page_text` for
-  every page the session owns. `line_fork` sends
-  its prompt, active tool arguments, and full thread JSON (`whole=True`).
-  `summary_fork` sends its prompt, two guidance paragraphs from
-  `skills/leaf/references/threads.md`, and full thread JSON (`whole=True`). The
-  repair fork inherits the conversation and gets a prompt naming the stale
-  passages and its rules (`page_repair.prompt`); the main session hears what it
-  changed only as a queued `turn_end_check` line (`turn_end_check.repaired`).
-- **Bounds and unbounded edges**: `turn_end_check` truncates each `on_me`, `gated`,
-  and `asked` question summary to 300 chars and each page's rendered `page_text` to
-  `PAGE_TEXT_CHARS` (`src/leaf/agents/turn_end_check.py`), and `hooks/claude-code.ts`
-  truncates each running tool's named string argument to 300 chars for
-  `line_fork`. Unbounded today: `turn_end_check` bundles every open owned page
-  into one prompt, and `line_fork` and `summary_fork` serialize entire threads
-  with `whole=True`.
-- **Owners**: `src/leaf/agents/turn_end_check.py`, `src/leaf/agents/page_repair.py`,
-  `src/leaf/agents/forks.py`, `src/leaf/agents/summary_fork.py`,
-  `src/leaf/agents/instructions.py`, `hooks/claude-code.ts`.
+Claude Code only, run by `hooks/claude-code.ts` as `src/leaf/agents/instructions.py`
+asks.
 
-### CLI pull commands and explicit waits
+- **The turn-end check** gets its own prompt, excerpts of the guidance, and each page
+  the session holds: its facts and its words. **Bounded by**
+  `turn_end_check.PAGE_TEXT_CHARS` for each page's words. **Not bounded**: the number of
+  pages in one prompt.
+- **The line fork** and **the summary fork** get a prompt and the whole of one thread.
+  **Not bounded**: the thread.
+- **The repair fork** has the conversation already, and gets the stale passages and its
+  rules. The main session hears what a fork changed only as a queued line.
+- **Owners**: `src/leaf/agents/turn_end_check.py`, `src/leaf/agents/forks.py`,
+  `src/leaf/agents/summary_fork.py`, `src/leaf/agents/page_repair.py`.
 
-- **Triggers**: Explicit agent commands (`leaf delivery read`, `leaf wait`,
-  `leaf page check`, `leaf package check`, `leaf page state`,
-  `leaf page reference`, `leaf package list`,
-  `leaf page events`, `leaf page inspect`, `leaf page observations`,
-  `leaf page list`).
-- **Carries**: Delivery envelopes (`leaf delivery read`, `leaf wait`), validation
-  findings and grouped `browser.screens` views (`leaf page check`, `leaf package check`),
-  page, widget, or thread state (`leaf page state`), page/package instructions and
-  catalogues, `user_instructions` from `config.toml` (`machine.user_instructions`)
-  on `leaf page init`, `leaf page claim`, and non-persistent `leaf server start`
-  (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
-- **Bounds and unbounded edges**: `READ_BYTES` and `READ_CHARS` page
-  `leaf delivery read` and `leaf wait`; `MOST_SCREENS`, `MOST_ARRANGEMENT_SCREENS`,
-  and `MAX_ARRANGEMENT_CHANGES` bound `browser.screens` captures and arrangement
-  summaries on `leaf page check --render`, while swept findings drop their internal
-  `place` key before serialization; `HISTORY_LIMIT` sets the default page
-  size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
-  `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits ended
-  questions and tasks and settled resolved threads. Unbounded today: `leaf page check` finding count
-  on a page with many distinct faults, `leaf page state <page>`
-  (in active elements, open threads, open questions and tasks, and versions, plus
-  settled history under `--all`), single-widget `leaf page state <page> <widget>`,
-  `leaf page events`, `leaf page inspect`, `leaf page observations`,
-  `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page reference` (scales with
-  the page's selected packages and local declarations).
-- **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
-  `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
-  `src/leaf/commands/cli.py`, `src/leaf/pages/validation/command.py`,
-  `src/leaf/pages/render_check/command.py`, `src/leaf/pages/render_check/screens.py`,
-  `src/leaf/pages/render_check/readings.py`, `src/leaf/base/machine.py`,
-  `src/leaf/pages/vendoring.py`, `src/leaf/pages/hosting.py`,
-  `src/leaf/pages/packages.py`, `src/leaf/source/vocabulary.py`,
-  `src/leaf/log/event_log.py`, `src/leaf/serving/page_inspection.py`,
-  `src/leaf/log/observation_log.py`, `src/leaf/agents/presence.py`.
+### Commands the agent runs
 
-## Harness hook limits
+- **Carries**: whatever the command prints. The large ones are `leaf wait` and
+  `leaf delivery read` (deliveries), `leaf page state`, `leaf page check` with its
+  screens, and `leaf page reference` (the vocabulary and instructions of the page's
+  packages). `leaf page init`, `leaf page claim` and `leaf server start` add the user's
+  `instructions`.
+- **Bounded by** `delivery.READ_BYTES`, past which a delivery is read in parts of
+  `delivery.READ_CHARS`. `agent_state.HISTORY_LIMIT` pages one thread's messages.
+  `leaf page state` leaves out what has ended unless it is given `--all`.
+  `screens.MOST_SCREENS` caps the screens of each pass.
+- **Not bounded**: a page's findings, its open threads and tasks, its events and
+  observations, and what `leaf page reference` prints, which grows with the packages
+  selected.
+- **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/agent_state.py`,
+  `src/leaf/pages/render_check/screens.py`, `src/leaf/source/vocabulary.py`.
 
-Each hook-registered harness (`HOOK_HARNESSES` in `src/leaf/base/harness.py`)
-declares its inline hook budget (`Harness.hook_context_bytes`) and delivery
-ack rule (`Harness.delivery_ack`). When a delivery batch is present and
-either the combined hook output exceeds `hook_context_bytes` or `CONFIRM_WITHIN`
-expires, Leaf sends a pointer for `leaf delivery read` instead. Each offer leaves
-a `hook_delivery` observation on its pages with the recipient, the bytes of the
-inline candidate and chosen context, and the reason for a pointer. A partial
-inline offer names the pages omitted. Pickups and acks establish how far
-the input reached after the offer.
-`EmbeddedHarness` (`embedded`) carries deliveries directly as App Server
-`leaf_delivery` tool outputs with no hook byte limit (`hook_context_bytes = None`,
-`delivery_ack = "none"`).
+## Harness limits
 
-| Harness       | `hook_context_bytes` | `delivery_ack` | Hook registration      |
-| ------------- | -------------------- | -------------- | ---------------------- |
-| `claude-code` | `9990`               | `transcript`   | `hooks/claude-code.ts` |
-| `codex`       | `10000`              | `record`       | `hooks/codex.json`     |
-| `pi`          | `none`               | `on_return`    | `hooks/pi.ts`          |
-| `antigravity` | `48000`              | `on_return`    | `hooks.json`           |
-
-## Bounds
-
-Named code constants that bound context size, hook confirmation, wake retries,
-or reminder cadence:
-
-| Constant                                                   | Value   | What it bounds                                                                                                                                                      |
-| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `leaf.log.thread_context.SHOWN`                            | `8`     | Maximum messages and thread-widget actions kept in a delivery thread digest before eliding the middle (pinned widget-declaring messages may add up to `SHOWN` more) |
-| `leaf.log.action_words.SECTION_EXCERPT_CHARS`              | `400`   | Maximum characters in a whole-section thread's `about.excerpt`                                                                                                      |
-| `leaf.agents.delivery.READ_BYTES`                          | `24000` | Serialized byte threshold above which `leaf delivery read` and `leaf wait` split into parts                                                                         |
-| `leaf.agents.delivery.READ_CHARS`                          | `3500`  | Characters per part when `leaf delivery read` or `leaf wait` splits a delivery                                                                                      |
-| `leaf.commands.agent_state.HISTORY_LIMIT`                  | `50`    | Default messages per call on `leaf page state <page> <thread>`                                                                                                      |
-| `leaf.commands.hook_transport.CONFIRM_WITHIN`              | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
-| `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary status-line reminders                                                                                                        |
-| `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                       | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
-| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk question pass in `leaf page check --render`                                                       |
-| `leaf.pages.render_check.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |
-| `leaf.pages.render_check.readings.MAX_ARRANGEMENT_CHANGES` | `3`     | Maximum distinct collapsed change groups listed in one arrangement screen's description                                                                             |
+Each harness's class in `src/leaf/base/harnesses` states how much hook output it shows
+the model (`Harness.hook_context_bytes`) and how Leaf learns that the model has it
+(`Harness.delivery_ack`). Each offer of a delivery leaves a `hook_delivery` observation
+on its pages, with the size of what was offered and, for a pointer, why.
 
 ## Budget and wording review
 
-`tests/model/test_agent_context.py` renders every code-injected surface and
-indexes every `$events.handling` and `$events.answering` clause into one
-regression snapshot,
-`tests/model/_regtest_outputs/test_agent_context.test_agent_context_catalogue__0/snapshot.yaml`.
-When a change alters injected text, registry clauses, or envelope fields, reset
-that test and review the snapshot diff across its sections:
+`tests/model/test_agent_context.py` renders every text that code puts into context, and
+indexes the clauses of `$events`, into one snapshot. When a change alters any of it,
+reset that test and read the diff:
 
-- `budget_summary`: real built envelope byte budgets and per-surface character counts.
-- `delivery_clauses_index`: distinct `$events` clauses indexed by size and `when` condition.
-- `delivery_framing`: inline openings, pointer prompts, and acknowledgement lines.
-- `lifecycle_notices`: compaction, fork, status-renewal, restart, and module notices.
-- `remedies`: `Stop` and prompt continuation templates across harnesses.
-- `wakes`: the lines that wake a session between turns.
-- `fork_prompts`: static prompt templates and overhead for background forks.
+- `budget_summary`: the size of real deliveries and of each surface.
+- `delivery_clauses_index`: each distinct clause, its size and when it applies.
+- `delivery_framing`: the words around a delivery or a pointer.
+- `lifecycle_notices`: notes on compaction, forks, the status line and restarts.
+- `remedies`: what a prompt or a Stop says is owed.
+- `wakes`: the lines that wake a session.
+- `fork_prompts`: each fork's fixed prompt.

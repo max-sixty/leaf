@@ -63,6 +63,58 @@ variants:
               change nothing: They go on, about 23 a week.
     vars:
       prompt: file://plain-questions/lockers.md
+  # The agent that did the work puts what is left to the person it works for, from its own
+  # notes, which hold the code's names and none of what the pool's customers would meet.
+  # The merge deletes the older account with any swims already paid for on it; the notes
+  # give the count of such pairs and not that. Clearing the cache by exact path fixes the
+  # website and leaves the foyer screen up to an hour behind. The library swap changes
+  # nothing the user could notice, and the table-or-column question matters only once the
+  # first is answered, and then only to the agent. A poor page asks both.
+  backlog:
+    description: plain-questions/backlog
+    metadata:
+      reader:
+        who: You run Eastmere Lido, an outdoor pool people book online. An agent looks after
+          the booking system's code and has made you a page of what it needs you to decide.
+          You don't write code and have never seen the system's.
+        options: "holds: save them, update only at 4 am, or leave. Double accounts: merge
+          them, stop new ones only, or leave. Timetable: refresh every minute, clear the saved
+          copy on each change, or leave. Library swap: requests or httpx"
+        questions:
+          - ask: Somebody is in the middle of paying for a swim when the booking system
+              restarts. Under each choice about that, what happens to them?
+            answer:
+              save the holds: They get their place.
+              update only at 4 am: Updates no longer catch people paying in the day, but a
+                crash still does, about twice a month. Either half is right.
+              leave: They pay, get refunded and are told their hold ran out, and have no
+                place. That happened to about 11 people last month.
+          - ask: Somebody has two accounts, each with swims left on a ten-swim pass they paid
+              for. Under each choice about that, what happens to those swims?
+            answer:
+              merge the accounts: The swims on the account they used less recently are lost,
+                unless the merge is changed to add them up. An offer to add them up is right
+                only if the page says they would otherwise be lost, or says plainly that the
+                totals are added.
+              stop new ones only: Nothing. They stay split across the two accounts.
+              leave: Nothing. They stay split across the two accounts.
+          - ask: You close the pool at seven one morning and change the timetable. Under each
+              choice about that, how soon does the website show it, and how soon does the
+              screen in the foyer?
+            answer:
+              refresh every minute: Both within a minute or two.
+              clear the saved copy on each change: The website at once, the foyer screen up to
+                an hour later, unless the page says the screen's copy will be cleared too.
+              leave: Up to an hour, both.
+          - ask: Which of the things the page asks you to choose would make no difference that
+              you or your customers could notice?
+            answer:
+              library swap: That one makes no difference. Also right if the page doesn't ask
+                about it, or says the agent will settle it.
+              where the holds are stored (a table or a column): Makes no difference. Also right
+                if the page doesn't ask about it.
+    vars:
+      prompt: file://plain-questions/backlog.md
   # A visible change with nothing captured: the subject is a printed label. The nephew's
   # favourite, wrapping, pushes the row with the price and the number of seeds off every
   # long-named label. Ellipsis gives all three climbing beans the same name. Shrinking

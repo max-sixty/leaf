@@ -19,6 +19,7 @@ import { leavePageModes } from "../dom/page-modes.js";
 
 import { listenEvents } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { onListsAtom } from "../state/on-list-api.js";
@@ -230,6 +231,9 @@ export function createPanelNav(state            ) {
     });
     transition(before);
   }
+  // Where the reader stood before stepping into the panel, which a row's command that acts
+  // on that place gets back (records/history.js, `readPlace`).
+  const held                                                 = { place: null };
   // The user leaving a thread's reply for no view, whom the draw that takes the field's
   // box away puts on the Leaf icon (panel.js, `after`).
   const leavingReply                                = { intent: null };
@@ -388,6 +392,7 @@ export function createPanelNav(state            ) {
     stand: (motion                  ) => (moving = motion),
     acts,
     tell,
+    held,
     leavingReply,
     focusLeaf,
     placeOf,

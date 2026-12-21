@@ -44,6 +44,13 @@ import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
 import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
+import {
+  findCommands,
+  menuControl,
+  menuOf,
+  menuRule,
+  versionsReading,
+} from "./panel-fixtures.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 // The panel's view as its host draws it, told nothing from outside it (panel.js,
@@ -275,16 +282,12 @@ test("renders Errors view inline and emits its events directly", () => {
           kind: "errors",
           props: {
             rows: [
-              {
+              { error: {
                 id: 7,
                 message: "Save failed",
                 at,
                 revision: 2,
-                stack: "at save",
-                press: "Retry",
-                stands: true,
-                live: true,
-              },
+                stack: "at save", press: { action: "retry" } }, stands: true, live: true },
             ],
             details: null,
           },
@@ -294,9 +297,9 @@ test("renders Errors view inline and emits its events directly", () => {
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: `Retry: Save failed, ${said}` }));
-      s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Pressed", id: 7 } });
+      s.emitted({ _tag: "PressedError", id: 7 });
       s.click(HtmlLocator.role("button", { name: `Dismiss: Save failed, ${said}` }));
-      s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Dismissed", id: 7 } });
+      s.emitted({ _tag: "DismissedError", id: 7 });
       s.click(HtmlLocator.role("button", { name: "Back to Menu" }));
       s.emitted({ _tag: "PressedBack" });
       s.click(HtmlLocator.role("button", { name: "Close" }));
@@ -327,49 +330,19 @@ test("renders Versions view inline and emits its events directly", () =>
         rises: false,
         body: {
           kind: "versions",
-          props: {
-            failed: null,
-            rows: [
-              {
-                key: "version:2",
-                version: 2,
-                active: true,
-                name: "v2",
-                note: null,
-                current: true,
-                at: false,
-                comparable: false,
-                comparing: false,
-              },
-              {
-                key: "version:1",
-                version: 1,
-                active: false,
-                name: "v1",
-                note: "First draft",
-                current: false,
-                at: true,
-                comparable: true,
-                comparing: false,
-              },
-            ],
-            token: "v2",
-          },
+          props: versionsReading([
+              { version: 2, active: true, current: true },
+              { version: 1, comparable: true, note: "First draft" },
+            ], { offered: 1 }),
         },
       },
     }),
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
-      s.emitted({
-        _tag: "VersionsEvent",
-        event: { _tag: "RequestedShow", version: 1, current: false, active: false },
-      });
+      s.emitted({ _tag: "PressedVersion", version: 1, current: false, active: false });
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      s.emitted({
-        _tag: "VersionsEvent",
-        event: { _tag: "RequestedCompare", version: 1 },
-      });
+      s.emitted({ _tag: "PressedCompare", version: 1 });
     },
   ));
 
@@ -557,16 +530,12 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
           kind: "errors",
           props: {
             rows: [
-              {
+              { error: {
                 id: 9,
                 message: "Network lost",
                 at: Date.parse("2026-11-30T17:05:00.000Z"),
                 revision: 1,
-                stack: "at net",
-                press: null,
-                stands: false,
-                live: true,
-              },
+                stack: "at net", press: null }, stands: false, live: true },
             ],
             details: null,
           },
@@ -591,7 +560,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
     assert.ok(dismiss);
     dismiss.click();
     assert.deepEqual(events, [
-      { _tag: "ErrorsEvent", event: { _tag: "Dismissed", id: 9 } },
+      { _tag: "DismissedError", id: 9 },
     ]);
 
     events.length = 0;
@@ -605,23 +574,9 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
           rises: false,
           body: {
             kind: "versions",
-            props: {
-              failed: null,
-              rows: [
-                {
-                  key: "version:1",
-                  version: 1,
-                  active: false,
-                  name: "v1",
-                  note: null,
-                  current: false,
-                  at: true,
-                  comparable: true,
-                  comparing: false,
-                },
-              ],
-              token: "v2",
-            },
+            props: versionsReading([
+                { version: 1, comparable: true },
+              ], { offered: 1 }),
           },
         },
       }),
@@ -636,7 +591,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
     assert.ok(compare);
     compare.click();
     assert.deepEqual(events, [
-      { _tag: "VersionsEvent", event: { _tag: "RequestedCompare", version: 1 } },
+      { _tag: "PressedCompare", version: 1 },
     ]);
   } finally {
     root.close();
@@ -654,30 +609,10 @@ test("renders Menu and Threads views inline and emits their events directly", as
         rises: false,
         body: {
           kind: "menu",
-          props: {
-            status: null,
-            rows: [
-              {
-                kind: "group",
-                key: "group:navigate",
-                name: "navigate",
-                label: "Navigate",
-                value: "",
-                disabled: false,
-              },
-              {
-                kind: "copy",
-                key: "copy:path",
-                row: "copy:path",
-                label: "Page path",
-                copies: "/tmp/page",
-                disabled: false,
-                title: null,
-              },
-            ],
-            searchQuery: null,
-            observeFeedback: null,
-          },
+          props: menuOf([
+              { key: "group:navigate", label: "Navigate", opens: true, press: { _tag: "PressedGroup", name: "navigate" } },
+              { key: "copy:path", label: "Page path", copies: { words: "/tmp/page", name: "Page path" } },
+            ]),
         },
       },
     }),
@@ -691,12 +626,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
         }),
       );
       s.click(Locator.attr("data-lf-row", "group:navigate"));
-      s.emitted({
-        _tag: "MenuEvent",
-        event: { _tag: "PressedGroup", name: "navigate" },
-      });
+      s.emitted({ _tag: "PressedGroup", name: "navigate" });
       s.mounted(WatchCopy, "copied");
-      s.emitted({ _tag: "MenuEvent", event: { _tag: "Copied" } });
+      s.emitted({ _tag: "Copied" });
     },
   );
   scene(
@@ -898,44 +830,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
         rises: false,
         body: {
           kind: "menu",
-          props: {
-            status: null,
-            rows: [
-              { kind: "rule", key: "rule:0" },
-              {
-                kind: "control",
-                key: "disabled",
-                row: "disabled",
-                label: "Disabled",
-                value: "",
-                shortcut: [],
-                command: null,
-                urgent: false,
-                opens: false,
-                disabled: true,
-              },
-              {
-                kind: "control",
-                key: "versions",
-                row: "versions",
-                label: "Versions",
-                value: "",
-                shortcut: [],
-                command: null,
-                urgent: false,
-                opens: true,
-                disabled: false,
-              },
-              {
-                kind: "thread",
-                key: "thread:t-1",
-                threadKey: "t-1",
-                name: "Review",
-              },
-            ],
-            searchQuery: "ver",
-            observeFeedback: null,
-          },
+          props: menuOf([
+              menuRule,
+              menuControl("disabled", { label: "Disabled", disabled: true }),
+              menuControl("versions", { label: "Versions", opens: true }),
+              { key: "thread:t-1", label: "Review", press: { _tag: "PressedThread", key: "t-1" } }, menuRule, findCommands("ver")]),
         },
       },
     }),
@@ -1154,34 +1053,10 @@ test("story: Versions walks normalize from Compare and Left/Right switch columns
         rises: false,
         body: {
           kind: "versions",
-          props: {
-            failed: null,
-            rows: [
-              {
-                key: "version:2",
-                version: 2,
-                active: true,
-                name: "v2",
-                note: null,
-                current: true,
-                at: false,
-                comparable: false,
-                comparing: false,
-              },
-              {
-                key: "version:1",
-                version: 1,
-                active: false,
-                name: "v1",
-                note: null,
-                current: false,
-                at: true,
-                comparable: true,
-                comparing: false,
-              },
-            ],
-            token: "v2",
-          },
+          props: versionsReading([
+              { version: 2, active: true, current: true },
+              { version: 1, comparable: true },
+            ], { offered: 1 }),
         },
       },
     }),
@@ -1288,25 +1163,8 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
         rises: false,
         body: {
           kind: "menu",
-          props: {
-            status: null,
-            rows: [
-              {
-                kind: "control",
-                key: "versions",
-                row: "versions",
-                label: "Versions",
-                value: "",
-                shortcut: [],
-                command: null,
-                urgent: false,
-                opens: true,
-                disabled: false,
-              },
-            ],
-            searchQuery: "ver",
-            observeFeedback: null,
-          },
+          props: menuOf([
+              menuControl("versions", { label: "Versions", opens: true }), menuRule, findCommands("ver")]),
         },
       },
     }),
@@ -1575,38 +1433,8 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       rises: false,
       body: {
         kind: "menu",
-        props: {
-          status: null,
-          rows: [
-            { kind: "rule", key: "rule:0" },
-            {
-              kind: "control",
-              key: "off",
-              row: "off",
-              label: "Off",
-              value: "",
-              shortcut: [],
-              command: null,
-              urgent: false,
-              opens: false,
-              disabled: true,
-            },
-            {
-              kind: "control",
-              key: "on",
-              row: "on",
-              label: "On",
-              value: "",
-              shortcut: [],
-              command: null,
-              urgent: false,
-              opens: false,
-              disabled: false,
-            },
-          ],
-          searchQuery: "on",
-          observeFeedback: null,
-        },
+        props: menuOf([menuControl("off", { label: "Off", disabled: true }),
+            menuControl("on", { label: "On" }), menuRule, findCommands("on")]),
       },
     },
     {
@@ -1690,34 +1518,10 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       rises: false,
       body: {
         kind: "versions",
-        props: {
-          failed: null,
-          rows: [
-            {
-              key: "version:2",
-              version: 2,
-              active: true,
-              name: "v2",
-              note: null,
-              current: true,
-              at: false,
-              comparable: false,
-              comparing: false,
-            },
-            {
-              key: "version:1",
-              version: 1,
-              active: false,
-              name: "v1",
-              note: null,
-              current: false,
-              at: true,
-              comparable: true,
-              comparing: false,
-            },
-          ],
-          token: "v2",
-        },
+        props: versionsReading([
+            { version: 2, active: true, current: true },
+            { version: 1, comparable: true },
+          ], { offered: 1 }),
       },
     },
     {

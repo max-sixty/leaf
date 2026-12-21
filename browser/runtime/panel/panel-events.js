@@ -1,0 +1,74 @@
+/* Compiled from panel-events.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's views say, each event a press or an edit the user made there
+   (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
+import { OnListViewEvents } from "./on-list-view.js";
+import { ThreadsListEvents } from "./threads-list.js";
+
+export const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
+
+export const PanelEvents = UiSchema.TaggedEnum({
+  PressedBack: {},
+  PressedClose: {},
+  PressedShowOnPage: {},
+  PressedNextUnread: { thread: Schema.String },
+  // The open thread's notice of the news its cards hold back, by its press or key.
+  PressedNews: { thread: Schema.String },
+  // This opening of the open thread offers Next unread on the head line.
+  OfferedUnread: {},
+  ToggledExpand: {},
+  UpdatedQuery: { value: Schema.String },
+  PressedExit: {},
+  PressedLeaf: {},
+  PressedMinimize: {},
+  PressedTab: { tab: TabId },
+  // `/` in Menu or Threads: search the menu, or find a thread.
+  PressedFind: {},
+  TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
+  SelectedArrangement: { value: Schema.String },
+  ToggledFind: {},
+  // A row that opens a list over the menu, Errors or a group's; and a row of the page's
+  // controls, by a click or by the key that pressed it from the menu's search
+  // (`binding`).
+  PressedErrors: {},
+  PressedGroup: { name: Schema.String },
+  PressedControl: { key: Schema.String, binding: Schema.NullOr(Schema.String) },
+  Copied: {},
+  CopyRefused: {},
+  PressedFindCommands: { query: Schema.String },
+  // A row naming a thread, in the menu's search.
+  PressedThread: { key: Schema.String },
+  // A version to show; the live latest revision, from an older one, as Open latest does;
+  // and one to compare with.
+  PressedVersion: {
+    version: Schema.NullOr(Schema.Number),
+    current: Schema.Boolean,
+    active: Schema.Boolean,
+  },
+  PressedLatest: {},
+  PressedCompare: { version: Schema.NullOr(Schema.Number) },
+  // An error's press, and one error dismissed, or all of them (`id` null).
+  PressedError: { id: Schema.Number },
+  DismissedError: { id: Schema.NullOr(Schema.Number) },
+  ThreadsEvent: { event: ThreadsListEvents },
+  OnListEvent: { event: OnListViewEvents },
+  // The page's box: its words changed, a send, one of its keys, and the press at its
+  // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
+  // the user's message `id`, and the press at its field's end.
+  PageEdited: { value: Schema.String },
+  PageSent: { raw: Schema.String },
+  PageKey: { command: Schema.String },
+  PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
+  PressedWalkStop: { destination: Schema.String },
+  ReplySent: { thread: Schema.String },
+  ReplyEditLast: { id: Schema.String },
+});
+
+/** What each event does, by its tag. */
+
+
+
+
+
+/** Runs what `event` does. */
+export const hear = (acts      , event             ) =>
+  (acts[event._tag]                                   )(event);

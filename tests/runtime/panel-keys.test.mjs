@@ -11,6 +11,7 @@ import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { FloatingPanelView, landing, PanelActs } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 
 // The keyboard the document's root hosts, which the panel's own root reports to.
 await hostKeyboard({ after });
@@ -41,18 +42,6 @@ const baseProps = (overrides = {}) => ({
   callbacks: null,
   ...overrides,
 });
-const control = (key) => ({
-  kind: "control",
-  key,
-  row: key,
-  label: key,
-  value: "",
-  shortcut: [],
-  command: null,
-  urgent: false,
-  opens: false,
-  disabled: false,
-});
 // The menu standing open over `keys`, one row each, under the words `query`.
 const menu = (keys, query = "", searching = true) =>
   baseProps({
@@ -73,12 +62,7 @@ const menu = (keys, query = "", searching = true) =>
       rises: false,
       body: {
         kind: "menu",
-        props: {
-          status: null,
-          rows: keys.map(control),
-          searchQuery: null,
-          observeFeedback: null,
-        },
+        props: menuOf(keys.map((key) => menuControl(key))),
       },
     },
   });
@@ -193,22 +177,15 @@ const versions = () =>
       rises: false,
       body: {
         kind: "versions",
-        props: {
-          failed: null,
-          token: "v3",
-          latest: true,
-          rows: [1, 2, 3].map((version) => ({
-            key: `v${version}`,
+        props: versionsReading(
+          [1, 2, 3].map((version) => ({
             version,
             active: version === 3,
-            name: `v${version}`,
-            note: null,
             current: version === 3,
-            at: version === 2,
             comparable: version < 3,
-            comparing: false,
           })),
-        },
+          { token: "v3", offered: 2, latest: { shown: "v3", disabled: false } },
+        ),
       },
     },
   });
@@ -216,18 +193,17 @@ const versions = () =>
 test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for the row the user is on", async () => {
   const view = await panel(versions());
   try {
-    await view.focus('[data-lf-walk-key="v1"]');
+    await view.focus('[data-lf-walk-key="version:1"]');
     assert.ok(view.keysOf(null).includes("v") && view.keysOf(null).includes("1"));
     await press("v");
     await press("2");
     await press("l");
-    await view.focus('[data-lf-walk-key="v3"]');
+    await view.focus('[data-lf-walk-key="version:3"]');
     await press("v");
-    const sent = view.emitted.map(({ event }) => event);
-    assert.deepEqual(sent, [
-      { _tag: "RequestedCompare", version: 1 },
-      { _tag: "RequestedShow", version: 2, current: false, active: false },
-      { _tag: "RequestedLatest" },
+    assert.deepEqual(view.emitted, [
+      { _tag: "PressedCompare", version: 1 },
+      { _tag: "PressedVersion", version: 2, current: false, active: false },
+      { _tag: "PressedLatest" },
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.
     assert.ok(!view.keysOf(null).includes("v"));

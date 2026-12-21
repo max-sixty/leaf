@@ -29,7 +29,7 @@ import {
   offeredVersion,
   versionsAtom,
   versionsOffered,
-  type VersionsReading,
+  latestOffered,
 } from "../features/version-picker.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
@@ -55,11 +55,6 @@ import type { ChromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 type OnListWalk = ReturnType<typeof createOnListWalk>;
-
-export function isLatestVersionOffered(reading: VersionsReading): boolean {
-  const { latest } = reading;
-  return latest.shown !== null && !latest.disabled;
-}
 
 export interface PanelKeyboardControllerOptions {
   // The panel's box while it stands (panel.js, `bind`), else null.
@@ -321,7 +316,7 @@ export function createPanelKeyboardController({
         LATEST_VERSION_COMMAND,
         "latest version",
         "l",
-        isLatestVersionOffered(get(versionsAtom)),
+        latestOffered(get(versionsAtom)),
       ),
       reached(
         VERSIONS_COMPARE_COMMAND,

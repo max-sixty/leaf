@@ -10,12 +10,8 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import {
-  MenuStatus,
-  MenuViewEvents,
-  MenuViewProps,
-  menuView,
-} from "/runtime/panel/menu-view.js";
+import { MenuStatus, menuView } from "/runtime/panel/menu-view.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   HoldCardSeat,
@@ -26,6 +22,7 @@ import {
 import { ThreadsListEvents, threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
+import { findCommands, menuControl, menuOf, menuRule } from "./panel-fixtures.mjs";
 
 const identity = (event) => event;
 const wrapView = (name, props, events, render) =>
@@ -41,10 +38,11 @@ const wrapView = (name, props, events, render) =>
     view: (h) => render(h, h.props, identity),
   });
 
-const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
+const anyProps = Schema.Record(Schema.String, Schema.Unknown);
+const MenuView = wrapView("MenuViewTestHost", anyProps, PanelEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
-  Schema.Record(Schema.String, Schema.Unknown),
+  anyProps,
   ThreadsListEvents,
   threadsListView,
 );
@@ -75,7 +73,7 @@ const rootStatus = {
 };
 
 test("The menu's head observes the agent's status words", () =>
-  scene(MenuStatus, { ...rootStatus, observeFeedback: null }, (s) => {
+  scene(MenuStatus, rootStatus, (s) => {
     s.expect(Locator.text("Running checks")).toExist();
     s.expectMount(
       ObserveFeedback({
@@ -86,7 +84,6 @@ test("The menu's head observes the agent's status words", () =>
           presentation_kind: "status_words",
           surface: "panel",
         },
-        observe: null,
       }),
     );
   }));
@@ -94,56 +91,27 @@ test("The menu's head observes the agent's status words", () =>
 test("MenuView renders seated controls, copy row, and groups", () =>
   scene(
     MenuView,
-    {
-      status: rootStatus,
-      rows: [
-        { kind: "errors", key: "errors", count: 2, unseen: true, disabled: false },
+    menuOf(
+      [
         {
-          kind: "control",
-          key: "versions",
-          row: "versions",
-          label: "Versions",
-          value: "v3",
-          shortcut: ["g", "V"],
-          command: "navigation.panel.versions",
-          urgent: false,
-          disabled: false,
-          opens: true,
+          key: "errors",
+          label: "Errors",
+          value: "2",
+          dot: true,
+          press: { _tag: "PressedErrors" },
         },
+        menuControl("versions", { label: "Versions", value: "v3", keys: ["g", "V"] }),
         {
-          kind: "copy",
           key: "copy:path",
-          row: "copy:path",
-          label: "page path",
-          copies: "/tmp/page",
-          disabled: false,
-          title: "/tmp/page",
+          label: "Copy page path",
+          copies: { words: "/tmp/page", name: "page path" },
+          detail: "/tmp/page",
         },
-        {
-          kind: "group",
-          key: "group:navigate",
-          name: "navigate",
-          label: "Navigate",
-          value: "",
-          disabled: false,
-        },
-        { kind: "rule", key: "rule" },
-        {
-          kind: "control",
-          key: "gone-row",
-          row: "gone-row",
-          label: "Gone action",
-          value: "",
-          shortcut: [],
-          command: null,
-          urgent: false,
-          disabled: true,
-          opens: false,
-        },
+        menuRule,
+        menuControl("gone-row", { label: "Gone action", disabled: true }),
       ],
-      searchQuery: null,
-      observeFeedback: null,
-    },
+      { status: rootStatus },
+    ),
     (s) => {
       s.expectMount(
         WatchCopy({
@@ -160,8 +128,6 @@ test("MenuView renders seated controls, copy row, and groups", () =>
       s.emitted({ _tag: "PressedErrors" });
       s.click(Locator.attr("data-lf-row", "versions"));
       s.emitted({ _tag: "PressedControl", key: "versions", binding: null });
-      s.click(Locator.attr("data-lf-row", "group:navigate"));
-      s.emitted({ _tag: "PressedGroup", name: "navigate" });
       s.mounted(WatchCopy, "copied");
       s.emitted({ _tag: "Copied" });
       s.mounted(WatchCopy, "error");
@@ -169,84 +135,14 @@ test("MenuView renders seated controls, copy row, and groups", () =>
     },
   ));
 
-test("MenuView renders search matches, empty match notice, and command search fallback", () => {
+test("MenuView says where its search matches nothing", () =>
   scene(
     MenuView,
-    {
-      status: null,
-      rows: [
-        { kind: "thread", key: "thread:t-1", threadKey: "t-1", name: "Audit plan" },
-        {
-          kind: "version",
-          key: "version:2",
-          version: 2,
-          current: false,
-          active: false,
-          name: "v2",
-          note: "Tightened audit",
-        },
-      ],
-      searchQuery: "audit",
-      observeFeedback: null,
-    },
-    (s) => {
-      s.expect(Locator.text("No row, thread or version matches.")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "thread:t-1"));
-      s.emitted({ _tag: "PressedThread", key: "t-1" });
-      s.click(HtmlLocator.role("button", { name: "v2Tightened auditVersion" }));
-      s.emitted({
-        _tag: "PressedVersion",
-        version: 2,
-        current: false,
-        active: false,
-      });
-      s.click(HtmlLocator.role("button", { name: "Search commands for “audit”" }));
-      s.emitted({ _tag: "PressedFindCommands", query: "audit" });
-    },
-  );
-  scene(
-    MenuView,
-    {
-      status: null,
-      rows: [],
-      searchQuery: "zzz",
-      observeFeedback: null,
-    },
+    menuOf([menuRule, findCommands("zzz")], { empty: true }),
     (s) => {
       s.expect(Locator.text("No row, thread or version matches.")).toExist();
-      s.expect(
-        HtmlLocator.role("button", { name: "Search commands for “zzz”" }),
-      ).toExist();
-    },
-  );
-});
-
-test("MenuView renders a group subview without a search footer", () =>
-  scene(
-    MenuView,
-    {
-      status: null,
-      rows: [
-        {
-          kind: "control",
-          key: "map",
-          row: "map",
-          label: "Page Map",
-          value: "",
-          shortcut: ["g", "P"],
-          command: "navigation.map.open",
-          urgent: false,
-          disabled: false,
-          opens: false,
-        },
-      ],
-      searchQuery: null,
-      observeFeedback: null,
-    },
-    (s) => {
-      s.expect(Locator.tag("hr")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "map"));
-      s.emitted({ _tag: "PressedControl", key: "map", binding: null });
+      s.click(HtmlLocator.role("button", { name: "Search commands for “zzz”" }));
+      s.emitted({ _tag: "PressedFindCommands", query: "zzz" });
     },
   ));
 
@@ -282,8 +178,7 @@ test("The menu's head keeps the lines its first real status took while it stands
       ready,
     },
     rows: [],
-    searchQuery: null,
-    observeFeedback: null,
+    empty: false,
   });
 
   // Connecting… is not yet a status, so the head holds nothing.
@@ -322,8 +217,7 @@ test("The menu's head keeps the lines its first real status took while it stands
   props.set({
     status: null,
     rows: [],
-    searchQuery: "foo",
-    observeFeedback: null,
+    empty: true,
   });
   await view.committed();
   assert.equal(box.querySelector(".lf-fp-state"), null);

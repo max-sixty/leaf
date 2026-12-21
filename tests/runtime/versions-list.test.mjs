@@ -14,43 +14,31 @@ import {
   bindComparisonSelection,
   versionsAtom,
 } from "/runtime/features/version-picker.js";
-import { VersionsListEvents, versionsListView } from "/runtime/panel/versions-list.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
+import { versionsListView } from "/runtime/panel/versions-list.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
+import { versionsReading } from "./panel-fixtures.mjs";
 
 const VersionsList = Html.component({
   name: "VersionsListTestHost",
   props: Schema.Record(Schema.String, Schema.Unknown),
   model: Schema.Struct({}),
-  message: VersionsListEvents,
-  events: VersionsListEvents,
+  message: PanelEvents,
+  events: PanelEvents,
 }).make({
   init: () => ({}),
   update: ($, event) => $.emit(event),
   view: (h) => versionsListView(h, h.props, (event) => event),
 });
 
-/** @param {number} version @param {object} [facts] */
-const row = (version, facts = {}) => ({
-  key: `version:${version}`,
-  version,
-  active: false,
-  name: `v${version}`,
-  note: null,
-  current: false,
-  at: false,
-  comparable: false,
-  comparing: false,
-  ...facts,
-});
-const props = {
-  failed: null,
-  rows: [
-    row(3, { name: "v3 (latest version)", current: true }),
-    row(2, { note: "Tightened the summary", comparable: true, at: true }),
-    row(1, { comparable: true, comparing: true }),
+const props = versionsReading(
+  [
+    { version: 3, name: "v3 (latest version)", current: true },
+    { version: 2, note: "Tightened the summary", comparable: true },
+    { version: 1, comparable: true },
   ],
-  token: "v3",
-};
+  { token: "v3", offered: 2, base: 1 },
+);
 
 /** @template T @param {object} given @param {(s: any) => T} steps */
 const scene = (given, steps) =>
@@ -80,18 +68,21 @@ test("Compare offers each comparable version, Hide the one the page compares wit
 test("a press tells the panel which version to show or compare with", () =>
   scene(props, (s) => {
     s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
-    s.emitted({ _tag: "RequestedShow", version: 2, current: false, active: false });
+    s.emitted({ _tag: "PressedVersion", version: 2, current: false, active: false });
     s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
-    s.emitted({ _tag: "RequestedCompare", version: 2 });
+    s.emitted({ _tag: "PressedCompare", version: 2 });
   }));
 
 test("a failed save says what its check found, and no versions say the one shown", () =>
   scene(
-    {
-      failed: { label: "Latest edit not shown", error: "line 3: bad tag" },
-      rows: [],
+    versionsReading([], {
       token: "Draft",
-    },
+      latest: {
+        failed: true,
+        label: "Latest edit not shown",
+        error: "line 3: bad tag",
+      },
+    }),
     (s) => {
       // The check's words scroll in their own box.
       s.expectMount(ReadingRegion({ name: "" }));

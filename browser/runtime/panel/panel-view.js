@@ -61,7 +61,7 @@ import {
 import { Context } from "/vendor/effect-ui.js";
 
 import { coarsePointer } from "../base/pointer.js";
-import { leafSays } from "../base/voice.js";
+import { latestOffered,                      } from "../features/version-picker.js";
 import { asSearchField } from "../dom/control-labels.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
@@ -119,8 +119,9 @@ import {
   SearchPage,
   SearchSteps,
 } from "../annotations/composing/select-mode.js";
-import { ErrorsListEvents, errorsListView } from "./errors-list.js";
-import { MenuViewEvents, menuView, menuWalkStops } from "./menu-view.js";
+import { errorsListView } from "./errors-list.js";
+import { menuView, menuWalkStops } from "./menu-view.js";
+import { PanelEvents, TabId } from "./panel-events.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
@@ -138,8 +139,7 @@ import {
   VoiceWord,
   statusNodes,
   StatusWord,
-  ObserveFeedbackFnSchema,
-} from "./panel-helpers.js";
+  } from "./panel-helpers.js";
 import { OnListViewEvents, onListView, onListWalkStops } from "./on-list-view.js";
 import {
   ThreadsListEvents,
@@ -148,8 +148,9 @@ import {
   threadsWalkStops,
 } from "./threads-list.js";
 import {
-  VersionsListEvents,
-
+  opensAt,
+  pressedVersion,
+  versionKey,
   versionsListView,
   versionsWalkModel,
 } from "./versions-list.js";
@@ -197,8 +198,6 @@ const PanelHeadProps = Schema.Struct({
   closeUnoffered: Schema.Boolean,
 });
 
-
-const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
 
 
 const PanelTabProps = Schema.Struct({
@@ -252,7 +251,6 @@ const PanelModeProps = Schema.Union([
 const LeafSaysProps = Schema.Struct({
   counts: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
-  observeFeedback: ObserveFeedbackFnSchema,
 });
 const PanelPeekProps = Schema.Struct({
   kind: Schema.Literal("notice"),
@@ -319,17 +317,6 @@ const PanelFieldProps = Schema.Struct({
 
 
 
-// What the status says before the page has one (page-status.js, `statusEntryAtom`).
-export const CONNECTING = {
-  tone: "",
-  summary: "Connecting…",
-  summaryParts: [leafSays("Connecting…")],
-  explanation: "Connecting…",
-  explanationParts: [leafSays("Connecting…")],
-  adds: "",
-  addsParts: [],
-  asks: false,
-};
 export const SEARCH_PROMPTS = Object.freeze({
   menu: "Find a row, thread or version…",
   threads: "Find a thread or message…",
@@ -342,43 +329,6 @@ export class FloatingPanel extends Feature.Service               ()(
   "leaf/FloatingPanel",
   { props: Schema.Struct({}) },
 ) {}
-
-export const FloatingPanelEvents = UiSchema.TaggedEnum({
-  PressedBack: {},
-  PressedClose: {},
-  PressedShowOnPage: {},
-  PressedNextUnread: { thread: Schema.String },
-  // The open thread's notice of the news its cards hold back, by its press or key.
-  PressedNews: { thread: Schema.String },
-  // This opening of the open thread offers Next unread on the head line.
-  OfferedUnread: {},
-  ToggledExpand: {},
-  UpdatedQuery: { value: Schema.String },
-  PressedExit: {},
-  PressedLeaf: {},
-  PressedMinimize: {},
-  PressedTab: { tab: TabId },
-  // `/` in Menu or Threads: search the menu, or find a thread.
-  PressedFind: {},
-  TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
-  SelectedArrangement: { value: Schema.String },
-  ToggledFind: {},
-  ErrorsEvent: { event: ErrorsListEvents },
-  VersionsEvent: { event: VersionsListEvents },
-  MenuEvent: { event: MenuViewEvents },
-  ThreadsEvent: { event: ThreadsListEvents },
-  OnListEvent: { event: OnListViewEvents },
-  // The page's box: its words changed, a send, one of its keys, and the press at its
-  // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
-  // the user's message `id`, and the press at its field's end.
-  PageEdited: { value: Schema.String },
-  PageSent: { raw: Schema.String },
-  PageKey: { command: Schema.String },
-  PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
-  PressedWalkStop: { destination: Schema.String },
-  ReplySent: { thread: Schema.String },
-  ReplyEditLast: { id: Schema.String },
-});
 
 
 // Where the user is in the panel, as `update` reads it for the panel's keys and Threads'
@@ -443,7 +393,7 @@ export class PanelActs extends Context.Service
 
  ()("leaf/FloatingPanel.acts") {}
 const FloatingPanelMessage = UiSchema.TaggedEnum({
-  Emit: { event: FloatingPanelEvents },
+  Emit: { event: PanelEvents },
   UpdatedQuery: { value: Schema.String },
   Walked: { binding: Schema.String, from: Schema.NullOr(Schema.String) },
   SwitchedVersionColumn: {
@@ -493,19 +443,13 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 
 
 
-const emit = (event                     ) => FloatingPanelMessage.Emit({ event });
+const emit = (event             ) => FloatingPanelMessage.Emit({ event });
 
 // Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
-const onErrorsEvent = (event                  ) =>
-  emit(FloatingPanelEvents.ErrorsEvent({ event }));
-const onVersionsEvent = (event                    ) =>
-  emit(FloatingPanelEvents.VersionsEvent({ event }));
-const onMenuEvent = (event                ) =>
-  emit(FloatingPanelEvents.MenuEvent({ event }));
 const onThreadsEvent = (event                   ) =>
-  emit(FloatingPanelEvents.ThreadsEvent({ event }));
+  emit(PanelEvents.ThreadsEvent({ event }));
 const onOnListEvent = (event                  ) =>
-  emit(FloatingPanelEvents.OnListEvent({ event }));
+  emit(PanelEvents.OnListEvent({ event }));
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -681,14 +625,14 @@ const fieldBoxes = (h   , field                 , callbacks                     
                 ],
               },
               onEmit: {
-                Edited: ({ value }) => emit(FloatingPanelEvents.PageEdited({ value })),
-                RequestedSend: ({ raw }) => emit(FloatingPanelEvents.PageSent({ raw })),
+                Edited: ({ value }) => emit(PanelEvents.PageEdited({ value })),
+                RequestedSend: ({ raw }) => emit(PanelEvents.PageSent({ raw })),
                 PressedKey: ({ command }) =>
-                  emit(FloatingPanelEvents.PageKey({ command })),
+                  emit(PanelEvents.PageKey({ command })),
                 PressedRest: () =>
-                  emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
+                  emit(PanelEvents.PressedFieldEnd({ thread: null })),
                 PressedStop: ({ destination }) =>
-                  emit(FloatingPanelEvents.PressedWalkStop({ destination })),
+                  emit(PanelEvents.PressedWalkStop({ destination })),
                 RequestedUndoStroke: () => undefined,
                 RequestedRemoveDrawing: () => undefined,
               },
@@ -721,19 +665,19 @@ const fieldBoxes = (h   , field                 , callbacks                     
                   onEmit: {
                     Changed: () => undefined,
                     EditLast: ({ id }) =>
-                      emit(FloatingPanelEvents.ReplyEditLast({ id })),
+                      emit(PanelEvents.ReplyEditLast({ id })),
                     Sent: () =>
-                      emit(FloatingPanelEvents.ReplySent({ thread: reply.thread })),
+                      emit(PanelEvents.ReplySent({ thread: reply.thread })),
                     PressedRest: () =>
                       reply.reopens
                         ? FloatingPanelMessage.PressedReopen()
                         : emit(
-                            FloatingPanelEvents.PressedFieldEnd({
+                            PanelEvents.PressedFieldEnd({
                               thread: reply.thread,
                             }),
                           ),
                     PressedStop: ({ destination }) =>
-                      emit(FloatingPanelEvents.PressedWalkStop({ destination })),
+                      emit(PanelEvents.PressedWalkStop({ destination })),
                   },
                 })
               : null,
@@ -769,17 +713,17 @@ const PANEL_SCOPE = "panel";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live         )                 => (live ? "runs" : "unavailable");
 // Versions' rows the digits show, 1 to 9, in their order.
-const numbered = (versions                   ) =>
+const numbered = (versions                 ) =>
   versions.rows
     .filter(({ version }) => version !== null && version >= 1 && version <= 9)
     .toSorted((a, b) => (a.version ?? 0) - (b.version ?? 0));
 // The version `v` compares with: the row the user is on, its version or its Compare,
 // else the one Versions opened at.
-const comparedRow = (versions                   , { row }                 ) => {
+const comparedRow = (versions                 , { row }                 ) => {
   const key = row?.startsWith("compare:") ? row.slice("compare:".length) : row;
   return (
-    versions.rows.find((one) => one.key === key) ??
-    versions.rows.find(({ at }) => at) ??
+    versions.rows.find((one) => versionKey(one) === key) ??
+    versions.rows.find((one) => opensAt(versions, one)) ??
     null
   );
 };
@@ -867,7 +811,7 @@ const panelScope = (
               command: LATEST_VERSION_COMMAND,
               title: "latest version",
               keys: ["l"],
-              does: there(versions.latest),
+              does: there(latestOffered(versions)),
             },
             {
               command: VERSIONS_COMPARE_COMMAND,
@@ -921,26 +865,16 @@ const panelPressed =
       case "panel.floating.threads.find":
         return FloatingPanelMessage.Found();
       case LATEST_VERSION_COMMAND:
-        return onVersionsEvent(VersionsListEvents.RequestedLatest());
+        return emit(PanelEvents.PressedLatest());
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? onVersionsEvent(
-              VersionsListEvents.RequestedCompare({ version: row.version }),
-            )
+          ? emit(PanelEvents.PressedCompare({ version: row.version }))
           : undefined;
       }
       case VERSIONS_PICK: {
         const row = versions?.rows.find(({ version }) => String(version) === binding);
-        return row
-          ? onVersionsEvent(
-              VersionsListEvents.RequestedShow({
-                version: row.version,
-                current: row.current,
-                active: row.active,
-              }),
-            )
-          : undefined;
+        return row && emit(pressedVersion(row));
       }
     }
     return undefined;
@@ -1195,7 +1129,7 @@ const viewCloseButton = (h   , unoffered         ) =>
         .attr("data-lf-carry", "close")
         .attr("data-lf-unoffered", unoffered ? "" : undefined)
         .on("mousedown", () => undefined, keepsFocus)
-        .on("click", emit(FloatingPanelEvents.PressedClose())),
+        .on("click", emit(PanelEvents.PressedClose())),
   );
 
 const headView = (h   , head                , expanded         ) => {
@@ -1214,7 +1148,7 @@ const headView = (h   , head                , expanded         ) => {
               "lf-fp-back",
               head.backLabel,
               { action: "back", key: "back" },
-              (press) => press.on("click", emit(FloatingPanelEvents.PressedBack())),
+              (press) => press.on("click", emit(PanelEvents.PressedBack())),
             )
           : null,
         h.h2
@@ -1251,7 +1185,7 @@ const headView = (h   , head                , expanded         ) => {
                   h,
                   head.threadHead?.unread ?? null,
                   emit(
-                    FloatingPanelEvents.PressedNextUnread({ thread: head.threadKey }),
+                    PanelEvents.PressedNextUnread({ thread: head.threadKey }),
                   ),
                   `unread:${head.threadKey}`,
                 )
@@ -1270,7 +1204,7 @@ const headView = (h   , head                , expanded         ) => {
                   (press) =>
                     press
                       .attr("data-lf-carry", "show")
-                      .on("click", emit(FloatingPanelEvents.PressedShowOnPage())),
+                      .on("click", emit(PanelEvents.PressedShowOnPage())),
                 )
               : null,
             head.threadKey !== null
@@ -1288,7 +1222,7 @@ const headView = (h   , head                , expanded         ) => {
                       .attr("data-lf-carry", "expand")
                       .attr("aria-pressed", expanded ? "true" : "false")
                       .on("mousedown", () => undefined, keepsFocus)
-                      .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                      .on("click", emit(PanelEvents.ToggledExpand())),
                 )
               : null,
             head.threadHead?.resolution
@@ -1347,12 +1281,12 @@ const stageView = (
       }),
     );
   if (body.kind === "errors")
-    return base.children(errorsListView(h, body.props, onErrorsEvent));
+    return base.children(errorsListView(h, body.props, emit));
   if (body.kind === "versions")
-    return base.children(versionsListView(h, body.props, onVersionsEvent));
+    return base.children(versionsListView(h, body.props, emit));
   if (body.kind === "menu")
     return base.children(
-      menuView(h, body.props, onMenuEvent, {
+      menuView(h, body.props, emit, {
         combobox: selection.mode === "menu",
         selectedKey: selection.mode === "menu" ? selection.selectedKey : null,
       }),
@@ -1414,7 +1348,7 @@ const controlsView = (h   , controls                    ) => {
                     .attr("data-lf-tab", tab.id)
                     .attr("aria-pressed", tab.current ? "true" : "false")
                     .attr("data-lf-command", tab.command ?? undefined)
-                    .on("click", emit(FloatingPanelEvents.PressedTab({ tab: tab.id })))
+                    .on("click", emit(PanelEvents.PressedTab({ tab: tab.id })))
                     .children(
                       h.span.class("lf-fp-tab-words").children(
                         tab.label,
@@ -1467,7 +1401,7 @@ const controlsView = (h   , controls                    ) => {
                       .attr("data-lf-focus-face", "control")
                       .value(chooser.current)
                       .on("change", ({ value }) =>
-                        emit(FloatingPanelEvents.SelectedArrangement({ value })),
+                        emit(PanelEvents.SelectedArrangement({ value })),
                       )
                       .children(
                         chooser.options.map((option) =>
@@ -1581,13 +1515,13 @@ const LeafSays = Html.component({
 }).make({
   init: ($) => $.props,
   update: {},
-  view: (h, { counts, status, observeFeedback }) =>
+  view: (h, { counts, status }) =>
     contents(
       h,
       tooltipFace(h, {
         detail: [
           counts,
-          status && h.span.children(statusNodes(h, status, observeFeedback)),
+          status && h.span.children(statusNodes(h, status)),
         ],
       }),
     ),
@@ -1874,7 +1808,6 @@ export function panelLeafView     (
               props: {
                 counts: leaf.says.counts,
                 status: leaf.says.status,
-                observeFeedback: leaf.says.observeFeedback,
               },
             }),
           disabled: leaf.says === null,
@@ -1963,7 +1896,7 @@ export const FloatingPanelView = (
     }),
     model: FloatingPanelModel,
     message: FloatingPanelMessage,
-    events: FloatingPanelEvents,
+    events: PanelEvents,
     reads: {
       panel,
       // The keys that run the panel's own commands now, which it names to assistive
@@ -2033,8 +1966,8 @@ export const FloatingPanelView = (
       Found: ($) =>
         $.reads.panel.searchMode
           ? $.run(HtmlCommand.focus(SearchRef, noop))
-          : $.emit(FloatingPanelEvents.PressedFind()),
-      ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
+          : $.emit(PanelEvents.PressedFind()),
+      ToggledFind: ($) => $.emit(PanelEvents.ToggledFind()),
       ShownTab: ($, { tab }) => $.run(revealTab(tab)),
       Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
       // A press of Threads' notice settles the list, which then draws the rows it held
@@ -2123,7 +2056,7 @@ export const FloatingPanelView = (
       UpdatedQuery: ($, { value }) =>
         $.reads.panel.searchMode === "page"
           ? $.run(SearchPage.make({ value }))
-          : $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
+          : $.emit(PanelEvents.UpdatedQuery({ value })),
       // The page's search takes the field afresh, its words cleared, and lands the user
       // in it once the draw naming the search has committed.
       SearchAsked: ($) =>
@@ -2157,7 +2090,7 @@ export const FloatingPanelView = (
         const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
         if (to === undefined) return $.model;
         const emitted = $.emit(
-          FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
+          PanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
         );
         return fromTab !== null
           ? emitted.run(HtmlCommand.focus(TabRef.at(to), noop))
@@ -2196,23 +2129,19 @@ export const FloatingPanelView = (
           searchOptionKeys(stage, searchMode),
         );
         if (active === null) return $.model;
-        const row =
+        const press =
           stage?.body.kind === "menu"
-            ? stage.body.props.rows.find(({ key }) => key === active)
+            ? stage.body.props.rows.find(({ key }) => key === active)?.press
             : undefined;
-        return row?.kind === "control"
-          ? $.emit(
-              FloatingPanelEvents.MenuEvent({
-                event: MenuViewEvents.PressedControl({ key: row.row, binding }),
-              }),
-            )
-          : // Enter in a list's search opens the match the combobox names, as a click on
-            // it does. A menu row that runs a page command asks for it with the key, so
-            // its owner says the command ran under Enter
-            // (`MenuViewEvents.PressedControl`); any other row's click runs no command.
-            $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
+        // Enter in a list's search opens the match the combobox names, as a click on it
+        // does. A menu row that runs a page command asks for it with the key, so its
+        // owner says the command ran under Enter (`PressedControl`); any other row's
+        // click runs no command.
+        return press?._tag === "PressedControl"
+          ? $.emit(PanelEvents.PressedControl({ key: press.key, binding }))
+          : $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
       },
-      OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),
+      OfferedUnread: ($) => $.emit(PanelEvents.OfferedUnread()),
       AskedOfThread: ($, { command }) => {
         const { threadHead = null, threadId = null } = $.reads.panel.head ?? {};
         switch (command) {
@@ -2223,10 +2152,10 @@ export const FloatingPanelView = (
               ? $.run(SayResolved.make({ thread: $.reads.panel.stage.threadId }))
               : $.model;
           case "thread.move":
-            return $.emit(FloatingPanelEvents.PressedShowOnPage());
+            return $.emit(PanelEvents.PressedShowOnPage());
           case "thread.news":
             return threadHead?.news && threadId !== null
-              ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
+              ? $.emit(PanelEvents.PressedNews({ thread: threadId }))
               : $.model;
           // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a press of
           // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
@@ -2534,14 +2463,14 @@ export const FloatingPanelView = (
                               press
                                 .disabled(exit.disabled)
                                 .on("mousedown", () => undefined, keepsFocus)
-                                .on("click", emit(FloatingPanelEvents.PressedExit())),
+                                .on("click", emit(PanelEvents.PressedExit())),
                           )
                         : null,
                       h.reads.seat === null
                         ? panelLeafView(h, {
                             leaf,
                             badges,
-                            onPress: emit(FloatingPanelEvents.PressedLeaf()),
+                            onPress: emit(PanelEvents.PressedLeaf()),
                           })
                         : null,
                     ),
@@ -2553,7 +2482,7 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .children(peek === null ? [] : statusNodes(h, peek.words, null)),
+            .children(peek === null ? [] : statusNodes(h, peek.words)),
           actionPress(
             h,
             "mark",
@@ -2567,7 +2496,7 @@ export const FloatingPanelView = (
               press
                 .attr("data-lf-corner", "")
                 .attr("tabindex", "-1")
-                .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+                .on("click", emit(PanelEvents.PressedMinimize())),
           ),
           actionPress(
             h,
@@ -2583,7 +2512,7 @@ export const FloatingPanelView = (
                 .attr("data-lf-corner", "")
                 .attr("aria-pressed", expanded ? "true" : "false")
                 .on("mousedown", () => undefined, keepsFocus)
-                .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                .on("click", emit(PanelEvents.ToggledExpand())),
           ),
           KeyScopeRows(h, {
             key: "keys:panel",

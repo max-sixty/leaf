@@ -1,6 +1,6 @@
 /* The Leaf menu shows beside a row the keys that run its command from where focus
-   stands now, read as a field's end reads them (panel/menu-controller.ts,
-   `menuControlRow`), so a row shows no key a press there wouldn't run, as none while a
+   stands now, read as a field's end reads them (panel/menu.ts,
+   `controlRow`), so a row shows no key a press there wouldn't run, as none while a
    text box keeps the row's letter for its typing. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -11,8 +11,9 @@ import { registerPageControl } from "/runtime/base/page-controls.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
-import { createMenuController } from "/runtime/panel/menu-controller.js";
+import { createMenu } from "/runtime/panel/menu.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { standingPanel } from "./panel-fixtures.mjs";
 
 const none = () => {};
 
@@ -64,26 +65,12 @@ test("a menu row shows only a key that runs its command from where focus stands"
     keysOf: "test.menu.lent",
     group: "page",
   });
-  const closed = { copyRefused: false, trail: [], openingId: null, query: "" };
-  const panel = createStateAtom(closed);
-  const menu = createMenuController({
-    stateAtom: panel.atom,
-    refuseCopy: none,
-    getStatus: () => ({ summaryParts: [], adds: "", addsParts: [] }),
-    observeFeedback: () => none,
-    unseenErrors: () => false,
-    open: none,
-    putAwayThen: none,
-    openRow: none,
-    getHeldCurrentLocation: () => null,
-    getLeaf: () => document.body,
-    runPress: none,
-    replaceErrorsRoute: none,
-  });
-  // The open menu's rows, as their seats hold them while it stands (`menuSeats`).
+  const panel = await standingPanel();
+  const menu = createMenu(panel);
+  // The open menu's rows, as their seats hold them while it stands (`seatsAtom`).
   let rows = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => menu.menuProps(get).rows),
+    Atom.make((get) => menu.menu(get).rows),
     (value) => (rows = value),
     { immediate: true },
   );
@@ -94,19 +81,18 @@ test("a menu row shows only a key that runs its command from where focus stands"
     withdraw();
     lends.dispose();
     offered.dispose();
-    panel.dispose();
     input.remove();
   });
   const keys = () =>
     Object.fromEntries(
       rows.flatMap((row) =>
-        row.key.startsWith("test:") ? [[row.key, row.shortcut]] : [],
+        row.key.startsWith("test:") ? [[row.key, row.keys]] : [],
       ),
     );
 
   // The menu opens once the keyboard's reading stands, so its seats hold the keys then.
   await settled();
-  panel.set({ ...closed, trail: [{ view: "menu" }], openingId: 1 });
+  panel.dispatch({ _tag: "Open", route: { view: "menu" } });
   await settled();
   assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["l"] });
 
@@ -130,4 +116,18 @@ test("a menu row shows only a key that runs its command from where focus stands"
   input.blur();
   await settled();
   assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["O"] });
+
+  // Its search finds a row by its name, and ends with the press that hands its words to
+  // the command reference.
+  panel.dispatch({ _tag: "SetQuery", query: "borr" });
+  await settled();
+  assert.deepEqual(
+    rows.map(({ key, press }) => [key, press?._tag]),
+    [
+      ["test:borrows", "PressedControl"],
+      ["rule", undefined],
+      ["find-commands", "PressedFindCommands"],
+    ],
+  );
+  assert.equal(rows.at(-1)?.press?.query, "borr");
 });

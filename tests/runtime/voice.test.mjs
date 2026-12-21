@@ -138,7 +138,7 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.children(statusNodes(h, run, null)),
+    view: (h) => h.div.children(statusNodes(h, run)),
   });
   const host = document.createElement("div");
   const root = mountChrome(Seat, host, Atom.make({}));

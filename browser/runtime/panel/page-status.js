@@ -25,6 +25,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { leafSays } from "../base/voice.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
@@ -234,3 +235,17 @@ export const PageStatus = Html.component({
       .onMount(PaintTab({ tone }));
   },
 });
+
+// What the status says before the page has one (page-status.js, `statusEntryAtom`).
+export const CONNECTING = {
+  tone: "",
+  summary: "Connecting…",
+  summaryParts: [leafSays("Connecting…")],
+  explanation: "Connecting…",
+  explanationParts: [leafSays("Connecting…")],
+  adds: "",
+  addsParts: [],
+  asks: false,
+};
+/** The page's status as the panel says it. */
+export const panelStatus = (get          ) => get(statusEntryAtom)?.model ?? CONNECTING;

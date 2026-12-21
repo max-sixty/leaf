@@ -393,6 +393,10 @@ export const versionsAtom                             = Atom.make((get) => {
   });
 });
 
+/** Whether the live latest revision is on offer, from an older one. */
+export const latestOffered = ({ latest }                 ) =>
+  latest.shown !== null && !latest.disabled;
+
 // Whether Versions stands open, as the floating panel says (`createVersionController`).
 let versionsStand = (_get          ) => false;
 export const bindVersionsShown = (shows                            ) => {

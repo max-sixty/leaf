@@ -11,30 +11,24 @@
    from the errors it opened with, each with whether it still stands and whether its
    press can run now, and what a copy adds after the error, or null where the browser
    can't copy. Its events tell the panel of a press and a dismissal. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+
 import { actionPress } from "../lib/controls.js";
 import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
+import { actionName } from "../lib/icon-paths.js";
+
 import { menuRow } from "./menu-row.js";
+import { PanelEvents } from "./panel-events.js";
 
 
 
-
-
-
-
-export const ErrorsListEvents = UiSchema.TaggedEnum({
-  Pressed: { id: Schema.Number },
-  // One error dismissed, or all of them (`id` null).
-  Dismissed: { id: Schema.NullOr(Schema.Number) },
-});
 
 
 // What a copied error says, for whoever the user hands it to, a person or an agent:
 // the error, when, on which revision and from which stack it was raised, then the
 // page's details. The page's link stays out, since it grants access to every page on
 // this machine.
-const report = (row          , details        ) =>
+const report = (row                   , details        ) =>
   [
     [
       `Leaf error: ${row.message}`,
@@ -47,35 +41,36 @@ const report = (row          , details        ) =>
 
 const errorView =      (
   h             ,
-  row          ,
+  { error: row, live, stands }          ,
   details               ,
-  onEvent                                  ,
+  onEvent                             ,
 ) => {
   const at = timeOfDay(row.at);
+  const press = row.press && actionName(row.press.action);
   const named = `${row.message}, ${at}`;
   return h.div
     .key(String(row.id))
     .class("lf-fp-error")
     .attr("data-lf-key", String(row.id))
-    .attr("style", row.live ? undefined : "visibility: hidden")
+    .attr("style", live ? undefined : "visibility: hidden")
     .children(
       h.p
         .class("lf-fp-error-words")
         .attr("aria-hidden", "true")
         .children(h.b.children(row.message), h.span.class("lf-fp-note").children(at)),
-      row.press
+      press
         ? actionPress(
             h,
             "word",
             "lf-fp-error-press",
             undefined,
             { key: `press:${row.id}` },
-            (press) =>
-              press
-                .attr("aria-label", `${row.press}: ${named}`)
-                .disabled(!row.live || !row.stands)
-                .on("click", onEvent(ErrorsListEvents.Pressed({ id: row.id })))
-                .children(row.press),
+            (button) =>
+              button
+                .attr("aria-label", `${press}: ${named}`)
+                .disabled(!live || !stands)
+                .on("click", onEvent(PanelEvents.PressedError({ id: row.id })))
+                .children(press),
           )
         : null,
       details === null
@@ -103,8 +98,8 @@ const errorView =      (
         { key: `dismiss:${row.id}`, name: "Dismiss", action: "close" },
         (press) =>
           press
-            .disabled(!row.live)
-            .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id }))),
+            .disabled(!live)
+            .on("click", onEvent(PanelEvents.DismissedError({ id: row.id }))),
       ),
     );
 };
@@ -112,7 +107,7 @@ const errorView =      (
 export const errorsListView =      (
   h             ,
   { rows, details }                 ,
-  onEvent                                  ,
+  onEvent                             ,
 ) => {
   if (!rows.length)
     return h.div.children(h.p.class("lf-rows-empty").children("No errors."));
@@ -123,7 +118,7 @@ export const errorsListView =      (
           h.hr.class("lf-fp-rule"),
           menuRow(h, "Dismiss all").on(
             "click",
-            onEvent(ErrorsListEvents.Dismissed({ id: null })),
+            onEvent(PanelEvents.DismissedError({ id: null })),
           ),
         ]
       : [],

@@ -1,17 +1,8 @@
 /* Compiled from menu-row.ts by build/typescript.mjs; edit that file. */ /* A row of the floating panel's lists as an Effect UI view draws it: a press across the
-   panel's width with its name, and the end its lists keep beside it. `CopyMenuRow`
-   wires Leaf's copy behavior (`WatchCopy`, transport/copy-control.ts) directly onto the
-   `menuRow` button so copy shortcuts in the menu and its groups own their element
-   lifecycle declaratively. */
+   panel's width with its name, and the end its lists keep beside it. */
 
-import { Mount } from "/vendor/effect-ui.js";
 
 import { pressAttributes } from "../lib/controls.js";
-import { tooltip } from "../lib/tooltip.js";
-import { actionSvg } from "../lib/icon-paths.js";
-import { capitalized } from "../lib/words.js";
-import { WatchCopy } from "../transport/copy-control.js";
-import { holdsSearch, optionAttrs, PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow =      (
   h             ,
@@ -26,50 +17,3 @@ export const menuRow =      (
         ? h.span.class("lf-fp-end lf-row-end").children(end)
         : h.span.class("lf-fp-end lf-row-end"),
     );
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export const CopyMenuRow =      (
-  h             ,
-  {
-    key,
-    row,
-    label,
-    copies,
-    disabled,
-    title,
-    combobox = false,
-    selected = false,
-    onCopy,
-    onError,
-  }                         ,
-) =>
-  tooltip(
-    h,
-    menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
-      .ref(PanelRowRef.at(key))
-      .attrs(optionAttrs(combobox, selected, disabled))
-      .on("mousedown", () => undefined, holdsSearch(combobox))
-      .attr("data-lf-walk-key", disabled ? undefined : key)
-      .attr("data-lf-row", row)
-      .disabled(disabled)
-      .onMount(
-        WatchCopy({
-          value: copies,
-          success: `${capitalized(label)} copied`,
-          error: `${capitalized(label)} not copied · select it to copy`,
-        }).pipe(Mount.map((outcome) => (outcome === "copied" ? onCopy : onError))),
-      ),
-    { key, side: "inline-end", detail: [title] },
-  );

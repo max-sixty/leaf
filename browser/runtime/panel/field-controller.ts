@@ -10,7 +10,6 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../records/field-frame.js";
 import {
   holdsDraft,
-  standsAtItsBox,
   writesIn,
   type RestPress,
 } from "../records/comment-field.js";
@@ -42,7 +41,11 @@ import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
-import { versionPicker, versionsAtom } from "../features/version-picker.js";
+import {
+  latestOffered,
+  versionPicker,
+  versionsAtom,
+} from "../features/version-picker.js";
 import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import { actionName } from "../lib/icon-paths.js";
@@ -90,11 +93,9 @@ import { NEXT_ON_ME } from "./on-list-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
-  type ObserveFeedbackFn,
   statusNodes,
   type StatusWord,
 } from "./panel-helpers.js";
-import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 import {
   LATEST_VERSION_COMMAND,
   type PanelRoute,
@@ -250,7 +251,6 @@ export interface FieldControllerOptions {
   // The panel's host while its box stands (panel.js, `bind`), else null.
   host: () => HTMLElement | null;
   threadActions: ThreadActions;
-  observeFeedback: ObserveFeedbackFn;
   getStatus: (get?: AtomRead) => { summaryParts: readonly StatusWord[] };
   getTop: (get?: AtomRead) => PanelRoute | undefined;
   isFolded: (get?: AtomRead) => boolean;
@@ -271,7 +271,6 @@ export interface FieldControllerOptions {
 export function createFieldController({
   host,
   threadActions,
-  observeFeedback,
   getStatus,
   getTop,
   isFolded,
@@ -343,19 +342,6 @@ export function createFieldController({
   // (field-readings.js, "error").
   const fieldError = (get: AtomRead = readAtom) => sayable(get)[0] ?? null;
 
-  // Whether an error waits unseen in the menu's Errors list: one the user hasn't opened
-  // the list on, which neither the field says now (`reading`) nor stands at its own
-  // box. The Leaf icon and the Errors row wear the same dot for it, so the row a press on
-  // the dotted Leaf icon opens to is the one dotted there.
-  function errorsWaiting(
-    reading: ReturnType<typeof fieldReading> | null,
-    get: AtomRead = readAtom,
-  ) {
-    const said = reading?.says === "error" ? fieldError(get) : null;
-    return get(errorsAtom).some(
-      (error) => !error.seen && error !== said && !standsAtItsBox(get, error),
-    );
-  }
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
@@ -466,7 +452,7 @@ export function createFieldController({
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
-    isLatestVersionOffered(get(versionsAtom))
+    latestOffered(get(versionsAtom))
       ? OPEN_LATEST
       : onMeLeads(get)
         ? NEXT_ON_ME
@@ -615,7 +601,7 @@ export function createFieldController({
   const panelStatusNodes = (
     h: Parameters<typeof statusNodes<never>>[0],
     words: StatusWord | readonly StatusWord[],
-  ) => statusNodes(h, words, observeFeedback);
+  ) => statusNodes(h, words);
   const standingNodes: HintView<{
     standing: readonly WordPart[];
     rest: readonly StatusWord[];
@@ -923,7 +909,7 @@ export function createFieldController({
   return {
     fieldReading,
     modeHolds,
-    errorsWaiting,
+    fieldError,
     hasFieldDraft,
     pageFieldProps,
     replyFieldProps,

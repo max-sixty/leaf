@@ -266,9 +266,7 @@ import { holdFocus } from "../dom/focus-holds.js";
 import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
 import { whenChanges } from "../dom/geometry.js";
 import {
-  CONNECTING,
   FloatingPanel,
-  FloatingPanelEvents,
   FloatingPanelView,
   landing,
   PanelAct,
@@ -298,14 +296,17 @@ import {
 import { createPanelNav } from "./panel-nav.js";
 import { createPanelState, type PanelEntering, type PanelNodes } from "./panel-state.js";
 import { createBoxMotionController } from "./box-motion-controller.js";
-import { createMenuController } from "./menu-controller.js";
+import { createMenu, errorsWaiting } from "./menu.js";
+import { panelStatus } from "./page-status.js";
+import { versionsAtom } from "../features/version-picker.js";
+import { type Acts, hear, PanelEvents } from "./panel-events.js";
 import { createThreadsController } from "./threads-controller.js";
 import {
   createOnListController,
   type OnListControllerOptions,
   tabLabel,
 } from "./on-list-controller.js";
-import { createFieldController, passing, pressReading } from "./field-controller.js";
+import { createFieldController, passing, } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 import {
@@ -319,7 +320,6 @@ import {
   setLeafIconOpen,
 } from "./leaf-icon.js";
 import type { createOnListWalk } from "./on-list-walk.js";
-import { statusEntryAtom } from "./page-status.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
@@ -398,7 +398,7 @@ export type PanelOptions = {
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
+  read: Pick<ReturnType<typeof createReadTracking>, "firstUnread">;
   onMe: OnListWalk["onMe"];
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
@@ -419,11 +419,11 @@ export type PanelOptions = {
   commentOnTarget: OnListControllerOptions["commentOnTarget"];
 };
 
-// An event the view or the Leaf icon says, which the panel acts on (`heardPanel`).
+// An event the view or the Leaf icon says, which the panel acts on (`heard`).
 class HearPanel extends Command.Service<HearPanel>()("FloatingPanel.heard", {
-  args: { event: FloatingPanelEvents },
+  args: { event: PanelEvents },
 }) {}
-const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: FloatingPanelEvents } });
+const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: PanelEvents } });
 
 // Registers the Leaf icon's seat with the panel and says whether the panel stands open
 // at it (leaf-icon.js).
@@ -459,7 +459,7 @@ export type PanelDrawing = ReturnType<typeof panelCore>["drawing"];
 function panelCore({
   threadActions,
   registerChromeThreadPresentation,
-  read: { firstUnread, observeFeedback },
+  read: { firstUnread },
   onListActions,
   onMe,
   withdraw,
@@ -469,6 +469,7 @@ function panelCore({
   commentOnTarget,
 }: PanelOptions) {
   const panel = createPanelNav(createPanelState(threadOpening));
+  const menu = createMenu(panel);
   const clearedAtom = createStateAtom(false, { registry: panel.registry });
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
   let stopFlipWatch: (() => void) | null = null;
@@ -520,124 +521,82 @@ function panelCore({
     mountPageBox: () => mountPageBox(),
     partCommands: partCommands(messageCommands),
   };
-  function heardPanel(event: FloatingPanelEvents) {
-    switch (event._tag) {
-      case "PressedBack":
-        panel.back();
-        return;
-      case "PressedClose":
-        panel.close();
-        return;
-      case "PressedNextUnread":
-        void firstUnread(event.thread);
-        return;
-      case "PressedNews":
-        showNews(event.thread);
-        return;
-      case "OfferedUnread":
-        panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id });
-        return;
-      case "PageEdited":
-        savePage(event.value);
-        // An empty field folds the room a long draft took back (`expandedNow`).
-        if (!event.value) panel.dispatch({ _tag: "ClearFieldExpanded" });
-        return;
-      case "PageSent":
-        panel.dispatch({ _tag: "ClearFieldExpanded" });
-        sendPage(event.raw);
-        return;
-      case "PageKey":
-        pressPageKey(event.command);
-        return;
-      case "PressedFieldEnd":
-        pressEnd(
-          event.thread,
-          event.thread ? readAtom(panelDrawnAtom(event.thread)) : null,
-        );
-        return;
-      case "PressedWalkStop":
-        jumpWalkStop(event.destination);
-        return;
-      case "ReplySent":
-        // The user's turn lets go of the height a press held (`pressAt`), before the
-        // draw of the sent turn that the view's landing scrolls to (`setReplyLanding`).
-        panel.opening().room = null;
-        panel.opening().writing = false;
-        panel.motion()?.syncRoom(panel.openView());
-        setReplyLanding(event.thread);
-        return;
-      case "ReplyEditLast":
-        openWalkedRewrite(panel.openView()?.querySelector(messageWithId(event.id)) ?? null);
-        return;
-      case "PressedShowOnPage": {
-        const top = panel.top();
-        const thread = threadOf(top, readAtom(threadStateAtom));
-        if (!thread) return;
-        const target = placedThread(readAtom, thread.id)?.messageTarget;
-        if (target) void threadOpening.showElement(target, retainUserIntent());
-        else showOnPage(thread.key);
-        return;
-      }
-      case "ToggledExpand": {
-        const top = panel.top();
-        if (top?.view === "thread") panel.opening().room = null;
-        panel.dispatch({ _tag: "ToggleExpand" });
-        return;
-      }
-      case "UpdatedQuery":
-        panel.motion()?.refit({ instant: true });
-        panel.dispatch({ _tag: "SetQuery", query: event.value });
-        return;
-      case "PressedExit":
-        fieldExit(panel.search(), panel.top() ?? null)?.press();
-        return;
-      case "PressedLeaf":
-        pressLeaf();
-        return;
-      // `/` in a list: Menu searches its rows, Threads finds a thread.
-      case "PressedFind":
-        if (panel.top()?.view === "threads") panel.findThreads();
-        return;
-      case "PressedMinimize":
-        pageControls()
-          .find((entry) => entry.key === `command:${FOLD}`)
-          ?.press?.(null);
-        return;
-      case "PressedTab":
-        panel.motion()?.refit();
-        settleThreads(false);
-        onTab(event.tab);
-        return;
-      case "TurnedTab":
-        // An arrow from the list enters the list turned to, as a key opening it does
-        // (panel-view.js, `entered`); one on the strip stays on the strip, where the
-        // view focuses the tab itself.
-        onTab(event.tab, event.fromStrip ? undefined : panel.entering());
-        return;
-      case "SelectedArrangement":
-        selectArrangement(event.value);
-        return;
-      case "ToggledFind":
-        if (!panel.peek().searching) panel.findThreads();
-        else panel.closeThreadSearch();
-        return;
-      case "ErrorsEvent":
-        heardErrors(event.event);
-        return;
-      case "VersionsEvent":
-        heardVersions(event.event);
-        return;
-      case "MenuEvent":
-        heardMenu(event.event);
-        return;
-      case "ThreadsEvent":
-        heardThreads(event.event);
-        return;
-      case "OnListEvent":
-        heardOnList(event.event);
-        return;
-    }
-  }
+  // Whether an error waits unseen that the field, reading `reading`, doesn't say.
+  const waiting = (reading: ReturnType<typeof fieldReading> | null, get: AtomRead) =>
+    errorsWaiting(get, reading?.says === "error" ? fieldError(get) : null);
+  // What each event the view says does.
+  const heard: Acts = {
+    ...menu.acts,
+    PressedBack: () => panel.back(),
+    PressedClose: panel.close,
+    PressedNextUnread: ({ thread }) => firstUnread(thread),
+    PressedNews: ({ thread }) => showNews(thread),
+    OfferedUnread: () =>
+      panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id }),
+    PageEdited: ({ value }) => {
+      savePage(value);
+      // An empty field folds the room a long draft took back (`expanded`).
+      if (!value) panel.dispatch({ _tag: "ClearFieldExpanded" });
+    },
+    PageSent: ({ raw }) => {
+      panel.dispatch({ _tag: "ClearFieldExpanded" });
+      sendPage(raw);
+    },
+    PageKey: ({ command }) => pressPageKey(command),
+    PressedFieldEnd: ({ thread }) =>
+      pressEnd(thread, thread ? readAtom(panelDrawnAtom(thread)) : null),
+    PressedWalkStop: ({ destination }) => jumpWalkStop(destination),
+    // The user's turn lets go of the height a press held (`pressAt`), before the draw of
+    // the sent turn that the view's landing scrolls to (`setReplyLanding`).
+    ReplySent: ({ thread }) => {
+      Object.assign(panel.opening(), { room: null, writing: false });
+      panel.motion()?.syncRoom(panel.openView());
+      setReplyLanding(thread);
+    },
+    ReplyEditLast: ({ id }) =>
+      openWalkedRewrite(panel.openView()?.querySelector(messageWithId(id)) ?? null),
+    PressedShowOnPage: () => {
+      const thread = panel.thread();
+      if (!thread) return;
+      const target = placedThread(readAtom, thread.id)?.messageTarget;
+      if (target) void threadOpening.showElement(target, retainUserIntent());
+      else showOnPage(thread.key);
+    },
+    ToggledExpand: () => {
+      if (panel.showing("thread")) panel.opening().room = null;
+      panel.dispatch({ _tag: "ToggleExpand" });
+    },
+    UpdatedQuery: ({ value }) => {
+      panel.motion()?.refit({ instant: true });
+      panel.dispatch({ _tag: "SetQuery", query: value });
+    },
+    PressedExit: () => fieldExit(readAtom)?.press(),
+    PressedLeaf: pressLeaf,
+    // `/` in a list: Menu searches its rows, Threads finds a thread.
+    PressedFind: () => {
+      if (panel.showing("threads")) panel.findThreads();
+    },
+    PressedMinimize: () =>
+      pageControls()
+        .find((entry) => entry.key === `command:${FOLD}`)
+        ?.press?.(null),
+    PressedTab: ({ tab }) => {
+      panel.motion()?.refit();
+      settleThreads(false);
+      onTab(tab);
+    },
+    // An arrow from the list enters the list turned to, as a key opening it does
+    // (panel-view.js, `entered`); one on the strip stays on the strip, where the view
+    // focuses the tab itself.
+    TurnedTab: ({ tab, fromStrip }) =>
+      onTab(tab, fromStrip ? undefined : panel.entering()),
+    SelectedArrangement: ({ value }) => selectArrangement(value),
+    ToggledFind: () =>
+      panel.peek().searching ? panel.closeThreadSearch() : panel.findThreads(),
+    PressedThread: ({ key }) => openRow(key),
+    ThreadsEvent: ({ event }) => heardThreads(event),
+    OnListEvent: ({ event }) => heardOnList(event),
+  };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
   // on while its box stands (`bind`). The peek must follow the Leaf icon in the tree so
@@ -655,9 +614,9 @@ function panelCore({
     const reading = fieldReading(top?.thread ?? null, null, get);
     const selection = !search && reading.says === "selection" && words;
     const { anchored, folded, leafCloses } = panel.row(get);
-    const statusModel = status(get);
+    const statusModel = panelStatus(get);
     const { onUser, news, newsOnUser, kept } = leafCounts(get);
-    const exit = fieldExit(search, top, get);
+    const exit = fieldExit(get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
     // the head line, where a thread's presses stand and every other view's name. A
     // search's own ✕ ends the row under a list's tabs while it holds the field, so the
@@ -732,11 +691,10 @@ function panelCore({
                 name: leafLabel,
                 counts: leafMarks(onUser, news, kept),
                 status: folded ? statusModel.explanationParts : null,
-                observeFeedback,
               },
       },
       badges: {
-        unseen: errorsWaiting(reading, get),
+        unseen: waiting(reading, get),
         news,
         newsOnUser,
         kept,
@@ -803,15 +761,13 @@ function panelCore({
       : 0;
     panel.longDraft.set(lines > 3.5);
   });
-  const status = (get: AtomRead = readAtom) =>
-    get(statusEntryAtom)?.model ?? CONNECTING;
   // The beat of the moment the Leaf icon last answered (`gestureLeaf`).
   let answered = panel.registry.get(gestureAtom).beat;
   // ---------- one native editor per destination ----------
   const {
     fieldReading,
     modeHolds,
-    errorsWaiting,
+    fieldError,
     pageFieldProps,
     replyFieldProps,
     pressEnd,
@@ -828,8 +784,7 @@ function panelCore({
   } = createFieldController({
     host: () => panel.box.nodes?.host ?? null,
     threadActions,
-    observeFeedback,
-    getStatus: status,
+    getStatus: (get = readAtom) => panelStatus(get),
     getTop: (get = readAtom) => panel.top(get),
     isFolded: (get = readAtom) => panel.row(get).folded,
     hasPointerAtom,
@@ -861,20 +816,11 @@ function panelCore({
   // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a mode
   // stands now (`modeSays`), so the draw a search's close makes, which no longer names
   // the search, draws no ✕ for it.
-  const fieldExit = (
-    search: SearchMode,
-    top: PanelRoute | null | undefined,
-    get: AtomRead = readAtom,
-  ) => {
+  const fieldExit = (get: AtomRead) => {
+    const search = panel.search(get);
     if (search === "threads")
-      return {
-        label: "Close search",
-        press: panel.closeThreadSearch,
-        disabled: false,
-        action: null,
-      };
-    if (top && panel.showing("menu")) return null;
-    if (!search && modeSays(get) === null) return null;
+      return { label: "Close search", press: panel.closeThreadSearch, disabled: false };
+    if (search === "menu" || (!search && modeSays(get) === null)) return null;
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
@@ -893,13 +839,13 @@ function panelCore({
   function stageBody(route: PanelRoute, get: AtomRead) {
     switch (route.view) {
       case "errors":
-        return { kind: "errors" as const, props: errorsProps(route, get) };
+        return { kind: "errors" as const, props: menu.errors(route.errors, get) };
       case "versions":
-        return { kind: "versions" as const, props: versionsProps(get) };
+        return { kind: "versions" as const, props: get(versionsAtom) };
       case "menu":
-        return { kind: "menu" as const, props: menuProps(get) };
+        return { kind: "menu" as const, props: menu.menu(get) };
       case "group":
-        return { kind: "menu" as const, props: groupProps(route.group.name, get) };
+        return { kind: "menu" as const, props: menu.group(route.group.name, get) };
       case "threads":
         return { kind: "threads" as const, props: threadsProps(get) };
       case "on-list":
@@ -990,35 +936,6 @@ function panelCore({
     close: panel.close,
     clearQuery: () => {
       panel.dispatch({ _tag: "SetQuery", query: "" });
-    },
-  });
-  // ---------- the Leaf menu ----------
-  const {
-    menuProps,
-    groupProps,
-    heardMenu,
-    versionsProps,
-    heardVersions,
-    errorsProps,
-    heardErrors,
-  } = createMenuController({
-    stateAtom: panel.atom,
-    refuseCopy: () => {
-      panel.dispatch({ _tag: "RefuseCopy" });
-    },
-    getStatus: status,
-    observeFeedback,
-    unseenErrors: (get = readAtom) => errorsWaiting(fieldReading(null, null, get), get),
-    open: panel.open,
-    putAwayThen: panel.putAwayThen,
-    openRow,
-    getHeldCurrentLocation: () => heldCurrentLocation,
-    getLeaf: () => drawnPanelLeaf() ?? panel.box.nodes?.host ?? null,
-    runPress: (press) => {
-      pressReading(press).run();
-    },
-    replaceErrorsRoute: (id) => {
-      panel.dispatch({ _tag: "ReplaceErrors", id });
     },
   });
   const {
@@ -1295,10 +1212,10 @@ function panelCore({
   function anchoredUnfoldsSelection(
     door: keyof typeof LEAF_PRESSES,
     reading: ReturnType<typeof fieldReading>,
-    get?: AtomRead,
+    get: AtomRead = readAtom,
   ): boolean {
     return (
-      door === "menu" && reading.says === "selection" && !errorsWaiting(reading, get)
+      door === "menu" && reading.says === "selection" && !waiting(reading, get)
     );
   }
   // The tab a press on the Leaf icon opens the On view on, read from what its marks say: the
@@ -1311,7 +1228,7 @@ function panelCore({
     reading: ReturnType<typeof fieldReading> | null,
     get: AtomRead = readAtom,
   ): keyof typeof LEAF_PRESSES {
-    if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
+    if (modeHolds(get) || waiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "user";
     return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
@@ -1326,16 +1243,15 @@ function panelCore({
   }
   // Where the reader stood before stepping into the panel, which a row's command that
   // acts on that place gets back (records/history.js, `readPlace`).
-  let heldCurrentLocation: ReturnType<typeof readPlace> | null = null;
   // It is still where they are on the page while they stand in the panel.
-  const heldWhileIn = () => (panel.inPanel(readAtom) ? heldCurrentLocation : null);
+  const heldWhileIn = () => (panel.inPanel(readAtom) ? panel.held.place : null);
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
   // keeps it (dom/press.js, `pressing`).
   const fromThePage = pressRecords<boolean>();
   const holdFromPointer = (event: PointerEvent) => {
     if (panel.inPanel(readAtom)) return;
-    heldCurrentLocation = readPlace();
+    panel.held.place = readPlace();
     fromThePage.keep(event, true);
   };
   // Keep keyboard focus on the Leaf icon when it remounts into another seat or the corner tile
@@ -1367,9 +1283,9 @@ function panelCore({
       // Stepping in from the page holds where the user was, and from nowhere holds no
       // place. A row the panel just took away, as a pressed menu row hands the user to the
       // Leaf icon, is no longer under the panel but came from it, and holds nothing.
-      if (inside && !left && !fromThePage.kept()) heldCurrentLocation = null;
+      if (inside && !left && !fromThePage.kept()) panel.held.place = null;
       else if (inside && left?.isConnected && !panel.underPanel(left))
-        heldCurrentLocation = readPlace(left);
+        panel.held.place = readPlace(left);
       // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
       // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
       // any carried open state so it does not pop back open when the seat returns, while
@@ -1691,7 +1607,7 @@ function panelCore({
         }
         panel.motion()?.judgePress();
       },
-      heard: heardPanel,
+      heard,
       settleThreads,
       thread: { drawn: threadDrawn, resolving },
       acts: panel.acts,
@@ -1831,13 +1747,13 @@ export function createPanel(options: PanelOptions) {
       return Component.noop;
     }),
   );
-  // Each event the view and the Leaf icon say runs the panel's act (`panelCore`, `heardPanel`); one
+  // Each event the view and the Leaf icon say runs the panel's act (`panelCore`, `heard`); one
   // it fails to act on is reported and the panel goes on.
   const heard = HearPanel.toLayer(
-    Effect.succeed(({ event }: { event: FloatingPanelEvents }) =>
+    Effect.succeed(({ event }: { event: PanelEvents }) =>
       Effect.sync(() => {
         try {
-          drawing.heard(event);
+          hear(drawing.heard, event);
         } catch (error) {
           reportError(error);
         }
@@ -1927,7 +1843,7 @@ export function createPanel(options: PanelOptions) {
                   seated: true,
                   unfocused: panel.unfocused && panel.stage === null,
                   onPress: PanelMessage.Heard({
-                    event: FloatingPanelEvents.PressedLeaf(),
+                    event: PanelEvents.PressedLeaf(),
                   }),
                 }),
               ),

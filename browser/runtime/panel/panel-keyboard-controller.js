@@ -29,7 +29,7 @@ import {
   offeredVersion,
   versionsAtom,
   versionsOffered,
-
+  latestOffered,
 } from "../features/version-picker.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
@@ -55,11 +55,6 @@ import { tabLabel } from "./on-list-controller.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 
-
-export function isLatestVersionOffered(reading                 )          {
-  const { latest } = reading;
-  return latest.shown !== null && !latest.disabled;
-}
 
 
 
@@ -321,7 +316,7 @@ export function createPanelKeyboardController({
         LATEST_VERSION_COMMAND,
         "latest version",
         "l",
-        isLatestVersionOffered(get(versionsAtom)),
+        latestOffered(get(versionsAtom)),
       ),
       reached(
         VERSIONS_COMPARE_COMMAND,

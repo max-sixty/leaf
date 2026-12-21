@@ -1,0 +1,57 @@
+/* What the floating panel's lists read, as its view's tests hand it: Versions' reading
+   (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
+
+/** The panel's state and navigation (panel-nav.js) with no box drawn and no thread open. */
+export async function standingPanel() {
+  const { createPanelNav } = await import("/runtime/panel/panel-nav.js");
+  const { createPanelState } = await import("/runtime/panel/panel-state.js");
+  return createPanelNav(
+    createPanelState({
+      drawn: () => null,
+      handedOn: () => null,
+      primaryOwner: () => null,
+      leave: () => {},
+    }),
+  );
+}
+
+/** Versions over `rows`, each named by its version, offering `offered` to compare with. */
+export const versionsReading = (
+  /** @type {readonly any[]} */ rows,
+  { token = "v2", offered = null, base = null, latest = {} } = /** @type {any} */ ({}),
+) => ({
+  rows: rows.map((row) => ({
+    revision: row.version,
+    name: `v${row.version}`,
+    note: null,
+    active: false,
+    current: false,
+    comparable: false,
+    ...row,
+  })),
+  picker: { token, offered: true },
+  latest: { failed: false, label: null, error: null, shown: null, disabled: true, ...latest },
+  selection: { offered, base, on: base !== null },
+});
+
+/** A row of the menu that presses the page control `key`. */
+export const menuControl = (/** @type {string} */ key, facts = {}) => ({
+  key,
+  label: key,
+  press: { _tag: "PressedControl", key, binding: null },
+  ...facts,
+});
+export const menuRule = { key: "rule" };
+/** What the menu's search ends with, for the words `query`. */
+export const findCommands = (/** @type {string} */ query) => ({
+  key: "find-commands",
+  label: `Search commands for “${query}”`,
+  press: { _tag: "PressedFindCommands", query },
+});
+/** The menu over `rows`. */
+export const menuOf = (/** @type {readonly any[]} */ rows, facts = {}) => ({
+  status: null,
+  empty: false,
+  rows,
+  ...facts,
+});

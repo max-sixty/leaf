@@ -165,10 +165,10 @@ When the revision replaces another, the same event carries:
   decisions resting on them ("Widget answers").
 
 A revision that drops the words or part an open thread stands on is followed by a
-`reanchor`, which moves the thread to the surviving element or detaches it. It never
-picks other words: only the agent knows what its rewrite did with them, so only a reply
-places the thread on a new passage. A change to data makes no revision and moves no
-thread.
+`reanchor`, which moves the thread to its element where that survives, and otherwise
+detaches it. It never picks other words: only the agent knows what its rewrite did with
+them, so only a reply places the thread on a new passage. A change to data makes no
+revision and moves no thread.
 
 ## Undo
 

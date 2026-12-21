@@ -497,21 +497,23 @@ export function setScroll(box         , to                                 ) {
 }
 // A walk hands its vertical move to the browser. Keep the requested offset
 // with that scroll, so a second key can finish it before choosing the next
-// stop. A wheel or a new landing takes over where the reader sees the page.
+// stop. After a wheel, leave any remaining motion to the browser.
 export function glideTo(box         , top        , focus                ) {
   box.scrollTo({ top, behavior: "smooth" });
   placed.delete(box);
   sequenceIn(box).glide = { top, focus };
   inSequence(box);
 }
-export function finishGlide(box         ) {
-  const glide = sequences.get(box)?.glide;
-  if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
+export function finishGlides() {
+  for (const [box, { glide }] of sequences)
+    if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
 }
 // The focused stop can still be offscreen until the last scroll paints,
 // especially a card the browser anchors to a moving passage.
-export const glidingTo = (box         , node         ) =>
-  sequences.get(box)?.glide?.focus === node;
+export function glidingTo(node         ) {
+  for (const { glide } of sequences.values()) if (glide?.focus === node) return true;
+  return false;
+}
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
 // moves with the write, but a box CSS anchors to that content, as a thread card is

@@ -313,12 +313,12 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   user does in runs, such as stepping through a list or holding a repeating key, shows
   each result at once, since motion would trail every step after the first.
   Finish layout before asking Leaf to scroll. A walk through the current view
-  scrolls the page smoothly so the reader sees which way they went.
-  First reveal the destination inside any scrolling panes and place anything
-  the landing depends on, such as the file a draft is about. A quick second
-  key can cut the motion short. Keep the intended control in view even if it
-  ends up at a different height. Reading steps,
-  other reveals and reduced-motion walks land immediately. A control
+  scrolls smoothly so the reader sees which way they went, on the page or
+  in a pane. Land immediately where the browser estimates the size of
+  offscreen content, and for anything the landing depends on, such as the
+  file a draft is about. A quick second key can cut the motion short.
+  Keep the intended control in view even if it ends up at a different height.
+  Reading steps, other reveals and reduced-motion walks land immediately. A control
   revealed on hover may fade in, and hides at once on leave. Typing never tweens a
   field, its box or a filtered list (check:
   `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's

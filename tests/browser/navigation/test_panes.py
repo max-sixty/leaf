@@ -1649,8 +1649,8 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     assert page.evaluate(placed, handles), "the passage stayed off the window"
 
 
-def test_a_thread_walk_places_the_log_before_gliding_to_it(browser, serve):
-    """The log already shows the passage when the page starts to move."""
+def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser, serve):
+    """A glide through rows of estimated height can miss the line entirely."""
     page = open_page(
         browser,
         serve(
@@ -1660,6 +1660,7 @@ def test_a_thread_walk_places_the_log_before_gliding_to_it(browser, serve):
     )
     page.evaluate("""() => {
       const log = document.querySelector("#log");
+      log.children[3].style.contentVisibility = "auto";
       window.addEventListener("keydown", () => {
         const line = log.children[3].getBoundingClientRect();
         const box = log.getBoundingClientRect();

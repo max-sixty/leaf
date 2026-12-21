@@ -24,9 +24,8 @@
  * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
  * Finish drawing the destination and the content around it before asking to
- * scroll. Only the page glides to a walk's last placement. An inner box
- * reveals its target immediately. In a long log, drawing the rows a glide
- * passes can change their heights and leave the chosen line out of view.
+ * scroll. The browser glides to a walk's last placement in the reading
+ * band. A reveal that the next placement measures from lands immediately.
  *
  * Room and being shown are this module's too, so a landing that asks whether to move
  * reads the same arithmetic the move then does. A destination's room (`landingRoom`) is
@@ -138,7 +137,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { motionPlays } from "../dom/motion.js";
-import { finishGlide, glideTo, setScroll } from "../dom/arrivals.js";
+import { finishGlides, glideTo, setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 import {
   landingNode,
@@ -541,7 +540,7 @@ function scrollIntoReadingBand(
   const smooth = walk && motionPlays();
   for (const { box, local, moved } of moves) {
     if (Math.abs(moved) < 1) continue;
-    if (smooth && box === pageScroller) {
+    if (smooth) {
       glideTo(box, box.scrollTop + local, deepFocus());
       startScroll(box);
     } else land(box, { top: local }, { kept, held });
@@ -724,7 +723,7 @@ export const keepInBand = (where: Destination) =>
 let arrival: { node: Element; render: number } | null = null;
 /** Finish the scroll before the next key reads focus or position. */
 export function landArrival() {
-  finishGlide(pageScroller);
+  finishGlides();
   if (!arrival) return;
   const { node, render } = arrival;
   arrival = null;

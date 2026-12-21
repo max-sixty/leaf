@@ -219,7 +219,9 @@ function placeScroll(
     if (skippable) drawForLanding(skippable);
     landTarget(at, {
       ...(align && { alignment: align }),
-      walk,
+      // Estimated rows can change height as a glide draws them. Land while
+      // drawForLanding still holds the destination at its measured size.
+      walk: walk && !skippable,
       block,
     });
   }

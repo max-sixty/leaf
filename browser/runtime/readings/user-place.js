@@ -160,7 +160,7 @@ export function focusPlace() {
   if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (seenAtRest(shown) || slides(node) || glidingTo(pageScroller, node)) return node;
+  if (seenAtRest(shown) || slides(node) || glidingTo(node)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&

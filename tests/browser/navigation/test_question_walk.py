@@ -1836,11 +1836,18 @@ def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, ser
     page = open_page(browser, serve(QUESTION_IN_A_PANE_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-detail"), "bounded")
+    page.evaluate("""() => {
+      const pane = document.querySelector("#ask-detail > :not(header, footer)");
+      window.addEventListener("keydown", () => { window.atPress = pane.scrollTop; },
+        {once: true});
+    }""")
     page.keyboard.press("m")
+    assert page.evaluate("window.atPress") == 0
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
+    expect(item).to_be_in_viewport()
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
         """ask => {

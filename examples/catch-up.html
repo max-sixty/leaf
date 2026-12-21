@@ -207,9 +207,9 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             <code>docs/ja/入門.md</code> arrives as
             <code>"docs/ja/\345\205\245\351\226\200.md"</code> and fails to open.
             <code>git ls-files -z</code> writes each path whole, ended by a NUL byte,
-            the way <code>xargs -0</code> reads them. I'd ask for it before merging: a
-            translated docs tree hits this on its first run, and the change is a few
-            lines. The review I'd post:
+            the way <code>xargs -0</code> reads them. I'd ask for it before merging:
+            anyone with file names like that hits this on their first run, and the
+            change is a few lines. The review I'd post:
           </p>
           <lf-draft id="cu-stdin-review">
             <pre>
@@ -302,8 +302,8 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
           </dl>
           <p>
             I'd open the advisory: the fix is small, and 1.7.3 ships on Nov 27, before
-            Nadia's date. A team whose public links redirect into its own network, such
-            as a sign-on page, would need the flag.
+            Nadia's date. Some teams have public links that redirect to a sign-on page
+            inside their own network, and they would need the flag.
           </p>
           <lf-options id="cu-ssrf-choice">
             <lf-option

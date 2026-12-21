@@ -109,9 +109,9 @@
           <p>
             The deploy script marks a migration as done only if the post-deploy hook
             succeeds, and the hook fails on any warning. So 0041 is never marked and
-            runs every time. It adds a column that is already there, which does nothing.
-            0042 credits everyone we billed twice in March, and a second run would
-            credit them again.
+            runs every time. It adds a column only if it’s missing, so running it again
+            does nothing. 0042 credits everyone we billed twice in March, and a second
+            run would credit them again.
           </p>
           <p>The other six won’t get worse in a week.</p>
         </section>

@@ -125,8 +125,8 @@
           <p id="try-intro">
             Select any sentence, describe the change you want, and send the comment. A
             small demo agent will revise your private copy here in about half a minute.
-            You can also ask it for something new, such as a plan for your next migration
-            with options to pick.
+            You can also ask it for something new, such as a plan for your next
+            migration with options to pick.
           </p>
           <p id="try-data">
             leaf.page stores your copy, which only this browser can open. The demo agent
@@ -199,19 +199,19 @@
         <h2>Comments, choices and revisions</h2>
         <p id="loop-session">
           Leaf is a plugin for Claude Code, Codex and Antigravity. What you do on a page
-          goes to the session that wrote it: a comment on a sentence or a line of a diff,
-          an option you pick, a card you move. A busy agent gets it between steps and an
-          idle one wakes, with nothing to copy back to the terminal.
+          goes to the session that wrote it: a comment on a sentence or a line of a
+          diff, an option you pick, a card you move. A busy agent gets it between steps
+          and an idle one wakes, with nothing to copy back to the terminal.
         </p>
         <p id="loop-revise">
           The agent revises the page while you read it. Your choices, open threads,
           half-typed words and place on the page stay as they were.
         </p>
         <p id="loop-after">
-          When you quit the agent, the page’s link stops loading. The page stays in files
-          on your machine, with your comments and choices, and a later session can open it
-          again. To send it to someone, ask the agent to export it as one HTML file, which
-          leaves out the conversation.
+          When you quit the agent, the page’s link stops loading. The page stays in
+          files on your machine, with your comments and choices, and a later session can
+          open it again. To send it to someone, ask the agent to export it as one HTML
+          file, which leaves out the conversation.
         </p>
       </section>
 
@@ -219,8 +219,8 @@
         <h2>Bring Leaf to your agent.</h2>
         <p id="requirements">
           Leaf runs on macOS and Linux, and needs
-          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and, in
-          Claude Code, a
+          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and,
+          in Claude Code, a
           <a href="https://github.com/max-sixty/leaf#install">recent version</a>.
         </p>
         <div class="harnesses">
@@ -245,10 +245,11 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf to
-          make a dashboard showing the release steps.” It answers with a link that opens in
-          your browser, from a small web server on your machine, and your comments go back
-          to that terminal session. <a href="/how-it-works/#harnesses">Harness support</a>
+          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf
+          to make a dashboard showing the release steps.” It answers with a link that
+          opens in your browser, from a small web server on your machine, and your
+          comments go back to that terminal session.
+          <a href="/how-it-works/#harnesses">Harness support</a>
           compares Claude Code, Codex and Antigravity.
         </p>
       </section>
@@ -256,15 +257,15 @@ codex plugin add leaf@leaf</code></pre>
       <section id="cost">
         <h2>Cost, data and maturity</h2>
         <p id="cost-data">
-          Leaf is free, MIT licensed and needs no account. It sends nothing to its author,
-          and its pages use your agent’s plan. The README lists
+          Leaf is free, MIT licensed and needs no account. It sends nothing to its
+          author, and its pages use your agent’s plan. The README lists
           <a href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
             >what Leaf runs, reads and sends</a
           >.
         </p>
         <p id="maturity">
-          Leaf is experimental software. An install takes its <code>main</code> branch as
-          it stands that day, and there are no numbered releases yet.
+          Leaf is experimental software. An install takes its <code>main</code> branch
+          as it stands that day, and there are no numbered releases yet.
         </p>
       </section>
 

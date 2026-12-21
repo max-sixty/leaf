@@ -56,9 +56,12 @@ and neither push a removal fix nor merge.
 
 Verify that the change's central claims hold rather than stopping at a green exit code:
 
-- **Focused checks.** Before approving a product change, select and run focused checks
-  per `tests/AGENTS.md`, **Selecting checks**, covering the changed behavior and its
-  consumers.
+- **Focused checks.** A pull request's `test` job runs a test in `tests/browser/` or
+  `tests/journeys/` only where the diff edits that test, so one the change breaks
+  without editing first fails on `main`. Before approving a product change, search
+  those directories for the selectors, attributes, widgets, functions and visible words
+  it changes, and run the unedited tests that read them, naming tests rather than
+  running whole files (`tests/AGENTS.md`, **Selecting checks**).
 - **Non-vacuous assertions.** A green test shows only that its assertion passes. A
   fixture can reach the asserted result through a second channel, and a loosened check
   can stay green with the fix reverted, and reading misses both. For each assertion the

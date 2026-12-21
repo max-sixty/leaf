@@ -1,10 +1,11 @@
 # Page storage
 
 A page is a directory. The author writes `index.html` and what is under `page/`, and
-Leaf owns everything else in it. What Leaf keeps about a page or a session outside the
-page is in the state home, `$XDG_STATE_HOME/leaf` or `~/.local/state/leaf`
-(`state.state_home`), under a key made from the page's resolved path (`state.page_key`).
-The module that owns each file is named beside it, and its header holds the rest.
+Leaf owns everything else in it. What Leaf keeps outside the page, about a page or a
+session, is in the state home, `$XDG_STATE_HOME/leaf` or `~/.local/state/leaf`
+(`state.state_home`). A record about one page is named by a key made from the page's
+resolved path (`state.page_key`). The module that owns each file is named beside it, and
+its header holds the rest.
 
 ## Files
 
@@ -22,14 +23,16 @@ In the page directory:
 - `revisions/rN-H.html` — the marker of one revision, where N is the order of activation
   and H the start of its manifest's digest. `revisions/rN-H/` beside it holds what the
   author owns in that revision, and is complete on disk before the marker appears, so
-  nobody finds half a revision. The serving Leaf supplies the runtime and the layer.
+  nobody finds half a revision. The Leaf serving the page supplies the runtime, and the
+  layer that the selected packages make ([layer-registry.md](layer-registry.md)).
   Bundles share files by hard link, so nothing under `revisions/` is ever written in
   place (`revision_artifact.py`).
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
-  from 1. Stored lines also hold the session's native `context`, which `event_log.py`
-  takes off before any other code reads them. The acknowledgement cursor is an event in
-  the log too, so it lives and ends with it.
+  from 1. A stored line also holds `context`, the harness's own details of the session
+  that wrote it, which `event_log.py` takes off before any other code reads the event.
+  How far the agent has acknowledged the log is recorded as events in it, so that lasts
+  exactly as long as the log does.
 
 - `media/` — images shared by all revisions, each named by its content
   (`media.media_name`). `page check` and the message commands refuse any other name.
@@ -44,7 +47,7 @@ In the page directory:
   revisions and the log. A grant on a file inside the page directory is kept relative to
   it, so it moves with the page.
 
-- `layer.json` — the packages the page selects, at its page protocol
+- `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](layer-registry.md)). The layer they make is stored nowhere.
 
 - `packages/<name>/` — the page's copy of each package it selects by path, because the
@@ -53,9 +56,9 @@ In the page directory:
 
 - `drafts.json` — the user's unsent messages, which every tab and device showing the
   page reads and writes (`drafts.py`). Drafts aren't events or state: no reading of the
-  page counts them, and the agent never sees them. The store has an identity of its own,
-  minted with the file. Within one identity its version never goes back, and a replaced
-  file is another store.
+  page counts them, and the agent never sees them. The store has an identity, minted
+  with the file, and a version that only rises while that identity lasts. A file that is
+  lost and made again is another store, whose versions say nothing of the first one's.
 
 - `drafts.lock` — serializes writes to `drafts.json`.
 
@@ -75,35 +78,38 @@ In the page directory:
   [session-lifetime.md](session-lifetime.md#lifetime)). The access key in the page's URL
   belongs to the machine, not to the page (`server.host_key`).
 
-- `server.lock` — the running server's lease, whose bytes name that server. The kernel
-  lock proves the server is alive, and only while it matches `service.json`. The file
-  stays after release (`leases.py`).
+- `server.lock` — the running server's lease, whose bytes name that server. A server is
+  running only while something holds the kernel lock on this file and the bytes match
+  the server that `service.json` names. The file stays after release (`leases.py`).
 
-- `serving.lock` — held by every change to which server runs the page or which session
-  holds it ([session-lifetime.md](session-lifetime.md), "Starting a server").
+- `serving.lock` — taken by whatever changes which server runs the page or which session
+  holds the page ([session-lifetime.md](session-lifetime.md), "Starting a server").
 
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
 
-- `preview.json` — marks a developer preview (`service.is_preview`). A preview owes
-  nobody a watcher, isn't served again or renewed by hooks, and is left out of the band
-  above Claude Code's prompt and of the counts other pages show.
+- `preview.json` — marks a developer preview (`service.is_preview`). No session has to
+  watch a preview, hooks neither serve it again nor renew it, and it is left out of the
+  band above Claude Code's prompt and of the counts other pages show.
 
 The page lock writes nothing: it is a lock on the directory itself
 (`leases.page_locked`).
 
 `/versions/vN.html` is an address and not a file. Each `version` event maps a stamped
-version to its revision, so a pinned version never moves as later saves go live.
+version to one revision, so that address goes on showing that revision as later saves go
+live.
 
 In the state home, by page:
 
-- `<state-home>/claims/<page-key>.json` — the page's one claim (`claims.CLAIM`). Each
-  session also has a directory of links to the claims it holds. A link counts only while
-  the claim it reaches names that session, so a stale one can't take a page back.
+- `<state-home>/claims/<page-key>.json` — the page's claim, which names the one session
+  that holds the page (`claims.CLAIM`). Each session also has a directory of links to
+  the claims it holds. A link counts only while the claim it reaches names that session,
+  so a stale one can't take a page back.
 
-- `<state-home>/http-connections/<page-key>.json` — the authenticated HTTPS reads the
-  host has granted the page, with the credential (`http_connections.py`). It is outside
-  the page so that copying or publishing a page confers no access.
+- `<state-home>/http-connections/<page-key>.json` — the authenticated HTTPS reads that
+  `leaf connection bind` has let the page make, with the credential for each
+  (`http_connections.py`). It is outside the page so that copying or publishing a page
+  confers no access.
 
 - `<state-home>/page-listings/<page-key>.json` — what a served page tells its neighbours
   and `leaf page list` about itself (`page_listing_publisher.py`).
@@ -115,9 +121,10 @@ In the state home, by page:
   command asked, kept apart from the reading above so that drawing a visual never marks
   a revision as checked.
 
-- `<state-home>/deliveries/<id>.json` — one delivery, frozen when it was made
-  (`delivery.py`). It is outside pages because one delivery can carry input from
-  several, and it never changes, whatever becomes of a harness's own record of it.
+- `<state-home>/deliveries/<id>.json` — one batch of the user's input for an agent,
+  frozen when it was made (`delivery.py`). It is outside pages because one can carry
+  input from several. It never changes, whatever becomes of a harness's own record of
+  it, and the reference an agent answers with is looked up in it.
 
 The page listings, render readings and drawn visuals are disposable, and no page's state
 is read from them. `<state-home>/sessions/` holds each session's own files
@@ -128,23 +135,23 @@ earlier page at the same path left behind. A record whose pages are all gone is 
 by the next Leaf that lists it (`state.retire_if_gone`).
 
 Each JSON record is a `state.Record`, declared beside the module that owns it, whose
-functions are its only writers. The names above leave out the record's shape, which
-every file but `layer.json` carries before its suffix, as `drafts@<since>.json`, so
-Leaves of different shapes never touch each other's files
+functions are its only writers. The names above leave out the record's shape. Every such
+record but `layer.json` carries it before the suffix, as `drafts@<since>.json`, so two
+versions of Leaf with different shapes never touch each other's files
 ([layer-registry.md](layer-registry.md), "Page protocol").
 
 ## Revision delivery
 
 The page's root serves the active revision. Revision and version addresses go through
-the same delivery, and all name the root as canonical (`revision_delivery.py`). A tab
-that is already open patches its document for a new revision, unless something changed
-that a document can't take in place, such as a script or the layer selection. The
-manifest's `executable` digest says which (`revision_artifact.py`), and
-`features/version.js` decides which widgets a patch keeps.
+the same delivery, and all name the root as canonical (`revision_delivery.py`). An open
+tab patches its document for a new revision while the manifest's `executable` digest
+stays the same, and reloads when it moves, as when a script or the layer selection
+changed (`revision_artifact.py`). `features/version.js` decides which widgets a patch
+keeps.
 
 An activation that also changes the log stages its bundle, names the bundle in the first
-event it appends, and writes the revision's marker last. The next page transaction
-finishes one that was interrupted, before anyone else reads the page
+event it appends, and writes the revision's marker last. If it is interrupted, the next
+transaction on the page finishes it before anyone else reads the page
 (`revision_activation.py`).
 
 ## Page state

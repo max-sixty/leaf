@@ -9,12 +9,13 @@ directly:
   `page check`, activation, `page stamp` and `page init` all run ("Static validation").
 - **The HTML in an agent's message**, by `authored_checks.admission.check_markup`, which
   holds it to the same vocabulary as the page. The user's words never draw HTML.
-- **A layer**, wherever a Leaf uses the whole of it
+- **A layer**, by each Leaf process that serves, checks or exports with it
   ([layer-registry.md](layer-registry.md)).
 - **What only a browser can see**, by the browser runs below.
 
-Every check reports `findings.Finding` records, which own their words. A finding either
-refuses the input or advises beside the result.
+Every check reports `findings.Finding` records, and the words of each message are in
+`findings.py` rather than in the check. A finding either refuses the input or advises
+beside the result.
 
 ## Static validation
 
@@ -30,11 +31,11 @@ These are the decisions behind them:
   read the page and listens for errors (`revision_delivery.wrap_source_template`).
 - **What belongs to delivery can't be authored**: the runtime, the theme, the page's
   identity, and declarations about the whole document (`<base>`, an http-equiv `<meta>`,
-  an import map). A message can't author the last three either, because it is drawn in
-  every revision.
+  an import map). A message can't hold a `<base>`, such a `<meta>` or an import map
+  either, because it is drawn in every revision.
 - **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
-  later. The exception is the classes that the kernel's idioms publish for pages to
-  write (`structure.AUTHORED_CLASSES`).
+  later. The exception is the `lf-` classes that Leaf offers for pages to write in their
+  own markup (`structure.AUTHORED_CLASSES`).
 - **An element and an event can't share an id**, because a command's ID may name either.
 - **The past never vetoes a revision.** Wording, placement and vocabulary may all
   change. The check says which threads would move ([events.md,
@@ -42,20 +43,21 @@ These are the decisions behind them:
   revision.
 - **Each problem has one owner**, so that one run reports everything once. The markup
   rules own the document's markup. The capture owns whatever delivery couldn't deliver:
-  a file that doesn't exist, or CSS that its own reader can't parse
+  a file that doesn't exist, or CSS that delivery's own reader can't parse
   (`revision_artifact.capture_artifact`). A message has no capture, so its gate asks the
   same of `revision_artifact.uncaptured_errors`.
-- **A live sample is checked as a page of its own**, against the history it will start
-  with, wherever its template is written (`authored_checks.documents.sample_errors`). A
-  thread it names that the log doesn't hold yet is left out, so a first revision may
-  come before its log. Generating the corpus refuses that, since the shipped log is
-  complete.
+- **A live sample**, a working page inside another, **is checked as a page of its own**
+  against the log it will start with, whether its template is in a page or a message
+  (`authored_checks.documents.sample_errors`). If it asks for a thread that the parent's
+  log doesn't hold yet, the check goes on without the thread, so a page may be written
+  before its log. Only generating the shipped example corpus refuses that.
 
 A button whose `commandfor` reaches nothing is refused like any other reference, since
 the browser would say nothing.
 
-Which writes activate the saved source is the writer's choice. An answer does. Progress
-and failure replies don't, and use the live revision (`agents/thread.py`).
+The code behind each kind of write decides whether the write also activates the saved
+source. An agent's answer does. Progress and failure replies don't, and use the live
+revision (`agents/thread.py`).
 
 ## Browser validation
 
@@ -81,8 +83,9 @@ over the shipped examples.
   chrome or theme belongs in the suite.
 - It checks each output that a widget publishes against its data contract, and names the
   module that published a bad one (`data_contracts.output_findings`).
-- A user's decision may cover what a revision now authors. That is how the log works and
-  no fault. Marking the element `restated` asks again.
+- It doesn't refuse a revision because a decision the user made earlier is drawn in
+  place of what the revision authors. An agent that wants a fresh answer marks the
+  element `restated`.
 - Another live Leaf page inside a frame is checked on its own, so a stand-in is drawn in
   its place.
 - The probes and the runtime they read come from the Leaf running the command, so the
@@ -92,19 +95,24 @@ over the shipped examples.
 
 ## Delivery policy
 
-A page has no content security policy. Its code is its author's, and may load, fetch and compile what it likes. Nor does it say who may frame it, so a local or hosted shell can embed it.
+A page has no content security policy. Its code is its author's, and may load, fetch and
+compile what it likes. Nor does it say who may frame it, so a local or hosted shell can
+embed it.
 
 Access rests on the key in a cookie (`serving/http_security.py`):
 
-- Cookies ignore ports, so the key's cookie reaches every server on the page's host, and a page on any of them can frame a live Leaf page with the user's authority. Nothing yet stops that page from laying controls of its own over the framed ones.
+- Cookies ignore ports, so the key's cookie reaches every server on the page's host, and
+  a page on any of them can frame a live Leaf page with the user's authority. Nothing
+  yet stops that page from laying controls of its own over the framed ones.
 - The cookie is `SameSite=Lax`. A `Strict` one would be withheld when iOS restores a tab
   after a relaunch, which it sends as another site's request. On a loopback page inside
   a frame it is `SameSite=None; Secure; Partitioned`, so that each embedding site has a
   cookie jar of its own.
-- So another site can open a live page in a window or tab, and the page then does what
-  any visit does: it marks what it shows as read and seen, and records the window's size
-  as the reader's. The other site can't read the page or post to it, since its fetches,
-  frames and form posts carry no `Lax` cookie.
+- Because a `Lax` cookie goes with a navigation, another site can open a live page in a
+  window or tab, and the page then does what any visit does: it marks what it shows as
+  read and seen, and records the window's size as the reader's. The other site can't
+  read the page or post to it, since its fetches, frames and form posts carry no `Lax`
+  cookie.
 
 Every response carries `X-Content-Type-Options: nosniff`, and the data and media routes
 serve only JSON and known image types, so neither can become a script.
@@ -126,15 +134,16 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   (`anchor_capture.capture_anchor`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do (`source_history.revision_reanchors`);
-- tell the agent about a selection in data. A change to data moves no thread, so
-  `page check` and each reply name an open thread whose anchor has an `identity` and
-  whose words the new data lacks (`source.dropped_quotes`).
+- tell the agent about a selection in data. A change to data moves no thread. So
+  `page check` and each reply name an open thread whose anchor follows its subject from
+  one value to the next ([events.md, "Anchors"](events.md#anchors), `identity`) once the
+  new value no longer holds its words (`source.dropped_quotes`).
 
-The registry says which of a widget's words are the page's: `verbatim` marks an element
-that keeps the words its author wrote, `retired-when` the outcome that takes an element
-off the page, and `owners` with `content: markup` the members that stay readable inside
-a data widget, whose own body is not. Both runtimes take the rules for whitespace from
-the kernel's `$passages`.
+The registry says which of a widget's words count as the page's. `verbatim` marks an
+element that keeps the words its author wrote, and `retired-when` names the outcome that
+takes an element off the page. A data widget's body doesn't count, except for the child
+elements that `owners` lists with `content: markup`. Python and the browser both take
+the rules for whitespace from `$passages` in the kernel registry.
 
 A visual part that an agent names is checked twice: against what its widget declares
 (`registry.contract.visual_parts`), and then against what the page drew

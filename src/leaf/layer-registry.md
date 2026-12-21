@@ -35,20 +35,23 @@ and records beside it. When you change the shape or the meaning of one, a number
 so that a Leaf which would misread it doesn't try.
 
 - **An event.** Raise `$events.protocol` (`browser/runtime/kernel-registry.json`) when
-  you change a logged event's schema, add or drop an event kind, or give an existing
-  logged value another meaning. A new kind counts because a reader skips a kind it
-  doesn't know without a word.
+  you change a logged event's schema, add or drop an event kind, or read an existing
+  logged value another way, such as whether a reaction is owed an answer, even though no
+  schema moved. A new kind counts because a reader silently skips any kind it doesn't
+  know.
 - **A record outside the log**, which is a `state.Record` or the comment box's draft
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
   protocol moves no `since`.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. Neither number moves, because no older reader
-  meets it. While Leaf is in alpha, a public package API may change the same way
-  (`page check --render` and `package check --render` report the modules it breaks).
+  meets it. Public package APIs don't move one either while Leaf is in alpha, even where
+  a change breaks a package's modules (`page check --render` and
+  `package check --render` report those). Once Leaf is released, only a protocol bump
+  may break an existing page.
 
 The build compares every schema with `build/browser/protocol-baseline.json` and refuses
-a change that moved no number, apart from a change to annotations
+a change that moved no number, unless it touches only words such as a `description`
 (`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
 to notice.
 
@@ -61,15 +64,17 @@ checks it before reading anything else in the record (`registry.storage.layer_re
 - **Higher than this Leaf's**: servers, admission and every command that reads the layer
   refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
 - **Lower**: the session holding the page renews it, at its first command that writes to
-  the page or its first hook that reads the session's pages (`vendoring.renew_layer`).
-  Read-only commands leave the page and its server alone.
+  the page or its first hook that reads the session's pages (`vendoring.renew_layer`). A
+  read-only command doesn't renew the page. One that needs the layer refuses it, as
+  above.
 
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
-otherwise skip that event. The hooks, the watch and the follower then pass over the page
-and name it to the agent, which moves the page's work to a new directory. `packages` is
-the one field a Leaf reads from another Leaf's layer record, so it keeps its name and
-meaning through any change to that record.
+otherwise skip that event. The session's hooks and watch then skip the page, and the
+prompt hook names it to the agent, which moves the page's work to a new directory.
+Besides `format`, `packages` is the only field a Leaf reads from a layer record at
+another protocol, so both keep their names and meanings through any change to that
+record.
 
 `session-lifetime.md`, "Which Leaf runs a session", says what one Leaf may do to a page
 that a session running another holds.
@@ -82,13 +87,14 @@ So two versions of Leaf can run side by side. What a file of another shape means
 on the record:
 
 - **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
-  a page's service, and a connection grant. A file of any shape counts as standing,
-  whatever it says, so a Leaf refuses to act against it and names the repair. What ends
-  the record ends it at every shape: the session's end, `server stop`, withdrawing the
-  grant, or taking over the page.
+  a page's service, and a connection grant. A file of another shape counts as a record
+  in force, whatever it says, so a Leaf refuses to act against it and names the repair.
+  What ends the record ends it at every shape: the session's end, `server stop`,
+  withdrawing the grant, or taking over the page.
 - **Drafts** hold words the user hasn't sent, so `page check` tells the agent about a
   drafts file of another shape.
-- **`layer.json`** has one file and no suffix. Its `since` is the page protocol.
+- **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
+  page protocol.
 - **Every other record** is disposable at another shape.
 
 ## Layer identity
@@ -101,11 +107,12 @@ identity is computed as the layer is composed and stored nowhere, so installing 
 package again, or replacing a page's copy of one, changes it under a server that is
 already running.
 
-A document carries the identity it was served with, the tab sends it with each event,
-and every response names the identity that the tab's revision has now
-(`vocabulary.page_layer`). A tab rejects a response with another identity rather than
-let the server misread its event, and reloads once its registry probe reports the new
-one too, so that it can't loop against a server still running older code.
+A document carries the identity it was served with, and the tab sends it with each
+event. The server composes the layer of the tab's revision afresh for each request,
+names its identity in the response (`vocabulary.page_layer`), and doesn't admit an event
+sent under another. The tab rejects a response with another identity, and reloads only
+when its own request for the registry reports the new one too, so that it can't loop
+against a server still running older code.
 
 A revision captures the selection and not the identity. A new selection therefore gives
 open tabs a fresh document rather than a patch, while two versions of Leaf that compose
@@ -114,9 +121,9 @@ one selection differently still capture one revision.
 The runtime has an identity of its own, which covers everything a Leaf ships
 (`runtime_selection.py`). A tab opened before a restart under another Leaf rejects the
 new server's responses and reloads, rather than read a newer server's state with older
-code. `runtime/bootstrap.js` also reloads a tab when its server, its layer or the
-website's release has changed, and once when a page that never finished starting reaches
-its server.
+code. `runtime/bootstrap.js` also reloads a tab when its server or its layer has
+changed, or on leaf.page the site's release, and reloads a page that never finished
+starting, one time, when that page reaches its server.
 
 ## Composition stamps
 
@@ -126,18 +133,20 @@ complete vocabulary:
 
 - `$modules`: the module that draws each element. Having one is what makes a tag an
   upgraded widget. A page's own `page/widgets/<tag>.js` comes before a package's.
-- `$decisions`: the verb that decides each widget, and the members each outcome takes
-  off the page.
-- `$states`: each verb's writer, and the operation an admitted event records in
-  `meaning.state`.
+- `$decisions`: for each widget that asks for a decision, the verb that records it, and
+  which of the widget's child elements each outcome takes off the page.
+- `$states`: for each verb, whether the user or the agent writes it, and the operation
+  that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the
-  `id` every element takes, the layer's words for an attribute such as a tone, the
-  grammar of an attribute holding a name, and the attribute (`restated` or `overruled`)
-  with which a revision takes back a verb that sets the whole widget.
+  `id` every element takes, the values the layer allows for an attribute such as a tone,
+  the pattern that an attribute holding a name must match, and the attribute (`restated`
+  for the user's verbs, `overruled` for the agent's) with which a revision takes back an
+  event that set the whole widget.
 
 `registry.layer.stamp_composition` and `registry.contract.complete_declarations` write
 them.
 
-Both runtimes also read some facts straight from the serving Leaf's kernel registry:
-those `registry.layer.KERNEL_FACTS` names, and what `$events.kinds` says of each kind. A
-package can't change these, and the check commands tell its author when it tries.
+Python and the browser also read some facts straight from the serving Leaf's kernel
+registry: those `registry.layer.KERNEL_FACTS` names, and what `$events.kinds` says of
+each kind. A package can't change these, and the check commands tell its author when it
+tries.

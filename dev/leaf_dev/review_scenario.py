@@ -75,7 +75,7 @@ COMMENTS = {
     ),
     "boundary": (
         "triage-why",
-        "In this section, change “in a week” to “within a week”.",
+        "In this section, change “for a week” to “for one week”.",
     ),
     "first": (
         "triage-lede",

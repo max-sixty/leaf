@@ -148,11 +148,12 @@ an element that asks, and add no Copy button, mail link or "tell me in chat" to 
 it.
 
 Make each question complete where it stands. Its heading asks it; the lines under it say
-why it arises and what you'd do and why; its options follow. An option's title says what
-choosing it does (“Keep handwritten types”, not “Not now”), and the option shows its
-result rather than describing it wherever a picture, a diff or the wording itself can.
-Say what each costs, your recommendation included. Place a question beside the finding
-it depends on, ask independent ones separately, leave out one that only some answer to
+why it arises, what you'd do and why; its options follow. An option's title says what
+choosing it does (“Keep handwritten types”, not “Not now”). Put inside each option what
+shows its result, such as its own drawing, capture, diff or wording, and what it costs,
+so the user compares and picks in one place rather than matching cards to a section above.
+What every option shares goes above them, once. Place a question beside the finding it
+depends on, ask independent ones separately, leave out one that only some answer to
 another would raise, and keep the main decision on the first screen or one link from it.
 
 Anything else you need from them, such as running a command, goes on the same list as a

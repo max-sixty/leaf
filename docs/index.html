@@ -198,22 +198,20 @@
       <section id="loop">
         <h2>Comments, choices and revisions</h2>
         <p id="loop-session">
-          Leaf is a plugin for Claude Code, Codex and Antigravity. Your agent writes a
-          page on your machine and gives you its link. What you do there goes to the
-          same session: a comment on a sentence or a line of a diff, an option you pick,
-          a card you move. A busy agent gets it between steps and an idle one wakes,
-          with nothing to copy back to the terminal.
+          Leaf is a plugin for Claude Code, Codex and Antigravity. What you do on a page
+          goes to the session that wrote it: a comment on a sentence or a line of a diff,
+          an option you pick, a card you move. A busy agent gets it between steps and an
+          idle one wakes, with nothing to copy back to the terminal.
         </p>
         <p id="loop-revise">
-          The agent then revises the page while you read it. Your choices, open threads,
+          The agent revises the page while you read it. Your choices, open threads,
           half-typed words and place on the page stay as they were.
         </p>
         <p id="loop-after">
-          When you quit the agent, the page’s link stops loading. The page, your comments
-          and your choices stay in files on your machine, and a later session can open the
-          page again at the same address. To send a page to someone, ask the agent to
-          export it as one HTML file, which shows the page and your choices without the
-          conversation.
+          When you quit the agent, the page’s link stops loading. The page stays in files
+          on your machine, with your comments and choices, and a later session can open it
+          again. To send it to someone, ask the agent to export it as one HTML file, which
+          leaves out the conversation.
         </p>
       </section>
 
@@ -249,19 +247,17 @@ codex plugin add leaf@leaf</code></pre>
         <p id="first-invocation">
           Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf to
           make a dashboard showing the release steps.” It answers with a link that opens in
-          your browser, from a small web server running on your machine. What you do on the
-          page goes back to that terminal session.
-          <a href="/how-it-works/#harnesses">Harness support</a> says how Claude Code,
-          Codex and Antigravity differ.
+          your browser, from a small web server on your machine, and your comments go back
+          to that terminal session. <a href="/how-it-works/#harnesses">Harness support</a>
+          compares Claude Code, Codex and Antigravity.
         </p>
       </section>
 
       <section id="cost">
         <h2>Cost, data and maturity</h2>
         <p id="cost-data">
-          Leaf is free, MIT licensed and needs no account. Your pages are files on your
-          machine, shown by a local server, and Leaf sends nothing to its author.
-          Writing and revising them uses your agent’s plan. The README lists
+          Leaf is free, MIT licensed and needs no account. It sends nothing to its author,
+          and its pages use your agent’s plan. The README lists
           <a href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
             >what Leaf runs, reads and sends</a
           >.

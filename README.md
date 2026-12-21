@@ -42,9 +42,9 @@ demo agent revises your private copy in about half a minute. The
 - **A page is any HTML the agent can write.** Leaf adds widgets such as option cards,
   charts, diffs, diagrams and sliders, and the agent can write new ones, with no build
   step.
-- **It all runs on your machine, alongside your agent.** Pages are files that a small
-  local server shows in your browser. When you quit the agent the link stops loading, and
-  the page, your comments and your choices stay on disk for a later session to reopen.
+- **It all runs on your machine, alongside your agent.** When you quit the agent, a
+  page's link stops loading. The page, your comments and your choices stay on disk for a
+  later session to reopen.
 
 ## Install
 
@@ -84,8 +84,8 @@ Then ask: “Use Leaf to write up the options for this change.”
 
 - **Runs**: hooks, at each prompt and between the agent's steps. Like any plugin's
   hooks, they have your account's permissions and run outside the agent's sandbox. A
-  session with a page also runs a local web server. The page's link carries a secret key and opens only on your machine, unless
-  you work over SSH or serve it on another host.
+  session with a page also runs a local web server, whose address opens only on your
+  machine unless you work over SSH or serve the page on another host.
 - **Reads**: its own pages, and the agent's session files, to tell whether a comment has
   reached the agent. Each page's folder keeps a log of what you type, paste and click on
   the page, except passwords.

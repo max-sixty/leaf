@@ -3,6 +3,10 @@
    menu-view.ts draws; Versions (versions-list.ts); and the errors the user has met
    (errors-list.ts). Each row carries what its press says (`PanelEvents`), so the view
    draws every row one way and what a press does is one entry of `acts`. */
+import { placeBefore } from "./page-place.js";
+import { panelNodes } from "./panel-nodes.js";
+import { openPanel, putAwayThen } from "./panel-nav.js";
+import { dispatchPanel, panelAtom, panelShows } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { getService } from "../base/document-context.js";
@@ -22,7 +26,6 @@ import { drawnPanelLeaf } from "./leaf-icon.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { pressesOf } from "./page-keys/touch-controls.js";
 import {            PanelEvents } from "./panel-events.js";
-
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
@@ -35,7 +38,7 @@ export const errorsWaiting = (get          , said                     = null) =>
     (error) => !error.seen && error !== said && !standsAtItsBox(get, error),
   );
 
-export function createMenu(panel       ) {
+export function createMenu() {
   // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
   // the row's end. A copy shortcut is one only where a copy can work
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
@@ -43,7 +46,7 @@ export function createMenu(panel       ) {
   const listed = (entry         , get          ) =>
     !entry.exit &&
     !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!get(panel.atom).copyRefused && canCopy()));
+    (!entry.copies || (!get(panelAtom).copyRefused && canCopy()));
 
   // A page control as a row: a copy shortcut copies; any other control carries its
   // value, its keys and whether pressing it opens a view over the menu. Its keys are
@@ -130,7 +133,7 @@ export function createMenu(panel       ) {
   // with no key, since no key runs it, and one news offers joins at the next opening.
   // Its head holds its own lines while it is drawn (`MenuStatus`, panel/menu-view.ts).
   const openingAtom = Atom.make((get) =>
-    panel.showing("menu", get) ? get(panel.atom).openingId : null,
+    panelShows("menu", get) ? get(panelAtom).openingId : null,
   );
   const seatsAtom = Atom.make((get) =>
     get(openingAtom) === null ? null : get.once(offeredAtom),
@@ -188,7 +191,7 @@ export function createMenu(panel       ) {
   // The menu: the On view's first tab, its state over its seated rows or what its search
   // finds; and each group's rows.
   function menu(get          ) {
-    const words = get(panel.atom).query.trim();
+    const words = get(panelAtom).query.trim();
     if (words) return found(words, get);
     const { summaryParts, adds, addsParts } = panelStatus(get);
     const now = new Map(get(offeredAtom).map((row) => [row.key, row]));
@@ -238,45 +241,43 @@ export function createMenu(panel       ) {
   };
   const acts = {
     PressedErrors: () => {
-      panel.open({ view: "errors", errors: readAtom(errorsAtom) });
+      openPanel({ view: "errors", errors: readAtom(errorsAtom) });
       getService(Errors).seeErrors();
     },
     PressedGroup: ({ name }) => {
       const group = GROUPS.find((candidate) => candidate.name === name);
-      if (group) panel.open({ view: "group", group });
+      if (group) openPanel({ view: "group", group });
     },
     PressedControl: ({ key, binding }) => {
-      if (key === "versions") return panel.open({ view: "versions" });
+      if (key === "versions") return openPanel({ view: "versions" });
       const entry = pageControls().find((candidate) => candidate.key === key);
-      if (entry) panel.putAwayThen(() => entry.press?.(panel.held.place, binding));
+      if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
     },
-    Copied: () => panel.putAwayThen(() => {}),
+    Copied: () => putAwayThen(() => {}),
     CopyRefused: () => {
-      panel.dispatch({ _tag: "RefuseCopy" });
-      panel.putAwayThen(inspect);
+      dispatchPanel({ _tag: "RefuseCopy" });
+      putAwayThen(inspect);
     },
     PressedFindCommands: ({ query }) =>
-      panel.putAwayThen(() =>
+      putAwayThen(() =>
         openCommandReference({
-          held: panel.held.place,
-          returnTo: drawnPanelLeaf() ?? panel.box.nodes?.host ?? null,
+          held: placeBefore(),
+          returnTo: drawnPanelLeaf() ?? panelNodes()?.host ?? null,
           query,
         }),
       ),
     // A version's row and its digit show it pinned; `l` opens the live latest revision
     // from an older one, as Open latest does; Compare and `v` compare with it.
-    PressedVersion: (version) =>
-      panel.putAwayThen(() => versionPicker.activate(version)),
-    PressedLatest: () => panel.putAwayThen(() => versionPicker.latest()),
-    PressedCompare: ({ version }) =>
-      panel.putAwayThen(() => versionPicker.compare(version)),
+    PressedVersion: (version) => putAwayThen(() => versionPicker.activate(version)),
+    PressedLatest: () => putAwayThen(() => versionPicker.latest()),
+    PressedCompare: ({ version }) => putAwayThen(() => versionPicker.compare(version)),
     // A dismissed error the list stands without from then on.
     PressedError: ({ id }) => {
       const press = readAtom(errorsAtom).find((error) => error.id === id)?.press;
-      if (press) panel.putAwayThen(() => pressReading(press).run());
+      if (press) putAwayThen(() => pressReading(press).run());
     },
     DismissedError: ({ id }) => {
-      panel.dispatch({ _tag: "ReplaceErrors", id });
+      dispatchPanel({ _tag: "ReplaceErrors", id });
       if (id === null) getService(Errors).dismissErrors();
       else getService(Errors).dismissError(id);
     },

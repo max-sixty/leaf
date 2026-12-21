@@ -8,17 +8,17 @@
      reader where the opening asks (`Opening.landing`).
    - Its head line's news and Resolve hold the view's height through what they change.
    - Its place is carried across a revision (`captureCurrentLocation`). */
+import { fieldEditor, panelNodes, shownView, threadView,                 } from "./panel-nodes.js";
+import {     closePanel, giveWayToThread, goBack, openPanel, viewArrival } from "./panel-nav.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { openWalkedRewrite } from "../records/thread/message-edit.js";
-import { openLayer } from "../dom/focus-layers.js";
 import { landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 
-
-
+import { dispatchPanel, hasFieldDraft, openingStands, panelAtom, panelNow, panelOpening, panelSearch, panelThread, panelTop, panelTrail, threadArrived } from "./panel-state.js";
 
 import { Atom } from "/vendor/effect-ui.js";
 
@@ -55,7 +55,7 @@ import {
   chooseThreadsInPanel,
   threadsInPanel, BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
 import {  lastChange, newestFirst, hasUnread } from "../state/thread/model.js";
-import { heightOf } from "./box-motion.js";
+import {  heightOf, boxMotion } from "./box-motion.js";
 import {
   threadByKey,
   threadOf,
@@ -75,7 +75,6 @@ const REPLY = ".lf-fp-reply-outlet";
 const MESSAGE = ".lf-msg[data-lf-message]";
 
 export function createPanelThread(
-  panel       ,
   {
     threadActions,
     registerChromeThreadPresentation,
@@ -112,13 +111,28 @@ export function createPanelThread(
   // it the view shows.
   let presentation                                                      = null;
 
+  // The visit to the thread the view stands for: whether its arrival has run (`arrive`),
+  // and where its reader lands the user as its card next draws (`drawn`), null for
+  // nowhere. A fresh opening is a fresh visit.
+  let visit                                                                       = {
+    opening: "",
+    arrived: false,
+    landing: null,
+  };
+  const visiting = () => {
+    const { opening } = panelNow();
+    if (visit.opening !== opening)
+      visit = { opening, arrived: false, landing: { at: "turn" } };
+    return visit;
+  };
+
 
 
   // The height the thread's view stands at, held through the change a press on its head
   // line makes (box-motion.js, `holdThread`).
-  const holdView = () => panel.motion()?.holdThread(heightOf(panel.openView()));
+  const holdView = () => boxMotion()?.holdThread(heightOf(threadView()));
   const viewContents = () => {
-    const view = panel.openView();
+    const view = threadView();
     if (!view) return null;
     const outlet = view.querySelector             (".lf-fp-messages");
     return outlet ? { view, outlet } : null;
@@ -142,12 +156,12 @@ export function createPanelThread(
   // is found among the open ones by its key: the record the thread draws from need not
   // be the list's.
   function resolveLanding(key        ) {
-    const route = panel.top();
-    const fromThreads = panel.trail().at(-2)?.view === "threads";
+    const route = panelTop();
+    const fromThreads = panelTrail().at(-2)?.view === "threads";
     const at = openThreads().findIndex((candidate) => candidate.key === key);
     const mayLand = retainUserIntent();
     return () => {
-      if (!mayLand() || panel.top() !== route) return false;
+      if (!mayLand() || panelTop() !== route) return false;
       const kept = openThreads();
       const next = fromThreads ? (kept[at] ?? kept[at - 1]) : null;
       // The next thread opens where every route to a thread opens it
@@ -157,7 +171,7 @@ export function createPanelThread(
         return threadActions
           .open(next.key, { part: "thread", intent: mayLand })
           .then(Boolean);
-      panel.back();
+      goBack();
       return true;
     };
   }
@@ -168,12 +182,11 @@ export function createPanelThread(
   // Next unread.
   function drawn(key        ) {
     const contents = viewContents();
-    const thread = panel.thread();
+    const thread = panelThread();
     if (!contents || !thread || thread.key !== key) return;
     const { view, outlet } = contents;
-    const opening = panel.opening();
-    const { landing } = opening;
-    opening.landing = null;
+    const { landing } = visiting();
+    visit.landing = null;
     if (landing?.at === "end") scrollToEnd(view);
     else if (landing?.at === "reading") showReading(view, landing.reading);
     else if (landing?.at === "news") {
@@ -209,11 +222,11 @@ export function createPanelThread(
   // first message the news showed (`setNewsLanding`), and the presses beside the notice
   // stay under the pointer (box-motion.ts, header).
   function showNews(id        ) {
-    const view = panel.openView();
+    const view = threadView();
     if (view) {
       holdView();
       const before = messagesIn(view).map(({ dataset }) => dataset.lfMessage ?? "");
-      panel.opening().landing = { at: "news", before: new Set(before) };
+      visiting().landing = { at: "news", before: new Set(before) };
     }
     showHeld(id);
   }
@@ -240,7 +253,7 @@ export function createPanelThread(
   // the page's primary reader; a seat drawing the same thread keeps what it holds back.
   // The view's arrival does this once it stands (panel.js, `arrival`).
   function showOpened() {
-    const id = presentation?.primary ? drawnThreadId(panel.openView()) : null;
+    const id = presentation?.primary ? drawnThreadId(threadView()) : null;
     if (id) showHeld(id, [PANEL]);
   }
 
@@ -255,22 +268,22 @@ export function createPanelThread(
   // view above it, and Escape from the reply returns to the view, as a card's reply
   // returns to the card.
   const openIn = (view         ) => {
-    const top = panel.top();
+    const top = panelTop();
     const thread = threadOf(top, readAtom(threadStateAtom));
     return thread && drawnThreadId(view) === thread.id ? thread : null;
   };
   const viewParts              = Object.freeze({
-    reply: (view) => (openIn(view) ? panel.input(REPLY) : null),
+    reply: (view) => (openIn(view) ? fieldEditor(REPLY) : null),
     resolution: (view) =>
       openIn(view)
-        ? (panel.box.nodes?.head.querySelector(
+        ? (panelNodes()?.head.querySelector(
             ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
           ) ?? null)
         : null,
     move: (view) =>
-      openIn(view) ? (panel.box.nodes?.head.querySelector(".lf-thread-move") ?? null) : null,
-    whole: (view) => (openIn(view) ? panel.openView() : null),
-    controls: (view) => (openIn(view) ? (panel.box.nodes?.head ?? null) : null),
+      openIn(view) ? (panelNodes()?.head.querySelector(".lf-thread-move") ?? null) : null,
+    whole: (view) => (openIn(view) ? threadView() : null),
+    controls: (view) => (openIn(view) ? (panelNodes()?.head ?? null) : null),
   });
   const declareView = (view                     ) =>
     view && declareThreadParts(view, viewParts);
@@ -283,14 +296,12 @@ export function createPanelThread(
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
   function mountView(view             ) {
-    const opening = panel.opening();
-    opening.drawn = true;
-    opening.markShown();
+    openingStands();
     declareView(view);
     const isThread = view.dataset.lfRoute === "thread";
     const stopFoot = isThread ? keepFoot(view) : null;
     const outlet = isThread ? view.querySelector(".lf-fp-messages") : null;
-    const stopFit = isThread ? panel.motion()?.observeThreadView(view, outlet) : null;
+    const stopFit = isThread ? boxMotion()?.observeThreadView(view, outlet) : null;
     return () => {
       stopFoot?.();
       stopFit?.();
@@ -320,7 +331,7 @@ export function createPanelThread(
       = {},
   ) {
     leavePageModes();
-    if (panel.top()) panel.close();
+    if (panelTop()) closePanel();
     return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
@@ -343,9 +354,9 @@ export function createPanelThread(
     const intent = retainUserIntent();
     const part = coarsePointer.matches ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
-      const at = panel.box.nodes?.host;
+      const at = panelNodes()?.host;
       if (!landed || !intent() || (at && renderedUnder(landed, at))) return;
-      if (panel.top()) panel.close();
+      if (panelTop()) closePanel();
     });
   }
 
@@ -361,20 +372,20 @@ export function createPanelThread(
   function showForSample({ thread }                            ) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
-    const shown = panel.thread()?.key;
-    const field = panel.box.nodes?.field;
+    const shown = panelThread()?.key;
+    const field = panelNodes()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
       ((field && currentLocationIn(readAtom, field)) ||
-        (!panel.search() && panel.hasFieldDraft()))
+        (!panelSearch() && hasFieldDraft()))
     )
       return Promise.resolve(false);
     if (wanted) return showThread(wanted.key, { focus: false });
     let opened                       = Promise.resolve(false);
     Atom.batch(() => {
-      panel.dispatch({ _tag: "SetQuery", query: "" });
-      panel.motion()?.refit();
-      opened = panel.open({ view: "threads" }, { reopen: true, focus: false });
+      dispatchPanel({ _tag: "SetQuery", query: "" });
+      boxMotion()?.refit();
+      opened = openPanel({ view: "threads" }, { reopen: true, focus: false });
     });
     return opened;
   }
@@ -437,10 +448,10 @@ export function createPanelThread(
   // (state/restore-state.js); this is not that.
   function captureCurrentLocation() {
     const at = focused(readAtom);
-    const top = panel.top();
-    const view = panel.openView();
+    const top = panelTop();
+    const view = threadView();
     if (!top?.thread || !view) return null;
-    const inView = [view, panel.box.nodes?.head].some(
+    const inView = [view, panelNodes()?.head].some(
       (part) => at && at !== document.body && renderedUnder(at, part),
     );
     // Where the user is in the thread, on its view, a message or its head line, whose
@@ -468,7 +479,7 @@ export function createPanelThread(
     if (!thread || !intent()) return false;
     const { reading, focus } = currentLocation;
     const returnFocus = () => {
-      const view = panel.openView();
+      const view = threadView();
       if (focus && view)
         intent.handoff(() =>
           focusByKey(
@@ -478,7 +489,7 @@ export function createPanelThread(
           ),
         );
     };
-    if (panel.top()?.thread === thread.key && panel.openView()) {
+    if (panelTop()?.thread === thread.key && threadView()) {
       returnFocus();
       return true;
     }
@@ -490,7 +501,7 @@ export function createPanelThread(
       scroll: false,
       intent,
     });
-    if (reading) panel.opening().landing = { at: "reading", reading };
+    if (reading) visiting().landing = { at: "reading", reading };
     const shown = Boolean(await opened);
     if (shown) returnFocus();
     return shown;
@@ -508,34 +519,26 @@ export function createPanelThread(
   // makes into the primary draws the thread here with no arrival, as a view the user
   // didn't open (`carry`).
   function arrive()                   {
-    const key = panel.top()?.thread;
+    const key = panelTop()?.thread;
     if (!key) return Promise.resolve(false);
     // The view standing as the thread arrives: its own, where a move Leaf made drew it
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
-    const standing = drawnThreadId(panel.shownView());
+    const standing = drawnThreadId(shownView());
     const drawn = threadOpening.drawn(readAtom);
     const again = standing !== null && standing === drawn?.id;
-    const before = panel.peek().under?.thread;
+    const before = panelNow().under?.thread;
     if (standing && !again && before && before !== key) dismissReply(before);
-    panel.arriveThread(key, { open: Boolean(panel.shownView()), again });
-    const opening = panel.opening();
-    const stands = () =>
-      panel.arrival(opening).then((stood) => {
+    threadArrived(key, { open: Boolean(shownView()), again });
+    const { arrived } = visiting();
+    visit.arrived = true;
+    if (!arrived && !drawn?.placed) leavePageModes();
+    if (arrived || panelOpening().drawn)
+      return viewArrival().then((stood) => {
         if (stood) showOpened();
         return stood;
       });
-    if (opening.arrived) return stands();
-    opening.arrived = true;
-    if (!drawn?.placed) leavePageModes();
-    if (opening.drawn) return stands();
-    const parent = panel.trail().at(-2);
-    if (parent && panel.shownView()?.dataset.lfRoute === parent.view) {
-      const place = panel.placeOf();
-      if (place) panel.places.set(parent, place);
-    }
-    if (panel.box.nodes) openLayer(panel.box.nodes.host);
-    return panel.transition(parent, showOpened);
+    return giveWayToThread(showOpened);
   }
   // A thread the panel's own act opens here, as a page comment's send starts one or a
   // live sample's host shows one: the opening records it in the primary, the view draws
@@ -549,15 +552,15 @@ export function createPanelThread(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
     threadOpening.record(key, "primary");
-    const route = panel.top();
+    const route = panelTop();
     if (!route?.thread || route.thread !== threadByKey(key, readAtom(threadStateAtom))?.key)
       return Promise.resolve(false);
     const arrived = arrive();
     if (!focus) return arrived;
     const intent = retainUserIntent();
     return arrived.then((stood) => {
-      const view = panel.shownView();
-      if (view && panel.top() === route && intent()) landSent(view);
+      const view = shownView();
+      if (view && panelTop() === route && intent()) landSent(view);
       return stood;
     });
   }
@@ -584,7 +587,7 @@ export function createPanelThread(
     // (`beside`).
     const unside = declareSide(
       (get, node) => {
-        const part = [panel.openView(), head, host.querySelector(REPLY)].find(
+        const part = [threadView(), head, host.querySelector(REPLY)].find(
           (at) => at && under(node, at),
         );
         const thread = part && openIn(part);
@@ -602,7 +605,7 @@ export function createPanelThread(
       // reader, and the message they were on, goes. The thread moves where the user
       // stands, which is no step of theirs (records/history.js).
       yielded: () => {
-        const top = panel.top();
+        const top = panelTop();
         if (!top?.thread) return null;
         const focus = currentLocationIn(readAtom, host);
         const message = focus
@@ -641,7 +644,7 @@ export function createPanelThread(
   // thread's controls as the view's card draws it, held news included (card.ts), and Show
   // on page where the page draws it, with what the press changes besides where it shows.
   function head(get          ) {
-    const thread = panel.thread(get);
+    const thread = panelThread(get);
     if (!thread) return null;
     const shown = get(panelDrawnAtom(thread.key));
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
@@ -654,7 +657,7 @@ export function createPanelThread(
         resolved: shown.resolved,
         news: shown.news,
         resolution: resolutionProps(shown),
-        unread: get(panel.atom).unreadSeat ? hasUnread(shown.source) : null,
+        unread: get(panelAtom).unreadSeat ? hasUnread(shown.source) : null,
       },
       onPage:
         thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
@@ -674,17 +677,17 @@ export function createPanelThread(
     PressedNextUnread: ({ thread }) => firstUnread(thread),
     PressedNews: ({ thread }) => showNews(thread),
     OfferedUnread: () =>
-      panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id }),
+      dispatchPanel({ _tag: "OfferUnread", opening: panelNow().opening }),
     // The user's turn lets go of the height a press held (box-motion.js,
     // `pressAt`), before the draw of the sent turn that the view's landing scrolls to.
     ReplySent: () => {
-      Object.assign(panel.opening(), { writing: false, landing: { at: "end" } });
-      panel.holdHeight(null);
+      visiting().landing = { at: "end" };
+      boxMotion()?.letGoHeight();
     },
     ReplyEditLast: ({ id }) =>
-      openWalkedRewrite(panel.openView()?.querySelector(messageWithId(id)) ?? null),
+      openWalkedRewrite(threadView()?.querySelector(messageWithId(id)) ?? null),
     PressedShowOnPage: () => {
-      const thread = panel.thread();
+      const thread = panelThread();
       if (!thread) return;
       const target = placedThread(readAtom, thread.id)?.messageTarget;
       if (target) void threadOpening.showElement(target, retainUserIntent());

@@ -5,7 +5,6 @@ import { inlineText } from "../lib/inline.js";
 import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
-import type { ThreadLanding } from "./thread.js";
 import type { RaisedError } from "../transport/errors.js";
 
 // The menu's groups, each a list of the page's controls declaring it, in the menu's place.
@@ -140,13 +139,6 @@ export const threadTitle = (key: string, state: ThreadState) => {
 export interface Opening {
   id: string;
   drawn: boolean;
-  // Whether a thread's arrival in the view has run (thread.js, `arrive`), and where its
-  // reader lands the user as its card next draws (`drawn`), null for nowhere.
-  arrived: boolean;
-  landing: ThreadLanding | null;
-  // Whether the caret in a rewrite, or in a reply the view's growth would move, holds the
-  // view's height (panel-state.js, `room`).
-  writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (thread.js, `mountView`), or once a newer opening replaces it
   // (panel-state.js, `opening`): what waits on the view to be drawn waits on
@@ -162,8 +154,5 @@ export function createOpening(id: string): Opening {
     markShown,
     id,
     drawn: false,
-    arrived: false,
-    landing: { at: "turn" },
-    writing: false,
   };
 }

@@ -5544,6 +5544,9 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     expect(page.locator(".lf-fp-head .lf-fp-title")).to_have_text("Annotations")
     expect(back).to_have_accessible_name("Back to Menu")
     expect(view.locator(".lf-fp-item", has_text="Draw mode")).to_be_visible()
+    # A group holds its own rows alone, with no rule and no command search under them.
+    expect(view.locator("hr")).to_have_count(0)
+    expect(view.locator(".lf-fp-item", has_text="Search commands")).to_have_count(0)
     back.click()
     panel_settled(page, view="menu")
     expect(annotations).to_be_visible()
@@ -5772,6 +5775,29 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
+
+
+def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
+    """The menu's search finds a version by its name or its note, says which it is, and
+    a press of it shows that version, as its row in Versions does."""
+    url = serve(LONG_PAGE)
+    stamp_page(
+        serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Reworded."), "tightened"
+    )
+    page = floating(browser, url)
+    expect(page.locator("#p0")).to_contain_text("Reworded.")
+    menu = panel_menu(page)
+    search = page.get_by_role("combobox", name="Search menu")
+    search.fill("tightened")
+    found = menu.locator(".lf-fp-item[data-lf-row^='version:']")
+    expect(found).to_have_count(1)
+    expect(found).to_contain_text("tightened")
+    expect(found).to_contain_text("Version")
+    expect(menu.get_by_text("No row, thread or version matches.")).to_have_count(0)
+    search.fill("v1")
+    expect(found).to_have_count(1)
+    found.click()
+    expect(page.locator("#p0")).to_contain_text("Paragraph 0.")
 
 
 @pytest.mark.parametrize("reduce_motion", [False, True])

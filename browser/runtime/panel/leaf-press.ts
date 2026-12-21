@@ -1,5 +1,7 @@
 /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
    carries, the view they point at, which a press opens, and what it says of itself. */
+import { openDoor, putPanelAway, setPanelRest } from "./panel-nav.js";
+import { hasFieldDraft, panelRow, restPanel } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -13,10 +15,9 @@ import { isNews } from "../state/thread/model.js";
 import { passing, type createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
-import type { Panel } from "./panel-nav.js";
 import { LEAF_PRESSES } from "./panel-routes.js";
 
-export function createLeaf(panel: Panel, field: ReturnType<typeof createField>) {
+export function createLeaf(field: ReturnType<typeof createField>) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the Leaf icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
@@ -30,7 +31,7 @@ export function createLeaf(panel: Panel, field: ReturnType<typeof createField>) 
     const { collection } = get(threadStateAtom);
     const news = collection.phase === "ready" ? collection.threads.filter(isNews) : [];
     const agent = get(agentAtom);
-    const hidden = panel.row(get).folded && panel.hasFieldDraft(get);
+    const hidden = panelRow(get).folded && hasFieldDraft(get);
     return {
       onUser: get(onUserCountAtom),
       news: news.length,
@@ -69,26 +70,26 @@ export function createLeaf(panel: Panel, field: ReturnType<typeof createField>) 
   // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
   // first, as it reads a thread before the keyboard rises (panel-view.js, `entered`).
   function press() {
-    const { anchored, folded, leafCloses } = panel.row();
+    const { anchored, folded, leafCloses } = panelRow();
     const door = opens();
     if (anchored) {
-      if (leafCloses) panel.setRest("mark");
-      else if (folded && unfolds(readAtom)) panel.setRest("row");
-      else panel.openDoor(door);
+      if (leafCloses) setPanelRest("mark");
+      else if (folded && unfolds(readAtom)) setPanelRest("row");
+      else openDoor(door);
     } else if (folded)
       Atom.batch(() => {
-        panel.registry.set(panel.restAtom, "row");
-        if (door === "user") panel.openDoor(door);
+        restPanel("row");
+        if (door === "user") openDoor(door);
       });
-    else if (leafCloses) panel.putAway();
-    else panel.openDoor(door);
+    else if (leafCloses) putPanelAway();
+    else openDoor(door);
   }
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
   // it, and stays away while a notice stands at the folded icon's side.
   function face(get: AtomRead) {
-    const { anchored, folded, leafCloses } = panel.row(get);
+    const { anchored, folded, leafCloses } = panelRow(get);
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
     const door = opens(get);

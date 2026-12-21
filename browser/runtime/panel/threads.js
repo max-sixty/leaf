@@ -1,8 +1,9 @@
 /* Compiled from threads.ts by build/typescript.mjs; edit that file. */ /* Threads and its drafts, as the floating panel lists them (threads-list.ts): the rows it
    draws, the rows it holds still while news arrives, behind a notice that says what
    joined, until a press releases them (`settle`), and what a press of a draft does. */
+import {  putAwayThen, toggleFoldGroup } from "./panel-nav.js";
+import {   panelAtom, panelNow, panelShows } from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
-
 
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -49,15 +50,14 @@ import {
 
 
 export function createThreads(
-  panel       ,
   resumeDraft                                                       ,
 ) {
   // The words Threads' search holds, and what of its list a hold lasts for: the opening,
   // its search and its fold.
-  const words = (get          ) => get(panel.atom).query.trim().toLowerCase();
+  const words = (get          ) => get(panelAtom).query.trim().toLowerCase();
   const settleKeyAtom = Atom.make((get) => {
-    const { openingId, searching, query, unfolded } = get(panel.atom);
-    return panel.showing("threads", get)
+    const { openingId, searching, query, unfolded } = get(panelAtom);
+    return panelShows("threads", get)
       ? [openingId, searching, query, unfolded.has("resolved")].join("\0")
       : null;
   });
@@ -295,9 +295,9 @@ export function createThreads(
   // written while nothing reads it would keep the written rows and stop following the
   // threads.
   const settle = (inResolved         ) => {
-    if (!panel.showing("threads")) return;
-    if (inResolved && !panel.peek().unfolded.has("resolved"))
-      panel.toggleFoldGroup("resolved");
+    if (!panelShows("threads")) return;
+    if (inResolved && !panelNow().unfolded.has("resolved"))
+      toggleFoldGroup("resolved");
     else documentRuntime.registry.set(baselineAtom, undefined);
   };
 
@@ -305,7 +305,7 @@ export function createThreads(
   // what it says, the rows it holds (`keys`), and whether every one of them joined
   // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
   function notice(get          ) {
-    if (!panel.showing("threads", get)) return null;
+    if (!panelShows("threads", get)) return null;
     const { joined } = threadsListing(get);
     const drafts = draftsListing(get).joined;
     const facts = [
@@ -353,7 +353,7 @@ export function createThreads(
         .flatMap(({ thread }) => get(rowAtom(thread.key)) ?? []);
     const open = inSection(false);
     const resolved = inSection(true);
-    const resolvedOpen = get(panel.atom).unfolded.has("resolved");
+    const resolvedOpen = get(panelAtom).unfolded.has("resolved");
     return {
       drafts: draftsListing(get).rows,
       open,
@@ -369,7 +369,7 @@ export function createThreads(
 
   const acts = {
     PressedDraft: ({ context }) =>
-      panel.putAwayThen(() => {
+      putAwayThen(() => {
         leavePageModes();
         void resumeDraft(context);
       }),

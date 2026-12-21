@@ -55,7 +55,9 @@ import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedThread } from "../served.mjs";
+import { settled } from "./keyboard-host.mjs";
+import { dispatchPanel } from "/runtime/panel/panel-state.js";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
@@ -650,4 +652,62 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   await setImmediate();
   assert.deepEqual(seenMarks, [1]);
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
+});
+
+// Threads holds back the rows news brings while it stands, and says so. A press of that
+// notice settles the list through the panel's own host (panel.js, `SettleThreads`), and
+// lands the user on the row it named, at one arrival after another.
+test("each press of Threads' notice, as threads keep arriving, settles the list and lands on the row it named", async (t) => {
+  const said = (id, seq) =>
+    servedThread([
+      {
+        id,
+        seq,
+        ts: `2026-12-02T12:0${seq}:00+00:00`,
+        author: "agent",
+        revision: 1,
+        kind: "comment",
+        text: `Words of ${id}`,
+        attention: true,
+        content_version: id,
+      },
+    ]);
+  const adopt = (...threads) =>
+    applicationState.adopt(
+      servedState({ browser: { views: { 1: { thread: { threads } } } } }),
+    );
+  applicationState.identify(1);
+  adopt(said("one", 1));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const view = mountChrome(panelRoot(floatingPanel()), container, Atom.make({}));
+  t.after(() => {
+    dispatchPanel({ _tag: "Close" });
+    view.close();
+    container.remove();
+    applicationState.adopt(servedState());
+  });
+  dispatchPanel({ _tag: "Open", route: { view: "threads" } });
+  await view.committed();
+  const notice = () => container.querySelector(".lf-fp-joined .lf-thread-news");
+  const row = (key) => container.querySelector(`[data-lf-walk-key="${key}"]`);
+  assert.ok(row("one"));
+
+  adopt(said("one", 1), said("two", 2));
+  await view.committed();
+  assert.equal(row("two"), null);
+  notice().focus();
+  await settled();
+  notice().click();
+  await settled();
+  assert.equal(notice(), null);
+  assert.equal(document.activeElement, row("two"));
+
+  adopt(said("one", 1), said("two", 2), said("three", 3));
+  await view.committed();
+  assert.equal(row("three"), null);
+  notice().click();
+  await settled();
+  assert.equal(notice(), null);
+  assert.equal(document.activeElement, row("three"));
 });

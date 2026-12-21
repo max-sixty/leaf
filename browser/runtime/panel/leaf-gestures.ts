@@ -5,7 +5,7 @@ import { drawnPanelLeaf } from "./leaf-icon.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { gestureAtom, type Moment } from "../transport/notifications.js";
-import type { createPanelState } from "./panel-state.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 
 // The Leaf icon answers the moments transport/notifications.js passes on (`gesture`) with a
 // motion each, once per moment, its length on the panel's sheet (`--lf-motion-leaf-nod`
@@ -116,12 +116,9 @@ export const clearedAtom = Atom.make((get): boolean => {
 });
 
 /** Plays each moment on the Leaf icon while the box `host` stands. */
-export function followGestures(
-  { registry }: Pick<ReturnType<typeof createPanelState>, "registry">,
-  host: HTMLElement,
-) {
+export function followGestures(host: HTMLElement) {
   let playing: Animation | null = null;
-  const stop = registry.subscribe(gestureAtom, ({ moment }) => {
+  const stop = documentRuntime.registry.subscribe(gestureAtom, ({ moment }) => {
     const mark = moment && drawnPanelLeaf()?.querySelector("svg");
     if (!mark) return;
     playing?.cancel();

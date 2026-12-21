@@ -9,14 +9,15 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, UiAtom, Component, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, UiAtom, Component, Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ActiveLeaf,
   FloatingPanelView,
-  landing,
+  shownAnew,
   PageMatchSteps,
   PanelFocus,
   PanelSearchField,
@@ -25,9 +26,8 @@ import {
   panelWalkModel,
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
-import { PanelActs } from "/runtime/panel/panel-events.js";
 import {
-  askPageSearch,
+  pageSearchAsks,
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
@@ -48,14 +48,9 @@ import {
 } from "./panel-fixtures.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
-// The panel's view as its host draws it, told nothing from outside it (panel.js,
-// `PanelActs`).
+// The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
-const PanelViewHere = (atom) =>
-  Component.provide(
-    FloatingPanelView(share(atom)),
-    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
-  );
+const PanelViewHere = (atom) => FloatingPanelView(share(atom), shownAnew(atom));
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = ({ stage = null, ...overrides } = {}) => ({
@@ -110,8 +105,10 @@ const pageField = {
 const scene = (props, steps) =>
   Effect.gen(function* () {
     const panel = share(Atom.make(props));
-    const s = yield* HtmlScene.make(FloatingPanelView(panel), landing(props));
+    const shown = shownAnew(panel.atom);
+    const s = yield* HtmlScene.make(FloatingPanelView(panel, shown), {});
     s.shared(panel, props);
+    s.shared(shown, documentRuntime.registry.get(shown.atom));
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (anchored-comment-box.js).
@@ -150,15 +147,21 @@ const scene = (props, steps) =>
 /** @template T @param {object} props @param {(s: any) => T} steps */
 const story = (props, steps) =>
   Effect.gen(function* () {
-    const panel = share(Atom.make(props));
-    const s = yield* Story.make(FloatingPanelView(panel), landing(props));
-    s.shared(panel, props);
+    const read = createStateAtom(props);
+    const panel = share(read.atom);
+    const shown = shownAnew(panel.atom);
+    const stop = documentRuntime.registry.mount(shown.atom);
+    const s = yield* Story.make(FloatingPanelView(panel, shown), {});
     const change = (f) => {
       props = f(props);
+      read.set(props);
       s.shared(panel, props);
-      s.props(() => landing(props));
+      s.shared(shown, documentRuntime.registry.get(shown.atom));
     };
-    return steps(s, change);
+    change((same) => same);
+    const done = steps(s, change);
+    stop();
+    return done;
   }).pipe(Effect.scoped, Effect.runSync);
 
 // The stops the list walk's steps sent so far land on (`LandOnStop`), each settled.
@@ -455,7 +458,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
       }),
     }),
   );
-  const root = mountChrome(PanelViewHere(initial), host, Atom.map(initial, landing), {
+  const root = mountChrome(PanelViewHere(initial), host, Atom.make({}), {
     onEmit: () => {},
   });
   try {
@@ -510,14 +513,9 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
       },
     }),
   );
-  const root = mountChrome(
-    PanelViewHere(props.atom),
-    host,
-    Atom.map(props.atom, landing),
-    {
-      onEmit: (event) => events.push(event),
-    },
-  );
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}), {
+    onEmit: (event) => events.push(event),
+  });
   try {
     const editor = host.querySelector(".lf-fp-editors .lf-fp-box leaf-text");
     assert.ok(editor);
@@ -683,7 +681,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       ),
     ),
     host,
-    Atom.map(props.atom, landing),
+    Atom.make({}),
     { onEmit: (event) => emitted.push(event._tag) },
   );
   try {
@@ -1222,11 +1220,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ),
     }),
   );
-  const root = mountChrome(
-    PanelViewHere(props.atom),
-    host,
-    Atom.map(props.atom, landing),
-  );
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
   try {
     const input = host.querySelector("input.lf-fp-search");
     const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
@@ -1290,11 +1284,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
 test("mountChrome preserves .lf-fp-editors and the field's editor across stage open and close", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps({ field: pageField, stage: null }));
-  const root = mountChrome(
-    PanelViewHere(props.atom),
-    host,
-    Atom.map(props.atom, landing),
-  );
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
   const editorIn = (seat) => seat?.querySelector(":scope > .lf-fp-box leaf-text");
   try {
     const seatBefore = host.querySelector(".lf-fp-editors");
@@ -1329,11 +1319,7 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
 test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
-  const root = mountChrome(
-    PanelViewHere(props.atom),
-    host,
-    Atom.map(props.atom, landing),
-  );
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
   const stages = [
     {
       openingKey: "c-menu",
@@ -1469,9 +1455,37 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   }
 });
 
+// The box measures its view and holds the height it stood at (box-motion.js, `heldHeight`),
+// which is state the view draws: nothing else writes it on the node.
+test("the open view stands at the height the box holds, and at what it fits once let go", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const stage = (room) => ({ ...threadsStage("1:", [["t-1", "First"]]), room });
+  const props = createStateAtom(baseProps({ stage: stage(null) }));
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
+  const view = () => host.querySelector(".lf-fp-view");
+  try {
+    await settled();
+    const drawn = view();
+    assert.equal(drawn.style.height, "");
+    props.set(baseProps({ stage: stage(240) }));
+    await settled();
+    assert.equal(view().style.height, "240px");
+    props.set(baseProps({ stage: stage(null) }));
+    await settled();
+    assert.equal(view().style.height, "");
+    // The same node throughout, so the reader's place in it stands.
+    assert.equal(view(), drawn);
+  } finally {
+    root.close();
+    props.dispose();
+    host.remove();
+  }
+});
+
 // The page's search asked for reaches the views hearing as it is asked, once: the view
 // it reaches lands the user in its field, and a view drawn again after it, as one drawn
-// again before the first heard it, lands no one (select-mode.js, `pageSearchAsked`).
+// again before the first heard it, lands no one (select-mode.js, `pageSearchAsks`).
 test("the page's search asked for lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1479,22 +1493,22 @@ test("the page's search asked for lands once, and a view drawn again lands no on
     baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
   );
   const view = PanelViewHere(props.atom);
-  let root = mountChrome(view, host, Atom.map(props.atom, landing));
+  let root = mountChrome(view, host, Atom.make({}));
   try {
     await settled();
     const search = () => host.querySelector("input.lf-fp-search");
-    askPageSearch();
+    pageSearchAsks.tell(null);
     await settled();
     assert.equal(document.activeElement, search());
     search()?.blur();
     root.close();
-    root = mountChrome(view, host, Atom.map(props.atom, landing));
+    root = mountChrome(view, host, Atom.make({}));
     await settled();
     assert.notEqual(document.activeElement, search());
     // Asked as one view goes and another draws, it reaches neither.
-    askPageSearch();
+    pageSearchAsks.tell(null);
     root.close();
-    root = mountChrome(view, host, Atom.map(props.atom, landing));
+    root = mountChrome(view, host, Atom.make({}));
     await settled();
     assert.notEqual(document.activeElement, search());
   } finally {
@@ -1527,22 +1541,19 @@ test("each press of Threads' notice settles the list through the panel's host an
   const props = createStateAtom(propsOf());
   const settles = [];
   const view = Component.provide(
-    FloatingPanelView(share(props.atom)),
-    Layer.mergeAll(
-      Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
-      SettleThreads.toLayer(
-        Effect.succeed(({ inResolved }) =>
-          Effect.sync(() => {
-            settles.push(inResolved);
-            listed = [...held, ...listed];
-            held = [];
-            props.set(propsOf());
-          }),
-        ),
+    PanelViewHere(props.atom),
+    SettleThreads.toLayer(
+      Effect.succeed(({ inResolved }) =>
+        Effect.sync(() => {
+          settles.push(inResolved);
+          listed = [...held, ...listed];
+          held = [];
+          props.set(propsOf());
+        }),
       ),
     ),
   );
-  const root = mountChrome(view, host, Atom.map(props.atom, landing));
+  const root = mountChrome(view, host, Atom.make({}));
   const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
   try {

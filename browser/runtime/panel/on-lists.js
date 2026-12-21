@@ -1,10 +1,20 @@
 /* Compiled from on-lists.ts by build/typescript.mjs; edit that file. */ /* The floating panel's On lists (`panel.js`), On Me and On <agent>: which cards On Me
    seats while it stands open, the plan, summary and items `on-list-view.ts` draws, the fit
    of a card that opens or folds, and the acts of both lists. */
-import { layoutPx } from "../lib/keeps.js";
+import { shownView } from "./panel-nodes.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import {
+  dispatchPanel,
+  panelAtom,
+  panelNow,
+  panelShows,
+  panelTop,
+  panelTrail,
+} from "./panel-state.js";
+import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js";
+import { boxMotion, heldHeight } from "./box-motion.js";
 
-
-
+import {            tellView } from "./panel-events.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
 import { PanelAct } from "./panel-events.js";
 
@@ -227,42 +237,40 @@ const walkedStop = (get           = readAtom) => {
   return walk?.kind === "on-list" ? walk.target : null;
 };
 
-export function createOnLists(
-  panel       ,
-  {
-    onListActions,
-    withdraw,
-    onMe,
-    commentOnTarget,
-    hasPrimaryReader,
-  }
+export function createOnLists({
+  onListActions,
+  withdraw,
+  onMe,
+  commentOnTarget,
+  hasPrimaryReader,
+}
 
 
 
 
 
 
-   ,
-) {
-  const tab = (get          ) => get(panel.atom).onListTab;
-  const unfolded = (get          ) => get(panel.atom).unfolded;
+ ) {
+  const tab = (get          ) => get(panelAtom).onListTab;
+  const unfolded = (get          ) => get(panelAtom).unfolded;
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
   // <agent>'s strongest workflow first, and Done newest first.
-  const panelLists = (get          ) => {
+  const listsAtom = Atom.make((get) => {
     const reading = get(onListsAtom);
-    if (reading.phase !== "ready")
-      return {
-        user: []                          ,
-        agent: []                           ,
-        done: []                       ,
-      };
-    return {
-      user: reading.on_user,
-      agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === tab(get)),
+    const ready = reading.phase === "ready";
+    const lists = {
+      user: ready ? reading.on_user : [],
+      agent: ready ? reading.on_agent : [],
+      done: ready ? reading.done.filter((item) => item.owner === tab(get)) : [],
     };
-  };
+    // Where each item stands, by its id: the first of the lists that holds it.
+    const standing = new Map                                                      ();
+    for (const list of ["done", "agent", "user"]         )
+      for (const item of lists[list]) standing.set(item.id, { item, list });
+    return { ...lists, standing };
+  });
+
 
   // A card opening or folding changes the view's height only by what the list makes
   // it: opened, by what the card lacks below the view's foot, and folded, by the room
@@ -271,37 +279,30 @@ export function createOnLists(
   // The draw that shows the card fits it, whether a press on its line or an own task's
   // word in a thread (`showTask`) opened it, and an opening that starts with none fits
   // nothing.
-  let fitted = { opening: "", item: null                  };
+  let fitted = { opening: "", item: null                 , seen: true };
   function fitOpened() {
-    const { opening: id, openItem } = panel.peek();
+    const { opening, openItem: item } = panelNow();
     const before = fitted;
-    if (openItem === before.item && id === before.opening) return;
-    fitted = { opening: id, item: openItem };
-    const view = panel.showing("on-list") ? panel.shownView() : null;
-    if (!view || (id !== before.opening && !openItem)) return;
+    if (item === before.item && opening === before.opening && before.seen) return;
+    fitted = { opening, item, seen: true };
+    const view = panelShows("on-list") ? shownView() : null;
+    if (!view || (opening !== before.opening && !item)) return;
     const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
-    if (panel.room() !== null) growRoom(view, card);
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
+    const change = before.seen && heldHeight() !== null ? roomFor(view, card) : 0;
+    if (change) {
+      // The draw that shows the view at its new height brings the card into sight.
+      fitted.seen = false;
+      boxMotion()?.growView(change);
+    } else if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
-  function growRoom(view             , card                ) {
+  function roomFor(view             , card                ) {
     const scale = elementMatrix(view).d;
     const foot =
       view.getBoundingClientRect().bottom -
       scale * Number.parseFloat(getComputedStyle(view).paddingBottom);
     const end = (card ?? view.lastElementChild)?.getBoundingClientRect().bottom;
-    const change =
-      (end === undefined
-        ? 0
-        : card
-          ? Math.max(0, end - foot)
-          : Math.min(0, end - foot)) / scale;
-    if (!change) return;
-    const height = Math.max(0, (panel.room() ?? 0) + change);
-    panel.motion()?.captureHeight();
-    panel.holdHeight(height);
-    // The next draw writes it too, and plays the box to it. It stands now for the scroll
-    // that brings the card into sight.
-    view.style.height = layoutPx(height);
+    if (end === undefined) return 0;
+    return (card ? Math.max(0, end - foot) : Math.min(0, end - foot)) / scale;
   }
 
   // One item's props for `onListView` (`panel/on-list-view.ts`): On Me's card standing open
@@ -323,7 +324,7 @@ export function createOnLists(
              = null,
   ) {
     const { says = null, leads = true, also = item.also } = card ?? {};
-    const opened = !card && get(panel.atom).openItem === item.id;
+    const opened = !card && get(panelAtom).openItem === item.id;
     const record = asksQuestion(item) ? item.record : null;
     const threads = item.thread || also.length ? get(threadStateAtom) : null;
     const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
@@ -534,82 +535,64 @@ export function createOnLists(
   // to another, as a thread about two decisions moves to the second once the first is
   // answered.
   function seated(
-    lists                               ,
+    { user, standing }       ,
     prev                  ,
   )                                        {
-    const all = [...lists.user, ...lists.agent, ...lists.done];
-    const kept = (prev?.items ?? []).flatMap(
-      ({ id }) => all.find((item) => item.id === id) ?? [],
-    );
+    const kept = (prev?.items ?? []).flatMap(({ id }) => standing.get(id)?.item ?? []);
     const carrying = new Map(prev?.carrying);
-    for (const { id: key, also } of lists.user) {
-      const elsewhere = [...carrying].flatMap(([other, ids]) =>
-        other === key ? [] : ids,
-      );
-      const joined = also.filter((id) => !elsewhere.includes(id));
-      carrying.set(key, [...new Set([...(carrying.get(key) ?? []), ...joined])]);
+    const carried = new Set([...carrying.values()].flat());
+    for (const { id: card, also } of user) {
+      const joined = also.filter((id) => !carried.has(id));
+      for (const id of joined) carried.add(id);
+      if (joined.length) carrying.set(card, [...(carrying.get(card) ?? []), ...joined]);
     }
-    const held = new Set([
-      ...kept.map(({ id }) => id),
-      ...(prev?.items ?? []).flatMap(({ id }) => carrying.get(id) ?? []),
-    ]);
-    return {
-      items: [...kept, ...lists.user.filter(({ id }) => !held.has(id))],
-      carrying,
-    };
+    const held = new Set(
+      (prev?.items ?? []).flatMap(({ id }) => [id, ...(carrying.get(id) ?? [])]),
+    );
+    return { items: [...kept, ...user.filter(({ id }) => !held.has(id))], carrying };
   }
   // The seats stand while On Me does, and under a view opened over it, which takes it as
   // it opens: On Me then seats afresh what still waits on the user, so going back to it
   // keeps those in their seats, one answered in that view included. Left for another
   // list, it seats afresh when it opens again.
   const seatsAtom = Atom.make((get)                   => {
-    const route = panel
-      .trail(get)
+    const route = panelTrail(get)
       .slice(-2)
       .findLast(({ view }) => view === "on-list");
     if (!route || tab(get) !== "user") return null;
-    const shown = panel.top(get) === route;
+    const shown = panelTop(get) === route;
     const self = Option.getOrNull(get.self                  ());
     const prev = self?.route === route ? self : null;
     if (prev && !shown && !prev.shown) return prev;
-    return { route, shown, ...seated(panelLists(get), shown ? prev : null) };
+    return { route, shown, ...seated(get(listsAtom), shown ? prev : null) };
   });
 
-  function onMeList(lists                               , get          ) {
-    const { items, carrying: nextCarrying } = get(seatsAtom) ?? seated(lists, null);
-    const seatedKeys = new Set(items.map((item) => item.id));
+  function onMeList(lists       , get          ) {
+    const { items, carrying } = get(seatsAtom) ?? seated(lists, null);
     const drawing = new Set        ();
-    const listOf = (item                 )              =>
-      lists.user.some((current) => current === item)
-        ? "user"
-        : lists.agent.some((current) => current === item)
-          ? "agent"
-          : "done";
+    const listOf = ({ id }                 ) => lists.standing.get(id)?.list ?? "done";
     const grouping = onMe.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
     // A record a card carries stays on that card, ended or not, and is not duplicated in
     // Done. Each group counts what still waits in it while answered cards keep their
     // seats, and only Done's items open as lines while Done is unfolded.
-    const held = new Set(items.flatMap((item) => nextCarrying.get(item.id) ?? []));
-    const finished = lists.done.filter(
-      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
-    );
-    const waitsOnUser = (item                 ) =>
-      lists.user.some((current) => current === item);
+    const held = new Set(items.flatMap(({ id }) => carrying.get(id) ?? []));
+    const shown = new Set([...items.map(({ id }) => id), ...held]);
+    const finished = lists.done.filter(({ id }) => !shown.has(id));
     const doneOpen = unfolded(get).has("done:user");
     const groups          = onMe
       .groupsWith(get, items, grouping, held)
       .map((group) => ({
         key: group.key,
         title: group.title,
-        count: group.items.filter(waitsOnUser).length,
+        count: group.items.filter((item) => listOf(item) === "user").length,
         folds: false,
         open: true,
         items: group.items.map((item) =>
           itemOf(get, item, listOf(item), drawing, {
             says,
             leads: group.leads.has(item),
-            also: nextCarrying.get(item.id),
+            also: carrying.get(item.id),
           }),
         ),
       }));
@@ -634,7 +617,7 @@ export function createOnLists(
   }
 
   // State groups include planned work so a long plan never hides what is running.
-  function agentList(lists                               , get          ) {
+  function agentList(lists       , get          ) {
     const { agent, done } = lists;
     const byState = workGroups(agent);
     // A summary says what the agent's list holds, so until the list has arrived the
@@ -708,7 +691,7 @@ export function createOnLists(
   // line and an item's name.
   function workSummary(
     byState                               ,
-    done                                       ,
+    done               ,
     get          ,
   ) {
     const agent = get(agentAtom);
@@ -741,12 +724,12 @@ export function createOnLists(
   }
 
   const listAtom = Atom.make((get) =>
-    (tab(get) === "agent" ? agentList : onMeList)(panelLists(get), get),
+    (tab(get) === "agent" ? agentList : onMeList)(get(listsAtom), get),
   );
   // The item standing open, where the list standing shows it.
   const openAtom = Atom.make((get) => {
-    const { openItem } = get(panel.atom);
-    if (!openItem || !panel.showing("on-list", get)) return null;
+    const { openItem } = get(panelAtom);
+    if (!openItem || !panelShows("on-list", get)) return null;
     const list = get(listAtom);
     const shown =
       list.kind === "list" &&
@@ -782,8 +765,8 @@ export function createOnLists(
   };
 
   function foldItem(key        ) {
-    panel.dispatch({ _tag: "ToggleOpenItem", key });
-    panel.tell(PanelAct.ItemFolded({ key }));
+    dispatchPanel({ _tag: "ToggleOpenItem", key });
+    tellView(PanelAct.ItemFolded({ key }));
   }
   // An own task's word in a message's head hands its task here
   // (records/thread/messages.js): On <agent> opens at the task's row with its card
@@ -794,41 +777,48 @@ export function createOnLists(
   // Summary to it, as its chooser would, and the chooser turns it back.
   function showTask(task        ) {
     Atom.batch(() => {
-      panel.registry.set(agentLayout, "list");
-      if (!panel.turn("agent")) panel.motion()?.refit();
-      if (!panel.showing("on-list")) panel.open({ view: "on-list" }, { focus: false });
-      panel.dispatch({ _tag: "SetOpenItem", key: task });
+      documentRuntime.registry.set(agentLayout, "list");
+      if (!turnList("agent")) boxMotion()?.refit();
+      if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
+      dispatchPanel({ _tag: "SetOpenItem", key: task });
     });
-    panel.tell(PanelAct.TaskShown({ key: task, press: pressLed() }));
+    tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
   }
 
   const arrive = (key        , then            ) => {
-    const route = panel.top();
+    const route = panelTop();
     void onListActions.open(key).then((arrived) => {
-      if (arrived && panel.top() === route) then();
+      if (arrived && panelTop() === route) then();
     });
   };
   const acts = {
     // A press on a line opens its card, or folds it; the view keeps its height where the
     // list allows (`fitOpened`).
-    ToggledItem: ({ key }) => panel.dispatch({ _tag: "ToggleOpenItem", key }),
+    ToggledItem: ({ key }) => dispatchPanel({ _tag: "ToggleOpenItem", key }),
     // A fold that takes the open card away closes it.
     ToggledGroup: ({ key }) => {
       const open = readAtom(openAtom);
-      panel.toggleFoldGroup(key);
+      toggleFoldGroup(key);
       if (open && !readAtom(openAtom))
-        panel.dispatch({ _tag: "SetOpenItem", key: null });
+        dispatchPanel({ _tag: "SetOpenItem", key: null });
     },
     SelectedArrangement: ({ value }) => {
       const mine = tab(readAtom) === "user";
       Atom.batch(() => {
         if (mine)
-          panel.registry.set(chosenGrouping, value                                    );
-        else panel.registry.set(agentLayout, value                                  );
-        if (value === "summary") panel.dispatch({ _tag: "SetOpenItem", key: null });
-        panel.dispatch({ _tag: "ShowFromTop" });
+          documentRuntime.registry.set(
+            chosenGrouping,
+            value                                    ,
+          );
+        else
+          documentRuntime.registry.set(
+            agentLayout,
+            value                                  ,
+          );
+        if (value === "summary") dispatchPanel({ _tag: "SetOpenItem", key: null });
+        dispatchPanel({ _tag: "ShowFromTop" });
       });
-      panel.motion()?.refit();
+      boxMotion()?.refit();
     },
     // Comment, on a decision the page asks: the panel gives way to the place, where the
     // comment box opens.
@@ -836,10 +826,10 @@ export function createOnLists(
       arrive(key, () => {
         const node = elementById(target);
         const at = node ? aimTargetAt(node) : null;
-        panel.close();
+        closePanel();
         if (at) commentOnTarget(at);
       }),
-    PressedShow: ({ key }) => arrive(key, panel.close),
+    PressedShow: ({ key }) => arrive(key, closePanel),
     PressedUndo: ({ key }) => {
       const record = readWork(readAtom).byId.get(key);
       const gesture = record ? answerGesture(record) : null;
@@ -856,7 +846,7 @@ export function createOnLists(
   return {
     list: listAtom,
     item: itemOf,
-    lists: panelLists,
+    lists: listsAtom,
     open: openAtom,
     arrangement,
     acts,
@@ -864,6 +854,6 @@ export function createOnLists(
     showTask,
     fitOpened,
     // On Me's seats follow the lists while the panel's box stands.
-    bind: () => panel.registry.mount(seatsAtom),
+    bind: () => documentRuntime.registry.mount(seatsAtom),
   };
 }

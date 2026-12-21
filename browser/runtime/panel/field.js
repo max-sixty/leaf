@@ -5,6 +5,13 @@
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
    `modeClose`), selection-quote pointer handoff, and the `pageComment` comment
    destination. */
+import { leavePageModes } from "../dom/page-modes.js";
+import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { currentLocationIn } from "../dom/focus.js";
+import { clearPanelRow } from "./panel-nav.js";
+import {  boxMotion, boxPointerAtom } from "./box-motion.js";
+import {                  retainUserIntent } from "../dom/user-intent.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../records/field-frame.js";
@@ -64,9 +71,8 @@ import {
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import {           } from "./panel-events.js";
-
-
+import {              PanelAct, tellView } from "./panel-events.js";
+import { dispatchPanel, hasFieldDraft, panelAtom, panelRow, panelSearch, panelThread, panelTop, standingDraft } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import {                   panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
@@ -240,7 +246,6 @@ const whereTo = (thread                              ) =>
 
 
 export function createField(
-  panel       ,
   {
     threadActions,
     resumeDraft,
@@ -265,8 +270,8 @@ export function createField(
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
   // that paint, and the Leaf icon's dot would be set and cleared in one task.
   function sayable(get           = readAtom) {
-    if (panel.row(get).folded) return [];
-    if (panel.hasFieldDraft(get) || panel.search(get) || panel.standingDraft(get) === null)
+    if (panelRow(get).folded) return [];
+    if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
       return [];
     return get(errorsAtom).filter(
       (error) =>
@@ -280,7 +285,7 @@ export function createField(
   // the response surface offers them (annotations/composing/surface.js,
   // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
   // Null while none stand.
-  const selectedWords = createStateAtom                      (null, { registry: panel.registry });
+  const selectedWords = createStateAtom                      (null, { registry: documentRuntime.registry });
 
 
   // The newest error the field can say, which it says where nothing newer claims it
@@ -404,7 +409,7 @@ export function createField(
         : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
-    if (get(panel.pointer.atom) === "out") return get(pageOfferAtom);
+    if (get(boxPointerAtom) === "out") return get(pageOfferAtom);
     let shown                    = get.once(pageOfferAtom);
     let open = false;
     const accept = (next                   ) => {
@@ -439,7 +444,7 @@ export function createField(
   // it as it presses its head line's Reopen (panel-view.ts, `PressedReopen`).
   const reopenPress = (get          )           => ({
     word: actionName(REOPEN_THREAD.action),
-    keys: panel.inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
+    keys: inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
     reopens: true,
   });
 
@@ -480,7 +485,7 @@ export function createField(
       keys: advertisesKeys(get),
       // While a search holds the field, no box takes the keys.
       writing:
-        !panel.search(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
+        !panelSearch(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
       error: error && {
         message: error.message,
         press:
@@ -532,7 +537,7 @@ export function createField(
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    if (reading.pips && !panel.inPanel(get)) return null;
+    if (reading.pips && !inPanel(get)) return null;
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = drawn.resolved
       ? settled
@@ -597,11 +602,11 @@ export function createField(
   // `panelDrawnAtom`), and null where the thread is gone. The two never stand together,
   // so one reading says what either does (panel-view.ts, `fieldBox`).
   const drawnAtom = Atom.make((get) => {
-    const thread = panel.thread(get);
+    const thread = panelThread(get);
     return thread && get(panelDrawnAtom(thread.key));
   });
   const reading = Atom.make((get) =>
-    fieldReading(panel.top(get)?.thread ?? null, get(drawnAtom), get),
+    fieldReading(panelTop(get)?.thread ?? null, get(drawnAtom), get),
   );
   // The error the field says, if it says one.
   const said = Atom.make((get) =>
@@ -609,12 +614,12 @@ export function createField(
   );
   function face(get          ) {
     const now = get(reading);
-    const key = panel.top(get)?.thread ?? null;
+    const key = panelTop(get)?.thread ?? null;
     const drawn = get(drawnAtom);
     const closed = modeSays(get) !== null;
     return {
       thread: key,
-      threadId: panel.thread(get)?.id ?? null,
+      threadId: panelThread(get)?.id ?? null,
       says: {
               label: key
                 ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
@@ -649,7 +654,7 @@ export function createField(
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
   function sendPage(raw        ) {
-    panel.motion()?.streamSend();
+    boxMotion()?.streamSend();
     const viewing = sectionsInView();
     let started                = null;
     const handle = sendMessage(
@@ -667,9 +672,9 @@ export function createField(
       // stands for the page again holding them, and the user who has done nothing since
       // in it (records/draft-delivery.js, `sendMessage`).
       () => {
-        const top = panel.top();
+        const top = panelTop();
         if (top && top.thread !== started) return;
-        panel.focusPageField();
+        focusPageField();
       },
     );
     if (!handle) return;
@@ -684,9 +689,10 @@ export function createField(
       return;
     }
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
-      if (!parkPageDraft(readCaret(panel.input(PAGE_BOX)))) return;
+      if (!parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) return;
       noticeDraftKept();
-      if (panel.box.nodes) letGo(panel.box.nodes.host);
+      const host = panelNodes()?.host;
+      if (host) letGo(host);
       return;
     }
     const saved = latestSavedPageDraft();
@@ -728,7 +734,7 @@ export function createField(
   // release.
   const pressedWords = pressRecords               ();
   const onPageField = (event       ) => {
-    const input = panel.input(PAGE_BOX);
+    const input = fieldEditor(PAGE_BOX);
     if (!input || !event.composedPath().includes(input)) return false;
     const target = event.target;
     return !(
@@ -737,7 +743,8 @@ export function createField(
   };
   // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
-  function bind({ host, field }            ) {
+  function bind({ host, field, editorSeat }            ) {
+    const unfollow = followReply(editorSeat);
     const off = new AbortController();
     const { signal } = off;
     // Holding the caret, the slot runs to the panel's edges and wears the ring there
@@ -777,19 +784,59 @@ export function createField(
     field.addEventListener("pointerup", releaseWords, { signal });
     field.addEventListener("beforeinput", readPassing, { signal, capture: true });
     field.addEventListener("input", pass, { signal, capture: true });
-    const input = () => panel.input(PAGE_BOX);
+    const input = () => fieldEditor(PAGE_BOX);
     const unhost = registerDraftHost(PAGE_DRAFT, {
       destination: () => ({
         where: input() ?? host,
         input,
-        open: panel.openPageField,
+        open: openPageField,
         present: () => pageBox.promise,
       }),
     });
     return () => {
       off.abort();
       unhost();
+      unfollow();
     };
+  }
+
+  // The user leaving a thread's reply for no view, whom the draw that takes the field's
+  // box away puts on the Leaf icon (panel.js, `after`), unless the act that left it goes on
+  // to the page's field.
+  let leftReply                    = null;
+  function followReply(editorSeat             ) {
+    let thread = panelTop()?.thread;
+    return documentRuntime.registry.subscribe(panelAtom, () => {
+      const was = thread;
+      thread = panelTop()?.thread;
+      if (
+        was &&
+        !thread &&
+        editorSeat.querySelector(".lf-fp-reply-outlet") &&
+        currentLocationIn(readAtom, editorSeat) &&
+        !panelSearch()
+      )
+        leftReply = retainUserIntent();
+    });
+  }
+  // The page's field is asked for; the view lands in it where the field stands for the
+  // page (panel-view.js, `PageFieldAsked`).
+  function focusPageField() {
+    leftReply = null;
+    tellView(PanelAct.PageFieldAsked());
+  }
+  // The field standing for the page again, with the caret left to an arrival that
+  // places it itself once the panel has committed (Resume writing, records/draft-resume.js,
+  // `resumeDraft`). A caret this panel moved in its own commit would land after the
+  // arrival's handoff, and read to it as the user going elsewhere.
+  function openPageField() {
+    leavePageModes();
+    clearPanelRow();
+    leftReply = null;
+  }
+  function writeOnPage() {
+    openPageField();
+    focusPageField();
   }
 
   // The page's comment box in this chrome, as `c`, `g C`, and Resume writing find it
@@ -797,9 +844,9 @@ export function createField(
   // press on it comments on (`offer`, `selectedWords`).
   const pageComment = Object.freeze({
     get box() {
-      return panel.input(PAGE_BOX);
+      return fieldEditor(PAGE_BOX);
     },
-    open: panel.writeOnPage,
+    open: writeOnPage,
     close: () => {},
     offer(passage                      ) {
       if (passage?.quote !== selectedWords.peek()?.quote) selectedWords.set(passage);
@@ -810,10 +857,10 @@ export function createField(
     PageEdited: ({ value }) => {
       saveDraft(PAGE_DRAFT, value);
       // An empty field folds the room a long draft took back (`expanded`).
-      if (!value) panel.dispatch({ _tag: "ClearFieldExpanded" });
+      if (!value) dispatchPanel({ _tag: "ClearFieldExpanded" });
     },
     PageSent: ({ raw }) => {
-      panel.dispatch({ _tag: "ClearFieldExpanded" });
+      dispatchPanel({ _tag: "ClearFieldExpanded" });
       sendPage(raw);
     },
     PressedSave: savePage,
@@ -828,5 +875,17 @@ export function createField(
       if (index >= 0) walk?.jump?.(index);
     },
   }                        ;
-  return { reading, said, face, acts, pageComment, mountPageBox, bind };
+  return {
+    reading,
+    said,
+    face,
+    acts,
+    pageComment,
+    mountPageBox,
+    bind,
+    // Whether the user still stands where leaving a reply for no view left them, and the
+    // draw that puts them on the Leaf icon.
+    leftReply: () => Boolean(leftReply?.() && !panelTop()?.thread && !panelSearch()),
+    replyGone: () => (leftReply = null),
+  };
 }

@@ -14,16 +14,16 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
-import { standingPanel } from "./panel-fixtures.mjs";
+import { restPanel } from "/runtime/panel/panel-state.js";
+import { standingBox, standingPanel } from "./panel-fixtures.mjs";
 
 applicationState.setPhase("ready");
 
 /** The page's field, unfolded, with nothing open above it. */
-async function pageField({ onMeLeads = false, pointer = "out" } = {}) {
-  const panel = await standingPanel();
-  panel.registry.set(panel.restAtom, "row");
-  panel.pointer.set(pointer);
-  return createField(panel, {
+async function pageField({ onMeLeads = false } = {}) {
+  await standingPanel();
+  restPanel("row");
+  return createField({
     threadActions: {},
     onMeLeads: () => onMeLeads,
     showThread: () => {},
@@ -77,8 +77,10 @@ test("the field offers a notice's press once its owner says the command runs", a
   }
 });
 
-test("inputs with a resting pointer do not rebuild the page reading when its offer is unchanged", async () => {
-  const field = await pageField({ pointer: "in" });
+test("inputs with a resting pointer do not rebuild the page reading when its offer is unchanged", async (t) => {
+  const { host } = await standingBox(t);
+  host.dispatchEvent(new window.PointerEvent("pointermove", { clientX: 200 }));
+  const field = await pageField();
   let builds = 0;
   const reading = Atom.make((get) => {
     builds += 1;

@@ -1,9 +1,10 @@
 /* Compiled from panel-nav.ts by build/typescript.mjs; edit that file. */ /* The floating panel's navigation: the acts that turn, open and put away its views over
-   the store's trail (panel-state.js), and what each does to the user standing there. The
+   the store's trail (panel-state.js), and what each does to the user standing there. It
+   keeps the place each list was left at, which only its own acts write. The
    view's events, the page's keys and doors, history and the thread views all act through
    these, so a view opens, holds the user's place in the list it opened over and hands
    them back the same way whichever of them asked. What happened outside the view that
-   lands the user in it goes to the view as a `PanelAct` (panel-view.js, `PanelActs`). */
+   lands the user in it goes to the view as a `PanelAct` (panel-events.js). */
 import { Atom } from "/vendor/effect-ui.js";
 import {                readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -14,17 +15,13 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { playMotion } from "../dom/motion.js";
 import { leavePageModes } from "../dom/page-modes.js";
-
-import { listenEvents } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
-
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { agentAtom } from "../state/semantic-state.js";
 
-import { contentTop,               } from "./box-motion.js";
+import { boxMotion, contentTop } from "./box-motion.js";
 import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
 import {
 
@@ -39,432 +36,374 @@ import {
 
 
 } from "./panel-routes.js";
+import {
+  dispatchPanel,
 
-import { PanelAct } from "./panel-events.js";
-
-
-
-// Whether the page's threads have arrived with its state, so a count is of all of them.
-
-export function createPanelNav(state            ) {
-  const { registry, box, opening, top, trail, inPanel, shownView } = state;
-  // The box's motion while the box stands (box-motion.js).
-  let moving                   = null;
-  const motion = () => moving;
-  // What happened outside the panel's view that lands the user in it (panel-view.js,
-  // `PanelAct`), told to each view hearing then (`acts`), and to none before it hears.
-  const hearers = new Set                         ();
-  const tell = (act          ) => {
-    for (const hear of hearers) hear(act);
-  };
-  const acts = listenEvents          ((hear) => {
-    hearers.add(hear);
-    return () => hearers.delete(hear);
-  });
-  const focusLeaf = () => {
-    const button = drawnPanelLeaf();
-    if (button) focusDestination(button, "return");
-  };
-  // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
-  // excluding Versions' horizontal Compare column).
-  const listRows = ()                => {
-    const view = shownView();
-    return view
-      ? [
-          ...view.querySelectorAll             (
-            "[data-lf-walk-key]:not([data-lf-walk-column])",
-          ),
-        ]
-      : [];
-  };
-  // What names a list's row: its item's key, or the route a menu row opens. A row that
-  // is one part of a keyed item, as an On line is, takes the item's.
-  const rowKey = (row             ) =>
-    row.dataset.lfKey ??
-    row.dataset.lfRow ??
-    row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
-    null;
-  // Where the user stands in the open list: the row focus is on, or on a
-  // control of, as an On line's Discuss is of its item, where that row stands in the
-  // list (`rowTop`), and how far the list is scrolled. Its way back (`back`) and
-  // history's record of the entry (`listShown`) both keep it.
-  const placeOf = ()                   => {
-    const view = shownView();
-    if (!view) return null;
-    const focusedNode = focused(readAtom);
-    // In a list's search, the row its combobox names, read from the field as a thread
-    // arriving over the list finds it (`arrive`).
-    const searchInput = box.nodes?.searchInput;
-    const at =
-      searchInput && focusedNode === searchInput
-        ? (searchInput.ariaActiveDescendantElement ?? focusedNode)
-        : focusedNode;
-    const row = at
-      ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
-        ? at
-        : listRows().find((node) =>
-            renderedUnder(at, node.closest("[data-lf-key]") ?? node),
-          )
-      : null;
-    return {
-      row: row ? rowKey(row) : null,
-      rowTop: row ? contentTop(row, view) : null,
-      scroll: view.scrollTop,
-    };
-  };
-  // ---------- the views ----------
-  // What each route the panel shows is, by its `view`, so the panel asks this table
-  // rather than a route's name, and a new view is one entry here. A route names its
-  // view and what that view shows. One that names a `thread` is that thread's view,
-  // which draws the thread's card and whose height follows its messages, as the
-  // header's "Opened" says (`holdThread`); every other view fits what
-  // the user chose it to show and holds that (`refit`, `holdRoom`).
-  // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
-  //   `quiet` where something in view already says it, so the heading names it to
-  //   assistive tech alone, as On's tabs do.
-  // - `row`: the menu leads to it by a row of the page's controls, which the panel then
-  //   opens itself, those rows leading the menu in this order.
-  // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
-  // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
-  const VIEWS             = Object.freeze({
-    menu: {
-      title: () => "Menu",
-      quiet: () => true,
-      launcher: true,
-    },
-    threads: {
-      title: () => "Threads",
-      quiet: () => true,
-    },
-    thread: {
-      title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
-    },
-    "on-list": {
-      title: (_route, get) => tabLabel(get(state.atom).onListTab, get(agentAtom)),
-      quiet: () => true,
-    },
-    versions: {
-      title: () => "Versions",
-      launcher: true,
-    },
-    errors: {
-      title: () => "Errors",
-      launcher: true,
-    },
-    group: {
-      title: (route) => route.group.label,
-      launcher: true,
-    },
-  });
-  const viewOf =                               (
-    route             ,
-  )                         => VIEWS[route.view];
-  const titleOf = (route            , get           = readAtom) =>
-    viewOf(route).title(route, get);
-  // ---------- navigation ----------
-  // Where the user stood in each list a view opened over (`placeOf`), which its way back
-  // returns them to (`back`).
-  const places = new WeakMap                       ();
-  // A list the panel opens, resolving with whether it stands once its arrival
-  // completes (`transition`); a thread's view opens as the reading puts the thread here
-  // (`arrive`).
-  function open(
-    route            ,
-    {
-      replace = false,
-      reopen = false,
-      focus = true,
-      entry = focus && !route.thread ? entering() : undefined,
-    }
+  panelAtom,
+  panelOpening,
+  panelRow,
+  panelShows,
+  panelThread,
+  panelTop,
+  panelTrail,
+  restPanel,
+  restSeated,
+} from "./panel-state.js";
+import { inPanel, panelNodes, shownView } from "./panel-nodes.js";
 
 
 
-
-      = {},
-  )                   {
-    const before = top();
-    if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
-      if (reopen) return arrival(opening());
-      // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
-      // the menu's door, as the menu's own close does.
-      if (viewOf(route).launcher) putAwayThen(() => {});
-      else putAway();
-      return Promise.resolve(false);
-    }
-    if (!viewOf(route).launcher) leavePageModes();
-    const place = before && placeOf();
-    const { next } = state.dispatch({
-      _tag: "Open",
-      route,
-      replace,
-      ...(entry ? { entry } : {}),
-    });
-    if (place && next.trail.at(-2) === before) places.set(before, place);
-    if (box.nodes) openLayer(box.nodes.host);
-    return transition(before);
-  }
-  // Asking to write is asking for the field, so a folded panel unfolds, and the field
-  // stands for the page again, with nothing open above it.
-  // How the act under way enters a list (panel-state.js, `PanelEntry`): led by a
-  // pointer's press or not, under a coarse pointer or not, from the thread the user
-  // stands in, on the page or in the panel.
-  function entering(back                        = null)                {
-    const stood = drawnThreadId(closestAcross(focused(readAtom), THREAD));
-    return {
-      press: pressLed(),
-      coarse: coarsePointer.matches,
-      stood: stood
-        ? (threadNamed(stood, readAtom(threadStateAtom))?.key ?? null)
-        : null,
-      back,
-    };
-  }
-  function clearRow() {
-    const before = top();
-    Atom.batch(() => {
-      registry.set(state.restAtom, "row");
-      state.dispatch({ _tag: "ClearRow" });
-    });
-    transition(before);
-  }
-  // Where the reader stood before stepping into the panel, which a row's command that acts
-  // on that place gets back (records/history.js, `readPlace`).
-  const held                                                 = { place: null };
-  // The user leaving a thread's reply for no view, whom the draw that takes the field's
-  // box away puts on the Leaf icon (panel.js, `after`).
-  const leavingReply                                = { intent: null };
-  // The page's field is asked for; the view lands in it where the field stands for the
-  // page (panel-view.js, `PageFieldAsked`).
-  function focusPageField() {
-    leavingReply.intent = null;
-    tell(PanelAct.PageFieldAsked());
-  }
-  // The field standing for the page again, with the caret left to an arrival that
-  // places it itself once the panel has committed (Resume writing, records/draft-resume.js,
-  // `resumeDraft`). A caret this panel moved in its own commit would land after the
-  // arrival's handoff, and read to it as the user going elsewhere.
-  function openPageField() {
-    leavePageModes();
-    clearRow();
-    leavingReply.intent = null;
-  }
-  function writeOnPage() {
-    openPageField();
-    focusPageField();
-  }
-  // The way back to `place`, the list's place history recorded for the entry a step
-  // Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the place the panel kept as the view
-  // opened over the list (`places`), which a reload forgets.
-  function back(place                   = null) {
-    const before = top();
-    const after = trail().at(-2);
-    const kept = place ?? (after && places.get(after)) ?? null;
-    // The thread the way back leaves, whose row it returns to where the user stood on
-    // none.
-    const left = state.thread();
-    state.dispatch({
-      _tag: "Back",
-      entry: {
-        ...entering({
-          row: kept?.row ?? null,
-          left: before ? panelRouteKey(before) : null,
-          rowTop: kept?.rowTop ?? null,
-          scroll: kept?.scroll ?? null,
-        }),
-        stood: left?.key ?? null,
-      },
-    });
-    return transition(before);
-  }
-  // A press that puts the view away, the Leaf icon's or a door's, takes a user standing in
-  // it back to the page, as Escape does (the `floating panel` rung), rather than
-  // leaving focus on nothing as the view goes. One standing anywhere else stays there.
-  function putAway() {
-    const inside = Boolean(box.nodes && currentLocationIn(readAtom, box.nodes.opened));
-    if (inside) letGo();
-    close();
-  }
-  function close() {
-    const before = top();
-    Atom.batch(() => {
-      state.dispatch({ _tag: "Close" });
-      if (isPanelAnchored() && !state.row().response) state.anchoredRest.set("mark");
-    });
-    transition(before);
-  }
-  // A row's press puts away the view it stands in, the menu or a list it leads to, and
-  // the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
-  // before its command runs, so the pressed row going takes no one's focus to the body:
-  // a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
-  // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
-  // places the user elsewhere still does. The hand-back comes before the state changes,
-  // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
-  // After it, Effect UI commits once per microtask and `box-motion.ts` reports
-  // the closed row rect while `!getTop()`, so the command runs against the cleared page
-  // immediately and the panel commits once at the final state.
-  function putAwayThen(run               ) {
-    if (inPanel()) focusLeaf();
-    close();
-    run();
-  }
-  // ---------- reactive commit lifecycle ----------
-  function setRest(rest            ) {
-    const before = top();
-    // Folding takes away whatever the user was on in the panel but the Leaf icon, so it
-    // keeps them on the Leaf icon it folds to; from the page they stay where they are.
-    const inside = inPanel();
-    Atom.batch(() => {
-      registry.set(state.restAtom, rest);
-      state.dispatch({ _tag: "SetRest", rest });
-      transition(before);
-    });
-    if (inside) focusLeaf();
-  }
-  // ---------- motion: CSS container transitions and the Leaf icon's gestures ----------
-  // The box's motion stands with the box (`bind`, box-motion.js), and moves
-  // nothing while no box does.
-  // A thread's view arriving, or a view arriving in a thread's place, plays the box's
-  // height once it has arrived, a send's included where the send starts the thread, so
-  // the draws between play none.
-  let arriving = 0;
-  const playHeight = () => {
-    if (!arriving) moving?.playPendingHeight();
-  };
-  // A view's arrival completes once the view stands (`Opening.shown`), unless a newer
-  // opening has replaced it first, which wins. It resolves with whether the view stood.
-  // Whatever waits on a view the panel shows waits on the one arrival that shows it; a
-  // list takes its room as the draw that shows it commits (panel.js, `afterCommit`).
-  const arrival = (at         ) => at.shown.then(() => opening() === at);
-  // The act that left `before` standing no more: the view going away goes in the paint
-  // that draws the one arriving, whose words fade in as the card transitions to its new
-  // height. `stood` is what else the act shows in the view that arrived.
-  function transition(before                        , stood = () => {}) {
-    const after = top();
-    if ((before && panelRouteKey(before)) === (after && panelRouteKey(after)))
-      return Promise.resolve(false);
-    moving?.captureHeight();
-    // Where no view arrives, nothing waits on the draw.
-    if (!after) return Promise.resolve(false);
-    const deferred = Boolean(before?.thread || after.thread);
-    if (deferred) arriving += 1;
-    return arrival(opening()).then((stands) => {
-      if (stands) stood();
-      const view = stands ? shownView() : null;
-      if (view && moving && !moving.isSending())
-        playMotion(view, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: moving.fadeMs(),
-          easing: "linear",
-        });
-      if (deferred) {
-        arriving -= 1;
-        if (stands && !arriving) moving?.playPendingHeight({ includeSend: true });
-      }
-      return stands;
-    });
-  }
-  function toggleFoldGroup(key        ) {
-    moving?.refit();
-    state.dispatch({ _tag: "ToggleFoldGroup", key });
-  }
-  // ---------- the head and the controls: the view's name, and its presses ----------
-  // Threads' own search, which its search button and `/` in Threads open: a fresh
-  // search the first time, and the one standing, words kept, after that. The view lands
-  // the user in its field as it draws the search open (panel-view.js,
-  // `onPropsChange`).
-  function findThreads() {
-    if (state.dispatch({ _tag: "OpenThreadsSearch" }).changed) moving?.refit();
-  }
-  function closeThreadSearch() {
-    moving?.refit();
-    state.dispatch({ _tag: "CloseThreadsSearch" });
-    const view = shownView();
-    if (!view) throw new Error("Closing thread search requires its mounted view");
-    focusDestination(view, "return");
-  }
-
-  // The On list named `tab` turned to where On stands on the other, saying whether it
-  // turned; its view is then drawn afresh, from its top (`viewKey`).
-  function turn(tab           , entry                ) {
-    const { changed } = state.dispatch({
-      _tag: "SelectOnListTab",
-      tab,
-      ...(entry ? { entry } : {}),
-    });
-    if (changed) moving?.refit();
-    return changed;
-  }
-  // A tab keeps the user on it, as turning between the lists always has, so the press
-  // that stands Threads in the list's place leaves focus on the Threads tab. The menu and
-  // Threads are views of their own, so turning to or from either stands the other view in
-  // its place.
-  function turnTo(tab            , entry                ) {
-    const listed = tab === "user" || tab === "agent";
-    Atom.batch(() => {
-      if (listed) turn(tab, entry);
-      else state.dispatch({ _tag: "SetQuery", query: "" });
-      if (!listed || !state.showing("on-list"))
-        open(
-          { view: listed ? "on-list" : tab },
-          { replace: true, focus: false, entry },
-        );
-    });
-  }
-  // A door to one of the panel's views, as the Leaf icon opens the one its marks point at
-  // and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
-  // search words standing, turns On to the list it names, or puts the view away where it
-  // already stands, so the press that opened it closes it.
-  function openDoor(door           ) {
-    Atom.batch(() => {
-      state.dispatch({ _tag: "SetQuery", query: "" });
-      if (door !== "user" && door !== "agent") {
-        if (door === "threads") moving?.refit();
-        open({ view: door });
-      } else if (!turn(door, entering()) || !state.showing("on-list"))
-        open({ view: "on-list" });
-    });
-  }
-  // A list's search cleared, its field kept.
-  function clearQuery() {
-    moving?.refit();
-    state.dispatch({ _tag: "SetQuery", query: "" });
-    const input = box.nodes?.searchInput;
-    if (input && focused(readAtom) !== input) focusDestination(input, "return");
-  }
+export const focusLeaf = () => {
+  const button = drawnPanelLeaf();
+  if (button) focusDestination(button, "return");
+};
+// The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
+// excluding Versions' horizontal Compare column).
+const listRows = ()                => {
+  const view = shownView();
+  return view
+    ? [
+        ...view.querySelectorAll             (
+          "[data-lf-walk-key]:not([data-lf-walk-column])",
+        ),
+      ]
+    : [];
+};
+// What names a list's row: its item's key, or the route a menu row opens. A row that
+// is one part of a keyed item, as an On line is, takes the item's.
+const rowKey = (row             ) =>
+  row.dataset.lfKey ??
+  row.dataset.lfRow ??
+  row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
+  null;
+// Where the user stands in the open list: the row focus is on, or on a
+// control of, as an On line's Discuss is of its item, where that row stands in the
+// list (`rowTop`), and how far the list is scrolled. Its way back (`back`) and
+// history's record of the entry (`listShown`) both keep it.
+export const listPlace = ()                   => {
+  const view = shownView();
+  if (!view) return null;
+  const focusedNode = focused(readAtom);
+  // In a list's search, the row its combobox names, read from the field as a thread
+  // arriving over the list finds it (`arrive`).
+  const searchInput = panelNodes()?.searchInput;
+  const at =
+    searchInput && focusedNode === searchInput
+      ? (searchInput.ariaActiveDescendantElement ?? focusedNode)
+      : focusedNode;
+  const row = at
+    ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
+      ? at
+      : listRows().find((node) =>
+          renderedUnder(at, node.closest("[data-lf-key]") ?? node),
+        )
+    : null;
   return {
-    ...state,
-    motion,
-    stand: (motion                  ) => (moving = motion),
-    acts,
-    tell,
-    held,
-    leavingReply,
-    focusLeaf,
-    placeOf,
-    viewOf,
-    titleOf,
-    places,
-    open,
-    entering,
-    clearRow,
-    focusPageField,
-    writeOnPage,
-    openPageField,
+    row: row ? rowKey(row) : null,
+    rowTop: row ? contentTop(row, view) : null,
+    scroll: view.scrollTop,
+  };
+};
+// ---------- the views ----------
+// What each route the panel shows is, by its `view`, so the panel asks this table
+// rather than a route's name, and a new view is one entry here. A route names its
+// view and what that view shows. One that names a `thread` is that thread's view,
+// which draws the thread's card and whose height follows its messages, as the
+// header's "Opened" says (`holdThread`); every other view fits what
+// the user chose it to show and holds that (`refit`, `holdRoom`).
+// - `title`: its name, over it, on the way back to it and in the Escape that closes it;
+//   `quiet` where something in view already says it, so the heading names it to
+//   assistive tech alone, as On's tabs do.
+// - `row`: the menu leads to it by a row of the page's controls, which the panel then
+//   opens itself, those rows leading the menu in this order.
+// Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
+// live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
+const VIEWS             = Object.freeze({
+  menu: {
+    title: () => "Menu",
+    quiet: () => true,
+    launcher: true,
+  },
+  threads: {
+    title: () => "Threads",
+    quiet: () => true,
+  },
+  thread: {
+    title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
+  },
+  "on-list": {
+    title: (_route, get) => tabLabel(get(panelAtom).onListTab, get(agentAtom)),
+    quiet: () => true,
+  },
+  versions: {
+    title: () => "Versions",
+    launcher: true,
+  },
+  errors: {
+    title: () => "Errors",
+    launcher: true,
+  },
+  group: {
+    title: (route) => route.group.label,
+    launcher: true,
+  },
+});
+const viewOf =                               (
+  route             ,
+)                         => VIEWS[route.view];
+export const viewTitle = (route            , get           = readAtom) =>
+  viewOf(route).title(route, get);
+export const viewIsQuiet = (route            ) => Boolean(viewOf(route).quiet?.(route));
+// ---------- navigation ----------
+// Where the user stood in each list a view opened over (`placeOf`), which its way back
+// returns them to (`goBack`).
+const places = new WeakMap                       ();
+const raisePanel = () => {
+  const host = panelNodes()?.host;
+  if (host) openLayer(host);
+};
+// A list the panel opens, resolving with whether it stands once its arrival
+// completes (`transition`); a thread's view opens as the reading puts the thread here
+// (`arrive`).
+export function openPanel(
+  route            ,
+  {
+    replace = false,
+    reopen = false,
+    focus = true,
+    entry = focus && !route.thread ? entering() : undefined,
+  }
+
+
+
+
+    = {},
+)                   {
+  const before = panelTop();
+  if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
+    if (reopen) return viewArrival();
+    // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
+    // the menu's door, as the menu's own close does.
+    if (viewOf(route).launcher) putAwayThen(() => {});
+    else putPanelAway();
+    return Promise.resolve(false);
+  }
+  if (!viewOf(route).launcher) leavePageModes();
+  const place = before && listPlace();
+  const { next } = dispatchPanel({
+    _tag: "Open",
+    route,
+    replace,
+    ...(entry ? { entry } : {}),
+  });
+  if (place && next.trail.at(-2) === before) places.set(before, place);
+  raisePanel();
+  return transition(before);
+}
+/** The view gives way to the thread the reading put in it (panel-state.js,
+ *  `threadArrived`), keeping the user's place in the list it arrives over; `stood` runs
+ *  once the thread's view stands. */
+export function giveWayToThread(stood            ) {
+  const parent = panelTrail().at(-2);
+  const place =
+    parent && shownView()?.dataset.lfRoute === parent.view ? listPlace() : null;
+  if (parent && place) places.set(parent, place);
+  raisePanel();
+  return transition(parent, stood);
+}
+// How the act under way enters a list (panel-state.js, `PanelEntry`): led by a
+// pointer's press or not, under a coarse pointer or not, from the thread the user
+// stands in, on the page or in the panel.
+function entering(back                        = null)                {
+  const stood = drawnThreadId(closestAcross(focused(readAtom), THREAD));
+  return {
+    press: pressLed(),
+    coarse: coarsePointer.matches,
+    stood: stood ? (threadNamed(stood, readAtom(threadStateAtom))?.key ?? null) : null,
     back,
-    putAway,
-    close,
-    putAwayThen,
-    setRest,
-    playHeight,
-    arrival,
-    transition,
-    toggleFoldGroup,
-    findThreads,
-    closeThreadSearch,
-    clearQuery,
-    turn,
-    turnTo,
-    openDoor,
   };
 }
-/** The panel as each of its parts reads it and acts on it: where it stands
- *  (panel-state.js) and its navigation. */
+export function clearPanelRow() {
+  const before = panelTop();
+  Atom.batch(() => {
+    restPanel("row");
+    dispatchPanel({ _tag: "ClearRow" });
+  });
+  transition(before);
+}
+// The way back to `place`, the list's place history recorded for the entry a step
+// Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the place the panel kept as the view
+// opened over the list (`places`), which a reload forgets.
+export function goBack(place                   = null) {
+  const before = panelTop();
+  const after = panelTrail().at(-2);
+  const kept = place ?? (after && places.get(after)) ?? null;
+  // The thread the way back leaves, whose row it returns to where the user stood on
+  // none.
+  const left = panelThread();
+  dispatchPanel({
+    _tag: "Back",
+    entry: {
+      ...entering({
+        row: kept?.row ?? null,
+        left: before ? panelRouteKey(before) : null,
+        rowTop: kept?.rowTop ?? null,
+        scroll: kept?.scroll ?? null,
+      }),
+      stood: left?.key ?? null,
+    },
+  });
+  return transition(before);
+}
+// A press that puts the view away, the Leaf icon's or a door's, takes a user standing in
+// it back to the page, as Escape does (the `floating panel` rung), rather than
+// leaving focus on nothing as the view goes. One standing anywhere else stays there.
+export function putPanelAway() {
+  const opened = panelNodes()?.opened;
+  if (opened && currentLocationIn(readAtom, opened)) letGo();
+  closePanel();
+}
+export function closePanel() {
+  const before = panelTop();
+  Atom.batch(() => {
+    dispatchPanel({ _tag: "Close" });
+    if (isPanelAnchored() && !panelRow().response) restSeated("mark");
+  });
+  transition(before);
+}
+// A row's press puts away the view it stands in, the menu or a list it leads to, and
+// the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
+// before its command runs, so the pressed row going takes no one's focus to the body:
+// a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
+// `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
+// places the user elsewhere still does. The hand-back comes before the state changes,
+// since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
+// After it, Effect UI commits once per microtask and `box-motion.ts` reports
+// the closed row rect while no view stands, so the command runs against the cleared page
+// immediately and the panel commits once at the final state.
+export function putAwayThen(run               ) {
+  if (inPanel()) focusLeaf();
+  closePanel();
+  run();
+}
+// ---------- reactive commit lifecycle ----------
+export function setPanelRest(rest            ) {
+  const before = panelTop();
+  // Folding takes away whatever the user was on in the panel but the Leaf icon, so it
+  // keeps them on the Leaf icon it folds to; from the page they stay where they are.
+  const inside = inPanel();
+  Atom.batch(() => {
+    restPanel(rest);
+    dispatchPanel({ _tag: "SetRest", rest });
+    transition(before);
+  });
+  if (inside) focusLeaf();
+}
+// ---------- motion: CSS container transitions and the Leaf icon's gestures ----------
+// The box's motion stands with the box (`bind`, box-motion.js), and moves
+// nothing while no box does.
+// A thread's view arriving, or a view arriving in a thread's place, plays the box's
+// height once it has arrived, a send's included where the send starts the thread, so
+// the draws between play none.
+let arriving = 0;
+export const playHeight = () => {
+  if (!arriving) boxMotion()?.playPendingHeight();
+};
+// A view's arrival completes once the view stands (`Opening.shown`), unless a newer
+// opening has replaced it first, which wins. It resolves with whether the view stood.
+// Whatever waits on a view the panel shows waits on the one arrival that shows it; a
+// list takes its room as the draw that shows it commits (panel.js, `afterCommit`).
+const arrival = (at                   ) => at.shown.then(() => panelOpening() === at);
+export const viewArrival = () => arrival(panelOpening());
+// The act that left `before` standing no more: the view going away goes in the paint
+// that draws the one arriving, whose words fade in as the card transitions to its new
+// height. `stood` is what else the act shows in the view that arrived.
+function transition(before                        , stood = () => {}) {
+  const after = panelTop();
+  if ((before && panelRouteKey(before)) === (after && panelRouteKey(after)))
+    return Promise.resolve(false);
+  boxMotion()?.captureHeight();
+  // Where no view arrives, nothing waits on the draw.
+  if (!after) return Promise.resolve(false);
+  const deferred = Boolean(before?.thread || after.thread);
+  if (deferred) arriving += 1;
+  return arrival(panelOpening()).then((stands) => {
+    if (stands) stood();
+    const view = stands ? shownView() : null;
+    if (view) boxMotion()?.fadeIn(view);
+    if (deferred) {
+      arriving -= 1;
+      if (stands && !arriving) boxMotion()?.playPendingHeight({ includeSend: true });
+    }
+    return stands;
+  });
+}
+export function toggleFoldGroup(key        ) {
+  boxMotion()?.refit();
+  dispatchPanel({ _tag: "ToggleFoldGroup", key });
+}
+// ---------- the head and the controls: the view's name, and its presses ----------
+// Threads' own search, which its search button and `/` in Threads open: a fresh
+// search the first time, and the one standing, words kept, after that. The view lands
+// the user in its field as it draws the search open (panel-view.js,
+// `shownAnew`).
+export function findThreads() {
+  if (dispatchPanel({ _tag: "OpenThreadsSearch" }).changed) boxMotion()?.refit();
+}
+export function closeThreadSearch() {
+  boxMotion()?.refit();
+  dispatchPanel({ _tag: "CloseThreadsSearch" });
+  const view = shownView();
+  if (!view) throw new Error("Closing thread search requires its mounted view");
+  focusDestination(view, "return");
+}
+
+// The On list named `tab` turned to where On stands on the other, saying whether it
+// turned; its view is then drawn afresh, from its top (`viewKey`).
+export function turnList(tab           , entry                ) {
+  const { changed } = dispatchPanel({
+    _tag: "SelectOnListTab",
+    tab,
+    ...(entry ? { entry } : {}),
+  });
+  if (changed) boxMotion()?.refit();
+  return changed;
+}
+// A tab keeps the user on it, as turning between the lists always has, so the press
+// that stands Threads in the list's place leaves focus on the Threads tab. The menu and
+// Threads are views of their own, so turning to or from either stands the other view in
+// its place.
+export function turnPanelTab(tab            , { enters = false } = {}) {
+  const entry = enters ? entering() : undefined;
+  const listed = tab === "user" || tab === "agent";
+  Atom.batch(() => {
+    if (listed) turnList(tab, entry);
+    else dispatchPanel({ _tag: "SetQuery", query: "" });
+    if (!listed || !panelShows("on-list"))
+      openPanel(
+        { view: listed ? "on-list" : tab },
+        { replace: true, focus: false, entry },
+      );
+  });
+}
+// A door to one of the panel's views, as the Leaf icon opens the one its marks point at
+// and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
+// search words standing, turns On to the list it names, or puts the view away where it
+// already stands, so the press that opened it closes it.
+export function openDoor(door           ) {
+  Atom.batch(() => {
+    dispatchPanel({ _tag: "SetQuery", query: "" });
+    if (door !== "user" && door !== "agent") {
+      if (door === "threads") boxMotion()?.refit();
+      openPanel({ view: door });
+    } else if (!turnList(door, entering()) || !panelShows("on-list"))
+      openPanel({ view: "on-list" });
+  });
+}
+// A list's search cleared, its field kept.
+export function clearPanelQuery() {
+  boxMotion()?.refit();
+  dispatchPanel({ _tag: "SetQuery", query: "" });
+  const input = panelNodes()?.searchInput;
+  if (input && focused(readAtom) !== input) focusDestination(input, "return");
+}

@@ -28,7 +28,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, listenEvents } from "../../lib/effect-helpers.js";
+import { contents, eventChannel } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
 import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
@@ -214,14 +214,7 @@ export const pageSearchOpen = (get          ) => pickerShows(get) === "search";
 // floating panel's view hears to take its field afresh, its words cleared, and land the
 // user in it once the page's name and prompt are drawn, so a reader hearing the focus
 // event learns which search opened (panel/panel-view.js, `SearchAsked`).
-const searchAsks = new Set                       ();
-export const pageSearchAsked = listenEvents      ((ask) => {
-  searchAsks.add(ask);
-  return () => searchAsks.delete(ask);
-});
-export const askPageSearch = () => {
-  for (const ask of searchAsks) ask(null);
-};
+export const pageSearchAsks = eventChannel      ();
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -819,7 +812,7 @@ export function createSelectMode({
   function setPageSearch(on         ) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     if (on) {
-      askPageSearch();
+      pageSearchAsks.tell(null);
       publishSearch();
       getService(Notifications).announce("Search the page.");
     } else {

@@ -12,10 +12,11 @@ import { standingPanel } from "./panel-fixtures.mjs";
 /** The On lists with On standing on `tab`, reading the page's own state. */
 async function listsOver(/** @type {"user" | "agent"} */ tab) {
   const { createOnLists } = await import("/runtime/panel/on-lists.js");
-  const panel = await standingPanel();
-  panel.dispatch({ _tag: "Open", route: { view: "on-list" } });
-  panel.dispatch({ _tag: "SelectOnListTab", tab });
-  const onLists = createOnLists(panel, {
+  const { dispatchPanel } = await import("/runtime/panel/panel-state.js");
+  await standingPanel();
+  dispatchPanel({ _tag: "Open", route: { view: "on-list" } });
+  dispatchPanel({ _tag: "SelectOnListTab", tab });
+  const onLists = createOnLists({
     onMe: {
       groupingWith: () => "type",
       arrivesAtWith: () => null,
@@ -23,7 +24,7 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
     },
     hasPrimaryReader: () => false,
   });
-  return { panel, onLists };
+  return { onLists };
 }
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
@@ -141,23 +142,24 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const { panel, onLists } = await listsOver("agent");
-  panel.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
+  const { dispatchPanel, panelNow } = await import("/runtime/panel/panel-state.js");
+  const { onLists } = await listsOver("agent");
+  dispatchPanel({ _tag: "ToggleFoldGroup", key: "done:agent" });
   const fold = () =>
     onLists.acts.ToggledGroup({ _tag: "ToggledGroup", key: "done:agent" });
   try {
     // Open a Running item, then fold Done: the Running item stays open.
-    panel.dispatch({ _tag: "SetOpenItem", key: "run-1" });
+    dispatchPanel({ _tag: "SetOpenItem", key: "run-1" });
     fold();
-    assert.equal(panel.peek().unfolded.has("done:agent"), false);
-    assert.equal(panel.peek().openItem, "run-1");
+    assert.equal(panelNow().unfolded.has("done:agent"), false);
+    assert.equal(panelNow().openItem, "run-1");
 
     // Unfold Done, open a Done item, then fold Done: the Done item clears.
     fold();
-    panel.dispatch({ _tag: "SetOpenItem", key: "done-1" });
+    dispatchPanel({ _tag: "SetOpenItem", key: "done-1" });
     fold();
-    assert.equal(panel.peek().unfolded.has("done:agent"), false);
-    assert.equal(panel.peek().openItem, null);
+    assert.equal(panelNow().unfolded.has("done:agent"), false);
+    assert.equal(panelNow().openItem, null);
   } finally {
     applicationState.adopt(servedState());
   }

@@ -46,6 +46,21 @@ export const listenEvents =      (
     }),
   );
 
+/** Events told outside Effect: `tell` hands one to whatever is hearing `heard` then, and
+ *  to nothing that starts hearing later. */
+export function eventChannel       () {
+  const hearers = new Set                        ();
+  return {
+    tell: (event       ) => {
+      for (const hear of hearers) hear(event);
+    },
+    heard: listenEvents       ((hear) => {
+      hearers.add(hear);
+      return () => hearers.delete(hear);
+    }),
+  };
+}
+
 /** Holds what `register` registers, such as a reader of the document's events, for as
  *  long as the scope stands, and withdraws it through what `register` returns as the
  *  scope closes. */

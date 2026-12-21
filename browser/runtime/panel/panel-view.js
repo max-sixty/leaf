@@ -57,6 +57,8 @@ import {
   Stream,
   Subscription,
   UiSchema,
+  Atom,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 
 import { coarsePointer } from "../base/pointer.js";
@@ -104,17 +106,18 @@ import {
   LATEST_VERSION_COMMAND,
   LEAF,
   VERSIONS_COMPARE_COMMAND,
+
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
 import {
-  pageSearchAsked,
+  pageSearchAsks,
   PressPicker,
   SearchPage,
   SearchSteps,
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { PanelAct, PanelActs, PanelEvents, TabId } from "./panel-events.js";
+import { PanelAct, PanelEvents, TabId, viewActs } from "./panel-events.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
@@ -264,10 +267,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   ToggledFind: {},
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
-  // Something outside the view happened that lands the user in it (`PanelActs`).
+  // Something outside the view happened that lands the user in it (`viewActs`).
   Acted: { act: PanelAct },
   // The page's search asked for, standing already or not (select-mode.js,
-  // `pageSearchAsked`), which takes the field afresh.
+  // `pageSearchAsks`), which takes the field afresh.
   SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
@@ -278,8 +281,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 
 
 const emit = (event             ) => FloatingPanelMessage.Emit({ event });
-
-// Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -340,7 +341,7 @@ export const PanelFocus = Mount.makeStream(
                     at: at
                       ? {
                           row: at.dataset.lfWalkKey ?? null,
-                          tab: (tab ?? null)                ,
+                          tab: (tab ?? null)                     ,
                           view: at.classList.contains("lf-fp-view"),
                           notice: at.closest(".lf-fp-joined") !== null,
                           rtl: at.matches(":dir(rtl)"),
@@ -1325,9 +1326,6 @@ const threadStop = (stage                 , key        )                => {
 };
 
 // The view hears the acts while it stands.
-const HearSearchAsks = Subscription.make("FloatingPanel.searchAsks", [], () =>
-  Stream.map(pageSearchAsked, () => FloatingPanelMessage.SearchAsked()),
-);
 // The page search's field emptied as the search is asked for again.
 const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
   Effect.gen(function* () {
@@ -1337,11 +1335,10 @@ const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
     return Component.noop;
   }),
 );
-const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
-  Stream.unwrap(
-    Effect.map(PanelActs, ({ acts }) =>
-      Stream.map(acts, (act) => FloatingPanelMessage.Acted({ act })),
-    ),
+const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
+  Stream.merge(
+    Stream.map(viewActs, (act) => FloatingPanelMessage.Acted({ act })),
+    Stream.map(pageSearchAsks.heard, () => FloatingPanelMessage.SearchAsked()),
   ),
 );
 
@@ -1534,7 +1531,7 @@ const threadsSearching = ({ controls }                    ) =>
   controls?.aux?.kind === "find" ? controls.aux.pressed : null;
 const currentTab = ({ controls }                    ) =>
   controls?.tabs.find((tab) => tab.current)?.id ?? null;
-const revealTab = (tab       ) =>
+const revealTab = (tab            ) =>
   HtmlCommand.scrollIntoView(TabRef.at(tab), noop, { block: "nearest" });
 
 export const ActiveLeaf = Mount.make(
@@ -1644,42 +1641,56 @@ export function panelLeafView     (
   });
 }
 
-export const landing = (props                    ) => ({
-  entry: props.stage?.entry ?? null,
-  searching: threadsSearching(props),
-  tab: currentTab(props),
-});
+// What a draw shows the user anew, which lands them as it commits: a list they entered
+// (`entered`), Threads' search opening where Threads stood (`Found`), or On turned to
+// another tab, whose name comes into sight where the strip overflows
+// (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
+// tell what is new.
+
+
+
+
+
+
+export const shownAnew = (panel                               ) =>
+  UiAtom.share(
+    Atom.make((get)            => {
+      const props = get(panel);
+      const entry = props.stage?.entry ?? null;
+      const searching = threadsSearching(props);
+      const tab = currentTab(props);
+      const last = Option.getOrNull(get.self           ());
+      if (
+        last?.searching === searching &&
+        last.tab === tab &&
+        Equal.equals(last.entry, entry)
+      )
+        return last;
+      const lands =
+        entry && !Equal.equals(entry, last?.entry)
+          ? FloatingPanelMessage.Entered()
+          : searching && last?.searching === false
+            ? FloatingPanelMessage.Found()
+            : tab !== null && tab !== last?.tab
+              ? FloatingPanelMessage.ShownTab({ tab })
+              : undefined;
+      return { entry, searching, tab, lands };
+    }),
+    { name: "FloatingPanel.shown" },
+  );
 export const FloatingPanelView = (
   panel                                                            ,
+  shown                              ,
 ) =>
   Html.component({
     name: "FloatingPanelView",
-    props: Schema.Struct({
-      entry: Schema.NullOr(
-        Schema.Struct({
-          at: Schema.String,
-          press: Schema.Boolean,
-          coarse: Schema.Boolean,
-          stood: Schema.NullOr(Schema.String),
-          back: Schema.NullOr(
-            Schema.Struct({
-              row: Schema.NullOr(Schema.String),
-              left: Schema.NullOr(Schema.String),
-              rowTop: Schema.NullOr(Schema.Number),
-              scroll: Schema.NullOr(Schema.Number),
-            }),
-          ),
-        }),
-      ),
-
-      searching: Schema.NullOr(Schema.Boolean),
-      tab: Schema.NullOr(TabId),
-    }),
+    props: Schema.Struct({}),
     model: FloatingPanelModel,
     message: FloatingPanelMessage,
     events: PanelEvents,
     reads: {
       panel,
+      shown: { provider: shown, onChange: ({ lands }) => lands },
       // The keys that run the panel's own commands now, which it names to assistive
       // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
       panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
@@ -1688,21 +1699,7 @@ export const FloatingPanelView = (
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
-    subscriptions: () => [HearActs, HearSearchAsks],
-    // A list the user entered lands them as the draw that shows it commits (`entered`),
-    // Threads' search opening where Threads stood lands them in its field (`Found`), and
-    // a changed list tab reveals itself inside `.lf-fp-filters` when the strip overflows
-    // (`HtmlCommand.focus` never scrolls, `effect-root.ts`).
-    onPropsChange: (props, previous) => {
-      if (props.entry && !Equal.equals(props.entry, previous.entry))
-        return FloatingPanelMessage.Entered();
-      if (props.searching && previous.searching === false)
-        return FloatingPanelMessage.Found();
-      const { tab } = props;
-      return tab !== null && tab !== previous.tab
-        ? FloatingPanelMessage.ShownTab({ tab })
-        : undefined;
-    },
+    subscriptions: () => [HearOutside],
     update: {
       // What happened outside the view lands the user where it says (`PanelAct`).
       Acted: ($, { act }) => {
@@ -1742,7 +1739,7 @@ export const FloatingPanelView = (
       },
       // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
       // search, `/` or its press opens, stands once the panel's answer to the press draws
-      // it, and the view lands in its field as that draw commits (`onPropsChange`);
+      // it, and the view lands in its field as that draw commits (`shownAnew`);
       // closing it hands the user to the list (panel.js, `closeThreadSearch`).
       Found: ($) =>
         $.reads.panel.searchMode

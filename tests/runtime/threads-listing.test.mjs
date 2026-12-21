@@ -6,6 +6,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { dispatchPanel } from "/runtime/panel/panel-state.js";
 import { createThreads } from "/runtime/panel/threads.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -24,11 +25,10 @@ const comment = (/** @type {string} */ id) => ({
   content_version: id,
 });
 
-/** Threads' view of the list, as the panel reads it, searching for `query`. */
-async function threadsView(/** @type {string} */ query) {
-  const panel = await standingPanel();
-  panel.dispatch({ _tag: "SetQuery", query });
-  const threads = createThreads(panel, () => {});
+/** Threads' list, as the panel reads it. */
+async function threadsView() {
+  await standingPanel();
+  const threads = createThreads(() => {});
   const view = Atom.make((get) => threads.list(get));
   let latest;
   let heard = () => {};
@@ -72,8 +72,7 @@ test("Threads names and orders what it lists by the page as a script redraws it"
   drafts.forEach((context, at) =>
     saveDraft(context, "Unsent words", { anchor: { element: `s${at + 1}` } }),
   );
-  const listing = await threadsView("");
-  const search = await threadsView("renamed");
+  const listing = await threadsView();
   const drafted = () =>
     listing.read().drafts.map(({ context, about }) => [context, about]);
   try {
@@ -81,25 +80,30 @@ test("Threads names and orders what it lists by the page as a script redraws it"
       [drafts[0], "§ section · First"],
       [drafts[1], "§ section · Second"],
     ]);
-    assert.deepEqual(search.read().open, []);
 
     // Rename the second section's heading, and move the first section after it.
-    const redrawn = Promise.all([listing.changed(), search.changed()]);
-    document.querySelector("#s2 h2").textContent = "Renamed";
-    document.querySelector("main").append(document.getElementById("s1"));
-    await redrawn;
-
+    const renames = async (words) => {
+      const redrawn = listing.changed();
+      document.querySelector("#s2 h2").textContent = words;
+      document.querySelector("main").append(document.getElementById("s1"));
+      await redrawn;
+    };
+    await renames("Renamed");
     assert.deepEqual(drafted(), [
       [drafts[1], "§ section · Renamed"],
       [drafts[0], "§ section · First"],
     ]);
+
+    // Its search follows the page's names too.
+    dispatchPanel({ _tag: "SetQuery", query: "reworded" });
+    assert.deepEqual(listing.read().open, []);
+    await renames("Reworded");
     assert.deepEqual(
-      search.read().open.map(({ key }) => key),
+      listing.read().open.map(({ key }) => key),
       ["on-s2"],
     );
   } finally {
     listing.stop();
-    search.stop();
     drafts.forEach(clearDraft);
     applicationState.adopt(servedState());
     document.body.replaceChildren();

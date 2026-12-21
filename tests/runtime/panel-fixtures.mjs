@@ -1,53 +1,54 @@
 /* What the floating panel's lists read, as its view's tests hand it: Versions' reading
    (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
 import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 /** The box that reads the open thread. */
 const primaryAtom = Atom.make(null);
 
-/** The panel's state and navigation (panel-nav.js) with no box drawn, over `drawn`, the
- *  thread its reading draws in the panel, or none. */
+/** The panel (panel-state.js) with nothing open, no box drawn, and `drawn` the thread its
+ *  reading draws in the panel, or none. */
 export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) {
-  const { createPanelNav } = await import("/runtime/panel/panel-nav.js");
-  const { createPanelState } = await import("/runtime/panel/panel-state.js");
-  const state = createPanelState({
+  const { dispatchPanel, readThreadsFrom } =
+    await import("/runtime/panel/panel-state.js");
+  readThreadsFrom({
     drawn: () => drawn,
     handedOn: () => null,
     primaryOwner: (get) => get(primaryAtom),
     leave: () => {},
   });
-  return createPanelNav(state);
+  dispatchPanel({ _tag: "Close" });
+  dispatchPanel({ _tag: "SelectOnListTab", tab: "user" });
+  dispatchPanel({ _tag: "SetQuery", query: "" });
 }
 
-/** `panel`'s box standing around the view `view` (box-motion.js), until the test ends. */
+/** The panel's box standing around the view `view` (box-motion.js), until the test ends:
+ *  its host, and its motion. */
 export async function standingBox(
   /** @type {any} */ t,
-  panel,
-  /** @type {Element} */ view,
+  /** @type {Element} */ view = document.createElement("div"),
 ) {
-  const { standBox } = await import("/runtime/panel/box-motion.js");
+  const { boxMotion, standBox } = await import("/runtime/panel/box-motion.js");
+  const { standNodes } = await import("/runtime/panel/panel-nodes.js");
   const part = () => document.createElement("div");
-  const [host, card, stage, field, editorSeat] = [
-    part(),
-    part(),
-    part(),
-    part(),
-    part(),
-  ];
+  const [host, card, stage] = [part(), part(), part()];
+  const [field, editorSeat] = [part(), part()];
   view.classList.add("lf-fp-view");
   stage.append(view);
   card.append(stage, field);
   host.append(card);
   document.body.append(host);
-  panel.box.nodes = { host, card, stage, field, editorSeat, restBox: host };
-  panel.registry.set(primaryAtom, host);
-  const box = standBox(panel, panel.box.nodes);
+  const nodes = { host, card, stage, field, editorSeat, restBox: host };
+  const unstand = standNodes(nodes);
+  documentRuntime.registry.set(primaryAtom, host);
+  const release = standBox(nodes);
   t.after(() => {
-    box.release();
-    panel.registry.set(primaryAtom, null);
+    release();
+    documentRuntime.registry.set(primaryAtom, null);
+    unstand();
     host.remove();
   });
-  return box;
+  return { host, motion: boxMotion() };
 }
 
 /** Versions over `rows`, each named by its version, offering `offered` to compare with. */

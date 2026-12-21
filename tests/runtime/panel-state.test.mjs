@@ -3,12 +3,25 @@
    identity, and the thread the reading puts over the panel's lists. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import { heldHeight } from "/runtime/panel/box-motion.js";
+import { closePanel, goBack, openPanel } from "/runtime/panel/panel-nav.js";
+import { panelNodes } from "/runtime/panel/panel-nodes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
+  dispatchPanel,
+  openingStands,
+  panelAtom,
+  panelNow,
+  panelShows,
+  panelTop,
+  panelTrail,
+  readThreadsFrom,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
@@ -512,37 +525,96 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   }
 });
 
-// Effect rebuilds a derived atom once a batch ends, so an act inside one reads the
-// panel's state from its store (`createPanelState`, `now`).
-test("an act inside a batch reads the view it has just opened, and none it has closed", async () => {
-  const panel = await standingPanel();
-  panel.registry.get(panel.atom);
-  Atom.batch(() => {
-    panel.dispatch({ _tag: "Open", route: { view: "menu" } });
-    assert.equal(panel.top()?.view, "menu");
-    assert.equal(panel.showing("menu"), true);
-    panel.dispatch({ _tag: "Close" });
-    assert.equal(panel.top(), undefined);
+// Effect rebuilds a derived atom once a batch ends, but an atom's direct readers read its
+// write at once, so an act inside a batch reads what the acts before it left
+// (`createPanelStore`).
+test("an act inside a batch, however deep, reads the view the last one left", async () => {
+  await standingPanel();
+  const heard = [];
+  const stop = documentRuntime.registry.subscribe(panelAtom, () =>
+    heard.push(panelTop()?.view ?? null),
+  );
+  try {
+    Atom.batch(() => {
+      openPanel({ view: "menu" }, { focus: false });
+      assert.equal(panelTop()?.view, "menu");
+      Atom.batch(() => {
+        openPanel({ view: "versions" }, { focus: false });
+        assert.equal(panelShows("versions"), true);
+        assert.equal(panelTrail().length, 2);
+        goBack();
+        assert.equal(panelShows("menu"), true);
+      });
+      dispatchPanel({ _tag: "SetQuery", query: "words" });
+      assert.equal(panelNow().query, "words");
+      closePanel();
+      assert.equal(panelTop(), undefined);
+      openPanel({ view: "threads" }, { focus: false });
+      assert.equal(panelShows("threads"), true);
+    });
+    // One change, to where the last act left it.
+    assert.deepEqual(heard, ["threads"]);
+  } finally {
+    stop();
+    await standingPanel();
+  }
+});
+
+test("a door that takes the view from a thread, inside a batch, lets go of it once and reads its own view", async (t) => {
+  const thread = drawnAt("t");
+  const drawn = createStateAtom(thread);
+  // The reading two atoms from the change, as the page's is (destination.js).
+  const drawnAtom = Atom.make((get) => get(drawn.atom));
+  const left = [];
+  await standingPanel();
+  await standingBox(t);
+  readThreadsFrom({
+    drawn: (get) => get(drawnAtom),
+    handedOn: () => null,
+    primaryOwner: (get) => panelNodes(get)?.host ?? null,
+    leave: (key) => {
+      left.push(key);
+      drawn.set(null);
+    },
   });
+  t.after(() => standingPanel());
+  const stop = documentRuntime.registry.subscribe(panelAtom, () => {});
+  t.after(stop);
+  assert.equal(panelTop()?.thread, "t");
+  Atom.batch(() => {
+    dispatchPanel({ _tag: "SetQuery", query: "" });
+    Atom.batch(() => {
+      openPanel({ view: "threads" }, { focus: false });
+      assert.deepEqual(panelTop(), { view: "threads" });
+    });
+    assert.equal(panelTop()?.thread, undefined);
+    closePanel();
+    assert.equal(panelTop(), undefined);
+  });
+  assert.deepEqual(left, ["t"]);
+  assert.equal(panelTop(), undefined);
+  // The thread drawn anew is a thread the view shows again.
+  drawn.set(drawnAt("t"));
+  assert.equal(panelTop()?.thread, "t");
 });
 
 test("a list holds the height it fits as it is drawn, and a refit holds the height it fits next", async (t) => {
-  const panel = await standingPanel();
+  await standingPanel();
   const view = document.createElement("div");
   let fits = 240;
-  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, panel.room() ?? fits);
-  panel.dispatch({ _tag: "Open", route: { view: "menu" } });
-  panel.opening().drawn = true;
-  const box = await standingBox(t, panel, view);
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? fits);
+  dispatchPanel({ _tag: "Open", route: { view: "menu" } });
+  openingStands();
+  const { motion } = await standingBox(t, view);
 
-  box.drawn();
-  assert.equal(panel.room(), 240);
+  motion.drawn();
+  assert.equal(heldHeight(), 240);
 
   fits = 140;
-  box.refit({ instant: true });
-  assert.equal(panel.room(), null);
+  motion.refit({ instant: true });
+  assert.equal(heldHeight(), null);
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  assert.equal(panel.room(), 140);
+  assert.equal(heldHeight(), 140);
 });
 
 // A press in a thread's view is judged as the draw it causes commits, which the panel
@@ -550,27 +622,28 @@ test("a list holds the height it fits as it is drawn, and a refit holds the heig
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
-  const panel = await standingPanel({ drawn: drawnAt("t") });
+  await standingPanel({ drawn: drawnAt("t") });
+  t.after(() => standingPanel());
   const view = document.createElement("div");
   view.dataset.lfThreadView = "";
   const pressed = document.createElement("p");
   const below = document.createElement("div");
   view.append(pressed, below);
   let grown = 0;
-  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, panel.room() ?? 200);
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? 200);
   pressed.getBoundingClientRect = () => new DOMRect(0, 10, 320, 20);
   below.getBoundingClientRect = () => new DOMRect(0, 40, 320, 100 + grown);
-  const box = await standingBox(t, panel, view);
+  const { motion } = await standingBox(t, view);
 
   pressed.click();
   grown = 50;
-  box.judgePress();
-  assert.equal(panel.room(), 200);
+  motion.judgePress();
+  assert.equal(heldHeight(), 200);
 
-  panel.holdHeight(null);
+  motion.letGoHeight();
   pressed.click();
   await new Promise((resolve) => setTimeout(resolve));
   grown = 120;
-  box.judgePress();
-  assert.equal(panel.room(), null);
+  motion.judgePress();
+  assert.equal(heldHeight(), null);
 });

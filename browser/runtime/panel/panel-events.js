@@ -1,9 +1,10 @@
 /* Compiled from panel-events.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's views say, each event a press or an edit the user made there
    (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
-import { Context, Schema,              UiSchema } from "/vendor/effect-ui.js";
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
+import { eventChannel } from "../lib/effect-helpers.js";
+import { ON_TABS } from "./panel-routes.js";
 
-export const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
-
+export const TabId = Schema.Literals(ON_TABS);
 export const PanelEvents = UiSchema.TaggedEnum({
   PressedBack: {},
   PressedClose: {},
@@ -81,7 +82,7 @@ export const hear = (acts      , event             ) =>
   (acts[event._tag]                                   )(event);
 
 /** What happened outside the panel's view that lands the user in it, as the panel
- *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
+ *  tells the view (`tellView`): the page's field asked for, by `g C` or by a send the
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); On's open card folded back to its line (`ItemFolded`); an own task's row opened in On
  *  <agent> (`TaskShown`). */
@@ -98,9 +99,7 @@ export const PanelAct = UiSchema.TaggedEnum({
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 
-/** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
- *  view hears each act published while it stands, and none before. */
-export class PanelActs extends Context.Service
-
-
- ()("leaf/FloatingPanel.acts") {}
+const acts = eventChannel          ();
+/** Tells the panel's view, where one stands, what happened outside it. */
+export const tellView = acts.tell;
+export const viewActs = acts.heard;

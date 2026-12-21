@@ -5,12 +5,11 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Atom, UiAtom, Component, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView, landing } from "/runtime/panel/panel-view.js";
-import { PanelActs } from "/runtime/panel/panel-events.js";
+import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 
@@ -74,12 +73,11 @@ async function panel(props) {
   document.body.append(host);
   const state = createStateAtom(props);
   const emitted = /** @type {any[]} */ ([]);
-  // Told nothing from outside the view (panel.js, `PanelActs`).
-  const view = Component.provide(
-    FloatingPanelView(UiAtom.share(state.atom, { name: "FloatingPanel.props" })),
-    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+  const view = FloatingPanelView(
+    UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
+    shownAnew(state.atom),
   );
-  const root = mountChrome(view, host, Atom.map(state.atom, landing), {
+  const root = mountChrome(view, host, Atom.make({}), {
     onEmit: (event) => emitted.push(event),
   });
   await settled();

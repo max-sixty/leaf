@@ -163,9 +163,8 @@ def wait(marks: Iterable[tuple[FileChanges, int]], timeout: float | None) -> boo
 async def changed(marks: Iterable[tuple[FileChanges, int]]) -> None:
     """`wait`, for an owner on an event loop: return once any of these subscriptions
     has heard a change since its generation or was closed, or may have changed unheard
-    (`_Native.refused`). No thread waits meanwhile:
-    the observer's thread wakes the loop as it hands out each event
-    (`_Native.notify`). Cancel it to stop waiting."""
+    (`_Native.refused`). No thread waits meanwhile: the observer's thread wakes the
+    loop as it hands out each event (`_Native.notify`). Cancel it to stop waiting."""
     # Imported here: hooks and `leaf` commands load this module and never wait on a loop.
     import asyncio
 

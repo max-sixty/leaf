@@ -34,29 +34,28 @@ narrow or fluid stage, and the bar a wide comparison. A `.lf-compare` container 
 headers and previews of alternatives level. A preview that adapts to its width with
 `@container` gives itself a container.
 
-Let the reader compare alternatives together and inspect one closely; let them switch
-tall ones between a scaled overview and actual size. Give each alternative its own radio
-in its card, so the reader picks it where they see it, and show the selection on the
-design itself with `:has(:checked)`. Clicking the body of a card with a single radio
-selects it. Keep a setting separate when the reader might want it with any design.
+Let the reader compare alternatives together and inspect one closely; let them switch tall
+ones between a scaled overview and actual size. Give each alternative its own radio in its
+card, so the reader picks it where they see it, and show the selection on the design itself
+with `:has(:checked)`. Clicking the body of a card with a single radio selects it. Keep a
+setting separate when the reader might want it with any design.
 
-Give each `<fieldset>`, option `<label>` or card, and `<lf-playground-preset>` its own
-`id`, so the reader can comment on it. Name each option in a few words, and say what it
-means and costs in a `<small>` after the name, as in `<label id="width-wide"><input
-type="radio" name="width" value="wide"> Always wide <small>114 characters. Code: one
+Give each `<fieldset>`, option `<label>` or card, and `<lf-playground-preset>` its own `id`,
+so the reader can comment on it. Name each option in a few words, and say what it means and
+costs in a `<small>` after the name, as in `<label id="width-wide"><input type="radio"
+name="width" value="wide"> Always wide <small>114 characters. Code: one
 rule.</small></label>`; in the controls bar those words show as a tooltip. To explain a
 setting, write its name in its legend as an `lf-gloss`.
 
 ## What reaches the agent
 
-Only submission records a choice. A control whose value isn't part of the answer belongs
-in the Scene form, which Leaf leaves out of submission and Reset: a sample journey is
-Scene when the reader sets fares, and a choice when the reader picks a trip.
+Only submission records a choice. A control whose value isn't part of the answer belongs in
+the Scene form, which Leaf leaves out of submission and Reset: a sample journey is Scene
+when the reader sets fares, and a choice when the reader picks a trip.
 
-Name submitted fields with lowercase letters, digits and hyphens, starting with a letter
-or digit. Range and number inputs send numbers, checkboxes send booleans, multiple
-selects send arrays, and other fields send strings. A radio group with no selection
-sends `null`.
+Name submitted fields with lowercase letters, digits and hyphens, starting with a letter or
+digit. Range and number inputs send numbers, checkboxes send booleans, multiple selects
+send arrays, and other fields send strings. A radio group with no selection sends `null`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML. Say where the
 result belongs and how to check it. Reset restores the fields' authored defaults, so after

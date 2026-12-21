@@ -1,10 +1,10 @@
 # Live samples
 
-Show working widgets inline, beside a gutter, in a live sample, such as `<lf-sample
-interactive>`. Its contents belong to the surrounding page: choices and edits use that
-page's event log and Undo, and comments reach the same agent. Its widgets demonstrate
-rather than ask, so none of them goes on On Me. Give every widget its own page-wide id.
-This mode has no inner page, panel, Reset or Full view controls:
+Show working widgets inline, beside a gutter, in a live sample, such as
+`<lf-sample interactive>`. Its contents belong to the surrounding page: choices and
+edits use that page's event log and Undo, and comments reach the same agent. Its widgets demonstrate
+rather than ask, so none of them goes on On Me. Give every widget its own page-wide
+id. This mode has no inner page, panel, Reset or Full view controls:
 
 ```html
 <lf-sample id="delivery-sample" interactive label="Delivery choices">
@@ -104,8 +104,8 @@ module.
 
 To start the sample with threads from the parent instead, set `data-sample-threads` on
 the template to their space-separated ids. A thread the parent's log doesn't hold yet is
-skipped, and the content the threads anchor to must exist in the sample. A template uses
-either `data-sample-events` or `data-sample-threads`, not both.
+skipped, and the content the threads anchor to must exist in the sample. A template uses either `data-sample-events` or `data-sample-threads`, not
+both.
 
 ## Page-script controls
 
@@ -126,8 +126,8 @@ Commands, and listen for their lifecycle events:
   `command="--reset"` to start a fresh child from the template). A declared page widget can also render `<lf-sample>` with an updated
   `thread-target` attribute or component key.
 
-These attributes, Invoker Commands and events apply to live samples with a direct
-template. The template selects isolated mode even when `interactive` is present.
+These attributes, Invoker Commands and events apply to live samples with a direct template. The
+template selects isolated mode even when `interactive` is present.
 
 An ordinary served Leaf page can also appear in a plain `<iframe src="…">`, with its own
 lasting history, inside a page of the same origin or inside another Leaf page this
@@ -136,12 +136,11 @@ machine serves. Give the frame the page's port from `leaf page list` on
 so the child stays on the parent's cookie host when a host panel embeds the parent on
 `127.0.0.1`. A framing host can switch threads without reloading the frame by updating
 its fragment to `#thread=<id>` (omitting the one-shot `?t=` handover key after the first
-load). A parent sharing the frame's hostname or loopback can opt into Escape
-notifications by posting `{ type: "leaf-embed", kind: "hello" }` to
-`iframe.contentWindow` (targeting the child origin). Once connected, the framed page
-posts `{ type: "leaf-embed", kind: "return" }` to that parent when Escape reaches the
-document base. `page check --render` shows a stand-in in a frame of another live Leaf
-page, which is checked on its own.
+load). A parent sharing the frame's hostname or loopback can opt into Escape notifications
+by posting `{ type: "leaf-embed", kind: "hello" }` to `iframe.contentWindow` (targeting
+the child origin). Once connected, the framed page posts `{ type: "leaf-embed", kind: "return" }`
+to that parent when Escape reaches the document base. `page check --render` shows a
+stand-in in a frame of another live Leaf page, which is checked on its own.
 
 ## Generated samples
 
@@ -167,13 +166,12 @@ awaiting `host.ready`. The two maps set attributes and CSS custom properties on 
 child document's root, including after Reset. Each call replaces the previous set.
 Pass `undefined` to clear it.
 
-The host gives the frame the sample's height, and holds a resize the user didn't ask for
-while it would move what they are reading, so set no height on the frame. The source
-uses the layer the parent's revision selects and its captured files. Leaf checks it as
-an ordinary page before serving it, and its native controls use an independent,
-temporary event log. The iframe has an opaque origin: it cannot read the surrounding
-page's DOM or credentials. Generation happens in the parent; a sample cannot issue
-`Generate`.
+The host gives the frame the sample's height, and holds a resize the user didn't ask
+for while it would move what they are reading, so set no height on the frame. The
+source uses the layer the parent's revision selects and its captured files. Leaf checks it as an ordinary
+page before serving it, and its native controls use an independent, temporary event
+log. The iframe has an opaque origin: it cannot read the surrounding page's DOM or
+credentials. Generation happens in the parent; a sample cannot issue `Generate`.
 
 `source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
 declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for

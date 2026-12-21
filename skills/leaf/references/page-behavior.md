@@ -1,12 +1,12 @@
 # Page behavior
 
 Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/page/…`,
-or from an external `http(s)://` URL. Leaf draws the page, then runs each script once,
-in document order, from `<head>`. So a script sees the whole page, `document.write` does
+or from an external `http(s)://` URL. Leaf draws the page, then runs each script once, in
+document order, from `<head>`. So a script sees the whole page, `document.write` does
 nothing, and an inline handler like `onload` can fire before the function it calls is
-defined (attach listeners from script instead). The document has already parsed, so a
-script that waits for `DOMContentLoaded` or `load` checks `document.readyState` first,
-as on any page.
+defined (attach listeners from script instead). The document has already parsed, so a script
+that waits for `DOMContentLoaded` or `load` checks `document.readyState` first, as on any
+page.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
@@ -31,12 +31,11 @@ A page script is ordinary JavaScript, and can add to and change the page as on a
 page.
 
 Give what a script draws an element of its own that your markup leaves empty, such as a
-`<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them
-write can show a mix of the two after a revision. Give each row or item the script draws
-an `id`, so a comment on it stays with it through redraws. Leaf colours the code blocks
-and typesets the formulas it draws; for a `<pre><code class="language-…">` or a formula
-your script writes, call `dressCode(element)` from `/runtime/widget-api.js` once it
-stands in the page.
+`<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
+can show a mix of the two after a revision. Give each row or item the script draws an `id`,
+so a comment on it stays with it through redraws. Leaf colours the code blocks and typesets
+the formulas it draws; for a `<pre><code class="language-…">` or a formula your script
+writes, call `dressCode(element)` from `/runtime/widget-api.js` once it stands in the page.
 
 Two other forms suit a larger part:
 

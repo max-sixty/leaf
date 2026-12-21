@@ -13,13 +13,13 @@ leaf thread create <page> --title "…" --question --text "…?"
 ```
 
 A visual is an element whose entry in `leaf page reference <page> <element>` declares
-`visual`. Where it draws parts of its own, as a chart draws points, `leaf page state
-<page> <visual-id>` returns drawn part ids and labels under `widget.parts` on demand
-(drawing once and caching them when no render pass has read the current revision and
-data yet), and whole-page `leaf page state <page>` includes cached `parts` under
-`elements.<id>.parts` without launching a browser. Both `leaf thread create --part` and
-`leaf thread reply --part` also draw on demand when needed. Parts drawn only on demand
-(such as a chart data point or closed view) are named per the widget's guidance.
+`visual`. Where it draws parts of its own, as a chart draws points, `leaf page state <page> <visual-id>` returns drawn part ids
+and labels under `widget.parts` on demand (drawing once and caching them when no render
+pass has read the current revision and data yet), and whole-page `leaf page state <page>`
+includes cached `parts` under `elements.<id>.parts` without launching a browser. Both
+`leaf thread create --part` and `leaf thread reply --part` also draw on demand when
+needed. Parts drawn only on demand (such as a chart data point or closed view) are named
+per the widget's guidance.
 
 `leaf thread create` anchors in the active revision as the user sees it: quote exact
 unique words within one widget part (including script- or data-drawn words inside
@@ -50,17 +50,17 @@ Keep titles stable; rename only when the subject moves on via
 A message is Markdown, and HTML in it draws where you write it, as on GitHub: a formula
 inside a sentence, a native table, a bounded log, or a choice ("Ask for a pick" below).
 Native HTML needs no widget wrapper and follows CommonMark: start an HTML block after a
-blank line with its opening tag alone on its line; Markdown skips block internals (so
-use `<code>` rather than backticks inside `<summary>` or option cards), and the next
-blank line ends the block (so avoid blank lines inside `<details>` or widgets). Put text
-with blank lines in a Markdown fence or a `<pre>` starting on its own line after a blank
-line (surrounded by blank lines inside a widget). Inline HTML stays in its paragraph
-with Markdown active inside it; write literal `<` in backticks or as `&lt;`. Use fresh
-element ids not used in any revision or earlier message. Leaf validates message HTML
-(refusing document declarations or `<style>`/`<link rel=stylesheet>`) and draws data
-widgets (charts, diagrams) once before posting, refusing draw failures (without a
-browser, failures arrive as `error` events when opened). Use `<lf-sample>` for live
-practice pages (`live-samples.md`):
+blank line with its opening tag alone on its line; Markdown skips block internals (so use
+`<code>` rather than backticks inside `<summary>` or option cards), and the next blank
+line ends the block (so avoid blank lines inside `<details>` or widgets). Put text with
+blank lines in a Markdown fence or a `<pre>` starting on its own line after a blank line
+(surrounded by blank lines inside a widget). Inline HTML stays in its paragraph with
+Markdown active inside it; write literal `<` in backticks or as `&lt;`. Use fresh element
+ids not used in any revision or earlier message. Leaf validates message HTML (refusing
+document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets (charts,
+diagrams) once before posting, refusing draw failures (without a browser, failures arrive
+as `error` events when opened). Use `<lf-sample>` for live practice pages
+(`live-samples.md`):
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'
@@ -78,12 +78,11 @@ A thread shows in a narrow card or panel, so keep messages scannable — typical
 sentence or two, with separate short paragraphs or bullets for multiple points and a
 paragraph of its own for a question. Record decisions, results, and deferred work on the
 page and link elsewhere on the page with fragment links (`[the decision](#decision)`, or
-`[the retry](#client:12-18)` for a widget's addressed line or part), which preview on
-hover and reveal closed disclosures, views, popovers, or on-demand widget parts. Because
-the thread already reaches its own passage or element, describe edits there in words
-rather than linking back to it; keep threads anchored where their reasoning remains
-useful. When a message rests on a source (a rule, file, or earlier message), quote the
-whole passage it turns on including conditions (collapsing long quotes in `<details>`).
+`[the retry](#client:12-18)` for a widget's addressed line or part), which preview on hover
+and reveal closed disclosures, views, popovers, or on-demand widget parts. Because the thread already reaches its own passage or element, describe edits
+there in words rather than linking back to it; keep threads anchored where their reasoning
+remains useful. When a message rests on a source (a rule, file, or earlier message), quote
+the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
 Use `--text` for one-liners and `--file` or stdin heredoc for longer text. Use a `math`
 fence for display formulas and `<code class="language-math">` inline (escaping Markdown
@@ -167,13 +166,13 @@ The reply header displays **Waiting on me**, **Still to do**, **Later**, or
 
 When a message asks the user to choose among answers you can list, such as which of two
 ways to proceed, whether to take an action or whether a step they took worked, send an
-asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead
-of listing options in prose. A press answers faster than typing and waits on On Me by
-itself. Put the question, shared facts, and your reasoning in the message text, and each
-option's unique effects and costs inside its card (no `<lf-group>` or heading needed).
-Title options by what choosing them does, mark your advice with `recommended`
-(`authoring-on-me.md`, "What a question holds"), and write in your own voice (“I” = you,
-“you” = user: “Hold it until you've read it”):
+asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead of
+listing options in prose. A press answers faster than typing and waits on On Me by itself.
+Put the question, shared facts, and your reasoning in the message text, and each option's unique
+effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
+what choosing them does, mark your advice with `recommended` (`authoring-on-me.md`, "What
+a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
+you've read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'

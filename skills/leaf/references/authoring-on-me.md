@@ -14,8 +14,7 @@ option leads to in a case the user can picture, and what each costs, including t
 you recommend, so they could reach your recommendation or turn it down for reasons the
 question gives. Find out what an option does before asking. Beside each pull request,
 issue, or commit the question mentions, describe what it does in words the user uses:
-title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging
-#431”.
+title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep
@@ -48,14 +47,14 @@ inside that option, where the user picks it, showing today in the option that ke
 (or above the options when none does); give multi-capture option tables the same columns
 in the same order (`authoring-evidence.md`, "Source files and media").
 
-When the user tries the options by operating them, such as stepping each through the
-same states or dragging a width across a threshold, let the control that tries an option
-also record the pick: ask with a playground (`leaf package list`), whose fields are the
-pick and whose local controls change only the scene, such as a width or a colour scheme.
-A separate choice widget beside those controls makes the user select each option twice,
-and the preview can then show one option while the record holds another. So when you
-make an existing question's comparison interactive, move the question into the
-playground under the same id rather than adding controls beside its choice widget.
+When the user tries the options by operating them, such as stepping each through the same
+states or dragging a width across a threshold, let the control that tries an option also
+record the pick: ask with a playground (`leaf package list`), whose fields are the pick and
+whose local controls change only the scene, such as a width or a colour scheme. A separate
+choice widget beside those controls makes the user select each option twice, and the
+preview can then show one option while the record holds another. So when you make an
+existing question's comparison interactive, move the question into the playground under
+the same id rather than adding controls beside its choice widget.
 
 When the page exists to compare approaches, ask the question in the title and headings
 without prejudging it: develop each alternative to the same depth on the same example,
@@ -107,11 +106,11 @@ beside or just before the control, and optional or lengthy detail after it:
 </lf-group>
 ```
 
-On a quick-answer page, open with the question and collapse optional detail below it. On
-a dashboard, review, or comparison, place a compact decision beside the top finding, in
-a sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
-`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in
-normal flow, and place per-entry questions beside their entry or claim.
+On a quick-answer page, open with the question and collapse optional detail below it. On a
+dashboard, review, or comparison, place a compact decision beside the top finding, in a
+sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
+`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in normal
+flow, and place per-entry questions beside their entry or claim.
 
 When evidence, option captures, or `across` cards need more than column width, put
 `data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the

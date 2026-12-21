@@ -57,11 +57,11 @@ Non-`$` keys in `registry.json` declare `lf-*` tags with `description`, a valid
 `example`, and optional `attributes` (boolean attributes use HTML presence; others are
 strings), `owners`, `content` (`"markup"`, `"members"`, `"data"`, `"markdown"`,
 `"empty"`), `verbs`, `awaits`, `inputs`, `outputs`, `views`, `bound`, `visual`,
-`refers`, or `instructions`, whose first paragraph every author of a page reads and
-whose others print when they name the tag (`leaf page reference PAGE lf-signoff`). Leaf
-supplies `"type": "object"`, `"additionalProperties": false`, standard global
-attributes, and `id` as a string, and auto-requires `id` on any tag declaring `verbs`,
-`awaits`, `views`, `reading-role`, or `visual`.
+`refers`, or `instructions`, whose first paragraph every author of a page reads and whose
+others print when they name the tag (`leaf page reference PAGE lf-signoff`). Leaf supplies `"type": "object"`,
+`"additionalProperties": false`, standard global attributes, and `id` as a string, and
+auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-role`, or
+`visual`.
 
 - **CSS-only widgets** need only `registry.json` and CSS — omit `widgets/<tag>.js` and
   omit `verbatim` (comments already quote across un-upgraded markup).
@@ -286,25 +286,25 @@ the draft permanently once the widget's subject shows those words.
 
 ### Coordination and server commands
 
-Share state within a subtree through Effect UI `shares` / `reads` / `$.send` /
-`collects` (page-local widgets may import an ancestor widget's share key from
-`/widgets/<tag>.js`). Publish derived state to sibling widgets referenced by `id` via
-`outputs` in `registry.json` and `reads: { output: { provider: WidgetOutput, optional:
-true, report: (model) => ({ [name]: value }) } }`, read through the consumer's declared
-input's reading on `h.props`. Trigger sibling controls with `<button commandfor
-command="--name">`; each widget records only its own verbs.
+Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `collects`
+(page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
+Publish derived state to sibling widgets referenced by `id` via `outputs` in
+`registry.json` and `reads: { output: { provider: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
+read through the consumer's declared input's reading on `h.props`. Trigger sibling
+controls with `<button commandfor command="--name">`; each widget records only its own
+verbs.
 
 ## Reading the page and content helpers
 
-Read page structure, questions and tasks from `Source` via `readPageSource`,
-`sourceById`, `readWork(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
-`sourceInline` in atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in
-`Mount`s/`Command`s to exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an
-element's `Source`. `nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and
-`work.*.detail` return `Inline` (see `/runtime/lib/inline.js`). Mark generated page
-words with `data-lf-said`. On a generated view holder (`data-lf-gen` on
-`[data-lf-views]`/`[data-lf-view-members]`), search reads its active view; quotes
-without `datum` resolve only in its first view, while `datum` anchors resolve in any.
+Read page structure, questions and tasks from `Source` via `readPageSource`, `sourceById`,
+`readWork(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
+`sourceInline` in atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
+exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
+`nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
+`Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
+On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`),
+search reads its active view; quotes without `datum` resolve only in its first view,
+while `datum` anchors resolve in any.
 
 For a page-wide work list, read `const { phase, work } = readWork(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:
@@ -362,10 +362,10 @@ option digits) work across the question, its thread, and its On Me card. Reuse
 `actionPress` buttons draw their own tooltip (name when icon-only, shortcuts, `detail`
 lines). Elsewhere, wrap a button or link in `tooltip` (`tooltip.js`), or for graphic
 parts (such as chart points), track the hovered part in Model and draw `placedTip` while
-it is set (`at`: selector or viewport box; `dismissed`: Escape message). Put full text
-of truncated labels in `title`. Because Effect UI dispatches clicks to the nearest
-handler — and tooltipped controls have their own — attach the press handler to the
-control itself, not an outer container.
+it is set (`at`: selector or viewport box; `dismissed`: Escape message). Put full text of
+truncated labels in `title`. Because Effect UI dispatches clicks to the nearest handler — and tooltipped
+controls have their own — attach the press handler to the control itself, not an outer
+container.
 
 ### Focus, step landings, and popovers
 
@@ -434,13 +434,12 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 
 ## Threads, visual parts, and margin contributions
 
-Import `ThreadCards`, `ThreadMark`, `ComposeThread`, and `readThreads` from
-`/runtime/threads.js`. Draw `ThreadCards(h, { key, props: { datum } })` beside each row
-(one per datum) to render its threads inline instead of in the margin. Draw
-`ThreadMark(h, { key, props: { class? } })` for the widget's Thread button, in a margin
-entry's face, which starts a thread and carries the widget's thread badge and card
-toggle instead of a margin row. `ComposeThread.make({ datum })` opens Leaf's comment box
-without a registry key. Style resolved disclosures via `.lf-resolved-threads` and
+Import `ThreadCards`, `ThreadMark`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
+Draw `ThreadCards(h, { key, props: { datum } })` beside each row (one per datum) to render
+its threads inline instead of in the margin. Draw `ThreadMark(h, { key, props: { class? } })` for
+the widget's Thread button, in a margin entry's face, which starts a thread and carries
+the widget's thread badge and card toggle instead of a margin row. `ComposeThread.make({ datum })` opens Leaf's comment box without
+a registry key. Style resolved disclosures via `.lf-resolved-threads` and
 `.lf-resolved-summary`, pass `margin` to `Contribute`, and declare `visual` parts for
 movable elements.
 

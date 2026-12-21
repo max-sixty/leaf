@@ -32,15 +32,15 @@ readable.
 For illustrations, author a small declared widget inside `<lf-motion>` with an explicit
 `duration` attribute (omitting `duration` infers the longest `<video>`'s duration on
 `loadedmetadata` for recordings). That widget imports `MotionClock` from
-`/widgets/lf-motion.js`, declares `reads: { clock: { provider: MotionClock, optional:
-true, report: () => ({ ready: true }) } }` so the transport enables Play once mounted,
-and renders its frame declaratively from `clock.time` (0 through `duration`), so seeking
-backward works too. Include any lead-in or final hold in the duration and subtract the
-lead-in when computing progress. No timer or control handlers belong in that widget.
-Label illustrative studies as illustrations and say where their timing came from.
+`/widgets/lf-motion.js`, declares
+`reads: { clock: { provider: MotionClock, optional: true, report: () => ({ ready: true }) } }`
+so the transport enables Play once mounted, and renders its frame declaratively from
+`clock.time` (0 through `duration`), so seeking backward works too. Include any lead-in
+or final hold in the duration and subtract the lead-in when computing progress. No timer
+or control handlers belong in that widget. Label illustrative studies as illustrations
+and say where their timing came from.
 
-In a playground, put `lf-motion` in the playground's preview around the baseline and the
-candidate previews, each holding its radio. The playback controls inspect the
-candidates; the playground's radios select what to build. Playback time and speed are
-tab-local exploration, never configuration submitted to the agent or decisions in the
-page log.
+In a playground, put `lf-motion` in the playground's preview around the baseline and
+the candidate previews, each holding its radio. The playback controls inspect the
+candidates; the playground's radios select what to build. Playback time and speed are tab-local exploration, never configuration
+submitted to the agent or decisions in the page log.

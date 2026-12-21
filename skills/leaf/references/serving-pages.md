@@ -1,9 +1,9 @@
 # Serving pages
 
-`SKILL.md`, "Make a page", serves and hands over a page. Keep the exact keyed URL `leaf
-server start` prints, and leave `leaf server run`, which blocks, out of an agent's turn.
-`leaf page claim <page>` holds a page this session did not serve. This reference covers
-offline export, host binding, Leaf updates, lifetimes, and resuming a page.
+`SKILL.md`, "Make a page", serves and hands over a page. Keep the exact keyed URL
+`leaf server start` prints, and leave `leaf server run`, which blocks, out of an agent's
+turn. `leaf page claim <page>` holds a page this session did not serve. This reference covers offline export, host binding, Leaf
+updates, lifetimes, and resuming a page.
 
 ## Exported files
 
@@ -48,8 +48,8 @@ it to with `X-Accel-Buffering: no`.
 ## Unreachable URLs and `--host`
 
 When a server binds only loopback, `server start` notes that it does (`loopback-only`,
-the default for non-SSH or background sessions without `host` configured). If you see it
-and the user is not at this machine, ask for a reachable hostname or export the page.
+the default for non-SSH or background sessions without `host` configured). If you see it and
+the user is not at this machine, ask for a reachable hostname or export the page.
 
 Otherwise only the user can report an unreachable URL. Restart in place on a hostname
 their browser can reach (binds every interface; overlay-network hostnames work without

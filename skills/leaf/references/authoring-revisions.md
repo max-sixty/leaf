@@ -16,8 +16,8 @@ stored source's value with `leaf data set`. `files` names each file bound with
 `leaf file bind`, by its binding: the label the page shows and the path on disk.
 
 Read the guides of the page's packages and the entries of the widgets you are revising
-(`leaf page reference <page> <package or widget>…`). They own how each widget keeps the
-user's answer and presents it after you have acted on it.
+(`leaf page reference <page> <package or widget>…`). They own how each widget keeps the user's
+answer and presents it after you have acted on it.
 
 ## Stamp several authored files together
 
@@ -50,14 +50,13 @@ entry for its HTML.
 
 The event log is the sole store of the user's choices, added options, edits, moves and
 suggestion outcomes — leave them out of the markup rather than copying them back in.
-Settle a press on a page widget with `leaf task status <page> <event-id> done` once its
-work is finished (with `--text "<where the result is>"` when helpful), and update the
-page as the widget's instructions describe (such as marking a decided `lf-options`
-`settled` or folding a decided suggestion into prose). Revise your own markup when the
-content needs it, keeping the meaning of the user's decisions and the ids of content you
-retain. To ask the user again about a decision, follow the registry's `$restated`. A
-worker's report still stays provisional until the stamped revision its `handling` asks
-for.
+Settle a press on a page widget with `leaf task status <page> <event-id> done` once its work
+is finished (with `--text "<where the result is>"` when helpful), and update the page as
+the widget's instructions describe (such as marking a decided `lf-options` `settled` or
+folding a decided suggestion into prose). Revise your own markup when the content needs
+it, keeping the meaning of the user's decisions and the ids of content you retain. To ask
+the user again about a decision, follow the registry's `$restated`. A worker's report
+still stays provisional until the stamped revision its `handling` asks for.
 
 ## Make changes easy to find
 
@@ -97,13 +96,14 @@ rather than adding the latest change to it, and remove what no longer holds. The
 learns what changed from your reply and the marks beside the change ("Make changes
 easy to find"), so a summary need not carry the news.
 
-A decision the user answered and you have acted on becomes a record. Present it as the
-widget's instructions describe, and say beside it what you did about the choice.
-Anything the choice sets in motion that hasn't happened yet reads as decided, not under
-way. Keep the result and its evidence in the current reading flow while the reader still
-needs them; retire the superseded interaction as finished work. Pose anything still
-worth asking as a new decision with new ids. Use `$restated` to ask about the decision
-again. Keep a section open while the user is still commenting there.
+A decision the user answered and you have acted on becomes a record. Present it as
+the widget's instructions describe, and say beside it what you did about the choice.
+Anything the choice sets in motion that hasn't happened yet reads as decided, not
+under way. Keep the result and its evidence
+in the current reading flow while the reader still needs them; retire the superseded interaction as finished work. Pose anything
+still worth asking as a new decision with new ids. Use `$restated` to ask about the
+decision again.
+Keep a section open while the user is still commenting there.
 
 The user reads threads to find out how their input was addressed. When a revision
 resolves the question or completes the work discussed in an open thread, reply there

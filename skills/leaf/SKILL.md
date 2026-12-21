@@ -77,8 +77,8 @@ outlast the conversation gets the longer review in `references/page-checkpoints.
 
 **4. Hand it over.** The final reply says what you found and what the user can do on the
 page, with its exact URL, as does every later final reply while you hold the page. Then
-end your turn: your harness wakes you when the user comments or answers, so run no `leaf
-wait`. Where the harness can show a page beside the chat, as Claude Desktop's Browser
+end your turn, without `leaf wait`: your harness wakes you when the user comments or
+answers. Where the harness can show a page beside the chat, as Claude Desktop's Browser
 pane does (`preview_start` or `browser_repl`) and Codex's `open_in_codex`, open the URL
 there too, and go on with the link alone if it can't.
 
@@ -187,8 +187,8 @@ a `<style>`, or in `<page>/page/styles.css` linked as above once there is much o
 Close custom elements explicitly. An element whose body is code or data, such as a chart
 or a patch, holds it in `<script type="text/plain">` as it stands, or in a `<pre>` with
 `&`, `<` and `>` escaped. Write a formula in `<code class="language-math">`, inside a
-`<pre>` to stand on its own line. Add images, video and audio with `leaf page media
-<page> <file>…`, which prints the `/media/…` paths to use.
+`<pre>` to stand on its own line. For images, video and audio,
+`leaf page media <page> <file>…` prints the `/media/…` paths to use.
 
 **The frame** is the class on `<main>`, written directly in `<body>`:
 

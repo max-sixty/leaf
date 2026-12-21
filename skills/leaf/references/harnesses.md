@@ -12,32 +12,32 @@ page.
 
 ## Claude Code
 
-Claude Code puts `${CLAUDE_SKILL_DIR}/../../bin/leaf` on `PATH` and watches pages via
-its Stop hook. Unanswered updates return once in a turn of their own and again on the
-next user prompt; when nothing was watching (e.g., after an interrupted turn), Leaf
-delivers a notice through session messaging naming the page.
+Claude Code puts `${CLAUDE_SKILL_DIR}/../../bin/leaf` on `PATH` and watches pages via its
+Stop hook. Unanswered updates return once in a turn of their own and again on the next user
+prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
+through session messaging naming the page.
 
 ### Subagents
 
 Subagents share this session's id and leave your input for you; pages a subagent claims
-belong to this session. Keep `leaf wait` with the parent (a subagent's wait is refused
-while Leaf watches, or steals input from every page you hold). Separate Claude Code
-sessions have their own ids.
+belong to this session. Keep `leaf wait` with the parent (a subagent's wait is refused while
+Leaf watches, or steals input from every page you hold). Separate Claude Code sessions have
+their own ids.
 
-Each thread message comes to you, and you decide who does its work, so that the user
-hears back soon while your own work goes on. Give a message whose work can run beside
-yours to a fork of yourself in the background (the Agent tool's `fork` type): work that
-changes nothing you are working on, such as your files and branch, the page's source or
-your pull requests, settles no question you are weighing, and waits on nothing you have
-under way, such as a command you are running or a change you have started. Reading, a
-lookup, or research that writes only its own scratch files is such work, and the fork's
-answer in the thread carries what it found. Answer a message yourself where its work is
-a step or two, or you have nothing else under way. Unlike a worker that reports to you,
-the fork answers the message itself, with its `answer.ref`. A later message in that
-thread can go to the same fork with `SendMessage`, or to a new fork, each with its
-`answer.ref`. Explicitly start every message you give a fork with `leaf task status
-<page> <message> running --text "<what the fork is doing>"` before moving on, since the
-line fork's progress message in the thread doesn't start it.
+Each thread message comes to you, and you decide who does its work, so that the user hears
+back soon while your own work goes on. Give a message whose work can run beside yours to a
+fork of yourself in the background (the Agent tool's `fork` type): work that changes nothing
+you are working on, such as your files and branch, the page's source or your pull requests,
+settles no question you are weighing, and waits on nothing you have under way, such as a
+command you are running or a change you have started. Reading, a lookup, or research that
+writes only its own scratch files is such work, and the fork's answer in the thread carries
+what it found. Answer a message yourself where its work is a step or two, or you have
+nothing else under way. Unlike a worker that reports to you, the fork answers the message
+itself, with its `answer.ref`. A later message in that thread can go to the same fork with
+`SendMessage`, or to a new fork, each with its `answer.ref`. Explicitly start every message
+you give a fork with `leaf task status <page> <message> running --text "<what the fork is
+doing>"` before moving on, since the line fork's progress message in the thread doesn't
+start it.
 
 ## Codex
 
@@ -45,13 +45,12 @@ A retried delivery's `leaf delivery read` or `leaf delivery ack` says if an earl
 picked it up and what it still owes — do not redo that work. Codex without `codex queue`
 refuses queue connections.
 
-In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run`
-tool (outside the sandbox). Direct edits to pages in Leaf's state home require its
-`pages` directory in Codex's writable roots ([Sandboxes](#sandboxes)).
+In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
+(outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`
+directory in Codex's writable roots ([Sandboxes](#sandboxes)).
 
-Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling
-it, then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is
-handled.
+Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
+then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
 
 ## Antigravity
 
@@ -81,9 +80,9 @@ user's access.
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }
 ```
 
-**Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run
-`leaf` commands through its `run` tool with the user's access. To approve the tool
-without asking, the user can add this to `~/.codex/config.toml`:
+**Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
+commands through its `run` tool with the user's access. To approve the tool without asking,
+the user can add this to `~/.codex/config.toml`:
 
 ```toml
 [plugins."leaf@leaf".mcp_servers.leaf]
@@ -100,16 +99,16 @@ sandboxed command can then write every page.
 writable_roots = ["~/.local/state/leaf/pages"]
 ```
 
-**Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox:
-true` on `run_command`, and Antigravity asks the user to approve each such command. To
-approve it without asking, the user can add `command(leaf)` to their allow list
-(`unsandboxed(leaf)` on enterprise accounts): under **Settings > General > Global
-Permissions** in the Desktop App, or in `~/.gemini/antigravity-cli/settings.json` for
-`agy` CLI. Every `leaf` command then runs outside the sandbox with the user's access.
+**Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox: true`
+on `run_command`, and Antigravity asks the user to approve each such command. To approve it
+without asking, the user can add `command(leaf)` to their allow list (`unsandboxed(leaf)` on
+enterprise accounts): under **Settings > General > Global Permissions** in the Desktop App,
+or in `~/.gemini/antigravity-cli/settings.json` for `agy` CLI. Every `leaf` command then runs
+outside the sandbox with the user's access.
 
-To let you edit page files without asking, the user can also allow writes to Leaf's
-`pages` directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can
-then edit every page without asking.
+To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
+directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit
+every page without asking.
 
 ```json
 {

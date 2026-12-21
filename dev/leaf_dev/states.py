@@ -645,7 +645,7 @@ def thread_code_copy(page: Page) -> None:
 
 
 def floating_thread_unread(page: Page) -> None:
-    """The same thread holding a reply too long for its view to show whole, which stays
+    """The same thread holding a question too long for its view to show whole, which stays
     unread, so Next unread stands on the view's head line. The tab reads the reply
     before the thread opens: one arriving in the open view is news, and the head line
     counts it instead."""
@@ -656,6 +656,7 @@ def floating_thread_unread(page: Page) -> None:
         "--text",
         "The resend recovers every one of them. "
         + "The queue holds each edit until the server confirms it. " * 40,
+        "--question",
     )
     wait_until_ready(page, PageClient(served_page.get().address).state())
     floating_thread(page)

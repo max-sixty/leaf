@@ -507,13 +507,13 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-badge-key-reach: calc((var(--lf-key-badge-size) - var(--lf-badge-dot)) / 2);
   margin: calc(-1 * var(--lf-badge-key-reach)) 0 0 calc(-1 * var(--lf-badge-key-reach));
 }
-/* An unread reply wears the unread dot beside its time, and says New only to a screen reader, which reads it with the
-   head. It stands with the time rather than among the head's annotations; a margin
-   card, whose gutter has room, hangs it before the name (annotation-chrome.css). The
-   user chose New in the head over a rail down the reply's
-   edge, which broke where the words fade under a sticky head, a divider above the
-   first unread reply, and a tinted ground; and the dot over a filled New pill, a face
-   no other label wore, a tag chip and the word. */
+/* An unread reply wears the unread dot after its time and the head's other words, and
+   says New only to a screen reader, which reads it with the head. It stands last, so no
+   word moves when the reply reads and the dot leaves; a margin card, whose gutter has
+   room, hangs it before the name (annotation-chrome.css). The user chose New in the head
+   over a rail down the reply's edge, which broke where the words fade under a sticky
+   head, a divider above the first unread reply, and a tinted ground; and the dot over a
+   filled New pill, a face no other label wore, a tag chip and the word. */
 .lf-msg-new {
   flex: none;
   align-self: center;

@@ -1332,13 +1332,6 @@ const ThreadMessageNoDeps = Html.component({
     const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
       saidTime(h, message.timestamp, message.key),
-      message.unread
-        ? h.span
-            .key("new")
-            .class("lf-msg-new lf-unread-dot")
-            .attr("data-lf-turn", message.userTurn ? "user" : undefined)
-            .children(h.span.class("lf-quiet").children("New"))
-        : null,
       spaced([
         message.workflowWord
           ? h.span
@@ -1372,6 +1365,13 @@ const ThreadMessageNoDeps = Html.component({
               .children("unsaved edit")
           : null,
       ]),
+      message.unread
+        ? h.span
+            .key("new")
+            .class("lf-msg-new lf-unread-dot")
+            .attr("data-lf-turn", message.userTurn ? "user" : undefined)
+            .children(h.span.class("lf-quiet").children("New"))
+        : null,
     );
     const head = h.div
       .class("lf-msg-head")

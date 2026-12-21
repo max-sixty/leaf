@@ -269,7 +269,7 @@
         <ol class="exchange" id="exchange">
           <li id="step-send">
             <h3>You send it</h3>
-            <pre><code class="language-json">{"kind": "comment", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
+            <pre><code class="language-json">{"kind": "comment", "id": "3d3051cc", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
             <p>
               Leaf keeps the words you selected, the words around them and the
               paragraph’s id, so it can find the place again after the text moves.
@@ -277,7 +277,7 @@
           </li>
           <li id="step-deliver">
             <h3>The agent gets it</h3>
-            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": ["01b6549b"], …}</code></pre>
+            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
             <p>
               It goes to the session you have been talking to, which already knows the
               work. An idle agent is woken, and a busy one gets the comment
@@ -297,7 +297,7 @@
           </li>
           <li id="step-revise">
             <h3>It edits the page</h3>
-            <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-cce6cd699e8a402a", …}</code></pre>
+            <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-1693a2cab067e019", …}</code></pre>
             <p>
               The agent edits <code>index.html</code> as it would any file. Leaf checks
               the markup, keeps a copy as revision 2 and updates the open tab in place.

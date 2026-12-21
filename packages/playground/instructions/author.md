@@ -85,7 +85,7 @@ send strings. A radio group with no selection sends `null`. Place
 the `lf-playground` example in `leaf page reference <page>`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
-registry entry covers line breaks), unless a child widget sets the instruction.
+registry entry covers line breaks).
 Say where the result belongs and how to check it. Reset restores the fields'
 authored defaults. After applying the recorded choice, set those defaults
 to the chosen settings so the design stays visible.
@@ -99,37 +99,23 @@ A preview that computes results from the fields needs only a page script that
 reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
 `{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
 
-Where the user edits something a field can't hold, such as filter rows or a graph, write a
-declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,
-`references/extending-leaf.md`) inside `<lf-playground>`. It submits that data as a
-structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported from
-`/widgets/lf-playground.js`:
+Where the user edits something no control holds, such as filter rows or a graph, hold it as
+JSON in a hidden field, `<input type="hidden" name="filters" value='[…]'>`. The page script
+draws an editor from `data-lf-playground-field-filters` and records an edit as a user's own
+would be:
 
-- Read `{ values, instruction, chosen, choosable }` reactively through
-  `reads: { playground: { provider: PlaygroundShare, optional: true } }`; the widget can
-  mount before its playground does, so a required read fails the widget there.
-- Declare structured slices in that read, with
-  `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Add
-  `editor: "query-editor"` when a slice has an interactive editor whose focus should stay
-  independent of the previews, keep slice names distinct from field names, and leave
-  `name` off slice editor controls. Add `actions: true` in `report` when the widget draws
-  its own Submit/Undo and Reset controls (omitting Leaf's footer bar and leaving
-  `<lf-playground-output>` inline), and mark its submit button with
-  `data-lf-playground-choose` so Leaf anchors its `[1]` shortcut badge there.
-- Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`,
-  set the submitted instruction with
-  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text: instruction }))`,
-  and submit, withdraw, or reset with `PlaygroundMessage.Choose()` and
-  `PlaygroundMessage.Reset()`.
+```js
+const input = playground.querySelector("[name=filters]");
+input.value = JSON.stringify(next);
+input.dispatchEvent(new Event("input", { bubbles: true }));
+```
 
-For structured values, point `contract` on `lf-playground` at a `$data.contracts`
-entry in `page/registry.json`.
-
-Store user-edited data (filter rows, graph nodes) as one view-independent slice with
-stable item keys, endpoint-keyed relations, and display-independent item decisions
-(`accepted`, `rejected`, or `undecided`). Convert canvas or SVG pointer input to model
-coordinates with a matching keyboard route, and dispatch `lf-layout` after geometry
-changes.
+Presets, Reset, Undo, reload and submission then treat it as any other field. Put the editor
+in `<aside>` with the other controls, and leave `name` off its own controls. Store the data
+independently of how it is drawn, with stable item keys. Convert canvas or SVG pointer input
+to model coordinates with a matching keyboard route, and dispatch `lf-layout` after geometry
+changes. Write the part of the instruction the data decides into an element of its own inside
+`lf-playground-output`.
 
 Before handoff, verify that previews and measurements match values, the standalone
 instruction reads on its own, fixtures are local, and decisions survive Reset and reload.

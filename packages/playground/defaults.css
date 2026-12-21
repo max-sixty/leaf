@@ -7,9 +7,8 @@
  *   one sticky `inline-size` container placed in row 1 by default or column 2 at
  *   `>= 44rem` with `controls="rail"`.
  * - Everything else is the unwrapped stage, with no `overflow: clip` pane wrapper.
- * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set or a child
- *   widget reports `actions: true` through `PlaygroundShare`. An `explore` playground
- *   sends nothing, so its `<aside>` carries no Choices label. */
+ * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set. An `explore`
+ *   playground sends nothing, so its `<aside>` carries no Choices label. */
 lf-playground {
   --lf-block-frame: 1;
   --lf-playground-top: var(--lf-top);
@@ -30,7 +29,6 @@ lf-playground {
   width: 100%;
   margin: var(--lf-sp-4) 0;
   isolation: isolate;
-  anchor-scope: --lf-playground-submit;
 }
 
 lf-playground > form.lf-playground-form {
@@ -756,10 +754,6 @@ lf-playground-output {
   font: var(--lf-font-widget);
 }
 
-lf-playground-output[data-lf-gen] {
-  white-space: pre-wrap;
-}
-
 lf-playground-output output {
   color: var(--lf-ink);
   font-weight: 600;
@@ -863,17 +857,4 @@ lf-playground-output output {
   inset-block: 0;
   inset-inline-end: var(--lf-sp-2);
   margin: auto 0;
-}
-
-/* Custom-action widgets mark their submit button with `data-lf-playground-choose` so
- * Leaf's `[1]` question badge anchors to its corner without altering the button's DOM. */
-lf-playground [data-lf-playground-choose] {
-  anchor-name: --lf-playground-submit;
-}
-
-lf-playground > .lf-key-badge {
-  position-anchor: --lf-playground-submit;
-  top: anchor(top);
-  left: anchor(left);
-  translate: -50% -50%;
 }

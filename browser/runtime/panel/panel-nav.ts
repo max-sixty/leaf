@@ -22,10 +22,9 @@ import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import type { readPlace } from "../records/history.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { onListsAtom } from "../state/on-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
 import type { ChromeRest } from "../state/storage.js";
-import { contentTop, type createBoxMotionController } from "./box-motion-controller.js";
+import { contentTop, type standBox } from "./box-motion.js";
 import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
 import {   
   type Opening,
@@ -39,14 +38,13 @@ import {
 import type { PanelEntering, PanelState } from "./panel-state.js";
 import { PanelAct } from "./panel-view.js";
 
-type BoxMotion = ReturnType<typeof createBoxMotionController>;
+type BoxMotion = ReturnType<typeof standBox>;
 export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 // Whether the page's threads have arrived with its state, so a count is of all of them.
-const inventoried = (get: AtomRead) => get(threadStateAtom).collection.phase === "ready";
 
 export function createPanelNav(state: PanelState) {
   const { registry, box, opening, top, trail, inPanel, shownView } = state;
-  // The box's motion while the box stands (box-motion-controller.js).
+  // The box's motion while the box stands (box-motion.js).
   let moving: BoxMotion | null = null;
   const motion = () => moving;
   // What happened outside the panel's view that lands the user in it (panel-view.js,
@@ -122,9 +120,6 @@ export function createPanelNav(state: PanelState) {
   //   assistive tech alone, as On's tabs do.
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
-  // - `listed`: whether what it lists has arrived with the page's state. Until then it
-  //   fits what it shows without holding that height (`holdRoom`), so the rows that
-  //   arrive, after a wait or a failed read and its retry, set the height it holds.
   // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
   // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
   const VIEWS: PanelViews = Object.freeze({
@@ -136,7 +131,6 @@ export function createPanelNav(state: PanelState) {
     threads: {
       title: () => "Threads",
       quiet: () => true,
-      listed: inventoried,
     },
     thread: {
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
@@ -144,7 +138,6 @@ export function createPanelNav(state: PanelState) {
     "on-list": {
       title: (_route, get) => tabLabel(get(state.atom).onListTab, get(agentAtom)),
       quiet: () => true,
-      listed: (get) => get(onListsAtom).phase === "ready",
     },
     versions: {
       title: () => "Versions",
@@ -302,7 +295,7 @@ export function createPanelNav(state: PanelState) {
   // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
   // places the user elsewhere still does. The hand-back comes before the state changes,
   // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
-  // After it, Effect UI commits once per microtask and `box-motion-controller.ts` reports
+  // After it, Effect UI commits once per microtask and `box-motion.ts` reports
   // the closed row rect while `!getTop()`, so the command runs against the cleared page
   // immediately and the panel commits once at the final state.
   function putAwayThen(run: () => unknown) {
@@ -324,7 +317,7 @@ export function createPanelNav(state: PanelState) {
     if (inside) focusLeaf();
   }
   // ---------- motion: CSS container transitions and the Leaf icon's gestures ----------
-  // The box's motion stands with the box (`bind`, box-motion-controller.js), and moves
+  // The box's motion stands with the box (`bind`, box-motion.js), and moves
   // nothing while no box does.
   // A thread's view arriving, or a view arriving in a thread's place, plays the box's
   // height once it has arrived, a send's included where the send starts the thread, so
@@ -345,7 +338,7 @@ export function createPanelNav(state: PanelState) {
     const after = top();
     if ((before && panelRouteKey(before)) === (after && panelRouteKey(after)))
       return Promise.resolve(false);
-    moving?.extendViewMotion();
+    moving?.captureHeight();
     // Where no view arrives, nothing waits on the draw.
     if (!after) return Promise.resolve(false);
     const deferred = Boolean(before?.thread || after.thread);

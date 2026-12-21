@@ -67,7 +67,7 @@
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion-controller.ts`,
+     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
      pose a tone holds settles in as long. */
   .lf-floating-panel {
@@ -83,7 +83,7 @@
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
-     measurement after DOM commit (`panel/box-motion-controller.ts`). On column pages the
+     measurement after DOM commit (`panel/box-motion.ts`). On column pages the
      panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
      the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
   .lf-floating-panel {
@@ -266,7 +266,7 @@
   }
   /* While the agent is away the Leaf icon droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/box-motion-controller.ts, `MOTIONS`), and under reduced motion it stands without settling
+     (panel/box-motion.ts, `MOTIONS`), and under reduced motion it stands without settling
      in (state.css). The user picked it. */
   .lf-fp-leaf[data-lf-tone="away"] > svg[data-lf-icon="leaf"] {
     rotate: 18deg;
@@ -626,7 +626,7 @@
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
   }
-  /* While widening or narrowing plays (`box-motion-controller.ts`), let `.lf-fp-inner`
+  /* While widening or narrowing plays (`box-motion.ts`), let `.lf-fp-inner`
      and (in a bare row, or while resizing the reply row) the compose chain fill the
      animated card cleanly so top controls follow `card.top` and foot controls ride `card.bottom`. */
   .lf-floating-panel[data-lf-expand-motion] .lf-fp-inner {

@@ -5,14 +5,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
-import { createOpening } from "/runtime/panel/panel-routes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
+import { standingBox, standingPanel } from "./panel-fixtures.mjs";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
@@ -517,128 +516,51 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   }
 });
 
-test("box-motion-controller syncRoom clears held height on refit and re-locks the new natural height", async (t) => {
-  const host = document.createElement("div");
-  const card = document.createElement("div");
-  const head = document.createElement("div");
-  const stage = document.createElement("div");
+test("a list holds the height it fits as it is drawn, and a refit holds the height it fits next", async (t) => {
+  const panel = await standingPanel();
   const view = document.createElement("div");
-  stage.append(view);
-  card.append(head, stage);
-  host.append(card);
-  document.body.append(host);
-  t.after(() => host.remove());
+  let fits = 240;
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, panel.room() ?? fits);
+  panel.dispatch({ _tag: "Open", route: { view: "menu" } });
+  panel.opening().drawn = true;
+  const box = await standingBox(t, panel, view);
 
-  let naturalHeight = 240;
-  view.getBoundingClientRect = () => ({
-    top: 0,
-    left: 0,
-    width: 320,
-    height: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
-    right: 320,
-    bottom: view.style.height ? Number.parseFloat(view.style.height) : naturalHeight,
-  });
+  box.drawn();
+  assert.equal(panel.room(), 240);
 
-  const opening = createOpening(1);
-  opening.drawn = true;
-  const controller = createBoxMotionController({
-    restBox: host,
-    host,
-    card,
-    head,
-    stage,
-    getTop: () => ({ view: "menu" }),
-    getOpening: () => opening,
-    listed: () => true,
-    openView: () => null,
-    shownView: () => view,
-    readCorner: () => {},
-    onNewsPress: () => {},
-  });
-  t.after(controller.release);
-
-  // Initial hold locks the list's natural height without needing a follow-up paint.
-  assert.equal(controller.holdRoom(), true);
-  assert.equal(opening.room, 240);
-  assert.equal(view.style.height, "240px");
-
-  // Refitting clears opening.room; syncRoom() clears the inline height so the view
-  // measures at its new natural height on the next frame.
-  naturalHeight = 140;
-  controller.refit({ instant: true });
-  assert.equal(opening.room, null);
-  controller.syncRoom();
-  assert.equal(view.style.height, "");
-
-  // Wait for nextRender's animation frame to re-lock the new natural height.
+  fits = 140;
+  box.refit({ instant: true });
+  assert.equal(panel.room(), null);
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  assert.equal(opening.room, 140);
-  assert.equal(view.style.height, "140px");
+  assert.equal(panel.room(), 140);
 });
 
 // A press in a thread's view is judged as the draw it causes commits, which the panel
-// runs from its flush (box-motion-controller.js, `judgePress`): where what it grows
+// runs from its flush (box-motion.js, `judgePress`): where what it grows
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
-  const host = document.createElement("div");
-  const card = document.createElement("div");
-  const head = document.createElement("div");
-  const stage = document.createElement("div");
+  const panel = await standingPanel({ drawn: drawnAt("t") });
   const view = document.createElement("div");
+  view.dataset.lfThreadView = "";
   const pressed = document.createElement("p");
   const below = document.createElement("div");
   view.append(pressed, below);
-  stage.append(view);
-  card.append(head, stage);
-  host.append(card);
-  document.body.append(host);
-  t.after(() => host.remove());
-
-  const box = (top, height) => ({
-    top,
-    left: 0,
-    width: 320,
-    height,
-    right: 320,
-    bottom: top + height,
-  });
   let grown = 0;
-  view.getBoundingClientRect = () =>
-    box(0, view.style.height ? Number.parseFloat(view.style.height) : 200);
-  pressed.getBoundingClientRect = () => box(10, 20);
-  below.getBoundingClientRect = () => box(40, 100 + grown);
-
-  const opening = createOpening(1);
-  const controller = createBoxMotionController({
-    restBox: host,
-    host,
-    card,
-    head,
-    getTop: () => ({ view: "thread", thread: "t" }),
-    getOpening: () => opening,
-    listed: () => true,
-    openView: () => view,
-    shownView: () => view,
-    readCorner: () => {},
-    isAnchored: () => false,
-    isFlipped: () => false,
-    isFolded: () => false,
-    getLeaf: () => null,
-  });
-  t.after(controller.release);
+  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, panel.room() ?? 200);
+  pressed.getBoundingClientRect = () => new DOMRect(0, 10, 320, 20);
+  below.getBoundingClientRect = () => new DOMRect(0, 40, 320, 100 + grown);
+  const box = await standingBox(t, panel, view);
 
   pressed.click();
   grown = 50;
-  controller.judgePress();
-  assert.equal(view.style.height, "200px");
+  box.judgePress();
+  assert.equal(panel.room(), 200);
 
-  opening.room = null;
-  controller.syncRoom(view);
-  assert.equal(view.style.height, "");
+  panel.holdHeight(null);
   pressed.click();
   await new Promise((resolve) => setTimeout(resolve));
   grown = 120;
-  controller.judgePress();
-  assert.equal(view.style.height, "");
+  box.judgePress();
+  assert.equal(panel.room(), null);
 });

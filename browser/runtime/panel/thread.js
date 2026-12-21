@@ -55,7 +55,7 @@ import {
   chooseThreadsInPanel,
   threadsInPanel, BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
 import {  lastChange, newestFirst, hasUnread } from "../state/thread/model.js";
-import { heightOf } from "./box-motion-controller.js";
+import { heightOf } from "./box-motion.js";
 import {
   threadByKey,
   threadOf,
@@ -115,8 +115,8 @@ export function createPanelThread(
 
 
   // The height the thread's view stands at, held through the change a press on its head
-  // line makes (box-motion-controller.js, `holdThread`).
-  const holdHeight = () => panel.motion()?.holdThread(heightOf(panel.openView()));
+  // line makes (box-motion.js, `holdThread`).
+  const holdView = () => panel.motion()?.holdThread(heightOf(panel.openView()));
   const viewContents = () => {
     const view = panel.openView();
     if (!view) return null;
@@ -207,11 +207,11 @@ export function createPanelThread(
   // The press holds the view's height and reads the messages drawn before the news shows,
   // since the card draws what it held in the press's own task: the view lands at the
   // first message the news showed (`setNewsLanding`), and the presses beside the notice
-  // stay under the pointer (box-motion-controller.ts, header).
+  // stay under the pointer (box-motion.ts, header).
   function showNews(id        ) {
     const view = panel.openView();
     if (view) {
-      holdHeight();
+      holdView();
       const before = messagesIn(view).map(({ dataset }) => dataset.lfMessage ?? "");
       panel.opening().landing = { at: "news", before: new Set(before) };
     }
@@ -224,9 +224,9 @@ export function createPanelThread(
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
   // in the field. A press of Resolve or Reopen and `r` run this one command, which holds
-  // the view (box-motion-controller.ts, header).
+  // the view (box-motion.ts, header).
   function resolving(key        , reopen         ) {
-    holdHeight();
+    holdView();
     return {
       node:
         viewContents()?.outlet.querySelector             (":scope > .lf-page-thread") ??
@@ -675,15 +675,11 @@ export function createPanelThread(
     PressedNews: ({ thread }) => showNews(thread),
     OfferedUnread: () =>
       panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id }),
-    // The user's turn lets go of the height a press held (box-motion-controller.js,
+    // The user's turn lets go of the height a press held (box-motion.js,
     // `pressAt`), before the draw of the sent turn that the view's landing scrolls to.
     ReplySent: () => {
-      Object.assign(panel.opening(), {
-        room: null,
-        writing: false,
-        landing: { at: "end" },
-      });
-      panel.motion()?.syncRoom(panel.openView());
+      Object.assign(panel.opening(), { writing: false, landing: { at: "end" } });
+      panel.holdHeight(null);
     },
     ReplyEditLast: ({ id }) =>
       openWalkedRewrite(panel.openView()?.querySelector(messageWithId(id)) ?? null),

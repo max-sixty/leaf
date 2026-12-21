@@ -2,6 +2,7 @@
    On <agent>: owns the active list tab, On Me card seating and carried records, agent
    layout choice, plan/summary/item prop builders for `on-list-view.ts`, `m`-walk
    stand-in tracking, card open/fold height fitting, and emitted On-list events. */
+import { layoutPx } from "../lib/keeps.js";
 import type { PlanStep } from "./on-list-view.js";
 import type { Panel } from "./panel-nav.js";
 import type { Acts } from "./panel-events.js";
@@ -47,7 +48,6 @@ import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
 import type { AgeProps, VoiceWord } from "./panel-helpers.js";
 import {
-  type Opening,
   type PanelRoute,
   threadByKey,
 } from "./panel-routes.js";
@@ -299,12 +299,11 @@ export function createOnLists(
     fitted = { opening: id, item: openItem };
     const view = panel.showing("on-list") ? panel.shownView() : null;
     if (!view || (id !== before.opening && !openItem)) return;
-    const opening = panel.opening();
     const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
-    if (opening.room !== null) growRoom(view, card, opening);
+    if (panel.room() !== null) growRoom(view, card);
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
-  function growRoom(view: HTMLElement, card: Element | null, opening: Opening) {
+  function growRoom(view: HTMLElement, card: Element | null) {
     const scale = elementMatrix(view).d;
     const foot =
       view.getBoundingClientRect().bottom -
@@ -317,10 +316,12 @@ export function createOnLists(
           ? Math.max(0, end - foot)
           : Math.min(0, end - foot)) / scale;
     if (!change) return;
-    opening.room = Math.max(0, (opening.room ?? 0) + change);
-    panel.motion()?.extendViewMotion();
-    panel.motion()?.syncRoom();
-    panel.playHeight();
+    const height = Math.max(0, (panel.room() ?? 0) + change);
+    panel.motion()?.captureHeight();
+    panel.holdHeight(height);
+    // The next draw writes it too, and plays the box to it. It stands now for the scroll
+    // that brings the card into sight.
+    view.style.height = layoutPx(height);
   }
 
 

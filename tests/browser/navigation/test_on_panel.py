@@ -1026,7 +1026,7 @@ def test_on_me_says_when_a_revision_removes_its_last_question(browser, serve):
 
 
 # The motion the Leaf icon plays, named by the turn it reaches first
-# (panel/box-motion-controller.ts, `MOTIONS`).
+# (panel/box-motion.ts, `MOTIONS`).
 LEAF_MOTIONS = {
     "rotate(-12deg) scale(1.15)": "nod",
     "translateX(-3px) rotate(-5deg)": "shake",

@@ -26,6 +26,7 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. A comment box drawn afresh takes up the caret,
    words and undo history of its draft's editing session (records/editor-sessions.js). */
+import { layoutPx } from "../lib/keeps.js";
 import {
   LandResolution,
   ResolutionPress,
@@ -65,7 +66,7 @@ import { asSearchField } from "../dom/control-labels.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { contentTop } from "./box-motion-controller.js";
+import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
   focusLost,
@@ -132,7 +133,6 @@ import {
   keepsFocus,
   ListboxRef,
   PanelRowAnyRef,
-  VoiceWord,
   statusNodes,
   StatusWord,
   } from "./panel-helpers.js";
@@ -155,63 +155,12 @@ const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
 
-const PanelTabProps = Schema.Struct({
-  id: TabId,
-  label: Schema.String,
-  current: Schema.Boolean,
-  count: Schema.NullOr(Schema.Number),
-  command: Schema.NullOr(Schema.String),
-});
 
-const PanelAuxProps = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("find"),
-    pressed: Schema.Boolean,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("chooser"),
-    label: Schema.String,
-    current: Schema.String,
-    currentName: Schema.String,
-    options: Schema.Array(
-      Schema.Struct({
-        value: Schema.String,
-        label: Schema.String,
-      }),
-    ),
-  }),
-]);
-
-const PanelControlsProps = Schema.Struct({
-  tabs: Schema.Array(PanelTabProps),
-  aux: Schema.NullOr(PanelAuxProps),
-  closeUnoffered: Schema.Boolean,
-});
-
-
-
-
-const PanelModeProps = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("search"),
-    scope: Schema.String,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("text"),
-    text: Schema.String,
-  }),
-]);
-
-
+// What the Leaf icon's tooltip says.
 const LeafSaysProps = Schema.Struct({
   counts: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
 });
-const PanelPeekProps = Schema.Struct({
-  kind: Schema.Literal("notice"),
-  words: Schema.Array(VoiceWord),
-});
-
 
 
 
@@ -1142,6 +1091,7 @@ const stageView = (
     .region(h.div.key(stage.viewKey), { name: "panel-view" })
     .ref(ViewRef)
     .class("lf-fp-view")
+    .style({ height: stage.room === null ? undefined : layoutPx(stage.room) })
     .attr("tabindex", "-1")
     .attr("data-lf-focus-face", stage.route === "thread" ? undefined : "control")
     .attr("data-lf-route", stage.route)
@@ -1195,7 +1145,7 @@ const stageView = (
   );
 };
 
-const controlsView = (h   , controls                    ) => {
+const controlsView = (h   , controls                                             ) => {
   const { aux } = controls;
   return [
     h.div
@@ -1291,7 +1241,7 @@ const controlsView = (h   , controls                    ) => {
   ];
 };
 
-const modeContent = (h   , mode                       ) => {
+const modeContent = (h   , mode                            ) => {
   if (mode === null) return [];
   if (mode.kind === "search")
     return [

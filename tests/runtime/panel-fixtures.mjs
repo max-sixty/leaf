@@ -1,18 +1,43 @@
 /* What the floating panel's lists read, as its view's tests hand it: Versions' reading
    (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
+import { Atom } from "/vendor/effect-ui.js";
 
-/** The panel's state and navigation (panel-nav.js) with no box drawn and no thread open. */
-export async function standingPanel() {
+/** The box that reads the open thread. */
+const primaryAtom = Atom.make(null);
+
+/** The panel's state and navigation (panel-nav.js) with no box drawn, over `drawn`, the
+ *  thread its reading draws in the panel, or none. */
+export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) {
   const { createPanelNav } = await import("/runtime/panel/panel-nav.js");
   const { createPanelState } = await import("/runtime/panel/panel-state.js");
-  return createPanelNav(
-    createPanelState({
-      drawn: () => null,
-      handedOn: () => null,
-      primaryOwner: () => null,
-      leave: () => {},
-    }),
-  );
+  const state = createPanelState({
+    drawn: () => drawn,
+    handedOn: () => null,
+    primaryOwner: (get) => get(primaryAtom),
+    leave: () => {},
+  });
+  return createPanelNav(state);
+}
+
+/** `panel`'s box standing around the view `view` (box-motion.js), until the test ends. */
+export async function standingBox(/** @type {any} */ t, panel, /** @type {Element} */ view) {
+  const { standBox } = await import("/runtime/panel/box-motion.js");
+  const part = () => document.createElement("div");
+  const [host, card, stage, field, editorSeat] = [part(), part(), part(), part(), part()];
+  view.classList.add("lf-fp-view");
+  stage.append(view);
+  card.append(stage, field);
+  host.append(card);
+  document.body.append(host);
+  panel.box.nodes = { host, card, stage, field, editorSeat, restBox: host };
+  panel.registry.set(primaryAtom, host);
+  const box = standBox(panel, panel.box.nodes);
+  t.after(() => {
+    box.release();
+    panel.registry.set(primaryAtom, null);
+    host.remove();
+  });
+  return box;
 }
 
 /** Versions over `rows`, each named by its version, offering `offered` to compare with. */

@@ -332,7 +332,7 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
   motion.
 - **The Leaf icon has a personality, and the user is still evolving it.** It answers
-  moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion-controller.ts`),
+  moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion.ts`),
   and a change that adds a moment the user notices asks whether the Leaf icon should answer
   it (`gesture` in `runtime/transport/notifications.js`).
 

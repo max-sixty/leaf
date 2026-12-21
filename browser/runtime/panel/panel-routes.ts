@@ -1,6 +1,6 @@
 /* Shared route types, opening-record state, view constants, and thread lookup helpers
    for the floating panel and its controllers (`panel.ts`,
-   `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
+   `box-motion.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
@@ -115,7 +115,6 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  listed?: (get: AtomRead) => boolean;
   launcher?: boolean;
 }
 
@@ -152,10 +151,8 @@ export interface Opening {
   // reader lands the user as its card next draws (`drawn`), null for nowhere.
   arrived: boolean;
   landing: ThreadLanding | null;
-  // The height the open view holds, a list's or a thread's, or null where it fits what
-  // it holds, and whether the caret in a rewrite, or in a reply the view's growth would
-  // move, holds it (`writing`).
-  room: number | null;
+  // Whether the caret in a rewrite, or in a reply the view's growth would move, holds the
+  // view's height (panel-state.js, `room`).
   writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (thread.js, `mountView`), or once a newer opening replaces it
@@ -174,7 +171,6 @@ export function createOpening(id: string): Opening {
     drawn: false,
     arrived: false,
     landing: { at: "turn" },
-    room: null,
     writing: false,
   };
 }

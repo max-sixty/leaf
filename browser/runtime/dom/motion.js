@@ -15,7 +15,7 @@
 // can unfold height only after those readers have measured the settled layout, and only
 // on a surface where the unfold can't move a place hold. Or a container tween can
 // report its final height through `createHeightTransition`'s `targetHeight()` (read by
-// `restRect()` in panel/box-motion-controller.js). Each thread surface has its own layout reader, so
+// `restRect()` in panel/box-motion.js). Each thread surface has its own layout reader, so
 // test a change to arrival or container motion on every surface: the `-k new_reply`
 // cases in tests/browser/test_render_floating_panel.py,
 // tests/journeys/test_render_floating_panel.py,

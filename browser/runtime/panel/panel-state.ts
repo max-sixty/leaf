@@ -22,6 +22,7 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom`, `trailAtom`
      and `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
+import { onListsAtom } from "../state/on-list-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
@@ -568,7 +569,7 @@ export function createPanelState(
   );
   // Whether CSS Anchor Positioning flipped an open anchored panel below its seat, where
   // the pointer is over the box, and whether the draft in the field runs past three
-  // lines: what the box reads of its nodes (box-motion-controller.js).
+  // lines: what the box reads of its nodes (box-motion.js).
   const flipped = createStateAtom(false, { registry });
   const pointer = createStateAtom<"out" | "in" | "corner">("out", { registry });
   const longDraft = createStateAtom(false, { registry });
@@ -662,6 +663,17 @@ export function createPanelState(
     standing.markShown();
     return (standing = createOpening(id));
   };
+  // The height the open view holds, a list's or a thread's, which it draws; null where it
+  // fits what it holds, as each opening does at first.
+  const held = createStateAtom<{ opening: string; height: number } | null>(null, {
+    registry,
+  });
+  const room = (get: AtomRead = readAtom) => {
+    const at = get(held.atom);
+    return at?.opening === get(store.atom).opening ? at.height : null;
+  };
+  const holdHeight = (height: number | null) =>
+    held.set(height === null ? null : { opening: store.peek().opening, height });
   // The view standing open, and the thread's where it is one.
   const shownView = () =>
     box.nodes?.stage.querySelector<HTMLElement>(".lf-fp-view") ?? null;
@@ -680,7 +692,17 @@ export function createPanelState(
     node !== null && parts().some((part) => renderedUnder(node, part));
   const inPanel = (get: AtomRead = readAtom) =>
     parts().some((part) => currentLocationIn(get, part));
+  // Whether what the list `view` shows has arrived with the page's state. Until then it fits
+  // what it shows without holding that height (box-motion.js, `holdRoom`), so the rows
+  // that arrive, after a wait or a failed read and its retry, set the height it holds.
+  const listed = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
+    view === "threads"
+      ? get(threadStateAtom).collection.phase === "ready"
+      : view !== "on-list" || get(onListsAtom).phase === "ready";
   return {
+    listed,
+    room,
+    holdHeight,
     atom: store.atom,
     peek: store.peek,
     dispatch: store.dispatch,

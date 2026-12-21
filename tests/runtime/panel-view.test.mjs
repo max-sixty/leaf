@@ -76,7 +76,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   head: null,
   thread: null,
   joinedNotice: null,
-  stage: stage && { viewKey: stage.openingKey, ...stage },
+  stage: stage && { viewKey: stage.openingKey, room: null, ...stage },
   controls: null,
   expanded: false,
   field: null,

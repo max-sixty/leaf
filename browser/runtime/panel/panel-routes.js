@@ -1,6 +1,6 @@
 /* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* Shared route types, opening-record state, view constants, and thread lookup helpers
    for the floating panel and its controllers (`panel.ts`,
-   `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
+   `box-motion.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
@@ -124,7 +124,6 @@ export function pathToRoute(route            )                        {
 
 
 
-
 export const threadByKey = (key                           , state             ) =>
   key ? threadNamed(key, state) : null;
 
@@ -163,8 +162,6 @@ export const threadTitle = (key        , state             ) => {
 
 
 
-
-
 export function createOpening(id        )          {
   const { promise: shown, resolve: markShown } = Promise.withResolvers      ();
   return {
@@ -174,7 +171,6 @@ export function createOpening(id        )          {
     drawn: false,
     arrived: false,
     landing: { at: "turn" },
-    room: null,
     writing: false,
   };
 }

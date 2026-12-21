@@ -226,7 +226,7 @@
  * none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
- * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
+ * panel/box-motion.ts) animate panel fold/unfold, More room, view switches,
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
@@ -263,10 +263,9 @@ import { LeafIconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
 import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
-import { whenChanges } from "../dom/geometry.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -276,9 +275,6 @@ import {
   panelLeafView,
   SEARCH_PROMPTS,
   SettleThreads,
-
-
-
 
 } from "./panel-view.js";
 import {
@@ -294,7 +290,8 @@ import {
   } from "./panel-routes.js";
 import { createPanelNav } from "./panel-nav.js";
 import { createPanelState,                 } from "./panel-state.js";
-import { createBoxMotionController } from "./box-motion-controller.js";
+import { standBox } from "./box-motion.js";
+import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu, } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
@@ -328,7 +325,7 @@ import { wordsText } from "../base/voice.js";
 import { retainUserIntent, } from "../dom/user-intent.js";
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { holdPagePlace } from "../records/current-target.js";
-import { gestureAtom,              noticeWords } from "../transport/notifications.js";
+import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
   getLastLocation,
@@ -345,15 +342,12 @@ import {
 import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
-import { sizeObserver } from "../lib/frame-pass.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-// How long the Leaf icon's green check confirmation stands once On Me empties.
-const CLEARED_MS = 1200;
 
 
 
@@ -455,21 +449,6 @@ function panelCore({
     onMeLeads: onMe.leads,
     showThread: thread.showThread,
   });
-  const clearedAtom = createStateAtom(false, { registry: panel.registry });
-  let clearedTimer                                       = null;
-  let stopFlipWatch                      = null;
-  const syncFlip = () => {
-    const host = panel.box.nodes?.host;
-    if (!host || !isPanelAnchored() || panel.row().folded) {
-      stopFlipWatch?.();
-      stopFlipWatch = null;
-      panel.flipped.set(false);
-      return;
-    }
-    const readFlipped = () => getComputedStyle(host).alignSelf === "start";
-    panel.flipped.set(readFlipped());
-    stopFlipWatch ??= whenChanges(readFlipped, panel.flipped.set, [host]);
-  };
   // Follows the user leaving a thread's reply for no view, while the box stands (`bind`).
   const followReply = (editorSeat             ) => {
     let thread = panel.top()?.thread;
@@ -502,7 +481,7 @@ function panelCore({
     PressedBack: () => panel.back(),
     PressedClose: panel.close,
     ToggledExpand: () => {
-      if (panel.showing("thread")) panel.opening().room = null;
+      if (panel.showing("thread")) panel.holdHeight(null);
       panel.dispatch({ _tag: "ToggleExpand" });
     },
     UpdatedQuery: ({ value }) => {
@@ -561,12 +540,12 @@ function panelCore({
     // A mode's ✕ in the row has the mode's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
     const modeName = exit && !search ? modeSays(get) : null;
-    const mode                        = search
-      ? { kind: "search", scope: search }
+    const mode = search
+      ? { kind: "search"         , scope: search }
       : modeName
-        ? { kind: "text", text: modeName }
+        ? { kind: "text"         , text: modeName }
         : selection
-          ? { kind: "text", text: "Selection" }
+          ? { kind: "text"         , text: "Selection" }
           : null;
     const expanded = panel.expanded(get);
     const parent = state.trail.at(-2);
@@ -611,7 +590,7 @@ function panelCore({
           : null,
       exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
       leaf: leaf.face(get),
-      badges: { ...get(leaf.marks), cleared: !get(onUserCountAtom) && get(clearedAtom.atom) },
+      badges: { ...get(leaf.marks), cleared: get(clearedAtom) && !get(onUserCountAtom) },
       peek: peekProps(folded, get),
       keys: get(keys.scopes),
       callbacks: panelCallbacks,
@@ -623,58 +602,7 @@ function panelCore({
   let keeping                               = null;
   let drawingProps = false;
   const panelFocusedAtom = Atom.make((get) => panel.inPanel(get));
-  // The fold mark rides the box's bottom-left corner on both the row and open views,
-  // clear of an open view's head controls, the Leaf icon's count badge, and draft pictures
-  // above the box (the module header records the maintainer's caveat on that placement).
-  // The menu's row and `.` provide its keyboard and touch routes. It shows only while
-  // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
-  // under a pointer passing over the field or the Leaf icon, carries no control the user did
-  // not reach for. Nearness is read again when the box changes size under a still pointer
-  // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
-  // stay shown after its corner moves away.
-  const CORNER = { across: 64, up: 24 };
-  let pointer                                  = null;
-  const readCorner = () => {
-    const { nodes } = panel.box;
-    if (!pointer || !nodes) {
-      panel.pointer.set("out");
-      return;
-    }
-    const box = nodes.card.getBoundingClientRect();
-    const near =
-      pointer.x <= box.left + CORNER.across && pointer.y >= box.bottom - CORNER.up;
-    panel.pointer.set(near ? "corner" : "in");
-  };
-  const pointerMoved = (event              ) => {
-    pointer = { x: event.clientX, y: event.clientY };
-    readCorner();
-  };
-  const pointerLeft = () => {
-    pointer = null;
-    readCorner();
-  };
-  // A long draft offers more room, by the user's press rather than on its own: past
-  // three lines a mark rides the box's top right corner, shown to a pointer over the box
-  // as an attachment's removal is to one over its picture. It rides the corner rather
-  // than a strip beside the words, which narrowed the field and rewrapped the draft as
-  // the fourth line came. Pressing it widens the
-  // panel and gives the field more lines (floating-panel.css), so the words
-  // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
-  // press. The user chose this over the panel widening by itself at the
-  // third line, which re-wraps every line under the caret; the message boxes of Open WebUI
-  // and Zulip don't widen on their own either, and offer the same press once text is long.
-  // Whether the draft in the field runs past three lines, read from the height of its
-  // words, which a field capped by its room scrolls, as the field's size changes.
-  const lengthWatch = sizeObserver(() => {
-    const input = panel.input();
-    const lines = input
-      ? (input.scrollHeight - 10) /
-        Number.parseFloat(getComputedStyle(input).lineHeight)
-      : 0;
-    panel.longDraft.set(lines > 3.5);
-  });
-  // The beat of the moment the Leaf icon last answered (`gestureLeaf`).
-  let answered = panel.registry.get(gestureAtom).beat;
+
   // ---------- one native editor per destination ----------
   // The way out between the field and the Leaf icon: a search's, or a mode's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
@@ -690,10 +618,8 @@ function panelCore({
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
-  const inventoried = (get           = readAtom) =>
-    get(threadStateAtom).collection.phase === "ready";
   const openCount = (get           = readAtom) =>
-    inventoried(get) ? threadCounts(get(threadStateAtom).collection.threads).open : null;
+    panel.listed("threads", get) ? threadCounts(get(threadStateAtom).collection.threads).open : null;
   function stageBody(route            , get          ) {
     switch (route.view) {
       case "errors":
@@ -727,25 +653,10 @@ function panelCore({
           : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
+      room: panel.room(get),
       body: stageBody(route, get),
     };
   }
-  const moveBox = (at            ) =>
-    createBoxMotionController({
-      restBox: at.restBox,
-      host: at.host,
-      card: at.card,
-      getTop: () => panel.top(),
-      getOpening: panel.opening,
-      listed: (top) => panel.viewOf(top).listed?.(readAtom) ?? true,
-      openView: () => panel.openView(),
-      shownView: () => panel.shownView(),
-      readCorner,
-      isAnchored: isPanelAnchored,
-      isFlipped: panel.flipped.peek,
-      isFolded: () => panel.row().folded,
-      getLeaf: drawnPanelLeaf,
-    });
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
   // or On's card, whose question it draws as a part of the thread (on-list-view.js,
   // `askedMessage`).
@@ -757,7 +668,7 @@ function panelCore({
   // over a menu of its own standing over the Leaf icon, which reaches neither list nor
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
-  function onTabsProps(current            , get          )                             {
+  function onTabsProps(current            , get          ) {
     const lists = onLists.lists(get);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
@@ -785,7 +696,7 @@ function panelCore({
     top            ,
     search            ,
     get          ,
-  )                     {
+  ) {
     const state = get(panel.atom);
     const current =
       top.view === "on-list"
@@ -793,9 +704,9 @@ function panelCore({
         : top.view === "threads"
           ? "threads"
           : "menu";
-    const aux                            =
+    const aux =
       top.view === "threads"
-        ? { kind: "find", pressed: state.searching }
+        ? { kind: "find"         , pressed: state.searching }
         : top.view === "on-list"
           ? onLists.arrangement(get)
           : null;
@@ -808,20 +719,18 @@ function panelCore({
   function afterCommit() {
     committedOpening = panel.peek().opening;
     panel.leavingReply.intent = null;
-    panel.motion()?.syncRoom();
-    panel.motion()?.holdRoom();
-    syncFlip();
+    panel.motion()?.drawn();
     panel.playHeight();
     onLists.fitOpened();
   }
   // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.
-  function peekProps(folded         , get           = readAtom)                        {
+  function peekProps(folded         , get           = readAtom) {
     if (!folded) return null;
     const notice = passing(get);
     if (!notice) return null;
     const words = noticeWords(notice);
-    return { kind: "notice", words: Array.isArray(words) ? words : [words] };
+    return { kind: "notice"         , words: Array.isArray(words) ? words : [words] };
   }
   // Where the reader stood before stepping into the panel, which a row's command that
   // acts on that place gets back (records/history.js, `readPlace`).
@@ -901,84 +810,19 @@ function panelCore({
     if (isPanelAnchored()) panel.anchoredRest.set("mark");
     if (panel.trail().length) panel.putAway();
   }
-  // Each moment the Leaf icon answers has a beat of its own (transport/notifications.js), so
-  // it plays once per moment directly on the Leaf icon's mark without rebuilding the panel.
-  const playGesture = (next
-
-
-   ) => {
-    if (next.beat === answered) return;
-    answered = next.beat;
-    if (next.moment === "on-me-empty") {
-      clearedAtom.set(true);
-      if (clearedTimer !== null) clearTimeout(clearedTimer);
-      clearedTimer = setTimeout(() => {
-        clearedTimer = null;
-        clearedAtom.set(false);
-      }, CLEARED_MS);
-    } else if (next.moment === "new-on-me") {
-      if (clearedTimer !== null) {
-        clearTimeout(clearedTimer);
-        clearedTimer = null;
-      }
-      clearedAtom.set(false);
-    }
-    if (next.moment) panel.motion()?.gestureLeaf(next.moment);
-  };
-  const followGestures = () => {
-    const stop = panel.registry.subscribe(gestureAtom, playGesture);
-    playGesture(panel.registry.get(gestureAtom));
-    return () => {
-      stop();
-      if (clearedTimer !== null) clearTimeout(clearedTimer);
-      clearedTimer = null;
-    };
-  };
-  // The box's height moves as the panel folds, widens or turns to another view.
-  const panelSizeStateAtom = Atom.make((get) => {
-    const state = get(panel.atom);
-    const top = state.trail.at(-1) ?? null;
-    return `${panel.row(get).folded ? 1 : 0}:${panel.expanded(get) ? 1 : 0}:${top?.view ?? ""}`;
-  });
-  const readSize = () => ({
-    folded: panel.row().folded,
-    expanded: panel.expanded(),
-    view: panel.top()?.view ?? null,
-  });
-  const followSize = () => {
-    let prevSize = readSize();
-    return panel.registry.subscribe(panelSizeStateAtom, () => {
-      const next = readSize();
-      if (next.folded !== prevSize.folded)
-        panel.motion()?.captureHeight(next.folded ? "fold" : "resize");
-      if (next.expanded !== prevSize.expanded && !next.folded)
-        panel.motion()?.captureHeight(
-          !prevSize.view && !next.view && !prevSize.folded
-            ? "expand"
-            : prevSize.view && prevSize.view === next.view && !prevSize.folded
-              ? "open-expand"
-              : "resize",
-        );
-      prevSize = next;
-    });
-  };
   // The panel's work on its box, while the box stands: the box's Mount binds it as the
   // document's root draws the box, and releases it as the box goes (`features`,
   // `PanelHost`), with every listener, observer and registration it made. It reads the
   // shell the view draws in the box (`nodes`), hears presses and the pointer on it,
-  // moves the box (box-motion-controller.js), registers the panel as the page's primary
+  // moves the box (box-motion.js), registers the panel as the page's primary
   // thread presentation, declares the panel's keys, and follows where the user is, the
   // panel's state and the moments the Leaf icon answers.
   function bind(host             )             {
-    const shell = (selector        ) => {
-      const node = host.querySelector(selector);
-      if (!(node instanceof HTMLElement))
-        throw new Error(`Floating panel template is missing ${selector}`);
+    const shell =                                      (selector        ) => {
+      const node = host.querySelector   (selector);
+      if (!node) throw new Error(`Floating panel template is missing ${selector}`);
       return node;
     };
-    const searchInput = host.querySelector("input.lf-fp-search");
-    if (!(searchInput instanceof HTMLInputElement))
-      throw new Error("Floating panel template is missing its search input");
     const at             = {
       host,
       card: shell(".lf-fp-card"),
@@ -988,7 +832,7 @@ function panelCore({
       field: shell(".lf-fp-field"),
       editorSeat: shell(".lf-fp-editors"),
       restBox: shell(".lf-fp-rest-box"),
-      searchInput,
+      searchInput: shell                  ("input.lf-fp-search"),
     };
     panel.box.nodes = at;
     // Back can expose a menu command or the page itself. The browser counts
@@ -1019,34 +863,26 @@ function panelCore({
         ? { button: new WeakRef(button), box: button.getBoundingClientRect() }
         : null;
     };
-    document.addEventListener("mousedown", pressRun, true);
-    host.addEventListener("pointermove", pointerMoved);
-    host.addEventListener("pointerleave", pointerLeft);
-    lengthWatch.observe(at.field);
+    const listening = new AbortController();
+    const capture = { capture: true, signal: listening.signal };
+    document.addEventListener("mousedown", pressRun, capture);
     const stops = [field.bind(at)];
-    const moving = moveBox(at);
+    const moving = standBox(panel, at);
     panel.stand(moving);
     stops.push(thread.bind(at), onLists.bind());
     holdPagePlace(heldWhileIn);
-    host.addEventListener("pointerdown", holdFromPointer, true);
+    host.addEventListener("pointerdown", holdFromPointer, capture);
     setLeafHandlers(leafHandlers);
     stops.push(
       followLocation(),
       putAwayFrom(host),
       keys.giveWayAt(),
       followReply(at.editorSeat),
-      followGestures(),
-      followSize(),
+      followGestures(panel, host),
     );
     return () => {
       for (const stop of stops) stop();
-      document.removeEventListener("mousedown", pressRun, true);
-      host.removeEventListener("pointermove", pointerMoved);
-      host.removeEventListener("pointerleave", pointerLeft);
-      host.removeEventListener("pointerdown", holdFromPointer, true);
-      lengthWatch.disconnect();
-      stopFlipWatch?.();
-      stopFlipWatch = null;
+      listening.abort();
       setLeafHandlers(null);
       holdPagePlace(() => null);
       moving.release();
@@ -1069,7 +905,7 @@ function panelCore({
       // (features/contribution-controls.js, `contributionTakesUserFrom`); once a draw of
       // a new reading has written, the panel's own work after it (`afterCommit`); and
       // once any draw has, the judge of the press in the view the draw shows
-      // (box-motion-controller.js, `judgePress`).
+      // (box-motion.js, `judgePress`).
       before: (fresh         ) => {
         drawingProps = fresh;
         keeping = panel.box.nodes ? holdFocus(panel.box.nodes.host, { key: "data-lf-key" }) : null;

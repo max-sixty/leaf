@@ -535,6 +535,56 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
     assert check(0) == []
 
 
+def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell):
+    """Only the browser knows which values a slider's step allows, so a playground's
+    module alone refuses a preset the slider can't hold. Native fields in a widget send
+    the check to the browser, so the author hears the refusal, with the value the slider
+    would take instead, before the user meets an error box where the playground should
+    have been."""
+    source = leaf_page(
+        "Line height",
+        """<lf-group id="leading-ask" label="How far apart should lines stand?">
+<h1>How far apart should lines stand?</h1>
+<lf-playground id="leading">
+  <aside><label id="gap">Line height
+    <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label></aside>
+  <lf-playground-preset id="open" label="Open">
+    <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
+  </lf-playground-preset>
+  <p id="sample">Two lines of the same paragraph.</p>
+  <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
+</lf-playground></lf-group>""",
+    )
+    serve(source)
+    d = serve.page_dir
+
+    def check(status, text):
+        (d / "index.html").write_text(text)
+        ran = subprocess.run(
+            [*LEAF_COMMAND, "page", "check", str(d)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=unnamed_browser() | {"LEAF_BROWSER_EXECUTABLE": headless_shell},
+        )
+        assert ran.returncode == status, ran.stdout + ran.stderr
+        report = json.loads(ran.stdout)
+        assert report["browser"]["ran"] == ["page code"], report
+        return [f["text"] for f in report["findings"] if f["severity"] == "error"]
+
+    assert check(0, source) == []
+    [preset] = check(1, source.replace('value="1.8"', 'value="1.7"'))
+    assert (
+        "preset Open sets gap to 1.7, which it can't hold; its min, max and step make "
+        "that 1.8" in preset
+    )
+    [default] = check(1, source.replace('value="1.6"', 'value="1.5"'))
+    assert (
+        "field gap starts at 1.5, which it can't hold; its min, max and step make that "
+        "1.6" in default
+    )
+
+
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):
     """A quick page takes plain `page check` and nothing else, so that is the check
     that has to run the page's own code: a widget that throws on its first paint, or

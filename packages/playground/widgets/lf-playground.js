@@ -202,6 +202,19 @@ function probe(attributes            , value        ) {
   return copy;
 }
 
+// What to write in place of an authored value a field can't hold: its options, or the
+// value its min, max and step turn that one into.
+function holdsInstead(
+  { options, input }                                  ,
+  raw        ,
+) {
+  if (options.length) return `; it holds ${options.join(", ")}`;
+  const held = input && number(probe(input, raw));
+  return held === null || held === Number(raw)
+    ? ""
+    : `; its min, max and step make that ${held}`;
+}
+
 const selection = (
   options                     ,
   picked                                        ,
@@ -356,12 +369,16 @@ function fieldFromSource(name        , controls                          )      
     control.tag === "input" &&
     (inputType(control) === "range" || inputType(control) === "number")
   ) {
-    return {
-      ...base,
-      kind: "number",
-      input: control.attrs,
-      initial: number(probe(control.attrs, control.attrs.value ?? "")),
-    };
+    const input = control.attrs;
+    const authored = (input.value ?? "").trim();
+    const initial = number(probe(input, authored));
+    // The browser moves a slider's value to the nearest its step allows and says nothing,
+    // so Reset and a recorded choice would hold a number the author never wrote.
+    if (authored && initial !== Number(authored))
+      throw new Error(
+        `field ${name} starts at ${authored}, which it can't hold${holdsInstead({ options: [], input }, authored)}`,
+      );
+    return { ...base, kind: "number", input, initial };
   }
   if (control.tag === "select") {
     const options = collectSelectOptions(control.children);
@@ -551,7 +568,7 @@ function parseFormFromSource(props       )             {
             const value = parseSetting(target, raw);
             if (!holds(target, value))
               throw new Error(
-                `preset ${label} sets ${name} to ${raw}, which it can't hold`,
+                `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, raw)}`,
               );
             return [name, value];
           }

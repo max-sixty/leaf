@@ -584,10 +584,11 @@ remaining uncertainties in isolation.
   stands: in the page's own tree, in a declared shadow root, or in a block Leaf draws
   whole from its markup. A prepared revision is its admission, which answers the install
   or, while the revision waits, null (`features/version.ts`, `prepareActivation`). The
-  end of a hold, Open latest and the retry of a failed load each admit the state in hand
-  again (`readmit`). It deleted admission's own walk and matching for each node
-  (`retains`, `findPath`, the `kept` family), the install's second plan, the walk of the
-  revision's document at every admission, and the state feed's `readAndApply`.
+  end of a hold reads `/api/state` afresh: adopting an answer sets the page's clock by
+  it, so admitting the answer in hand again would move the clock back by the length of
+  the hold. It deleted admission's own walk and matching for each node (`retains`,
+  `findPath`, the `kept` family) and the walk of the revision's document at every
+  admission.
 
 **Full panel replacement trial.** In an isolated copy, start with
 `createFloatingPanel` (`panel/floating-panel.ts`) removed. Rebuild the panel

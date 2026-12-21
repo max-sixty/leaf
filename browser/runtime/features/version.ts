@@ -733,7 +733,7 @@ export function createVersionController({
   openThread,
   midComposition,
   hasPending,
-  readmit,
+  readAndApply,
   syncLayout,
   patchLocations,
   captureQuestionCurrentLocation,
@@ -748,9 +748,7 @@ export function createVersionController({
     intact?: (node: Element | null | undefined) => boolean,
   ) => boolean;
   hasPending: (get: AtomRead) => boolean;
-  // Admit the state in hand again, which installs the newest revision where nothing
-  // holds it.
-  readmit: () => unknown;
+  readAndApply: () => unknown;
   syncLayout: () => unknown;
   patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
@@ -789,7 +787,7 @@ export function createVersionController({
     if (LIVE_ROOT) {
       if (runtime.showsActive) return;
       forceActivation = true;
-      readmit();
+      readAndApply();
       return;
     }
     location.href = PAGE_ROOT ?? "/";
@@ -1029,8 +1027,10 @@ export function createVersionController({
     return new Promise<never>(() => {});
   };
 
-  // A revision a hold keeps out installs as the hold ends: the page admits the state it
-  // holds again, whose admission reads the candidate's hold afresh (`admitted`).
+  // A revision a hold keeps out installs as the hold ends: the page reads and applies
+  // its state again, whose admission reads the candidate's hold afresh (`admitted`). The
+  // state is a fresh answer, since adopting one sets the page's clock by it
+  // (host/state-application.js), and the answer in hand is as old as the hold.
   // The hold is read as each move of it is delivered, once the script that moved it has
   // ended, so focus a script passes through on its way to another editor ends none
   // (dom/focus.js, `onCurrentLocation`).
@@ -1044,7 +1044,7 @@ export function createVersionController({
               Stream.take(1),
             ),
       ),
-      Stream.runForEach(() => Effect.sync(readmit)),
+      Stream.runForEach(() => Effect.sync(readAndApply)),
       Effect.forkScoped,
     ),
   );

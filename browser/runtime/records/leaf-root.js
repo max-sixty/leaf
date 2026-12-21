@@ -18,11 +18,13 @@ import {
 } from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
+  indexSourceById,
   PAGE_OUTPUT_SCOPE,
   pageScriptsRan,
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
+  sourceKeysOf,
 
 
 } from "../state/page-source.js";
@@ -31,6 +33,7 @@ import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
+import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource,            } from "./source-revision.js";
 
@@ -73,22 +76,10 @@ export function planRevision(
   roots       ,
 ) {
   const nodes = reviseSource(currentNodes, nextNodes, roots);
-  const drawnByKey = new Map                       ();
-  const visit = (list                       ) => {
-    for (const node of list) {
-      if (typeof node === "string") continue;
-      drawnByKey.set(node.key, node);
-      visit(node.children);
-    }
-  };
-  visit(nodes);
+  const drawnByKey = sourceKeysOf(indexSourceById(nodes));
   // The nearest element at or over `node` that Source drew, out through shadow roots.
   const drawnOver = (node      ) => {
-    for (
-      let at              = node;
-      at;
-      at = at instanceof ShadowRoot ? at.host : at.parentNode
-    ) {
+    for (let at              = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
       if (src) return { at, src };
     }

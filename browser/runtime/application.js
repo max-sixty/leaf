@@ -337,11 +337,7 @@ function createApplication({
       }),
     midComposition: (...args) => engagement.midComposition(...args),
     hasPending,
-    readmit: () => {
-      const application = getService(StateApplication);
-      const state = application.stateInHand();
-      return state && application.receiveState(state);
-    },
+    readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
     syncLayout: () => pageGeometry.refreshLayout(),
     patchLocations: [
       keepLocation(

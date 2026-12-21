@@ -55,18 +55,21 @@ passage and the user's answers, and asks two things for them:
 
 - Give each section, and each thing the user might comment on or link to, an `id`, and
   keep it through your revisions.
-- Take an answer you need through a widget that records it, such as `lf-options`. Nothing
-  else on the page reaches you.
+- Take an answer you need through a widget that records it, such as `lf-options`. What the
+  user does with a button or field of your own stays in their browser.
 
 Save the page as soon as it reads well from top to bottom, since the user may be waiting at
-its URL. Then run `leaf page check <page> --render` once. It draws the page at a desktop, a
-phone and the widths between, in light and dark, so it is slow. Fix each `error`, look at
-the screens it saves, and weigh its `advice` at the sizes your user has. A save that breaks
-the page stays off it, so a fix needs no second check. To see one, or to try the page, open
-its URL with Playwright, which `"$(leaf --root)/.venv/bin/python"` has, and wait for an
-element, since a served page never reaches `networkidle`. An answer you press there is
-recorded as the user's, so try those on a copy: the same packages and files in another
+its URL. `leaf page check <page>` says what, if anything, keeps it from showing there. Then
+look at it at the sizes your user has, and try what it asks of them, by opening the URL with
+Playwright, which `"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). Wait for an
+element, since a served page never reaches `networkidle`. An answer pressed on the page is
+recorded as the user's, so press it on a copy: the same packages and files in another
 directory, started with `--lifetime persistent`.
+
+When your turn ends, Leaf reads the page as drawn at every width, and wakes you if something
+on it fails. `leaf page check <page> --render` does that while you wait, and saves screens.
+It is slow, so keep it for a page that must be right before anyone opens it, as one you
+publish must.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Input on the page wakes you, so there is nothing to wait for. Where your harness shows

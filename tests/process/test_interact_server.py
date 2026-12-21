@@ -847,7 +847,7 @@ def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
         status, body = fetch(
             f"{server}{path}", data=posted, headers={"Leaf-Page": "another-page"}
         )
-        assert status == 421, (path, body)
+        assert status == 409, (path, body)
         assert json.loads(body) == {"error": schema_model.ANOTHER_PAGE}
     assert event_model.read_events(page_dir) == before
 

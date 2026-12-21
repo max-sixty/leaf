@@ -489,12 +489,13 @@ class PageEndpoint:
         browser drop the gesture; the runtime keeps the gesture pending and
         names the link (`transport/server-client.js`).
 
-        A tab of another page answers 421 with `{"error": ANOTHER_PAGE}`: a local
+        A tab of another page answers 409 with `{"error": ANOTHER_PAGE}`: a local
         server's port passes to another page's server once it stops, while a tab of
         the first page stays open, and what the user writes there belongs in that
         page's log, not this one's (`http_assets.served_page`). Like a refused key it
         judges nothing that was sent, so the tab keeps its gestures and sends them once
-        its own page is served there again.
+        its own page is served there again. HTTP's own word for this is 421, but
+        Chromium and Firefox send a request answered 421 a second time by themselves.
         """
         prepared = False
         try:
@@ -518,7 +519,7 @@ class PageEndpoint:
             if named is not None and named != served_page(self.page_dir):
                 if prepare:
                     self.body_unread = True
-                return self.json({"error": ANOTHER_PAGE}, 421)
+                return self.json({"error": ANOTHER_PAGE}, 409)
             self.response_layer = self._named_layer()
             if prepare:
                 self.posted, self.posted_error = prepare()

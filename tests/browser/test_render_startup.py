@@ -65,8 +65,9 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
 def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, serve):
     """A page's port passes to another page's server once its own stops, as when the
     machine restarts, or a user who reaches one port has the next page served on it.
-    A tab still open on the first page says that another page is there, adopts nothing
-    of it, and holds what the user sends until its own page is served there again."""
+    A tab still open on the first page says it has a problem, and holds what the user
+    sends until its own page is served there again, rather than sending it to a page
+    the user can't see."""
 
     def comments(page_dir):
         return [
@@ -94,7 +95,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     other = serve_at(second)
 
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("another page is served at this address now")
+        "aria-label", re.compile("Hit a problem")
     )
     write(page_comment(page), "For the first page.")
     page.keyboard.press("ControlOrMeta+Enter")

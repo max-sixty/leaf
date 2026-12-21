@@ -405,7 +405,7 @@
    strip); this margin clears the rest, those over part of it, such as a framed tab
    set's strip or a diff's file header: the slot (`--lf-top`, base.css) less what the
    band covers whole (`--lf-top-covered`). A margin the page gives a box itself
-   replaces this one, which is how a page clears a header of its own (page-layout.md). Content the band covers past, beside a page tab
+   replaces this one, which is how a page clears a header of its own. Content the band covers past, beside a page tab
    strip rather than under it, keeps no margin. The browser's own scroll to a target
    reads it, and so does the runtime's landing (readings/landing-scroll.js), as one reading of
    the same clearance. */

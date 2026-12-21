@@ -474,12 +474,14 @@
               Behavior specific to one page can use inline module scripts or local
               modules under
               <code>page/</code>. Reusable behavior belongs in a package, a directory
-              containing element declarations and their supporting files. The
+              containing element declarations and their supporting files.
+              <code>leaf page reference PAGE script</code> says how Leaf runs a page’s
+              script, and the
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-behavior.md"
                 >page-behavior reference</a
               >
-              defines module and dependency rules.
+              covers custom elements, shadow roots and keys.
             </p>
           </section>
           <section id="widgets">
@@ -1645,12 +1647,8 @@ flowchart TD
               rail) and put each view's Layout class on a child inside its
               <code>lf-tab</code>. For example, one tab can hold an interactive
               workspace and another a proposal read in a column. Views share the page’s
-              history, threads, and On Me list. The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
-                >page-layout reference</a
-              >
-              gives the markup.
+              history, threads, and On Me list.
+              <code>leaf page reference PAGE lf-tabs lf-tab</code> gives the details.
             </p>
           </section>
           <section id="narrow">
@@ -2078,7 +2076,7 @@ packages/callout/
               id="package-check-command"
             ><code class="language-bash">$ leaf package check packages/callout
 $ leaf page init --package reading --package packages/callout PAGE
-$ leaf page reference PAGE | jq '.["lf-callout"], .["$keys"]'
+$ leaf page reference PAGE lf-callout '$keys'
 $ leaf page check PAGE --render</code></pre>
             <p>
               A page keeps its own copy of a package it selects by path, so re-running

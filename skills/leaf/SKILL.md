@@ -97,4 +97,6 @@ Read a reference when its subject comes up, unless its text is still in your con
 - `references/live-samples.md`: a Leaf page the user operates inside a page or a message.
 - `references/serving-pages.md`: `--export`, a URL the user can't reach, a page that
   outlives the session, a page from another session, and a page a Leaf update broke.
+- `references/page-behavior.md`: a page script that draws asynchronously, takes keys, uses
+  shadow DOM or lays out comments itself.
 - `references/extending-leaf.md`: writing a widget, a theme or a package.

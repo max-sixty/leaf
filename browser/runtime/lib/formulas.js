@@ -13,7 +13,7 @@ import { inBaseLayer } from "./base-layer.js";
 import { keeps } from "./keeps.js";
 
 
-/** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
+/** HTML class token marking a `<code>` whose text is LaTeX (the `code.language-math` registry entry). */
 export const FORMULA_CLASS = "language-math";
 // Runtime attribute painted onto a typeset formula's `<code>` (`inline` or `display`;
 // registered in `base/page-paint.ts`, which stays import-free for Node build checks).

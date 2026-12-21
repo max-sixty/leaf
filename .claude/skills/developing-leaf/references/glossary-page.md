@@ -44,7 +44,7 @@ For a playground's controls and previews, use the names in
 | **Bounded block** | A block that keeps its own height and scrolls inside it (`bound`, `data-bound`), which makes it a reading region |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together |
 | **View holder** | An element that shows one of its direct members at a time (`views` in its registry entry), such as `lf-tabs` |
-| **Page views** | Top-level panels of a view holder directly in a Layout-less `main` (`page-layout.md`, "Page views"), where a panel's child holds its own page Layout. Not a panel **view** |
+| **Page views** | Top-level panels of a view holder directly in a Layout-less `main` (the `lf-tabs` registry entry), where a panel's child holds its own page Layout. Not a panel **view** |
 | **Full-height** | A workspace that exactly fills the window, where the window is large enough (`--lf-full-height: 1` on `main`); the web calls it a full-height or app-shell layout |
 | **Pane** | One reading region, usually in a workspace: an optional header, exactly one body element, an optional footer |
 | **Reading region** | A stable place on the page that navigation and reading-position recovery use |
@@ -105,8 +105,8 @@ dialog. The margin projection has its own terms:
 
 | Term | Identity criterion |
 |---|---|
-| **Rail** | The strip right of `main` where margin rows sit beside their targets, where there is room, without moving the column (`page-layout.md`, "The rail and the margin") |
-| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the reading map and notes (`page-layout.md`; `page-margins-and-layers.md`, "Margin notes and sticky asides") |
+| **Rail** | The strip right of `main` where margin rows sit beside their targets, where there is room, without moving the column (`browser/layouts.css`) |
+| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the reading map and notes (the `.layout-column` registry entry) |
 | **Margin row** | A row of entries tied to a target, or to a passage or part in it, and aligned with it, placed in the `rail`, as a `pin`, or `withheld` (`groupFor` in `features/annotation-inventory.js` says which rows a target gets) |
 | **Marker** | The dot that leads a margin row and shows its primary reading or status (`.lf-margin-marker`) |
 | **Pin** | A margin row drawn over the page beside its target when the row can't sit in the rail (`rowPlacement`; `seatRow` in `margin-placement.js` places it) |

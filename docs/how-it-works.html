@@ -946,12 +946,12 @@ flowchart TD
                       <code>leaf page reference</code>
                       <lf-gloss class="note-cue"
                         >Contents<span popover
-                          >Shared package <code>instructions/</code> files live under
-                          <code>$instructions</code>, keyed by audience and package.
-                          Each entry, element or idiom, holds its own
-                          <code>instructions</code>, and each data contract’s
-                          instructions by audience sit under
-                          <code>$data.contracts</code>.</span
+                          >With no name, what each selected package tells the author,
+                          then every element with an example. With names, those
+                          entries whole, such as an element with its own
+                          <code>instructions</code>, <code>$data</code> with each data
+                          contract’s, or <code>$instructions</code> with every
+                          audience’s.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1008,7 +1008,7 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
+              ><code class="language-bash">leaf page reference ./review lf-diagram</code></pre>
               <p id="instructions-evals">
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with
@@ -1307,10 +1307,10 @@ flowchart TD
                   and the response loop.
                 </p>
                 <p id="contracts-hosts">
-                  Serving and handoff live in
+                  Writing, serving and handing over a page live in
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/handoff.md"
-                    ><code>handoff.md</code></a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/SKILL.md"
+                    ><code>SKILL.md</code></a
                   >. Harness delivery and sandbox routes live in
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
@@ -2025,10 +2025,10 @@ flowchart TD
                   >, and
                   <a href="https://github.com/max-sixty/leaf/tree/main/sidecars/leaf"
                     ><code>sidecars/leaf/</code></a
-                  >. Agent-facing handoff contracts live in
+                  >. The agent’s handoff steps live in
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/handoff.md"
-                    ><code>handoff.md</code></a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/SKILL.md"
+                    ><code>SKILL.md</code></a
                   >, and delivery and sandbox contracts live in
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"

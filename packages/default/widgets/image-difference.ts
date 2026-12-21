@@ -828,6 +828,31 @@ export function changedPixels(a: PixelImage, b: PixelImage) {
   return { width, height, data };
 }
 
+/* Where along its width a `changedPixels` mask divides in half, as a share of the width:
+ * half of all the change, each pixel counting for as far as it moved, lies on either
+ * side. So a divider there has some of the change on each side, wherever the change sits
+ * and however many places it is in. The middle for a pair that differs nowhere. */
+export function middleOfChange({
+  width,
+  data,
+}: {
+  width: number;
+  data: Uint8ClampedArray;
+}) {
+  const columns = new Float64Array(width);
+  let total = 0;
+  for (let pixel = 0; pixel * 4 < data.length; pixel += 1) {
+    const change = data[pixel * 4 + 3];
+    if (!change) continue;
+    const column = pixel % width;
+    columns[column] = (columns[column] ?? 0) + change;
+    total += change;
+  }
+  if (!total) return 0.5;
+  let passed = 0;
+  return (columns.findIndex((change) => (passed += change) >= total / 2) + 1) / width;
+}
+
 /* Which of four readings a difference is: "identical", "throughout", "slight" (it
  * changed, but nowhere far enough to point at), or "areas", the one with regions. */
 function differenceKind({ changed, throughout, regions }: Difference) {

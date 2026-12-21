@@ -1319,6 +1319,106 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
         assert tools.bounding_box() == held, view
 
 
+@pytest.mark.parametrize("direction", ["ltr", "rtl"])
+def test_a_shot_opens_with_its_divider_on_the_change(browser, serve, direction):
+    """A change that sits in one half of the frame shows on arrival: Slider's divider
+    stands through it, so one side has the old version of it and the other the new,
+    whichever way the page reads. An author's focus still sets the divider through its
+    own middle, a press still shows Before whole first, and the position the reader
+    leaves it at is the one a reload keeps."""
+    before = solid_png(600, 300, (210, 220, 235))
+    after = solid_png(600, 300, (210, 220, 235), (60, 100, 120, 80, (40, 40, 40)))
+    sources = [
+        f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
+        for value in (before, after)
+    ]
+    shots = "".join(
+        f'<lf-shot id="{name}" alt="a patch" before="{sources[0]}"'
+        f' after="{sources[1]}"{focus}></lf-shot>'
+        for name, focus in (("whole", ""), ("focused", ' focus="0 0 400 300"'))
+    )
+    url = serve(
+        leaf_page("A patch", f'<h1>A patch</h1><div dir="{direction}">{shots}</div>'),
+        media=dict(zip(sources, (before, after), strict=True)),
+    )
+    page = open_page(browser, url)
+
+    def divider(name):
+        """Where the divider stands, in the capture's own pixels from its left."""
+        return page.locator(f"#{name}").evaluate(
+            """shot => {
+              const line = shot.querySelector('.lf-shot-divider-line').getBoundingClientRect();
+              const image = shot.querySelector('img').getBoundingClientRect();
+              return (line.x + line.width / 2 - image.x) * 600 / image.width;
+            }"""
+        )
+
+    assert divider("whole") == pytest.approx(120, abs=4)
+    assert divider("focused") == pytest.approx(200, abs=4)
+    comparison = page.locator("#whole .lf-shotcomparison")
+    comparison.locator(".lf-shotframe").first.click()
+    expect(comparison).to_have_attribute("data-lf-position", "100")
+    comparison.get_by_role("slider").press("Home")
+    page.reload()
+    render_probes_model.wait_until_ready(page)
+    expect(comparison).to_have_attribute("data-lf-position", "0")
+
+
+@pytest.mark.parametrize(
+    ("viewport", "sizes", "density"),
+    [
+        pytest.param((1200, 800), ((1280, 800), (390, 844)), "1", id="laptop-and-phone"),
+        pytest.param((1200, 800), ((600, 300), (1200, 600)), "1", id="one-and-two-times"),
+        pytest.param((390, 844), ((1280, 800), (390, 844)), "1", id="on-a-phone"),
+        pytest.param((1200, 800), ((400, 200), (200, 400)), "2", id="small-at-two-times"),
+    ],
+)
+def test_a_pair_at_two_widths_shows_each_capture_whole(
+    browser, serve, viewport, sizes, density
+):
+    """Captures at two widths, such as a laptop beside a phone, share no coordinates to
+    slide, flip or subtract. The pair shows both whole, side by side at their own
+    proportions, inside the window and never past the size they were captured at, with
+    neither the views that need shared coordinates nor their options. A press opens the
+    original."""
+    data = {
+        side: solid_png(*size, colour)
+        for side, size, colour in zip(
+            ("before", "after"), sizes, ((210, 220, 235), (235, 215, 205)), strict=True
+        )
+    }
+    sources = {
+        side: f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
+        for side, value in data.items()
+    }
+    source = leaf_page(
+        "Two widths",
+        f"""<h1>Two widths</h1><lf-shot id="widths" alt="two widths" density="{density}"
+        before="{sources["before"]}" after="{sources["after"]}"
+        before-label="Laptop" after-label="Phone"></lf-shot>""",
+    )
+    page = open_page(
+        browser,
+        serve(source, media={sources[side]: value for side, value in data.items()}),
+    )
+    resized(page, *viewport)
+    shot = page.locator("#widths")
+    expect(shot.locator(".lf-error")).to_have_count(0)
+    expect(shot.get_by_role("radio")).to_have_count(0)
+    expect(shot.get_by_role("button", name="Image options")).to_have_count(0)
+    boxes = [image.bounding_box() for image in shot.locator(".lf-shotframe img").all()]
+    for box, (width, height) in zip(boxes, sizes, strict=True):
+        assert box["width"] / box["height"] == pytest.approx(width / height, rel=0.02)
+        assert box["width"] <= width / float(density) + 1
+        assert box["height"] <= viewport[1]
+        assert box["x"] >= 0 and box["x"] + box["width"] <= viewport[0]
+    before, after = boxes
+    assert before["x"] + before["width"] < after["x"]
+    assert before["y"] == pytest.approx(after["y"], abs=1)
+    shot.get_by_role("link", name="Open Phone image").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+
+
 def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     browser, serve
 ):

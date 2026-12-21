@@ -84,6 +84,7 @@ export function fitShotGeometry({
   const sourceW = sourceWidth || (focus ? focus.x + focus.width : width);
   const sourceH = sourceHeight || (focus ? focus.y + focus.height : height);
   return {
+    room,
     layout,
     scale,
     fitScale,

@@ -46,6 +46,8 @@ const captureOf = ({ sources, metadata }) => ({
   urls: sources,
   width: 600,
   height: 300,
+  widths: { before: 600, after: 600 },
+  middle: 50,
 });
 const reading = {
   width: 600,
@@ -93,7 +95,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
   // A refused pair draws no frames beside its refusal.
   assert.deepEqual(
     evidenceOf({
-      capture: AsyncResult.fail("before is 600px wide and after is 1200px"),
+      capture: AsyncResult.fail("capture pair not loaded"),
       reading: none,
       mask: none,
     }),
@@ -101,7 +103,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       capture: null,
       reading: null,
       mask: null,
-      error: "before is 600px wide and after is 1200px",
+      error: "capture pair not loaded",
     },
   );
 });
@@ -180,7 +182,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
 
     // A refused pair draws no frames and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
-    story.loadFailed("capture", "before is 600px wide and after is 1200px");
+    story.loadFailed("capture", "capture pair not loaded");
     assert.equal(reads("reading"), null);
     story.send({ _tag: "OutlinesChanged", outlines: false });
     settleKept(story, {});
@@ -205,10 +207,10 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     scene.expectMount(ReadingRegion({ name: "before" }));
     scene.expectMount(ReadingRegion({ name: "after" }));
     scene.props(props(undefined, "pixels", attrs("/wide.png")));
-    scene.loadFailed("capture", "before is 600px wide and after is 1200px");
+    scene.loadFailed("capture", "capture pair not loaded");
     assert.deepEqual(
       Scene.children(scene.view, ShowFailure).map(({ props }) => props),
-      [{ reason: "before is 600px wide and after is 1200px" }],
+      [{ reason: "capture pair not loaded" }],
     );
 
     const outlined = Scene.start(Shot, props({ outlines: true }));

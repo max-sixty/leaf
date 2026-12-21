@@ -15,7 +15,7 @@ ignores asyncRewake and would wait on this long-running command.
 
 They run it on the Python of Leaf's own environment, so it needs none on the host,
 where Claude Code would show nothing of its failure and the session would never wake.
-Without that environment no Leaf has run from this copy, and there is nothing to watch.
+Until that environment stands no Leaf has run from this copy, and nothing is watched.
 """
 
 import json

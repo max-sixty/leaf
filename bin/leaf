@@ -46,15 +46,18 @@
 #
 # uv is the one program Leaf needs installed. A harness keeps the PATH it started
 # with, so this also looks where uv's installer, which the refusal names, puts uv:
-# retrying after installing it then works without restarting the harness.
+# retrying after installing it then works without restarting the harness. Without uv
+# every hook would fail, and Codex shows each failure as "hook exited with code 1" and
+# not why. So a hook says why once, as the session starts, in the field Codex shows
+# its user (`systemMessage`), and otherwise says nothing. Claude Code's pages follower
+# fails instead, which its hooks module reports once, offering a retry.
 #
-# The first run of each installed version downloads what it lacks, some 60 MB and a
-# Python of its own where the host's is too old. A hook that acts only for a session
-# holding a page (`--if-claimed`) holds the user's turn while it runs, so it leaves
-# that download to the launches nothing waits on (the pages follower, Codex's MCP
-# server) and to the agent's own commands, and does nothing until one of them has
-# built the environment. uv writes the `leaf` script this looks for only once every
-# download is in.
+# A first run downloads some 60 MB, and a Python too where the host's is too old, which
+# on an ordinary line takes longer than a hook has. A hook with nothing to do until its
+# session holds a page (`--if-claimed`) holds the user's turn while it runs, so it
+# exits at once until a Leaf has run for this user and made the state home, which
+# keeps every claim. The launches nothing waits on (the pages follower, Codex's MCP
+# server) and the agent's own commands make that first run.
 #
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
@@ -77,11 +80,23 @@ if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
 case "$*" in
-"hook --harness "*" --if-claimed") [ -x "$root/.venv/bin/leaf" ] || exit 0 ;;
+"hook --harness "*" --if-claimed")
+    [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0
+    ;;
 esac
 uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
-    echo "leaf: Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+    why="Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    case "$*" in
+    "hook "*" --pages") ;;
+    "hook "*)
+        case "$(cat)" in
+        *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;
+        esac
+        exit 0
+        ;;
+    esac
+    echo "$why" >&2
     exit 127
 fi
 exec "$uv" run -q --no-dev --project "$root" python -P -m leaf "$@"

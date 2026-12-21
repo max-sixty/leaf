@@ -130,12 +130,12 @@ have landed. "Completed items" below lists the PRs.
 
 - Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
   released the box, rather than in the seat's reading before.
-- About's Show on page carries the element to show and the press's intent through a
-  message, an event, a message of the root's and a Command's args (`elementRef`,
-  `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
-  `document-root.ts`, `ShowRequested`, `ShowOnPage`). Gate 2 weighs keeping both in a
-  host record of the opening, as a `Leaving` is kept, so the messages name only the
-  opening and `ShowOnPage` reads the record.
+- About's Show on page keeps the element to show, the revision About captured and the
+  press's intent in a host record beside About's opening, as a `Leaving` is kept: the
+  press records them (`askToShow`), and `ShowOnPage`, which the root issues as About
+  closes, reads them, so its messages, event and Command carry nothing
+  (`panel/page-about.ts`, which holds the record's contract; `panel/page-inspection.ts`,
+  `CheckShowTarget`).
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
   observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps its
   root.

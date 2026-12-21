@@ -20,11 +20,12 @@
    (`about.close`), and Close hand the user back to whoever opened About once that draw
    has committed (`DismissAbout`). The dialog's `close`, which a script's `close()`
    brings as the draw's does, ends the opening, the browser having placed the user.
-   When a press on Show on page finds its element still stands (`CheckShowTarget`),
-   About closes and asks `ChromeRoot` to show the element (`RequestedShow`), whose
-   `ShowOnPage` reveals and scrolls to it and lands the user there, outliving the
-   unmount. The press stays their latest intent on the control the close hands them
-   back to. */
+   When a press on Show on page finds its element still stands (`CheckShowTarget`), it
+   records the element beside About's opening (page-about.js, `askToShow`), and About
+   closes and asks `ChromeRoot` to show it (`RequestedShow`). The root's `ShowOnPage`
+   reads that record, reveals and scrolls to the element and lands the user there,
+   outliving the unmount. The press stays their latest intent on the control the close
+   hands them back to. */
 import type { View } from "effect/ui";
 import {
   AsyncResult,
@@ -45,13 +46,7 @@ import {
 import { clockTime } from "../lib/clock-time.js";
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
-import {
-  callbackRef,
-  contents,
-  elementRef,
-  listenEvents,
-  noop,
-} from "../lib/effect-helpers.js";
+import { callbackRef, contents, listenEvents, noop } from "../lib/effect-helpers.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { offlineInteractive, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
@@ -71,6 +66,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { captureOpeningView } from "./inspection-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
+import { askToShow } from "./page-about.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 type CssCounts = {
@@ -139,7 +135,6 @@ const ObservationSchema = Schema.declare<Observation>(
   (value): value is Observation => typeof value === "object" && value !== null,
 );
 const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
-const ElementRefSchema = elementRef();
 const LocatedSchema = Schema.declare<ReadonlyMap<Observation, WeakRef<Element>>>(
   (value): value is ReadonlyMap<Observation, WeakRef<Element>> => value instanceof Map,
 );
@@ -229,11 +224,7 @@ export const PageInspectionMessage = UiSchema.TaggedEnum({
   PressedRetry: {},
   PressedShow: { observation: ObservationSchema },
   LocationChanged: {},
-  ReadyToShow: {
-    target: ElementRefSchema,
-    revision: Schema.NullOr(Schema.Number),
-    intent: IntentSchema,
-  },
+  ReadyToShow: {},
   PressedSelectReport: {},
   CopiedReport: {},
   FailedCopyingReport: {},
@@ -243,11 +234,7 @@ type H = Html.H<PageInspectionMessage>;
 
 export const PageInspectionEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
-  RequestedShow: {
-    target: ElementRefSchema,
-    revision: Schema.NullOr(Schema.Number),
-    intent: IntentSchema,
-  },
+  RequestedShow: {},
 });
 
 const DialogRef = Html.ref("PageInspection.dialog", "dialog");
@@ -335,13 +322,14 @@ export const CheckShowTarget = Command.make(
       if (!target || !stands(target)) {
         return PageInspectionMessage.LocationChanged();
       }
-      return PageInspectionMessage.ReadyToShow({
+      askToShow({
         target,
         revision: opening.view.revision,
         // The press stays the user's latest intent on the control the dialog's close
         // hands them back to, which its draw does before the show lands.
         intent: retainUserIntent({ fallback: dialog && openerOf(dialog) }),
       });
+      return PageInspectionMessage.ReadyToShow();
     }),
 );
 
@@ -1070,10 +1058,8 @@ export const PageInspectionNoDeps = Html.component({
         ? $.run(CheckShowTarget.make({ observation, opening: $.model.opening }))
         : $.model,
     LocationChanged: ($) => $.evolve({ moved: true }),
-    ReadyToShow: ($, { target, revision, intent }) =>
-      $.evolve({ closing: true }).emit(
-        PageInspectionEvents.RequestedShow({ target, revision, intent }),
-      ),
+    ReadyToShow: ($) =>
+      $.evolve({ closing: true }).emit(PageInspectionEvents.RequestedShow()),
     PressedSelectReport: ($) => $.run(SelectReport.make({})),
     CopiedReport: ($) => $.evolve({ copyError: false }),
     FailedCopyingReport: ($) => $.evolve({ copyError: true }),

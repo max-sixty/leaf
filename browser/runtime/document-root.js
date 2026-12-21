@@ -67,15 +67,13 @@ import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
-import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
+import { recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { currentTargetInputsLayer } from "./records/current-target.js";
-import { retainUserIntent } from "./dom/user-intent.js";
-import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
@@ -114,7 +112,7 @@ import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
-import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
+import { contents } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
 import {
 
@@ -124,7 +122,6 @@ import {
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
-import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
@@ -132,7 +129,7 @@ import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
+import { DocumentConfig, offlineInteractive } from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxStands,
@@ -148,7 +145,7 @@ import {
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
-import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { AboutView, ShowOnPage, aboutOpening } from "./panel/page-about.js";
 import { onUserCountAtom } from "./state/on-list-api.js";
 import {
   CommandReference,
@@ -187,16 +184,10 @@ const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpenin
 const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
 const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
-const ElementRefSchema = elementRef();
-const IntentSchema = callbackRef                                     ();
-
 export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedAbout: {},
-  ShowRequested: {
-    target: ElementRefSchema,
-    revision: Schema.NullOr(Schema.Number),
-    intent: IntentSchema,
-  },
+  // Show on page found its element: About goes and `ShowOnPage` shows what it recorded.
+  ShowRequested: {},
   AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
@@ -225,28 +216,6 @@ const reportAboutErrorLayer = ReportAboutError.toLayer(
         if (report) reportError(error);
       });
   }),
-);
-
-export const ShowOnPage = Command.make(
-  "Chrome.showOnPage",
-  {
-    args: {
-      target: ElementRefSchema,
-      revision: Schema.NullOr(Schema.Number),
-      intent: IntentSchema,
-    },
-  },
-  ({ target, revision, intent }) =>
-    Effect.promise(async () => {
-      const stands = () => target.isConnected && runtime.currentRevision === revision;
-      if (!intent() || !stands()) return Component.noop;
-      const exposure = reveal(target, intent);
-      await exposure.ready;
-      if (!intent() || !stands()) return Component.noop;
-      focusDestination(target, "move");
-      scrollIntoView(target, { block: "center" });
-      return Component.noop;
-    }),
 );
 
 /** Works around Effect: `Component.lazy` notifies no parent when its module load fails.
@@ -331,8 +300,7 @@ export const ChromeRoot = Html.component({
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     LeftBox: ($) => $.run(LeaveBox.make({})),
-    ShowRequested: ($, { target, revision, intent }) =>
-      $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
+    ShowRequested: ($) => $.run(AboutOpening.set(null)).run(ShowOnPage.make({})),
     AboutLoadFailed: ($, { error }) =>
       $.run(AboutOpening.set(null)).run(
         ReportAboutError.make({ error, report: false }),
@@ -402,8 +370,7 @@ export const ChromeRoot = Html.component({
               props: { intent: h.reads.about.intent },
               onEmit: {
                 RequestedClose: () => ChromeMessage.ClosedAbout(),
-                RequestedShow: ({ target, revision, intent }) =>
-                  ChromeMessage.ShowRequested({ target, revision, intent }),
+                RequestedShow: () => ChromeMessage.ShowRequested(),
               },
               onFailure: (failure) =>
                 ChromeMessage.AboutFailed({ error: Cause.squash(failure.cause) }),

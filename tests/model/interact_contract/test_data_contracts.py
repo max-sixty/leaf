@@ -796,7 +796,7 @@ def test_a_package_reads_another_packages_output_by_the_contracts_name(
 
 
 def test_a_board_card_shows_only_a_widget_holding_a_choice(initialized_page, tmp_path):
-    """A card's `shows` binds the `choice` of the widget it names, so `page check`
+    """A card's `for` binds the `choice` of the widget it names, so `page check`
     refuses one naming a widget that holds none, such as the question's section, before
     the board draws it."""
     page_dir = initialized_page(tmp_path / "page", ())

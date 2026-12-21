@@ -1063,8 +1063,8 @@ def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(
 
 
 def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
-    """A card's authored `shows` binds both the choice it displays and the widget its
-    drop asks, including after a revision rebinds `shows` to another question."""
+    """A card's authored `for` binds both the choice it displays and the widget its
+    drop asks, including after a revision rebinds `for` to another question."""
     source = ANSWERS_BOARD_PAGE.replace(
         '<lf-board id="plan">',
         '<lf-group id="other-section" label="Keep the other rail?">'
@@ -1099,7 +1099,7 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
 
 
 def test_a_card_with_shows_never_stands_by_a_board_move(browser, serve):
-    """The append door admits a board move of a card with `shows`, which the board's
+    """The append door admits a board move of a card with `for`, which the board's
     module never sends. Such a move in the log leaves the card in the column its
     choice names."""
     page = open_page(browser, live_url(serve(ANSWERS_BOARD_PAGE)))
@@ -1163,7 +1163,7 @@ def test_an_answer_naming_no_one_column_stands_with_the_undecided(browser, serve
 def test_an_option_without_a_value_answers_with_its_id(browser, serve):
     """An option that carries no `value` answers with its id, so a column whose `value`
     is that id holds the card while the option is picked, and a drop there picks it. A
-    card whose `shows` is empty shows no answer, and is the board's own to move."""
+    card whose `for` is empty shows no answer, and is the board's own to move."""
     source = (
         ANSWERS_BOARD_PAGE.replace(' value="next">Next<', ">Next<")
         .replace(' value="later" selected>Later<', " selected>Later<")

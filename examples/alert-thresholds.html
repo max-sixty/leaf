@@ -4,7 +4,7 @@
     <title>Tune payments-api alert thresholds</title>
     <meta
       name="description"
-      content="Set each payments-api alert's threshold and route beside its 30-day replay, hold on-call to a page budget, and send the settings back to the agent."
+      content="Move each alert’s threshold and see what it would have done over the last 30 days, until on-call is down to ten pages a month."
     />
     <style>
       /* The stage holds the totals and one pair per alert: its evidence, and beside it
@@ -268,8 +268,8 @@
       <lf-group id="alert-ask" label="Which threshold and route should each alert use?">
         <h2>Which threshold and route should each alert use?</h2>
         <p id="alert-premise">
-          Each alert's threshold and route stand beside its replay; the page budget, and
-          whether finance-ops pages count against it, apply to every alert.
+          The totals follow as you change each alert. Finance-ops has its own on-call,
+          so its pages count towards the ten only if you tick the box.
         </p>
         <lf-playground
           id="alert-playground"

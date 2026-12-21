@@ -246,12 +246,12 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="comment-decision",
-                ask="Start a new comment on the patch decision box",
+                ask="Start a new comment on the box asking whether to ship with the resend",
                 target="Comment",
             ),
             DiscoveryTask(
                 id="change-choice",
-                ask="Switch the patch decision to hold the patch for a native fix",
+                ask="Switch the answer about the resend to holding the patch",
                 target="Hold the patch",
             ),
         ),

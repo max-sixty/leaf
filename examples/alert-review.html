@@ -4,7 +4,7 @@
     <title>Weekly alert review: payments on-call</title>
     <meta
       name="description"
-      content="Work through a week of payments pages in a queue beside its evidence: see which alerts caught real incidents, then decide how each noisy one should change."
+      content="On-call was paged 158 times last week and 17 of those mattered. Go through the nine alerts that need changing, each with its evidence, and decide."
     />
   </head>
   <body>
@@ -38,13 +38,14 @@
             </dl>
             <p>
               Forty-four of the 47 pages came within three minutes of a deploy, while
-              the restarting canary missed one probe; the 10:00, 14:00 and 18:00 trains
-              alone account for 39. It was never down long enough to act on.
+              the restarting canary missed one probe; the scheduled 10:00, 14:00 and
+              18:00 deploys alone account for 39. Nobody had to do anything about any of
+              them.
             </p>
             <lf-chart id="ar-canary-hours" data-height="200">
               <pre>
 {
-  ariaLabel: "Canary pages by hour, UTC: 14 at 10:00, 13 at 14:00 and 12 at 18:00, the three deploy trains; 2 at 11:00 and 3 at 16:00, after other deploys; one each at 03:00, 08:00 and 20:00",
+  ariaLabel: "Canary pages by hour, UTC: 14 at 10:00, 13 at 14:00 and 12 at 18:00, the three scheduled deploys; 2 at 11:00 and 3 at 16:00, after other deploys; one each at 03:00, 08:00 and 20:00",
   marginBottom: 40,
   x: {
     domain: Array.from({length: 24}, (_, h) => `${String(h).padStart(2, "0")}:00`),
@@ -79,8 +80,8 @@
               >
                 <small class="lf-tag">last week: 0 pages</small>
                 <strong>Require three failed probes in a row</strong>
-                Pages when the canary is down for 90 seconds, which no deploy restart
-                reached.
+                Pages when the canary has been down for 90 seconds. No deploy took that
+                long.
               </lf-option>
               <lf-option
                 id="ar-canary-suppress"
@@ -88,8 +89,8 @@
               >
                 <small class="lf-tag">last week: 3 pages</small>
                 <strong>Mute for five minutes after each deploy</strong>
-                Keeps single-probe sensitivity between trains, but depends on deploy
-                events arriving on time.
+                One failed probe still pages the rest of the time. It only works if we
+                hear about each deploy on time.
               </lf-option>
               <lf-option id="ar-canary-keep" label="Keep paging on one failed probe">
                 <small class="lf-tag">last week: 47 pages</small>
@@ -161,7 +162,10 @@
             label="What should the webhook alert measure?"
           >
             <h4>What should the webhook alert measure?</h4>
-            <p>Depth tracks partner traffic; age tracks whether we are keeping up.</p>
+            <p>
+              A long queue can just mean a busy partner. An old delivery means we’re
+              falling behind.
+            </p>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>webhook_queue_depth_high</code></dd>
@@ -183,7 +187,8 @@
               >
                 <small class="lf-tag">last week: 2 pages</small>
                 <strong>Page on the oldest delivery's age</strong>
-                Ten minutes old trips it; a burst that drains does not.
+                Pages once a delivery has waited ten minutes. A burst that drains
+                doesn’t.
               </lf-option>
               <lf-option id="ar-webhooks-depth" label="Raise the depth to 20,000">
                 <small class="lf-tag">last week: 6 pages</small>
@@ -219,9 +224,9 @@
               <dd>18, none of which needed a person</dd>
             </dl>
             <p>
-              Every page fell between 01:00 and 03:00 UTC, while the nightly settlement
-              batch holds the ledger lock. The lag cleared by 03:20 each night without
-              anyone touching it.
+              Every page fell between 01:00 and 03:20 UTC, while the nightly settlement
+              batch holds the ledger lock. It caught up each night without anyone
+              touching it.
             </p>
             <lf-chart id="ar-export-hours" data-height="220">
               <pre>
@@ -471,7 +476,7 @@
             label="Who should hear about ledger consumer lag?"
           >
             <h4>Who should hear about ledger consumer lag?</h4>
-            <p>Lag that outlasts a rebalance does delay the ledger export.</p>
+            <p>Lag that goes on for longer than this does delay the ledger export.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>ledger_events_consumer_lag</code></dd>
@@ -481,18 +486,18 @@
               <dd>5, none of which needed a person</dd>
             </dl>
             <p>
-              Each page was a broker rebalance on the shared event cluster, which Data
-              Platform runs. The consumer caught up once partitions were reassigned;
-              nothing on the payments side changed.
+              Each page came while the shared event cluster, which Data Platform runs,
+              was moving work between its machines. We caught up as soon as it finished,
+              without changing anything ourselves.
             </p>
             <lf-options id="ar-kafka-choice">
               <lf-option
                 id="ar-kafka-route"
-                label="Page Data Platform during rebalances"
+                label="Page Data Platform instead"
                 recommended
               >
-                <strong>Page Data Platform during rebalances</strong> Payments hears
-                only when lag outlasts 15 minutes.
+                <strong>Page Data Platform instead</strong> Payments is paged only if
+                the lag lasts 15 minutes.
               </lf-option>
               <lf-option id="ar-kafka-keep" label="Keep paging payments">
                 <strong>Keep paging payments</strong> No change to the rule.

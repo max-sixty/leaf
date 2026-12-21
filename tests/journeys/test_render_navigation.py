@@ -911,7 +911,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
         "node => node.open"
     ):
         disclosure.click()
-    first = navigation.get_by_role("link", name="Review finding", exact=True)
+    first = navigation.get_by_role("link", name="How it works", exact=True)
     expect(first).to_be_in_viewport()
     if width < 500:
         assert (
@@ -922,7 +922,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     # A real pointer press leaves the reader at a later section, with its heading
     # visible rather than under page chrome. On desktop the map's labels show once the
     # pointer enters its spine, and the map stays in view.
-    change = navigation.get_by_role("link", name="Change surface", exact=True)
+    change = navigation.get_by_role("link", name="Where the changes are", exact=True)
     expect(change).to_be_in_viewport()
     if width > 500:
         navigation.hover()
@@ -942,7 +942,9 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     ):
         disclosure.click()
     focus.release_focus(page)
-    invariant = navigation.get_by_role("link", name="Review invariants", exact=True)
+    invariant = navigation.get_by_role(
+        "link", name="Two tests and the temporary index", exact=True
+    )
     for _ in range(30):
         page.keyboard.press("Tab")
         if invariant.evaluate("node => node.matches(':focus')"):

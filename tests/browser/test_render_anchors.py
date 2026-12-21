@@ -637,7 +637,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     state ahead of it. A check comment still returns to its region without creating an
     event merely because the user navigated there."""
     example = named_source("live-progress")
-    quote = "1,998 rows"
+    quote = "1,999 rows"
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 

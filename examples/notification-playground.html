@@ -4,7 +4,7 @@
     <title>Stress-test a deployment notification</title>
     <meta
       name="description"
-      content="Stress-test two deployment notification formats against the same live event stream, then send the chosen configuration back to the agent."
+      content="Two designs for a deploy notification, side by side. Raise the number of releases to see which one still works, adjust it, and send your choice to the agent."
     />
     <style>
       #notification-simulator {
@@ -289,8 +289,8 @@
   </head>
   <body>
     <main class="layout-workspace" id="notification-workspace">
-      <lf-group id="notification-ask" label="Stress-test the deployment notification">
-        <h1>Stress-test the deployment notification</h1>
+      <lf-group id="notification-ask" label="Which deploy notification should I build?">
+        <h1>Which deploy notification should I build?</h1>
         <lf-playground
           id="notification-playground"
           controls="rail"
@@ -366,9 +366,9 @@
 
           <div class="notification-stage">
             <p>
-              Increase Concurrent release events to compare both formats with more
-              notifications. Both show the same events. Select the format to build
-              beside its preview.
+              Several services can finish deploying at once. Raise
+              <strong>Concurrent release events</strong> to see how each design copes,
+              then select one.
             </p>
             <div id="notification-simulator">
               <fieldset id="format" class="lf-compare notification-demo-candidates">

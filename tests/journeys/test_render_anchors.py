@@ -1525,10 +1525,10 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(struck).not_to_contain_text("Two years of incident write-ups")
     inserted = card.locator("ins")
     expect(inserted).to_have_count(2)
-    expect(inserted.first).to_contain_text("Aggregates supplied the rate")
+    expect(inserted.first).to_contain_text("In March that wasn’t enough")
     expect(inserted.first).not_to_contain_text("Two years of incident write-ups")
     # The paragraph the revision added in the same change reads after it, inserted whole.
-    expect(inserted.last).to_contain_text("Keep 5xx request logs for 120 days")
+    expect(inserted.last).to_contain_text("So 5xx logs stay for 120 days")
     expect(
         page.locator('[data-lf-margin-for="ret-cost-keep"] [data-lf-kinds~="change"]')
     ).to_have_count(0)

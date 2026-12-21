@@ -46,7 +46,7 @@ leaf package list
 
 Every file is optional: `registry.json`, `theme.css`, `defaults.css`,
 `widget-shadow.css`, `overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top
-heading; `author.md`'s first paragraph is `leaf package list`'s summary), `widgets/`,
+heading; an author picks the package by `author.md`'s first sentence), `widgets/`,
 `vendor/`, and `scripts/`. `--package` takes a bare name or a relative/`~` path (copied
 into `<page>/packages/`). Registries merge in order (kernel, `default`, selected; later
 entries replace whole; `$` maps merge one level; `null` deletes).

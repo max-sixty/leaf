@@ -570,7 +570,7 @@ export function hearScrollsIn(root                       ) {
           : null;
     if (!box) return;
     if (type === "scroll") announceScroll(box);
-    else if (!awaitsReader(box)) endSequence(box);
+    else if (!awaitsReader(box) && !awaitsGlide(box)) endSequence(box);
   };
   root.addEventListener("scroll", heard, SCROLL);
   root.addEventListener("scrollend", heard, SCROLL);
@@ -727,6 +727,23 @@ const awaitsReader = (box         ) => {
     at &&
     at.left === box.scrollLeft &&
     (at.top === box.scrollTop || Math.abs(at.fromEnd - fromEnd(box)) < 1),
+  );
+};
+// A walk's glide ends where it was headed. A `scrollend` short of that offset ends
+// another scroll: a key that finishes one glide at once (`finishGlides`) and starts the
+// next hears the instant write's `scrollend` after the new glide begins, and ending the
+// sequence there would forget where the walk is going while the page still moves, so
+// the next key would let go of a stop it can't yet see. A glide that stops short, as
+// Chromium's stop of a smooth scroll does, ends after the quiet spell, and one the
+// reader's own scroll took over ends at that scroll's `scrollend`.
+const awaitsGlide = (box         ) => {
+  const sequence = sequences.get(box);
+  const glide = sequence?.glide;
+  return Boolean(
+    glide &&
+    !sequence.reader &&
+    !placed.has(box) &&
+    scrollMoves(box, { top: glide.top }),
   );
 };
 // Whether a scroll sequence is under way anywhere in the page.

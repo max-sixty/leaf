@@ -77,7 +77,7 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { reveal } from "../dom/widget-elements.js";
+import { openedThisInput, reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
@@ -324,9 +324,6 @@ export function createAnchorTravel({
       ...(first.focus ? [focusElement(first.focus)] : []),
       ...(first.reveal ?? []),
     ];
-    // A newly opened view first paints at its question. Only a walk through
-    // the view already on screen has a route the reader can follow.
-    const walk = stepping() && targets.every((target) => showsContents(target));
     await Promise.all(targets.map((target) => reveal(target, intent).ready));
     if (!intent()) return false;
     if (present && (await present()) === false) return false;
@@ -375,6 +372,10 @@ export function createAnchorTravel({
       // Each placement measures from where the previous one left the page.
       // Only the last can glide. A draft centers its subject before revealing
       // the editor. A thread reveals its card before centering the passage.
+      // A view this key opened, here or as the route drew its part, first paints
+      // at its stop. Only a walk through the view already on screen has a route
+      // the reader can follow.
+      const walk = stepping() && !openedThisInput();
       for (const placement of current.scroll)
         placeScroll(placement, walk && placement === current.scroll.at(-1));
       completed = true;

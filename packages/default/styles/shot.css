@@ -527,6 +527,11 @@ lf-shot {
    captured at. */
 .lf-shotview[data-lf-shot-layout="own"] {
   --lf-shot-canvas-width: 100%;
+  /* Nothing here switches a name between the header and its frame, so a narrow header
+     holds no row for one. */
+  .lf-shot-toolbar {
+    grid-template-rows: auto;
+  }
 }
 @media screen {
   .lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="own"] {

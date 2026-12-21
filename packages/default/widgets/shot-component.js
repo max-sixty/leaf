@@ -23,8 +23,8 @@
  * dragging and the divider's keyboard controls retain continuous adjustment.
  * Source labels retain their color while any of that image is visible; a fully
  * hidden source has a muted label, so endpoints identify the image being inspected.
- * A stacked pair labels each frame instead of the header, since left/right
- * bookends cannot identify vertically arranged images. Other views label the header.
+ * A stacked pair, and one at two widths, labels each frame instead of the header, whose
+ * two ends don't stand over those frames. Other views label the header.
  *
  * Pair chooses the orientation that gives both images the larger scale. A bounded
  * host supplies the height; stacked frames in flow fit the screen below the toolbar.
@@ -593,6 +593,10 @@ const fresh =    (result           ) =>
 // Whether a pair shares coordinates, as two captures at one width do.
 const alignedPair = (capture                ) =>
   !capture || capture.widths.before === capture.widths.after;
+// Whether each frame carries its own name, where the header's two ends don't stand over
+// the frames: a stacked pair, and one whose captures differ in width.
+const framesNamed = (aligned         , model       , geometry                     ) =>
+  !aligned || (model.view === "pair" && geometry?.layout === "stack");
 // A reading and a mask read the pixels of the pair whose frames are drawn.
 const drawnPair = (capture                 ) => {
   const drawn = valueOf(capture);
@@ -760,10 +764,10 @@ export const Shot = Html.component({
         actual: model.scale === "actual",
         view: model.view,
       });
-    const stacked = aligned && model.view === "pair" && geometry?.layout === "stack";
+    const named = framesNamed(aligned, model, geometry);
     const frames = sides.map((side) =>
       h.children.frames(side, {
-        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, stacked) },
+        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, named) },
       }),
     );
     // A refused pair draws no frames beside its refusal, nor a divider over none.
@@ -962,7 +966,7 @@ function shotFrame(
   model       ,
   shown          ,
   alt        ,
-  stacked         ,
+  named         ,
 ) {
   const frame = h.div.class("lf-shotframe").attrs({
     ...generated,
@@ -981,7 +985,7 @@ function shotFrame(
     h.div
       .class("lf-shot-frame-label")
       .attrs({ ...generated, "data-lf-state": side })
-      .children(caption(h, side, label, stacked)),
+      .children(caption(h, side, label, named)),
     shotViewport(h, side, label, model, shown, alt),
   );
 }
@@ -1077,7 +1081,7 @@ function toolbar(
 ) {
   const metadata = metadataOf(shown, props);
   const aligned = alignedPair(shown.capture);
-  const stacked = aligned && model.view === "pair" && geometry?.layout === "stack";
+  const named = framesNamed(aligned, model, geometry);
   const offer = offerAttributes;
   const scaleSays = (scale                   ) =>
     scale === "actual"
@@ -1154,7 +1158,7 @@ function toolbar(
     model.view === "slider" && model.position === position;
   const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", labels.before, !stacked, alt, end(0)),
+    caption(h, "before", labels.before, !named, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       aligned &&
         radioGroup(h, {
@@ -1167,23 +1171,25 @@ function toolbar(
           onPick: (view) => Message.ViewChosen({ view }),
           render: (button, view) => button.children(views[view]),
         }),
-      h.div.attrs(offer("div", "lf-shot-tools")).children(
-        !props.exhibit && props.surface !== "message"
-          ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
-          : null,
-        aligned &&
-          actionPress(
-            h,
-            "symbol",
-            "lf-shot-scale",
-            "Image options",
-            { key: "options", action: "more" },
-            (press) => press.ref(Trigger).attr("popovertarget", optionsId),
-          ),
-        aligned && options,
-      ),
+      h.div
+        .attrs(offer("div", "lf-shot-tools"))
+        .children(
+          !props.exhibit && props.surface !== "message"
+            ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
+            : null,
+          aligned &&
+            actionPress(
+              h,
+              "symbol",
+              "lf-shot-scale",
+              "Image options",
+              { key: "options", action: "more" },
+              (press) => press.ref(Trigger).attr("popovertarget", optionsId),
+            ),
+          aligned && options,
+        ),
     ),
-    caption(h, "after", labels.after, !stacked, alt, end(100)),
+    caption(h, "after", labels.after, !named, alt, end(100)),
   );
 }
 

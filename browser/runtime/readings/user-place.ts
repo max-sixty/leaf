@@ -104,7 +104,6 @@ import {
   placeKept,
   scrollChoices,
 } from "../dom/scrolling.js";
-import { movingIntoView } from "./landing-scroll.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -119,7 +118,7 @@ import { pageSourceAtom } from "../state/page-source.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { browserScrolls } from "../dom/arrivals.js";
+import { browserScrolls, glidingTo } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
@@ -153,8 +152,7 @@ const boxStoodAt = (node: Element) => {
 // the visibility check allows for opening panels. A row
 // scrolled out of a list of Leaf's own chrome, such as Threads, is still where they are
 // while the list shows: its arrows move on from that row into view, so it is the list
-// that must leave the screen. A walk gives focus to its destination before it moves.
-// Keep that focus current until the browser has drawn the scroll.
+// that must leave the screen. A walk keeps its destination current as it comes into view.
 export function focusPlace() {
   const node = focused(readAtom);
   if (!node || node === document.body) return null;
@@ -162,7 +160,7 @@ export function focusPlace() {
   if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (seenAtRest(shown) || movingIntoView(node)) return node;
+  if (seenAtRest(shown) || slides(node) || glidingTo(pageScroller, node)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&
@@ -204,6 +202,21 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
+// Whether a finite animation moves a box holding `node`, as the slide a moved card makes
+// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
+// one held paused and one on a box's pseudo-element bring the user nowhere.
+const slides = (node: Element) =>
+  document.getAnimations().some((animation) => {
+    const effect = animation.effect as KeyframeEffect | null;
+    return (
+      animation.playState === "running" &&
+      effect?.target != null &&
+      !effect.pseudoElement &&
+      effect.getComputedTiming().endTime !== Infinity &&
+      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
+      under(node, effect.target)
+    );
+  });
 
 // How far down the window the page shows (dom/geometry.js, `shownWindow`) the reader is
 // taken to read where nothing they hold marks their place.

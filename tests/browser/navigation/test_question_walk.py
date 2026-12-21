@@ -14,7 +14,6 @@ from in_page import (
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HOLD_MOTION,
     answered_comment,
     live_url,
     panel_comment,
@@ -63,13 +62,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 CARD = ".lf-margin-preview"
 
 
-def _landing_top(ask):
-    return ask.evaluate("""ask =>
-      parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop) +
-      parseFloat(getComputedStyle(ask).scrollMarginTop)
-    """)
-
-
 @pytest.mark.parametrize(("nested_source", "reduced"), [(False, True), (True, False)])
 def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     browser, serve, reduced, nested_source
@@ -116,6 +108,12 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     )
     page = open_page(browser, serve(source))
     page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+
+    def landing_top(target):
+        return page.locator(f"#ask-{target}").evaluate("""ask =>
+          parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop) +
+          parseFloat(getComputedStyle(ask).scrollMarginTop)
+        """)
 
     def start_trace():
         page.evaluate("""() => {
@@ -183,7 +181,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     assert not intermediate, trace
     assert trace["cues"] == [], trace
     if nested_source:
-        edge = _landing_top(page.locator("#ask-first"))
+        edge = landing_top("first")
         arrived = [
             frame for frame in trace["frames"] if frame["source"] == "source-answer"
         ]
@@ -203,7 +201,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
         after = page.evaluate("scrollY")
         trace = finish_trace()
         assert abs(after - before) > 1000, (before, after)
-        edge = _landing_top(page.locator(f"#ask-{target}"))
+        edge = landing_top(target)
         arrived = [frame for frame in trace["frames"] if frame["selected"] == target]
         assert arrived, trace
         assert all(abs(frame["top"] - edge) <= 3 for frame in arrived), trace
@@ -813,40 +811,6 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
     seen = [sample["read"] for sample in samples if sample["read"]["seen"]]
     assert len(seen) >= 3, samples
     assert all(read["worn"] for read in seen), samples
-
-
-def test_a_walk_glides_to_the_question_even_when_the_page_grows(browser, serve):
-    """The eye can follow a walk. The next key acts where it lands, even if
-    something above its stop grew while the page was moving."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Walk",
-                '<h1>Travel</h1><div id="space" style="height:1800px"></div>'
-                '<lf-group id="ask" label="Which way?"><h2 id="ask-h">Which way?</h2>'
-                '<lf-options id="routes"><lf-option id="left">Left</lf-option>'
-                '<lf-option id="right">Right</lf-option></lf-options></lf-group>'
-                '<div style="height:1400px"></div>',
-            )
-        ),
-        init_script=HOLD_MOTION,
-    )
-    page.keyboard.press("m")
-    ask = page.locator("#ask")
-    expect(ask).to_be_focused()
-    assert page.evaluate("scrollY") == 0
-    edge = _landing_top(ask)
-    page.evaluate("""() => {
-      const glide = __lfHeld.find(a => a.effect.target === document.scrollingElement);
-      glide.currentTime = glide.effect.getTiming().duration / 2;
-    }""")
-    page.wait_for_function("scrollY > 0")
-    assert ask.bounding_box()["y"] > edge + 3
-    page.locator("#space").evaluate("space => space.style.height = '3000px'")
-    page.keyboard.press("Tab")
-    expect(page.locator("#left")).to_be_in_viewport()
-    assert ask.bounding_box()["y"] == pytest.approx(edge, abs=3)
 
 
 def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serve):

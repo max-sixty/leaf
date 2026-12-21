@@ -14,12 +14,7 @@ from interact_support import (
 )
 from PIL import Image
 from playwright.sync_api import expect
-from render_cases_interaction import (
-    HOLD_MOTION,
-    PANEL_PAGE,
-    SEATED_QUESTION_PAGE,
-    panel_comment,
-)
+from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
@@ -116,6 +111,19 @@ def test_the_thread_panel_and_a_page_thread_carry_names(browser, serve):
     )
 
 
+def test_tab_as_a_thread_moves_in_keeps_the_focused_button_in_view(browser, serve):
+    page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
+    page.keyboard.press("t")
+    page.wait_for_function(
+        "document.querySelector('#p7').getBoundingClientRect().top < 0"
+    )
+    page.keyboard.press("Tab")
+    button = page.get_by_role("button", name="Open in panel")
+    expect(button).to_be_focused()
+    scroll_settled(page)
+    expect(button).to_be_in_viewport()
+
+
 # Each direction once. A window too narrow for the rail opens threads in the
 # floating panel, never a card.
 @pytest.mark.parametrize("from_below", [False, True], ids=["down", "up"])
@@ -133,7 +141,6 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
             ),
             anchored=[("destination", "The distant passage")],
         ),
-        init_script=HOLD_MOTION,
     )
     resized(page, 1440, 900)
     page.evaluate(
@@ -144,10 +151,6 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
     rendered(page)
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    # The card travels with the passage even before it enters the window.
-    expect(page.locator("#destination")).not_to_be_in_viewport()
-    expect(page.locator(".lf-margin-preview")).not_to_be_in_viewport()
-    page.evaluate("() => __lfHeld.forEach(motion => motion.finish())")
     scroll_settled(page)
     expect(page.locator("#destination")).to_be_in_viewport()
     expect(page.locator(".lf-margin-preview")).to_be_in_viewport()

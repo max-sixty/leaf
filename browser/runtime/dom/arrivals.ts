@@ -495,6 +495,23 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
   announceScroll(box);
   return true;
 }
+// A walk hands its vertical move to the browser. Keep the requested offset
+// with that scroll, so a second key can finish it before choosing the next
+// stop. A wheel or a new landing takes over where the reader sees the page.
+export function glideTo(box: Element, top: number, focus: Element | null) {
+  box.scrollTo({ top, behavior: "smooth" });
+  placed.delete(box);
+  sequenceIn(box).glide = { top, focus };
+  inSequence(box);
+}
+export function finishGlide(box: Element) {
+  const glide = sequences.get(box)?.glide;
+  if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
+}
+// The focused stop can still be offscreen until the last scroll paints,
+// especially a card the browser anchors to a moving passage.
+export const glidingTo = (box: Element, node: Element) =>
+  sequences.get(box)?.glide?.focus === node;
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
 // moves with the write, but a box CSS anchors to that content, as a thread card is
@@ -535,6 +552,7 @@ export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
+  delete sequenceIn(box).glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -601,6 +619,7 @@ const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
   at: number;
+  glide?: { top: number; focus: Element | null };
   reader?: { top: number; left: number; fromEnd: number };
 };
 
@@ -684,7 +703,9 @@ export function startReaderScroll(
       }
     }
   }
-  sequenceIn(box).reader = found;
+  const sequence = sequenceIn(box);
+  if (wheel) delete sequence.glide;
+  sequence.reader = found;
   inSequence(box);
   return found;
 }

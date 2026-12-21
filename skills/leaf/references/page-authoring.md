@@ -1,155 +1,156 @@
 # Page authoring
 
+What a page needs, whatever it is for. `leaf page reference <page>` has the elements it
+can use, each with an example. "More on one part", at the end, says which file holds
+what only some pages need.
+
 ## Design
 
-What would make this page exceptionally useful to the person opening it?
-Someone choosing a typeface could try each face on their own words at the
-size they’ll print them. Someone checking a service all day needs to spot
-the one thing that changed without hunting for it each time.
+What would make this page exceptionally useful to the person opening it? Someone
+choosing a typeface could try each face on their own words at the size they’ll print
+them. Someone checking a service all day needs to spot the one thing that changed
+without hunting for it each time.
 
-Give that experience the best space on the page. Keep titles, introductions,
-callouts, and navigation compact so the first screen on desktop shows the
-main finding, visual, comparison, or decision controls. Choose type,
-colour, spacing and tone that belong to the subject. A draft or screenshot can
-tell you exactly what the page must hold while leaving its whole design open.
+Give that experience the best space on the page. Keep titles, introductions, callouts and
+navigation compact, so the first screen on desktop shows the main finding, visual,
+comparison or decision. Choose type, colour, spacing and tone that belong to the
+subject. A draft or screenshot can tell you exactly what the page must hold while leaving
+its whole design open.
 
-## Show the subject
+Give people the thing they came to judge: a proposed interaction to try, a change on a
+real example, the exact words in question. A drawing can show a relationship that would
+take paragraphs to explain, and a few words can make a drawing unnecessary. Arrange the
+page around the comparisons people make: what they should see together, and what should
+hold still as they change one thing.
 
-Give people the thing they came to judge. Let them try a proposed interaction,
-see a change on a real example, or read the exact words in question. A drawing
-can make a relationship apparent that would take paragraphs to explain. A few
-well-chosen words can make a drawing unnecessary.
+Let someone who scans the headings find the result they need, and give someone arriving
+now enough to act, including any caveat that could change their mind. A detail that
+few readers want waits in a `<details>`.
 
-Arrange the page around the comparisons people make. What should they see
-together? What should hold still as they change one thing? Let them see the
-effect where they act, and make it clear which action sends you an answer.
-For a decision you need to receive, see `authoring-on-me.md`.
-A control for exploring the page can stay local.
+## What a claim rests on
 
-## Show what a claim rests on
+Let the reader check a claim on the spot: the decisive case or source lines beside it, in
+context, or a disclosure away when long. Quote sources faithfully, tell illustrative
+material from observations, check calculations and units against the inputs, and call out
+conflicts in the evidence. Say what you were not given rather than filling it in.
 
-Let the reader check a claim on the spot. Show the decisive case or source
-lines beside it, in context. Keep the supporting material on the page, a
-disclosure away when long. When size or privacy prevents that, say how to
-reach the rest. Quote sources faithfully, distinguish illustrative material
-from observations, and check calculations and units against the inputs.
-Call out conflicts in the evidence.
+Link each pull request, issue, commit and file with a known address wherever a section
+names it, since the user reaches each section on its own. A link to `#<id>` previews what
+it points to.
 
-## Reading cost
+## Questions
 
-Give someone arriving now enough to act or understand the result, including
-any caveat that could change their mind. Let someone scanning the headings
-find the result they need. What would they have to remember across a
-scroll or a click? Weigh that cost against the attention a detail takes
-when it stays in view.
+The user answers on the page: a pick, an edit or a comment reaches you as they make it, and
+Leaf lists each open question for them. So put every decision you need from them in an
+element that asks, and add no Copy button, mail link or "tell me in chat" to carry it.
 
-Link each pull request, issue, commit, URL, and file or source line with a known
-destination in every section, decision and reply that names it. The user reaches each
-of those on its own, from the contents or On Me, and opens what it names from there to
-check it. A fragment link (`<a href="#decision">`) previews its target's name, first
-lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
-widget's addressed part when its instructions define a key.
+Make each question complete where it stands. Its heading asks it; the lines under it say
+why it arises and what you'd do and why; its options follow. An option's title says what
+choosing it does (“Keep handwritten types”, not “Not now”), and the option shows its result
+rather than describing it wherever a picture, a diff or the wording itself can. Say what
+each costs, your recommendation included. Place a question beside the finding it depends
+on, ask independent ones separately, and keep the main decision on the first screen or
+one link from it.
 
-## Read the page reference
+Anything else you need from them, such as running a command, goes on the same list as a
+question of its own (`conversation-loop.md`, "The On lists").
 
-Use the strengths of the web and of Leaf together. A widget can give the
-reader a place to comment on a single data point or a way to send you
-a decision. Use your own HTML and CSS where they suit the work better.
-For interactive behaviour see `page-behavior.md`.
+Where the user would choose by trying, let the control that tries an option also record
+the pick, which is what a playground does.
 
-Look through the selected packages before building a part. Read their
-instructions, scan the available elements and classes, and read the
-schema and instructions for each entry you use. This example looks up a
-choice.
+## The document
 
-```bash
-leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
-leaf page reference <page> | jq -c '.["lf-options"]'
+Leaf adds its runtime, the viewport tag and the theme, so write the rest of an ordinary
+page:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Retry patch review</title>
+    <meta
+      name="description"
+      content="Whether the upload retry patch is safe to ship."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+  </head>
+  <body>
+    <main class="layout-column">
+      <header>
+        <h1>The retry patch can outlast its caller</h1>
+        <p class="lf-lede">…</p>
+      </header>
+      <section id="deadline">
+        <h2>Three attempts take 31.5 s against a 22 s deadline</h2>
+        …
+      </section>
+    </main>
+  </body>
+</html>
 ```
 
-When combined package instructions exceed your tool's output limit,
-inspect `.["$instructions"] | map_values(map_values(length))` and read
-one package's instructions with
-`.["$instructions"]["<audience>"]["<package>"] // empty`. Check sizes
-first when a page selects several packages. Select
-`.["<name>"].description` for any unfamiliar entry name.
+Keep the `<title>` to about 24 characters, so a browser tab shows it whole. CSS goes in a
+`<style>`, or in `<page>/page/styles.css` linked as above once there is much of it. Close
+custom elements explicitly. An element whose body is code or data, such as a chart or a
+patch, holds it in `<script type="text/plain">` as it stands, or in a `<pre>` with `&`,
+`<` and `>` escaped. Add images, video and audio with `leaf page media <page> <file>…`,
+which prints the `/media/…` paths to use.
 
-For each entry you use, also read the entries of the other Leaf
-elements its `example` uses, and the data contract each of its
-`inputs` and `outputs` names, at `.["$data"].contracts["<id>"]`. A
-contract's `instructions.producer` says how to supply its data. Keys
-beginning with `$` describe the layer as a whole.
+**The frame** is the class on `<main>`, written directly in `<body>`:
 
-## Style the page
+- `layout-column` is a reading column whose figures can break out of it. A table or code
+  block widens as its content needs. On any other block, `data-width="wide"` reaches into
+  the end margin and `data-width="available"` takes the room both margins leave. A
+  `<section>`, `<article>`, `<figure>` or `<details>` passes that room to what it holds;
+  a `<div>` or a list contains it. Set no width or inline margin on a widened block.
+- `layout-workspace` is a tool or board that fills the window: a `<header>`, one body and a
+  `<footer>`, whose regions scroll on their own.
+- With no class, the page is yours: Leaf sets no margins or measure, so your CSS does.
+  Lay out a dashboard, a grid or a sticky sidebar this way.
 
-Write a complete HTML document with a `<title>`, a meta description for link
-previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to a few
-words, about 24 characters, so a browser tab shows it whole, and put the full headline
-or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
-custom tags explicitly.
+Leaf's own button stands in the window's bottom corner.
 
-Write CSS in `<style>`, or in `page/` linked from `<head>` as
-`<link rel="stylesheet" href="/page/styles.css">`. Linked `page/` stylesheets are
-captured with each revision, embedded in static and `--runtime` exports, and update
-open pages in place without reloading. Past a short single-file draft, keep CSS and
-scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
-only the changed file.
+**Colour and type.** The theme styles plain HTML in light and dark, and your CSS comes
+after it. Take colours from its tokens, so both schemes work: `--lf-paper` (the ground),
+`--lf-card`, `--lf-ink`, `--lf-ink-2`, `--lf-muted`, `--lf-rule`, `--lf-accent`,
+`--lf-accent-tint`, `--lf-ok`, `--lf-warn` and `--lf-danger` (each with a `-tint` and an
+`-ink`), `--lf-series-1` to `--lf-series-5`, and the fonts `--lf-sans`, `--lf-serif` and
+`--lf-mono`. For a palette of the page's own, set `--lf-paper`, `--lf-ink` and
+`--lf-accent` on `:root`, and Leaf's controls follow; with one scheme only, set
+`color-scheme` too. Scope your rules to your own classes and ids, since a bare
+`button:hover` reaches Leaf's controls as well.
 
-A theme gives ordinary HTML a coordinated look that page styles can override. Without
-one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
-either way. Scope page CSS rules to your own classes or widget ids (`#triage button`).
-Leaf’s panel and thread cards resist selectors up to one class (`button`, `.card`),
-while heavier selectors (`button:hover`, `!important`) reach them unless scoped. Set
-`--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
-through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
-single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
-available tokens under `$public-styling`.
+**Ids.** The user can select any words, and can point at a whole element that has an `id`.
+Give one to each section and to each thing they'd respond to on its own: a figure, a
+finding, a table's row. Keep ids through revisions, so comments stay with their subject.
 
-For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
-On `main`, `layout-column` suits prose-led documents with a reading measure and
-room for wide figures; `layout-workspace` suits dashboards and tools with
-independently scrolling regions and a pinned header and footer. You can also
-omit a Layout and write your own wider layout, or stay on `layout-column` and
-give wide comparisons, charts, or diagrams `data-width="available"`
-(`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
-the window and reserves no space. See `page-layout.md` for geometry, and
-`page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
-or rules targeting Leaf’s controls.
+**Narrow windows.** Use container queries (`@container (width < 44rem)`) where columns
+should stack.
 
-## Markup
+## Scripts
 
-Widget attributes hold scalars and children hold prose. A widget whose body is data or
-Markdown (such as `lf-code`) holds its text in an inline `<script type="text/plain">`,
-unescaped, or in a `<pre>` with `&`, then `<` and `>`, escaped; use `<pre>` where the
-text contains `</script>` or inside a thread reply. One newline right after either
-opening tag is dropped. Put unbreakable technical identifiers — filenames, paths, symbol
-or test names, commands, and flags — in `<code>` so they break cleanly inside narrow
-prose, flex, and grid boxes (the `table` entry in the page reference covers cells).
+A script of the page's own runs once, after Leaf has drawn the page, and can do what it
+would on any page: filter, sort, step a drawing, compute from inputs. Three things differ:
 
-For formulas use `<code class="language-math">`, inside `<pre id="…">` for
-display math. For source use `<pre><code class="language-…">` with a name from
-`$languages.names` or an alias such as `js`. Keep logs plain. For files and
-figures see `authoring-evidence.md`.
+- What it keeps in memory or `localStorage` never reaches you. An answer you need comes
+  through an element that asks, or a playground, which submits its fields.
+- A save that changes only words or styles updates the open page in place and doesn't run
+  the script again. Draw into elements the markup leaves empty, attach listeners to
+  `document.body` and match with `event.target.closest(…)`, and redraw on Leaf's
+  `lf-page-interface` event, which it sends on `document` after each update.
+- Leaf has keys of its own, and leaves letters to a focused input.
 
-Wrap wide fixed-width media or custom blocks (such as a wide SVG drawing, image, video,
-or timeline) in `.lf-scroll` for keyboard-accessible horizontal scrolling. Native
-`<table>` and `<pre>` blocks need no wrapper: in the column or a flow container
-(`page-layout.md`, "Document flow"), they widen up to `wide` (`page-layout.md`, "Bounds
-and widths"); past that, a themed page scrolls them sideways (`table` in the
-page reference).
+## More on one part
 
-## Stable anchors
+Read one of these before writing the part it names, and no others:
 
-The reader can select words directly. To point at a whole element, the
-reader needs it to have an `id`. Give sections, major blocks and Leaf
-elements meaningful ids on the smallest unit a reader would comment on
-or link to: one figure with its caption, or each entry (`<tr>`, `<li>`,
-or an `<article>` card that opens with its heading) of a set the reader
-would respond to one entry at a time. Each `id` adds a target to pick
-among, so put a single `id` on the block when its entries are dense
-reference data, such as a numeric lookup table.
-A heading gets a link from its own id, its `hgroup`’s id, or the id of
-the section or article it opens. Keep ids stable through revisions so
-comments, reading position and comparisons follow the work.
+- `page-layout.md`: a workspace's regions, page views in tabs, a box that scrolls on its own.
+- `page-behavior.md`: modules, custom elements, following a widget's state, live data.
+- `authoring-on-me.md`: a decision with several drawn or captured options, permission for
+  an action, retiring a question.
+- `authoring-evidence.md`: captures before and after, a file on disk shown live,
+  recordings.
+- `page-margins-and-layers.md`: margin notes, a CSS framework or reset, a page modal,
+  restyling Leaf's controls.
+- `live-samples.md`: a Leaf page the user operates inside this one.
+- `extending-leaf.md`: an element or theme of your own.

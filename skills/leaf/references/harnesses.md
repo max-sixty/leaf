@@ -1,7 +1,7 @@
 # Harness delivery and sandboxes
 
-Serving, claiming, and handing over a page, including the final chat reply and the
-`claude agents` last line, live in `handoff.md`.
+`SKILL.md`, "Make a page", covers serving and handing over a page, including the final
+chat reply and its last line for `claude agents`.
 
 ## Delivery contract
 

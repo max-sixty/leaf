@@ -15,8 +15,8 @@ the rest of the output may be wrong until you do.
 stored source's value with `leaf data set`. `files` names each file bound with
 `leaf file bind`, by its binding: the label the page shows and the path on disk.
 
-Read the author instructions for the page's packages and the widgets you are revising
-(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the user's
+Read the guides of the page's packages and the entries of the widgets you are revising
+(`leaf page reference <page> <package or widget>…`). They own how each widget keeps the user's
 answer and presents it after you have acted on it.
 
 ## Stamp several authored files together
@@ -72,7 +72,7 @@ only what that reader needs for the current work, however true the rest remains,
 shows each result on something that still exists. The rest goes, such as a concluded
 run, a superseded section or material about something since removed, or is collapsed
 where the current work still rests on it. Restructuring the page is an ordinary
-revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
+revision. Threads and user state follow ids,
 so a passage you keep keeps its id wherever it moves, and moving it needs neither a
 suggestion nor `restated`.
 
@@ -100,8 +100,7 @@ A decision the user answered and you have acted on becomes a record. Present it 
 the widget's instructions describe, and say beside it what you did about the choice.
 Anything the choice sets in motion that hasn't happened yet reads as decided, not
 under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them (`page-authoring.md`,
-"Reading cost"); retire the superseded interaction as finished work. Pose anything
+in the current reading flow while the reader still needs them; retire the superseded interaction as finished work. Pose anything
 still worth asking as a new decision with new ids. Use `$restated` to ask about the
 decision again.
 Keep a section open while the user is still commenting there.

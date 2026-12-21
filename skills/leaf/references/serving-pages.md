@@ -1,7 +1,8 @@
 # Serving pages
 
-Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
-`leaf server start` prints. This reference covers offline export, host binding, Leaf
+`SKILL.md`, "Make a page", serves and hands over a page. Keep the exact keyed URL
+`leaf server start` prints, and leave `leaf server run`, which blocks, out of an agent's
+turn. `leaf page claim <page>` holds a page this session did not serve. This reference covers offline export, host binding, Leaf
 updates, lifetimes, and resuming a page.
 
 ## Exported files

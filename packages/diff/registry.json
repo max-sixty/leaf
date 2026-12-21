@@ -139,8 +139,17 @@
       },
       "dependentSchemas": {
         "before": {
-          "anyOf": [{ "required": ["after"] }, { "required": ["for"] }],
-          "not": { "required": ["source"] }
+          "anyOf": [
+            {
+              "required": ["after"]
+            },
+            {
+              "required": ["for"]
+            }
+          ],
+          "not": {
+            "required": ["source"]
+          }
         }
       }
     },
@@ -169,17 +178,27 @@
       }
     },
     "space": "wide",
-    "instructions": "Unbound, write the exact Git patch at column 0 in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`, writing a space-only context line as `&#32;` so HTML parsing keeps it). Make each hunk's `@@` counts match its lines and keep the leading space on context lines. With `source`, bind a page-owned patch feed or files manifest and leave out the body. To show what changed in one file since an earlier text of it, such as its committed version while the reader edits it, leave out the body and bind `before` to a source holding the earlier text. Bind the current text with `after`, to a source, or with `for`, to a widget holding a `text-document` output such as the file's editor. The diff follows each change of either text, names the file by the current text's `name`, or else the earlier text's, and says when the two are the same. The package's author instructions describe supplying a complete patch or files manifest, and setting the earlier text. Add `collapsed` to start every file closed. Use view=\"file\" beside a separate file navigator to show one file at a time without a second file listing; datum navigation selects and opens its file (the package's author instructions give the `#<id>:<key>` syntax). On screen, long lines stay on one row and scroll sideways with sticky line numbers at every width (paper wraps on print). Set `overflow=\"wrap\"` to wrap long lines inside the diff with a hanging indent instead. Add lf-diff-note children beside the body for remarks on particular source lines.",
+    "instructions": "Bind `source` to the patch (the package's guide says how to supply one), or write a short Git patch at column 0 in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), its hunks' `@@` counts matching their lines. `lf-diff-note` children beside the body remark on a line. `view=\"file\"` shows one file at a time beside a file navigator, `collapsed` starts every file closed, and `overflow=\"wrap\"` wraps long lines.\n\nIn a written patch, keep the leading space on context lines, and in a `<pre>` write a space-only context line as `&#32;` so HTML parsing keeps it. With `source`, leave out the body. To show what changed in one file since an earlier text of it, such as its committed version while the reader edits it, leave out the body and bind `before` to a source holding the earlier text. Bind the current text with `after`, to a source, or with `for`, to a widget holding a `text-document` output such as the file's editor. The diff follows each change of either text, names the file by the current text's `name`, or else the earlier text's, and says when the two are the same. With `view=\"file\"`, datum navigation selects and opens its file (the package's author instructions give the `#<id>:<key>` syntax). On screen, long lines stay on one row and scroll sideways with sticky line numbers at every width (paper wraps on print).\n\n## Comparing against an earlier text\n\nWhen comparing an edited file against an earlier version with `before` + `for` (tracks\ntyping after a pause across whichever file a multi-file editor has open) or `before` +\n`after` (bound to a `leaf file bind` source to follow every disk write), set the earlier\ntext as a `text-document` source and rerun after a commit:\n\n```bash\ngit show HEAD:README.md | jq -Rs '{name: \"README.md\", text: .}' | leaf data set <page> readme-committed\n```",
     "example": "<lf-diff id=\"mount-diff\"><pre>\ndiff --git a/feeders/mount.py b/feeders/mount.py\n--- a/feeders/mount.py\n+++ b/feeders/mount.py\n@@ -1,2 +1,2 @@\n def bracket():\n-    return \"plastic\"\n+    return \"steel\"\n</pre><lf-diff-note file=\"feeders/mount.py\" side=\"new\" at=\"2\">Steel carries the load.</lf-diff-note></lf-diff>"
   },
   "lf-prose-diff": {
     "description": "A rendered Markdown diff between two texts of a document, collapsing long unchanged stretches into disclosures while keeping prose typography and word commenting.",
     "attributes": {
       "properties": {
-        "label": { "type": "string", "minLength": 1 }
+        "label": {
+          "type": "string",
+          "minLength": 1
+        }
       },
       "required": ["id", "before"],
-      "oneOf": [{ "required": ["after"] }, { "required": ["for"] }]
+      "oneOf": [
+        {
+          "required": ["after"]
+        },
+        {
+          "required": ["for"]
+        }
+      ]
     },
     "content": "empty",
     "inputs": {
@@ -195,14 +214,16 @@
         "property": "afterText"
       }
     },
-    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown text, and bind the current text with `after` (to a source) or `for` (to a widget holding a `text-document` output such as `lf-file-editor` or `lf-draft`). The widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise. Set `label` to name the diff in its head, such as by the passage it shows; otherwise the head shows the current text's `name`, such as a bound file's path, or else the earlier text's.",
+    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown, and the current text with `after` (a source) or `for` (a widget holding the text, such as `lf-draft`).\n\nThe widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise. Set `label` to name the diff in its head, such as by the passage it shows; otherwise the head shows the current text's `name`, such as a bound file's path, or else the earlier text's.",
     "example": "<lf-prose-diff id=\"readme-prose-diff\" before=\"readme-before\" after=\"readme-after\"></lf-prose-diff>"
   },
   "lf-call-diff": {
     "description": "A commentable call-tree diff, linked to the `lf-diff` that holds its patch.",
     "attributes": {
       "properties": {
-        "diff": { "type": "string" }
+        "diff": {
+          "type": "string"
+        }
       },
       "required": ["id", "source", "diff"]
     },
@@ -222,10 +243,12 @@
   },
   "lf-worktree-diffs": {
     "description": "A supplied set of expandable worktree snapshots, with aggregate change totals and independent diff readers.",
-    "attributes": { "required": ["id"] },
+    "attributes": {
+      "required": ["id"]
+    },
     "content": "members",
     "space": "wide",
-    "instructions": "Supply `lf-worktree` members in review order; the collection lists unavailable snapshots apart from its totals.",
+    "instructions": "Supply `lf-worktree` members in review order; the collection lists unavailable snapshots apart from its totals.\n\nGive `lf-worktree-diffs` one `lf-worktree` per snapshot in review order (no limit on how\nmany) and set `open` on the first useful snapshot. Set count attributes when the patch\nomits files (such as untracked or binary-only changes). Name the comparison and inclusion\nscope (`merge-base..HEAD` vs working tree, and how untracked files are handled).\n`status=\"clean\"` describes that comparison, not necessarily an uncommitted working tree;\nexplain an unavailable snapshot in its body. Snapshots may come from different\nrepositories; label illustrative evidence as such.\n\nInside each `lf-worktree`, open with a paragraph for the commit subject and working-tree\nstate, an optional `<aside>` for commentable agent commentary (omit when the evidence\nspeaks for itself), a `<details><summary>Snapshot details</summary>` listing full commit\nand comparison-base hashes, repository path (and worktree path if commentable), scope,\nand capture time, and an `lf-diff` (describing binary changes in prose when there is no\ntextual patch). `lf-worktree-diffs` displays supplied snapshots; it does not discover\ndirectories or run Git in the browser.",
     "example": "<lf-worktree-diffs id=\"review-worktrees\"><lf-worktree id=\"draft-worktree\" label=\"retain-drafts\" path=\"/workspace/leaf.retain-drafts\" branch=\"fix/retain-drafts\" head=\"c8ebd603f87d4c9db1ce17bf134b76567d8a409c\" status=\"changed\" files=\"1\" additions=\"1\" deletions=\"1\" open><p>Preserve a reply draft while switching threads.</p><lf-diff id=\"draft-patch\"><pre>\ndiff --git a/draft.js b/draft.js\n--- a/draft.js\n+++ b/draft.js\n@@ -1 +1 @@\n-clearDraft();\n+saveDraft();\n</pre></lf-diff></lf-worktree></lf-worktree-diffs>"
   },
   "lf-worktree": {

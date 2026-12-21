@@ -2,9 +2,8 @@ Select the `file-tree` package for a directory navigator when the folder hierarc
 helps the reader move among many files. Keep an ordinary document outline in
 `lf-toc`.
 
-Bind `lf-file-tree` to a `file-list` source with `source`, or name a widget that
-publishes a compatible `files` output with `for`. Choose exactly one. For example,
-select both `file-tree` and `diff`, then place this beside the patch:
+Name the widget whose files it lists with `for`, or a `file-list` source with `source`.
+Beside a patch:
 
 ```html
 <lf-file-tree id="changed-files" for="patch" aria-label="Changed files"></lf-file-tree>
@@ -14,18 +13,10 @@ select both `file-tree` and `diff`, then place this beside the patch:
 The diff's `view="file"` presents the selected file beside the navigator. Give
 the patch enough width to read, keep the navigator available while reading it,
 and provide an obvious route back to the file list when the regions stack on a
-phone. A small flat patch usually needs only the diff's own listing. In a report
-that uses a patch as evidence, keep it with the text that refers to it.
+phone. In a report that uses a patch as evidence, keep it with the text that refers to it.
 
 With `file-editor`, name an editor that holds several bound files, and the
-navigator lists them and opens the one the reader picks; that package's author
-instructions show the pair.
-
-The producer supplies the paths, optional Git status, and optional datum keys.
-Its optional `current` path keeps selection aligned with the file its viewer shows.
-Selecting a keyed file reveals that datum through the declared reference. A tree
-bound directly to a source keeps selection local. Files are data, not actions:
-expansion, search, and selection do not enter Leaf's event log.
+navigator lists them and opens the one the reader picks.
 
 The navigator fills a definite-height grid or flex container, such as a
 workspace pane's body. In ordinary flow, `--lf-file-tree-height` chooses its

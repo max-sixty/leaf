@@ -9,20 +9,29 @@
         "schema": {
           "type": "object",
           "properties": {
-            "value": { "type": "string" },
+            "value": {
+              "type": "string"
+            },
             "options": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "string", "minLength": 1 },
-                  "label": { "type": "string" }
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string"
+                  }
                 },
                 "required": ["value", "label"],
                 "additionalProperties": false
               }
             },
-            "disabled": { "type": "boolean" }
+            "disabled": {
+              "type": "boolean"
+            }
           },
           "required": ["value", "options", "disabled"],
           "additionalProperties": false
@@ -81,10 +90,21 @@
         "schema": {
           "type": ["string", "object"],
           "properties": {
-            "key": { "type": "string", "minLength": 1 },
-            "name": { "type": "string", "minLength": 1 },
-            "text": { "type": "string" },
-            "revision": { "type": "string", "minLength": 1 }
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "required": ["name", "text"],
           "additionalProperties": false
@@ -106,7 +126,7 @@
     "description": "A short explanation the reader can open beside a phrase without leaving its sentence.",
     "inline": true,
     "verbatim": true,
-    "instructions": "Write the phrase, then its explanation in a <span popover> after it, the last thing in the gloss: the reader opens it as a card beside the phrase, and print sets it after the phrase as a parenthetical note. Write a self-contained explanation at the first useful occurrence rather than on every repetition, and keep the phrase out of authored parentheses.",
+    "instructions": "Write the phrase, then its explanation in a `<span popover>`, the last thing in the gloss. Explain at the first useful occurrence rather than on every repetition.\n\nThe reader opens the explanation as a card beside the phrase, and print sets it after the phrase as a parenthetical note, so keep the phrase out of authored parentheses and make the explanation self-contained.",
     "example": "Deploy through a <lf-gloss>walking skeleton<span popover>A thin, end-to-end path through the real system.</span></lf-gloss> before parallelizing."
   },
   "lf-num": {
@@ -132,7 +152,7 @@
       }
     },
     "inline": true,
-    "instructions": "Publish the measurement first with `leaf data set <page> <source> --contract measured-scalar --text 184`, then write the element with that `source`, the returned `run` receipt, and the value with its unit as the element's text. Add `via` when the source id doesn't say which command or query produced it.\n\nThe value stays as you wrote it. Any later write to the source, even of the same value, makes `page check` advise that the number needs another look. Use one source id per measurement.",
+    "instructions": "For a value you'll measure again while the page is open; write any other number as text. Publish the measurement first with `leaf data set <page> <source> --contract measured-scalar --text 184`, then give the element that `source`, the returned `run` receipt, and the value with its unit as its text.\n\nAdd `via` when the source id doesn't say which command or query produced it.\n\nThe value stays as you wrote it. Any later write to the source, even of the same value, makes `page check` advise that the number needs another look. Use one source id per measurement.",
     "example": "The import now takes <lf-num source=\"import-latency\" run=\"a41f103e236c985b\" via=\"uv run bench-import\">184 ms</lf-num> at p95."
   },
   "lf-text-document": {
@@ -151,7 +171,14 @@
       "required": ["id"],
       "if": {
         "not": {
-          "anyOf": [{ "required": ["source"] }, { "required": ["for"] }]
+          "anyOf": [
+            {
+              "required": ["source"]
+            },
+            {
+              "required": ["for"]
+            }
+          ]
         }
       },
       "then": {
@@ -169,11 +196,11 @@
     },
     "bound": "start",
     "space": "wide",
-    "instructions": "Write text that belongs to this revision of the page, such as a passage you quote, in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), and name where it comes from with `label`. One newline right after either opening tag is dropped (not after a `<code>` inside `<pre>`); every other character is part of the text. For text that changes apart from the page, bind `source` to the page's data source, a file the page binds with `leaf file bind` among them, or `for` to a widget holding a `text-document` output, such as the file's editor beside it, leave out the body, and name the file with `label` unless the value names it, as a bound file's and an editor's do. A bound file shows each write to it, whoever makes it. Set `preview` to `markdown` or `html` to add Preview and Source tabs over the same text. A Markdown preview draws the file's HTML as its author wrote it, with its script taken out, and of a file the page binds, as a bound file's value and an editor's name it by `key`, loads the pictures and files it names beside it. A `language-…` class colors the source: on a `<code>` around the text in `<pre>`, or on the element itself. The preview's language is the default. An HTML preview is a separate document that inherits no Leaf styles, and comments can't reach inside it, so the user comments on the source. A document takes its text's height up to `--lf-bound`, 28rem by default, and scrolls inside that box past it, with a press under the box that shows the whole document. A preview's Source tab takes the preview's height. Set `--lf-bound` in lines with `lh`, as `--lf-bound: 20lh`, or to `none` to show the document whole. An HTML preview's frame always takes the bound's height, so give it a length. A document written `data-bound=\"end\"`, such as a log, keeps a box that tall, with no press, and follows its newest line. As a workspace pane's body, any document fills the pane and scrolls inside it. To start it collapsed, put it inside `details`.\n\n## Binding a file or source\n\nTo show a local file live on every write, bind it with `leaf file bind`:\n\n```bash\nleaf file bind <page> draft-doc docs/proposal.md\n```\n\n```html\n<lf-text-document\n  id=\"proposal-doc\"\n  source=\"draft-doc\"\n  preview=\"markdown\"\n></lf-text-document>\n```\n\nTo store a copy instead, such as a selected line range (`--raw` stores text as it is, from `--file` or stdin; set `label` on the element):\n\n```bash\nsed -n '71,102p' SKILL.md | leaf data set <page> skill-excerpt --raw\n```\n\nRun `leaf data set` again to refresh a stored source. `references/authoring-evidence.md`, \"Source files and media\", owns when evidence follows a source and when it keeps a snapshot.",
+    "instructions": "Write the text in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), and name where it comes from with `label`. `preview` adds Preview and Source tabs over it. It scrolls inside `--lf-bound`, 28rem by default; `none` shows it whole. For a file on disk, bind `source` instead of copying the text.\n\nOne newline right after either opening tag is dropped (not after a `<code>` inside `<pre>`); every other character is part of the text. For text that changes apart from the page, bind `source` to the page's data source, a file the page binds with `leaf file bind` among them, or `for` to a widget holding a `text-document` output, such as the file's editor beside it, leave out the body, and name the file with `label` unless the value names it, as a bound file's and an editor's do. A bound file shows each write to it, whoever makes it. Set `preview` to `markdown` or `html` to add Preview and Source tabs over the same text. A Markdown preview draws the file's HTML as its author wrote it, with its script taken out, and of a file the page binds, as a bound file's value and an editor's name it by `key`, loads the pictures and files it names beside it. A `language-…` class colors the source: on a `<code>` around the text in `<pre>`, or on the element itself. The preview's language is the default. An HTML preview is a separate document that inherits no Leaf styles, and comments can't reach inside it, so the user comments on the source. A document takes its text's height up to `--lf-bound`, 28rem by default, and scrolls inside that box past it, with a press under the box that shows the whole document. A preview's Source tab takes the preview's height. Set `--lf-bound` in lines with `lh`, as `--lf-bound: 20lh`, or to `none` to show the document whole. An HTML preview's frame always takes the bound's height, so give it a length. A document written `data-bound=\"end\"`, such as a log, keeps a box that tall, with no press, and follows its newest line. As a workspace pane's body, any document fills the pane and scrolls inside it. To start it collapsed, put it inside `details`.\n\n## Binding a file or source\n\nTo show a local file live on every write, bind it with `leaf file bind`:\n\n```bash\nleaf file bind <page> draft-doc docs/proposal.md\n```\n\n```html\n<lf-text-document\n  id=\"proposal-doc\"\n  source=\"draft-doc\"\n  preview=\"markdown\"\n></lf-text-document>\n```\n\nTo store a copy instead, such as a selected line range (`--raw` stores text as it is, from `--file` or stdin; set `label` on the element):\n\n```bash\nsed -n '71,102p' SKILL.md | leaf data set <page> skill-excerpt --raw\n```\n\nRun `leaf data set` again to refresh a stored source. `references/authoring-evidence.md`, \"Source files and media\", owns when evidence follows a source and when it keeps a snapshot.",
     "example": "<lf-text-document id=\"changelog-fix\" label=\"CHANGELOG.md\" preview=\"markdown\"><pre>**Fixed** a crash when `--config` names a missing file.</pre></lf-text-document>"
   },
   "lf-toc": {
-    "description": "An outline of the document\u2019s h2\u2013h6 headings for navigating its sections and showing the reader\u2019s position.",
+    "description": "An outline of the document’s h2–h6 headings for navigating its sections and showing the reader’s position.",
     "attributes": {
       "properties": {
         "max-level": {
@@ -187,12 +214,14 @@
       "required": ["id"]
     },
     "content": "empty",
-    "instructions": "Give a long scrolling document one; skip it on a page short enough to scan at a glance. Write it empty with a stable id. It outlines the nearest tab or part containing it, or the whole main outside those views. Right after the title of a `layout-column` document or part, it rests as a fixed reading map in the start margin on desktop under a mouse, revealing labels on hover, and becomes a disclosure on narrow screens or touch. In a sticky `aside` a page's own CSS keeps beside its body, it stands as that disclosure. `open` shows the disclosure's links on arrival, which the reader can still fold; add it in such an aside. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
-    "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p><h3>Check capacity</h3><p>Leave headroom for the copy.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
+    "instructions": "Give a long scrolling document one, empty, right after its title, where it stands in the start margin; skip it on a page short enough to scan at a glance.\n\nIt outlines the nearest tab or part containing it, or the whole main outside those views. Right after the title of a `layout-column` document or part, it rests as a fixed reading map in the start margin on desktop under a mouse, revealing labels on hover, and becomes a disclosure on narrow screens or touch. In a sticky `aside` a page's own CSS keeps beside its body, it stands as that disclosure. `open` shows the disclosure's links on arrival, which the reader can still fold; add it in such an aside. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
+    "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
-    "description": "A newest-first feed of the page\u2019s comments, actions, reports, and stamped versions.",
-    "attributes": { "required": ["id"] },
+    "description": "A newest-first feed of the page’s comments, actions, reports, and stamped versions.",
+    "attributes": {
+      "required": ["id"]
+    },
     "content": "empty",
     "bound": "start",
     "instructions": "Write it empty with a stable id.",
@@ -210,7 +239,7 @@
       "required": ["id"]
     },
     "flow": true,
-    "instructions": "Write each row as a child element (such as `<p>` or `<details>`), wrap grouped rows in a `<section>` with an optional opening heading, or place an `<lf-options>` group directly inside `<lf-filter>` for selectable rows (adding Selected and Unselected toggles and a selected count while leaving sibling headers untouched). Search matches words across the row, its group heading, and its field values. List filter field names in `by` separated by spaces and set `data-<field>` on each row, option, or section (a row’s own value wins); each field opens a multi-select menu with live counts. Omit `by` for search alone. Custom filter hosts coordinate with `<lf-options>` via `FilterShare` exported from `/widgets/lf-filter.js`.",
+    "instructions": "Write each row as a child element (such as `<p>` or `<details>`), inside a `<section>` where rows are grouped. List in `by` the fields to filter on, each set on the rows as `data-<field>`; without `by` it searches alone.\n\nA `<section>` can open with a heading. Place an `<lf-options>` group directly inside `<lf-filter>` for selectable rows (adding Selected and Unselected toggles and a selected count while leaving sibling headers untouched). Search matches words across the row, its group heading, and its field values. Separate the names in `by` with spaces. A field can be set on an option or a section too, and a row’s own value wins. Custom filter hosts coordinate with `<lf-options>` via `FilterShare` exported from `/widgets/lf-filter.js`.",
     "example": "<lf-filter id=\"changes\" by=\"status repository\">\n  <section data-repository=\"Leaf\">\n    <h3>Reviews</h3>\n    <p data-status=\"Merged\">Keep comments in view</p>\n    <p data-status=\"Draft\">Preview a reply</p>\n  </section>\n</lf-filter>"
   },
   "lf-group": {
@@ -226,7 +255,7 @@
     "reading-role": "group",
     "flow": true,
     "verbatim": true,
-    "instructions": "Group what belongs together under a name. Leaf names the group from its opening heading (or `<hgroup>`), or from `label` when there is no opening heading or On Me needs shorter wording. `label` is not rendered on the page: write whatever visible heading the page needs inside the group. Leaf places the group's Thread button, which starts a thread on the group and then carries its threads, in the opening heading's top-right corner only when the group opens directly with a visible heading (`h1`–`h6`) or an `<hgroup>` holding one. Otherwise Leaf omits the button, even when `label` or a nested heading is present. A widget that asks the user, such as `lf-options`, stands in the group whose heading or `label` asks its question, with the premise and evidence the answer rests on (`references/authoring-on-me.md`, \"On the page\"); the innermost group round it is its question. A group asks nothing itself, and one holding no question is a named part of the page like any other.",
+    "instructions": "Open it with the heading that names it. A question is a group: the heading asks it, then come the premise and the evidence the answer rests on, then the widget that takes the answer.\n\nLeaf names the group from its opening heading (or `<hgroup>`), or from `label` when there is no opening heading or On Me needs shorter wording. `label` is not rendered on the page: write whatever visible heading the page needs inside the group. Leaf places the group's Thread button, which starts a thread on the group and then carries its threads, in the opening heading's top-right corner only when the group opens directly with a visible heading (`h1`–`h6`) or an `<hgroup>` holding one. Otherwise Leaf omits the button, even when `label` or a nested heading is present. The innermost group round a widget that asks is its question. A group asks nothing itself, and one holding no question is a named part of the page like any other.",
     "example": "<lf-group id=\"night-train\">\n  <h3>Night train to Vienna</h3>\n  <p>Board in Paris at 19:12. Your ticket covers a bunk and breakfast.</p>\n</lf-group>"
   },
   "lf-options": {
@@ -264,7 +293,9 @@
       "add": {
         "detail": {
           "properties": {
-            "option": { "type": "string" },
+            "option": {
+              "type": "string"
+            },
             "text": {
               "type": "string",
               "minLength": 1
@@ -283,10 +314,12 @@
       }
     },
     "outputs": {
-      "choice": { "contract": "choice" }
+      "choice": {
+        "contract": "choice"
+      }
     },
-    "instructions": "An `lf-options` asks with no attribute, and On Me holds it until the user picks. Put it in the `lf-group` whose heading or `label` asks its question, with the shared premises and evidence (`references/authoring-on-me.md`, \"On the page\"), and each alternative's own case and picture inside its lf-option. `multiple` lets the user pick several options as one answer (references/authoring-on-me.md says when). Options read down the list, each as wide as the `lf-options`. `across` on the `lf-options` sets them side by side—for compact bare-label options (no `label` attribute) in a single action row, or for titled cards where what the user compares still reads at a card's share of the row. Titled cards set across share the `lf-options`' width and read at about 18rem for a title and a sentence, so give card rows the width they need: the column holds two, `data-width=\"wide\"` three, and `available` four or more, or cards that hold pictures; compact bare-label options fit up to four across in a column or workspace pane. Keep them reading down where that share would shrink the pictures below the size at which their difference reads. The built-in Another option field takes unlisted answers, so add no catch-all option. Set `closed` to omit that field when only the listed options can answer, such as yes/no, permission, and fixed enumerated choices, or a page that draws its own choice. The user can still say more in a comment. Use `for` only to point at sections or work items that exist apart from the question. A `multiple` `lf-options` needs the user's Done even when `selected` is authored. The log keeps the user's pick (including any option they added) across revisions, so leave picks out of the markup. Leaf reflects the current pick in the `selected` attribute on each chosen `<lf-option>` across clicks, keyboard shortcuts, Undo, reload, and other browser tabs. From a page script, read `lf-option[selected]` and observe `<lf-options>` with `{ subtree: true, childList: true, attributeFilter: [\"selected\"] }` (`references/page-behavior.md`, \"Follow widget state\"). Once you have finished applying the decision, give the `lf-options` `settled`: it stops asking and collapses to the pick while keeping its options and anchors. Wrap a long list of options in `<lf-filter>` to add search, field menus, and Selected / Unselected toggles.",
-    "example": "<lf-group id=\"run-status-decision\">\n  <h2>Where should run status appear?</h2>\n  <p>Both choices preserve the existing run detail.</p>\n  <lf-options id=\"run-status\">\n    <lf-option id=\"rs-column\" label=\"Status on the run list\" recommended>\n      <small class=\"lf-tag\">effort: low</small> <small class=\"lf-tag warn\">risk: med</small> <strong>Status on the run list</strong>\n      One join; failures are visible without a click.\n      <figure id=\"rs-column-fig\">\n        <svg class=\"lf-drawing\" width=\"240\" viewBox=\"0 0 240 56\" role=\"img\" aria-label=\"Each run row ends in its status\">\n          <rect class=\"frame\" x=\"1\" y=\"1\" width=\"238\" height=\"54\" rx=\"4\"/>\n          <rect class=\"line\" x=\"12\" y=\"14\" width=\"150\" height=\"6\" rx=\"3\"/><circle class=\"ok\" cx=\"222\" cy=\"17\" r=\"5\"/>\n          <rect class=\"line\" x=\"12\" y=\"36\" width=\"150\" height=\"6\" rx=\"3\"/><circle class=\"danger\" cx=\"222\" cy=\"39\" r=\"5\"/>\n        </svg>\n      </figure>\n    </lf-option>\n    <lf-option id=\"rs-leave\" label=\"Leave the list alone\">\n      <small class=\"lf-tag\">effort: none</small> <small class=\"lf-tag ok\">risk: low</small> <strong>Leave the list alone</strong>\n      No work; failures stay one click away.\n      <figure id=\"rs-leave-fig\">\n        <svg class=\"lf-drawing\" width=\"240\" viewBox=\"0 0 240 56\" role=\"img\" aria-label=\"Run rows carry no status\">\n          <rect class=\"frame\" x=\"1\" y=\"1\" width=\"238\" height=\"54\" rx=\"4\"/>\n          <rect class=\"line\" x=\"12\" y=\"14\" width=\"150\" height=\"6\" rx=\"3\"/><circle class=\"ghost\" cx=\"222\" cy=\"17\" r=\"5\"/>\n          <rect class=\"line\" x=\"12\" y=\"36\" width=\"150\" height=\"6\" rx=\"3\"/><circle class=\"ghost\" cx=\"222\" cy=\"39\" r=\"5\"/>\n        </svg>\n      </figure>\n    </lf-option>\n  </lf-options>\n</lf-group>"
+    "instructions": "It asks as written, and the user's pick reaches you, so leave picks out of the markup. A card has a `label` and opens with its title in a `<strong>`, and can hold a drawing, a diff or a table; a compact option has no `label`, only its words. Options read down the list; `across` sets them side by side where each still reads: the column holds two cards, `data-width=\"wide\"` three, `available` four. `multiple` takes several as one answer. An Another option field takes an answer you didn't list, and `closed` leaves it out. Mark the option you advise `recommended`, and give the reason in the prose beside the options.\n\nOn Me holds the question until the user picks. Titled cards read at about 18rem for a title and a sentence, and cards that hold pictures want `available`; compact bare-label options fit up to four across in a column or workspace pane. Keep them reading down where that share would shrink the pictures below the size at which their difference reads. Add no catch-all option of your own. Set `closed` when only the listed options can answer, such as yes/no, permission, and fixed enumerated choices, or a page that draws its own choice. The user can still say more in a comment. Use `for` only to point at sections or work items that exist apart from the question. A `multiple` `lf-options` needs the user's Done even when `selected` is authored. The log keeps the user's pick (including any option they added) across revisions. Leaf reflects the current pick in the `selected` attribute on each chosen `<lf-option>` across clicks, keyboard shortcuts, Undo, reload, and other browser tabs. From a page script, read `lf-option[selected]` and observe `<lf-options>` with `{ subtree: true, childList: true, attributeFilter: [\"selected\"] }` (`references/page-behavior.md`, \"Follow widget state\"). Once you have finished applying the decision, give the `lf-options` `settled`: it stops asking and collapses to the pick while keeping its options and anchors. Wrap a long list of options in `<lf-filter>` to add search, field menus, and Selected / Unselected toggles.",
+    "example": "<lf-group id=\"run-status-decision\">\n  <h2>Where should run status appear?</h2>\n  <p>I'd put it on the run list: finding a failure takes two clicks today.</p>\n  <lf-options id=\"run-status\">\n    <lf-option id=\"rs-column\" label=\"Status on the run list\" recommended>\n      <strong>Status on the run list</strong> <small class=\"lf-tag\">one join</small>\n      <p>Each row ends in its status, so a failure shows without a click.</p>\n    </lf-option>\n    <lf-option id=\"rs-leave\" label=\"Leave the list alone\">\n      <strong>Leave the list alone</strong> <small class=\"lf-tag\">no work</small>\n      <p>A failure stays one click away, on the run's own page.</p>\n    </lf-option>\n  </lf-options>\n</lf-group>"
   },
   "lf-option": {
     "description": "One alternative in a decision: a compact label, or a card showing what choosing it gives the user.",
@@ -296,7 +329,9 @@
           "type": "string",
           "minLength": 1
         },
-        "for": { "type": "string" },
+        "for": {
+          "type": "string"
+        },
         "recommended": {
           "type": "boolean"
         },
@@ -317,7 +352,7 @@
     "refers": {
       "for": {}
     },
-    "instructions": "Word, label and illustrate the alternatives as `references/authoring-on-me.md` says. A card's `label` is its name wherever Leaf names it, such as On Me, and the card draws none of it: show its title in its own HTML, a leading `<strong>`. Write in the option any consequence the title or chips leave unstated, with pictures in block HTML, such as `svg.lf-drawing`. A `.lf-facts` list as a direct child of a card with a `label` floats right as a narrow column where the option is wide enough, so the options' figures line up. A compact option has no `label`: its words are its label. Cards stand apart, each in its own frame, while compact options join into one control with a hairline between them, whatever they hold, so give an option that holds a picture, table or code block a `label`. Mark the option you advise `recommended`, which draws its badge. Give your reason for the recommendation in prose beside the options, such as the question's paragraph, so each card states only what choosing it does. `selected` sets an initial default selection in authored markup; the log keeps user picks after that. Use `$restated` to withdraw a pick and ask again. A `for` target must stay useful whatever is decided, and does not supply the option's words. `value` names what the option answers wherever a view shows the options' answer, such as a board column, and the option answers with its id where it has none (read the `lf-board` instructions for the composition)."
+    "instructions": "Its title says what choosing it does.\n\n`references/authoring-on-me.md` says how to word and illustrate the alternatives. A card's `label` is its name wherever Leaf names it, such as On Me, and the card draws none of it: show its title in its own HTML, a leading `<strong>`. Write in the option any consequence the title or chips leave unstated, with pictures in block HTML, such as `svg.lf-drawing`. A `.lf-facts` list as a direct child of a card with a `label` floats right as a narrow column where the option is wide enough, so the options' figures line up. A compact option has no `label`: its words are its label. Cards stand apart, each in its own frame, while compact options join into one control with a hairline between them, whatever they hold, so give an option that holds a picture, table or code block a `label`. Mark the option you advise `recommended`, which draws its badge. Give your reason for the recommendation in prose beside the options, such as the question's paragraph, so each card states only what choosing it does. `selected` sets an initial default selection in authored markup; the log keeps user picks after that. Use `$restated` to withdraw a pick and ask again. A `for` target must stay useful whatever is decided, and does not supply the option's words. `value` names what the option answers wherever a view shows the options' answer, such as a board column, and the option answers with its id where it has none (read the `lf-board` instructions for the composition)."
   },
   "lf-code": {
     "description": "A source-code excerpt with syntax coloring, highlighted lines, line-anchored remarks, and a mark on the lines another widget is at.",
@@ -342,7 +377,7 @@
         "property": "playhead"
       }
     },
-    "instructions": "Write the exact code at column 0 in the body: an inline `<script type=\"text/plain\">` holding it unescaped, or a `<pre>` with `&` escaped before `<` and `>`. Name source code's language with a `language-…` class on `lf-code` (or on `<code>` inside `<pre>`), and leave plain transcripts or command output without one. For excerpts, set lines to the ascending source ranges quoted, such as 1505-1507,1520-1527; hi and lf-note at then use those source numbers. A note addressed to an omitted line captions the elided row. To mark the lines another widget is at, such as the code an animation's step runs, set for to the id of a widget holding a `source-lines` output: the block marks the lines it quotes, and where its pane scrolls, brings them into view there without moving the page. Several excerpts of one file can follow one widget. Link to a line or range with `#<id>:<line>` or `#<id>:<from>-<to>` (using source numbers when `lines` is set; a range lands on its first matching row).",
+    "instructions": "Write the exact code at column 0 in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), with a `language-…` class on `lf-code` or on `<code>` inside `<pre>`. `hi` highlights lines, such as `2,5-7`; `lines` gives an excerpt the source numbers it quotes; and an `lf-note` puts a remark under the line its `at` names.\n\nLeave plain transcripts or command output without a language. For excerpts, set lines to the ascending source ranges quoted, such as 1505-1507,1520-1527; hi and lf-note at then use those source numbers. A note addressed to an omitted line captions the elided row. To mark the lines another widget is at, such as the code an animation's step runs, set for to the id of a widget holding a `source-lines` output: the block marks the lines it quotes, and where its pane scrolls, brings them into view there without moving the page. Several excerpts of one file can follow one widget. Link to a line or range with `#<id>:<line>` or `#<id>:<from>-<to>` (using source numbers when `lines` is set; a range lands on its first matching row).",
     "example": "<lf-code id=\"bracket-walk\" hi=\"2\"><pre><code class=\"language-python\">def bracket(temp):\n    if temp &lt; 0:\n        return \"steel\"\n    return \"cedar\"\n</code></pre>\n  <lf-note at=\"2\">Freezing is the only threshold that matters.</lf-note>\n</lf-code>"
   },
   "lf-note": {
@@ -360,7 +395,7 @@
     "instructions": "Set at to the line number as the parent numbers it: 1-based by default, or the source number declared in lines. The note stands under that line, so a note about a key, field or definition names the line it starts on."
   },
   "lf-chart": {
-    "description": "An Observable Plot chart authored with Plot\u2019s API and sized to its place in the page.",
+    "description": "An Observable Plot chart authored with Plot’s API and sized to its place in the page.",
     "attributes": {
       "properties": {
         "data-height": {
@@ -370,8 +405,10 @@
       }
     },
     "content": "data",
-    "visual": { "prefixes": ["point:", "axis:", "legend:", "text:"] },
-    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. The chart requires an `ariaLabel` describing it. Leave `width` and `height` out of the options: read `width` to fit the ticks to the room, and set a height other than the default with `data-height` on the element. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. Title the chart in the heading or prose around it rather than with Plot's `title`. The reader sees each point's value by pointing at it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. When `page check --render` reports overlapping labels, use fewer category ticks, choose them by `width`, or give the axis label more margin. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
+    "visual": {
+      "prefixes": ["point:", "axis:", "legend:", "text:"]
+    },
+    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. `ariaLabel` is required. Leave out `width`, `height` and `title`: the chart fills its place, `data-height` sets another height, and the heading or prose names it. Pointing at a mark already shows its values. Write dates as ISO strings on a `utc` scale. Categories take the theme's series colours; for one colour use `var(--lf-series-1)` to `var(--lf-series-5)`.\n\nRead `width` to fit the ticks to the room. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. The reader sees each point's value by pointing at it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. When `page check --render` reports overlapping labels, use fewer category ticks, choose them by `width`, or give the axis label more margin. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
     "example": "<lf-chart id=\"review-latency\"><pre>\n{\n  ariaLabel: \"Hours to first review by week: backend fell from 31 to 12, frontend from 18 to 11\",\n  x: {type: \"utc\", ticks: \"monday\", label: null},\n  y: {grid: true, label: \"hours to first review\"},\n  color: {legend: true},\n  marks: [\n    Plot.lineY(\n      [\n        {week: \"2026-05-04\", team: \"backend\", hours: 31},\n        {week: \"2026-05-11\", team: \"backend\", hours: 26},\n        {week: \"2026-05-18\", team: \"backend\", hours: 12},\n        {week: \"2026-05-04\", team: \"frontend\", hours: 18},\n        {week: \"2026-05-11\", team: \"frontend\", hours: 21},\n        {week: \"2026-05-18\", team: \"frontend\", hours: 11},\n      ],\n      {x: \"week\", y: \"hours\", stroke: \"team\", marker: true},\n    ),\n  ],\n}\n</pre></lf-chart>"
   },
   "lf-shot": {
@@ -414,7 +451,7 @@
     "content": "empty",
     "visual": "whole",
     "space": "available",
-    "instructions": "Use it for two versions of an interface. Set `before` and `after` to the paths `leaf page media` prints, and describe the pair in `alt`. Set `before-label` and `after-label` to short names (such as `Current` and `Proposed`, or two named options) when `Before` and `After` don't identify the states. `references/authoring-evidence.md` covers capture preparation, tables of captures that aren't a pair, and registering media. Put explanation in the prose around the pair, not inside the element.\n\nCheck the pair as it first appears: Fit\nshrinks the captures to the width the pair is given, which on a column page spans both\nmargins, and, in Slider and Pixels, to the screen's height, so a long full-page capture\nshows small. Open the pair on the change, so the change reads there without the reader\nzooming first.\n\nTo open a pair on its change, set `focus=\"x y width height\"` to the region it sits in, inside both captures, in their CSS pixels from the top-left corner, with enough context around it to show what moved. Every view then\nshows that region, at most at the size it had in the browser, and **Full frame** in\nthe **…** menu shows the rest. Set `density` to the device pixel ratio the captures\nwere taken at, such as `2`, whenever it isn't 1, so the focus is read in CSS pixels\nand 100% shows each capture at the size it had in the browser.\n\nSet `view` to the view that shows what the reader needs to see, since the pair opens\nin it. `slider` overlays the captures in one frame, split by a divider that starts\nhalfway across it, and a click flips between them, so a change within an\nunchanged layout, such as a color, a spacing or an element nudged a few pixels, stands\nout as the frame flips. A change in one half of the frame shows one version until the\nreader clicks, so set a focus centered on the change to put the divider across it.\n`pair` shows each version whole, side by side or stacked, for content added, removed,\nrearranged, or resized across the frame (such as changing a row's width or height),\nwhere a split divider would cut shifted elements in half. `pixels` paints\nevery changed pixel, to locate changes scattered through a large frame or to show that\nnothing changed outside the intended region. Without `view`, a pair opens in Slider. **Slider**, **Pair** and **Pixels**\nsit in the shared header. The two labels sit in the header, or over each frame when stacked. Pair keeps\nthe captures at the same scale; clicking either image opens its original. Fit places them beside one another or stacks\nthem, whichever draws them larger, so short wide captures stack and tall narrow ones sit\nside by side; stacked frames fit together within the screen or the comparison's height limit. At 100%, both panes stay visible and scrolling either image moves\nthe other to the same location. The **…** menu offers Fit, 100%, Outline changes, the\nChanged pixels color key and, for a pair with a focus, Full frame.\n\nIn Slider, click or tap the image to alternate between the complete Before and After\nframes. Drag the divider for an intermediate comparison, or focus it and use the\narrow keys; Home and End show the complete frames.\n\n**Outline changes** marks changed regions in Pair and Slider, using the accent color\nfor content that only moved. **Pixels** paints changed pixels amber over the greyed after image, softly for\nsmall changes and more strongly for large ones, so build no difference image of your\nown. It locates differences without inferring what was added or removed. Outlines and scale belong to the reader; author the pair with `before`, `after`, `alt`,\nthe captures' `density`, the opening `view` and, where it matters, a focus.\n\nThe comparison reports identical images, slight changes or changes throughout the\nframe. If it reports identical images, or no outline sits where the prose puts the\nchange, capture a case that shows the change or say that nothing changed. Name subtle\nchanges in the prose. Where live data changed between captures, say where to look.",
+    "instructions": "`before` and `after` are the paths `leaf page media` prints, and `alt` describes the pair. `before-label` and `after-label` name the states where Before and After don't. `focus=\"x y width height\"` opens the pair on the change, in the captures' CSS pixels, and `density` is their device pixel ratio where it isn't 1. `view` is `slider` for a change inside an unchanged layout, `pair` where content moved or resized, and `pixels` to locate scattered changes.\n\nUse it for two versions of an interface. `references/authoring-evidence.md` covers capture preparation, tables of captures that aren't a pair, and registering media. Put explanation in the prose around the pair, not inside the element.\n\nCheck the pair as it first appears: Fit\nshrinks the captures to the width the pair is given, which on a column page spans both\nmargins, and, in Slider and Pixels, to the screen's height, so a long full-page capture\nshows small. Open the pair on the change, so the change reads there without the reader\nzooming first.\n\nTo open a pair on its change, set `focus=\"x y width height\"` to the region it sits in, inside both captures, in their CSS pixels from the top-left corner, with enough context around it to show what moved. Every view then\nshows that region, at most at the size it had in the browser, and **Full frame** in\nthe **…** menu shows the rest. Set `density` to the device pixel ratio the captures\nwere taken at, such as `2`, whenever it isn't 1, so the focus is read in CSS pixels\nand 100% shows each capture at the size it had in the browser.\n\nSet `view` to the view that shows what the reader needs to see, since the pair opens\nin it. `slider` overlays the captures in one frame, split by a divider that starts\nhalfway across it, and a click flips between them, so a change within an\nunchanged layout, such as a color, a spacing or an element nudged a few pixels, stands\nout as the frame flips. A change in one half of the frame shows one version until the\nreader clicks, so set a focus centered on the change to put the divider across it.\n`pair` shows each version whole, side by side or stacked, for content added, removed,\nrearranged, or resized across the frame (such as changing a row's width or height),\nwhere a split divider would cut shifted elements in half. `pixels` paints\nevery changed pixel, to locate changes scattered through a large frame or to show that\nnothing changed outside the intended region. Without `view`, a pair opens in Slider. **Slider**, **Pair** and **Pixels**\nsit in the shared header. The two labels sit in the header, or over each frame when stacked. Pair keeps\nthe captures at the same scale; clicking either image opens its original. Fit places them beside one another or stacks\nthem, whichever draws them larger, so short wide captures stack and tall narrow ones sit\nside by side; stacked frames fit together within the screen or the comparison's height limit. At 100%, both panes stay visible and scrolling either image moves\nthe other to the same location. The **…** menu offers Fit, 100%, Outline changes, the\nChanged pixels color key and, for a pair with a focus, Full frame.\n\nIn Slider, click or tap the image to alternate between the complete Before and After\nframes. Drag the divider for an intermediate comparison, or focus it and use the\narrow keys; Home and End show the complete frames.\n\n**Outline changes** marks changed regions in Pair and Slider, using the accent color\nfor content that only moved. **Pixels** paints changed pixels amber over the greyed after image, softly for\nsmall changes and more strongly for large ones, so build no difference image of your\nown. It locates differences without inferring what was added or removed. Outlines and scale belong to the reader; author the pair with `before`, `after`, `alt`,\nthe captures' `density`, the opening `view` and, where it matters, a focus.\n\nThe comparison reports identical images, slight changes or changes throughout the\nframe. If it reports identical images, or no outline sits where the prose puts the\nchange, capture a case that shows the change or say that nothing changed. Name subtle\nchanges in the prose. Where live data changed between captures, say where to look.",
     "example": "<h3>The option cards</h3>\n<p>The chips now sit above the title, so a scanning eye reads cost before prose.</p>\n<lf-shot id=\"shot-cards\" alt=\"the decision page's option cards\" before=\"/media/0f2c91a4b7de3105.png\" after=\"/media/6b40ac7719ee5d82.png\"></lf-shot>"
   },
   "lf-board": {
@@ -429,8 +466,8 @@
         }
       }
     },
-    "instructions": "Use a board to show grouped work and status. When the user must make decisions, give them explicit controls or `lf-options` rather than relying on moving cards. The log keeps the user's card moves across revisions; to retract a move on purpose, mark the card, not the board, `restated` (`authoring-revisions.md`, \"Honor user state\").\n\n## One answer in its question and on a board\n\nFor this composition, read the `lf-options` and `lf-option` instructions too.\n\nWhen the user answers proposals beside their cases and also needs every answer in one\nview to compare or rearrange, keep each answer in its question's `lf-options` and add a\nboard whose cards show those answers, rather than asking twice. Give each option a\n`value` naming the answer it gives, in words every question shares, and the board one\ncolumn per value with that `value`, plus one column without a value for proposals not\nyet answered or answered in the user's own words. An option without a `value` answers\nwith its id, which no other question shares. Each card's `shows` names its\nquestion's `lf-options`, and the card appears in the column matching that pick's value:\n\n```html\n<lf-group id=\"rail-q\">\n  <h2>Keep the rail?</h2>\n  <p>…the case for the rail…</p>\n  <lf-options id=\"rail-choice\">\n    <lf-option id=\"rail-next\" value=\"next\">Next</lf-option>\n    <lf-option id=\"rail-later\" value=\"later\">Later</lf-option>\n  </lf-options>\n</lf-group>\n<!-- … the other proposals' questions … -->\n<lf-board id=\"plan\">\n  <lf-column id=\"plan-open\" label=\"Undecided\">\n    <lf-card id=\"plan-rail\" label=\"Keep the rail\" shows=\"rail-choice\"><strong>Keep the rail</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"plan-next\" label=\"Next\" value=\"next\"></lf-column>\n  <lf-column id=\"plan-later\" label=\"Later\" value=\"later\"></lf-column>\n</lf-board>\n```\n\nA drop on the board answers through the `lf-options`, so the page holds one answer,\nwhich Undo, or `restated` on the picked option, takes back in both views. Options of one question may share\na `value`: a pick of any of them puts the card in that value's column. The user can't\nmove the card into that column on the board, since a drop wouldn't say which option\nthey pick; they pick in the question. The user can't reorder a\ncard that shows an answer within its column; where the order within a column is itself\nthe user's call, ask for it as its own question.",
-    "example": "<lf-board id=\"feeder-board\">\n  <lf-column id=\"col-todo\" label=\"To do\">\n    <lf-card id=\"card-heater\" label=\"Heated perch\">\n      <small class=\"lf-tag\">M</small> <strong>Heated perch</strong>\n      <p>Wire the south feeder.</p>\n      <details><summary>Why the south feeder</summary><p>It gets the morning sun, so the heater runs least there.</p></details>\n    </lf-card>\n    <lf-card id=\"card-baffle\" label=\"Squirrel baffle\"><small class=\"lf-tag\">S</small> <strong>Squirrel baffle</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"col-doing\" label=\"Doing\">\n    <lf-card id=\"card-camera\" label=\"Camera mount\"><strong>Camera mount</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"col-done\" label=\"Done\"></lf-column>\n</lf-board>"
+    "instructions": "For grouped work and status; ask for a decision with `lf-options` rather than by having cards moved. A card's `label` names it and isn't drawn, so its title is its first `<strong>`.\n\nThe log keeps the user's card moves across revisions; to retract a move on purpose, mark the card, not the board, `restated` (`authoring-revisions.md`, \"Honor user state\").\n\n## One answer in its question and on a board\n\nFor this composition, read the `lf-options` and `lf-option` instructions too.\n\nWhen the user answers proposals beside their cases and also needs every answer in one\nview to compare or rearrange, keep each answer in its question's `lf-options` and add a\nboard whose cards show those answers, rather than asking twice. Give each option a\n`value` naming the answer it gives, in words every question shares, and the board one\ncolumn per value with that `value`, plus one column without a value for proposals not\nyet answered or answered in the user's own words. An option without a `value` answers\nwith its id, which no other question shares. Each card's `shows` names its\nquestion's `lf-options`, and the card appears in the column matching that pick's value:\n\n```html\n<lf-group id=\"rail-q\">\n  <h2>Keep the rail?</h2>\n  <p>…the case for the rail…</p>\n  <lf-options id=\"rail-choice\">\n    <lf-option id=\"rail-next\" value=\"next\">Next</lf-option>\n    <lf-option id=\"rail-later\" value=\"later\">Later</lf-option>\n  </lf-options>\n</lf-group>\n<!-- … the other proposals' questions … -->\n<lf-board id=\"plan\">\n  <lf-column id=\"plan-open\" label=\"Undecided\">\n    <lf-card id=\"plan-rail\" label=\"Keep the rail\" shows=\"rail-choice\"><strong>Keep the rail</strong></lf-card>\n  </lf-column>\n  <lf-column id=\"plan-next\" label=\"Next\" value=\"next\"></lf-column>\n  <lf-column id=\"plan-later\" label=\"Later\" value=\"later\"></lf-column>\n</lf-board>\n```\n\nA drop on the board answers through the `lf-options`, so the page holds one answer,\nwhich Undo, or `restated` on the picked option, takes back in both views. Options of one question may share\na `value`: a pick of any of them puts the card in that value's column. The user can't\nmove the card into that column on the board, since a drop wouldn't say which option\nthey pick; they pick in the question. The user can't reorder a\ncard that shows an answer within its column; where the order within a column is itself\nthe user's call, ask for it as its own question.",
+    "example": "<lf-board id=\"feeder-board\">\n  <lf-column id=\"col-todo\" label=\"To do\">\n    <lf-card id=\"card-heater\" label=\"Heated perch\">\n      <small class=\"lf-tag\">M</small> <strong>Heated perch</strong>\n      <p>Wire the south feeder.</p>\n    </lf-card>\n  </lf-column>\n  <lf-column id=\"col-done\" label=\"Done\"></lf-column>\n</lf-board>"
   },
   "lf-column": {
     "description": "One named board column, including empty columns the user can move a card into.",
@@ -493,16 +530,24 @@
       }
     },
     "content": "members",
-    "views": { "members": "lf-tab" },
-    "flow": { "when": { "flow": ["page"] } },
-    "instructions": "The first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give one `flow=\"page\"` to share the document's space without a frame (`page-layout.md`, \"Page views\"), or omit it for a boxed view holder; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. The default top bar keeps the open view at full width under one row of tab labels (omitting `summary` and `group`), scrolling sideways when they don't fit; use it when labels fit on one row or a view needs full width (boards, a region beside the view's body, sidenotes). `list=\"side\"` puts the tab list beside the open view (collapsing to a drawer bar when narrow); use it when labels don't fit on one row, when tabs need `summary` subtitles, `group` headings, or a question's answer under the label, or when grouped entries replace nested tabs (on a split window it takes wide-block margin room, and with two or three views most of the list stays empty). Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab.",
+    "views": {
+      "members": "lf-tab"
+    },
+    "flow": {
+      "when": {
+        "flow": ["page"]
+      }
+    },
+    "instructions": "Page views go directly in a `<main>` with no Layout class, after its `<header>`, each tab holding one child with a Layout class of its own. Inside a column, `flow=\"page\"` drops the box around them. `list=\"side\"` puts the tabs beside the open view, each with its `summary`, for a queue or for more labels than fit one row.\n\nThe first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give one `flow=\"page\"` to share the document's space without a frame (`page-layout.md`, \"Page views\"), or omit it for a boxed view holder; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. The default top bar keeps the open view at full width under one row of tab labels (omitting `summary` and `group`), scrolling sideways when they don't fit; use it when labels fit on one row or a view needs full width (boards, a region beside the view's body, sidenotes). `list=\"side\"` puts the tab list beside the open view (collapsing to a drawer bar when narrow); use it when labels don't fit on one row, when tabs need `summary` subtitles, `group` headings, or a question's answer under the label, or when grouped entries replace nested tabs (on a split window it takes wide-block margin room, and with two or three views most of the list stays empty). Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab.",
     "example": "<lf-tabs id=\"views\">\n  <lf-tab id=\"tab-implementation\" label=\"Implementation\">\n    <p id=\"rollout-plan\">Wire the first site this week.</p>\n  </lf-tab>\n  <lf-tab id=\"tab-vision\" label=\"Vision\">\n    <p id=\"product-vision\">Keep the original outcome and constraints in reach.</p>\n  </lf-tab>\n</lf-tabs>"
   },
   "lf-tally": {
     "description": "A count of the open questions in one region, such as the decisions left in a queue, split into those waiting on the user and those waiting on the agent, with an optional control that goes to the next one waiting on the user.",
     "attributes": {
       "properties": {
-        "for": { "type": "string" },
+        "for": {
+          "type": "string"
+        },
         "next": {
           "type": "boolean"
         }
@@ -514,8 +559,8 @@
       "for": {}
     },
     "inline": true,
-    "instructions": "Write it empty with a stable id, and set `for` to the region whose questions it counts, such as a side-list `lf-tabs` queue. Place it where the reader looks for the queue's state, such as a workspace header beside its `.lf-tag` chips. Omit `next` in headers by default — the floating panel already offers Next On Me (`m`) — and add `next` only where a region needs its own inline Next On Me button (it hides once nothing waits on the user).",
-    "example": "<header>\n  <h1>Release triage</h1>\n  <p><lf-tally id=\"triage-left\" for=\"triage-queue\"></lf-tally></p>\n</header>\n<lf-tabs id=\"triage-queue\" list=\"side\">\n  <lf-tab id=\"triage-retries\" label=\"Retry storm\">\n    <lf-group id=\"retries-ask\">\n      <h3>Ship the retry cap?</h3>\n      <lf-options id=\"retries-choice\">\n        <lf-option id=\"retries-ship\">Ship the retry cap</lf-option>\n        <lf-option id=\"retries-hold\">Canary the retry cap first</lf-option>\n      </lf-options>\n    </lf-group>\n  </lf-tab>\n  <lf-tab id=\"triage-flag\" label=\"Stale flag\">\n    <lf-group id=\"flag-ask\">\n      <h3>Remove the flag?</h3>\n      <lf-options id=\"flag-choice\">\n        <lf-option id=\"flag-remove\">Remove the stale flag</lf-option>\n        <lf-option id=\"flag-keep\">Keep the flag for another release</lf-option>\n      </lf-options>\n    </lf-group>\n  </lf-tab>\n</lf-tabs>"
+    "instructions": "Write it empty, with `for` naming the region whose questions it counts, where the reader looks for the queue's state.\n\nThe region is often a side-list `lf-tabs` queue, with the tally in the workspace header beside its `.lf-tag` chips. Omit `next` in headers by default — the floating panel already offers Next On Me (`m`) — and add `next` only where a region needs its own inline Next On Me button (it hides once nothing waits on the user).",
+    "example": "<p><lf-tally id=\"triage-left\" for=\"triage-queue\"></lf-tally></p>\n<section id=\"triage-queue\">\n  <lf-group id=\"retries-ask\">\n    <h3>Ship the retry cap?</h3>\n    <lf-options id=\"retries-choice\">\n      <lf-option id=\"retries-ship\">Ship it</lf-option>\n      <lf-option id=\"retries-hold\">Canary it first</lf-option>\n    </lf-options>\n  </lf-group>\n</section>"
   },
   "lf-tab": {
     "description": "One labeled view in a view holder, optionally summarized and grouped in a side-list queue.",
@@ -549,7 +594,9 @@
     "content": "markdown",
     "verbatim": true,
     "outputs": {
-      "text": { "contract": "text-document" }
+      "text": {
+        "contract": "text-document"
+      }
     },
     "awaits": {
       "value": "edit",
@@ -564,7 +611,7 @@
         }
       }
     },
-    "instructions": "Write the exact Markdown source in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`). Start directly after the opening tag (or after one newline, which Leaf drops) and close the tag immediately after the text so no trailing newline is added; every later character is part of the draft. With `required`, a draft asks the user for an edit; without it, it is an optional editing surface. Put a `required` draft in the named group of the question that asks for the edit, beside the evidence it needs (`references/authoring-on-me.md`, \"On the page\"). Leaf draws built-in Edit and Copy controls on the draft (visible at rest when `required` is set), switching to Save, Discard, and Copy while editing. Its `text` output publishes `{ name: \"<id>.md\", text }` under the `text-document` contract for widgets referencing its `id`, such as `<lf-text-document for=\"<id>\">`. The log keeps the user's edits across revisions (`authoring-revisions.md`, \"Honor user state\"); to replace an edited passage on purpose, write the new text and mark the draft `restated` ($restated). Use `lf-draft` for wording owned by the page or thread; to let the user edit a local file on disk directly, bind the file and select a file-editor package (`references/authoring-evidence.md`, \"Source files and media\").",
+    "instructions": "Write the text as Markdown in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`). With `required` it asks the user for an edit; without it, they may edit it.\n\nStart directly after the opening tag (or after one newline, which Leaf drops) and close the tag immediately after the text so no trailing newline is added; every later character is part of the draft. Put a `required` draft in the named group of the question that asks for the edit, beside the evidence it needs (`references/authoring-on-me.md`, \"On the page\"). Leaf draws built-in Edit and Copy controls on the draft (visible at rest when `required` is set), switching to Save, Discard, and Copy while editing. Its `text` output publishes `{ name: \"<id>.md\", text }` under the `text-document` contract for widgets referencing its `id`, such as `<lf-text-document for=\"<id>\">`. The log keeps the user's edits across revisions (`authoring-revisions.md`, \"Honor user state\"); to replace an edited passage on purpose, write the new text and mark the draft `restated` ($restated). Use `lf-draft` for wording owned by the page or thread; to let the user edit a local file on disk directly, bind the file and select a file-editor package (`references/authoring-evidence.md`, \"Source files and media\").",
     "example": "<lf-draft id=\"note-cli\"><pre>\nAdds --dry-run to every mutating command.</pre></lf-draft>"
   },
   "lf-sample": {
@@ -574,7 +621,9 @@
         "label": {
           "type": "string"
         },
-        "interactive": { "type": "boolean" },
+        "interactive": {
+          "type": "boolean"
+        },
         "window": {
           "type": "boolean"
         },
@@ -584,9 +633,13 @@
       },
       "required": ["id"]
     },
-    "exhibit": { "when": { "interactive": [false] } },
-    "instructions": "Its `label` names it wherever Leaf names it, such as a thread on it; the page doesn’t show it. Use interactive for inline controls that share this page’s state and Undo; they ask nothing, so none goes on On Me. For an isolated live child page, put its main content in one direct template[data-sample] with a stable id. Use window for a whole Leaf window including its chrome. Read live-samples.md for child-page interaction, reset, and isolation.",
-    "example": "<lf-sample id=\"spec-gear\" label=\"next season's kit\">\n  <p>I'd take the GPS, the better tool in the field.</p>\n  <lf-options id=\"sp-kit\">\n    <lf-option id=\"sp-paper\" label=\"Paper maps\"><small class=\"lf-tag\">effort: low</small> <strong>Paper maps</strong> Nothing to charge.</lf-option>\n    <lf-option id=\"sp-gps\" label=\"Dedicated GPS\" recommended><small class=\"lf-tag\">effort: med</small> <strong>Dedicated GPS</strong> Offline maps, week-long battery.</lf-option>\n  </lf-options>\n</lf-sample>"
+    "exhibit": {
+      "when": {
+        "interactive": [false]
+      }
+    },
+    "instructions": "`interactive` lets the user operate the controls inside, which ask nothing. The page doesn't show the `label`. For a live Leaf page inside this one, read `live-samples.md`.\n\nIts `label` names it wherever Leaf names it, such as a thread on it; the page doesn’t show it. Use interactive for inline controls that share this page’s state and Undo; they ask nothing, so none goes on On Me. For an isolated live child page, put its main content in one direct template[data-sample] with a stable id. Use window for a whole Leaf window including its chrome. Read live-samples.md for child-page interaction, reset, and isolation.",
+    "example": "<lf-sample id=\"spec-gear\" label=\"next season's kit\">\n  <lf-options id=\"sp-kit\">\n    <lf-option id=\"sp-paper\">Paper maps</lf-option>\n    <lf-option id=\"sp-gps\">Dedicated GPS</lf-option>\n  </lf-options>\n</lf-sample>"
   },
   "lf-pane": {
     "description": "A reading region with an optional header and footer, independently scrollable inside a full-height workspace.",
@@ -600,7 +653,7 @@
       "required": ["label"]
     },
     "reading-role": "pane",
-    "instructions": "For independent scrolling, place the pane as a full-height workspace\u2019s body or a direct cell; elsewhere the page scrolls. Wrap multiple body blocks in one div or section. Use label to name the region accessibly and its header for the visible heading. Put action widgets in the direct footer when they should remain reachable as the body scrolls.",
+    "instructions": "Place it as a workspace's body or a cell of the body's grid, where it scrolls on its own. `label` names it; its `<header>` shows a heading, and its `<footer>` keeps an action in reach as the body scrolls.\n\nOutside a full-height workspace the page scrolls instead. Wrap multiple body blocks in one div or section.",
     "example": "<lf-pane id=\"detail\" label=\"Selected record\"><p>Read the selected record.</p></lf-pane>"
   },
   "$reactions": {

@@ -184,8 +184,8 @@ Without a `data-width`, a `table` in the column or a flow widens to what its col
 and a `pre` to its longest line, up to `wide`, so neither needs `data-width="wide"`.
 `data-width="available"` lets a table keep the prose's start edge and widen toward the
 end edge past `wide`, up to the full available margin. Breakout
-follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
-scrolling.
+follows "Document flow" above. Past `wide`, a themed page scrolls a table sideways; put other
+fixed-width media in `.lf-scroll`.
 
 A widget that takes `data-height` says in its instructions what the height sets.
 

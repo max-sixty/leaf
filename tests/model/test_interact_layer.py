@@ -843,7 +843,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
         "skills/leaf/references/conversation-loop.md",
-        "skills/leaf/references/handoff.md",
         "skills/leaf/references/threads.md",
         "skills/leaf/references/harnesses.md",
         "skills/leaf/references/page-checkpoints.md",

@@ -687,17 +687,23 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the page's registry and package instructions as JSON.")
+@page.command(
+    cls=PrintsItself, short_help="Print what a page can use, for its author to read."
+)
 @page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: the layer this Leaf
-    composes for the page's packages, with the page's own declarations over it, plus
-    the packages' shared instructions under `$instructions`, keyed by audience and
-    then package name in layer precedence order. Ordinary keys are element names or
-    CSS selectors; `$` keys are layer-wide facts, such as `$data.contracts`."""
-    from leaf.source.vocabulary import cmd_reference
+@click.argument("names", nargs=-1, metavar="[NAME]...")
+def reference(page_dir: Path, names: tuple[str, ...]) -> None:
+    """Print the elements, classes and packages PAGE/index.html can use, as Markdown.
 
-    return cmd_reference(page_dir)
+    With no NAME, prints the guide of each package the page selects, each element and
+    class with its first instructions and an example, and the packages it could add.
+    A NAME prints one entry whole, with its data contracts and the elements written
+    inside it. It is an element (`lf-chart`), a class or selector (`.lf-tag`), a
+    package, selected or not (`diff`), or a fact of the layer (`'$languages'`). The
+    page's own declarations count among the elements."""
+    from leaf.pages.reference import cmd_reference
+
+    click.echo(cmd_reference(page_dir, names), nl=False)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

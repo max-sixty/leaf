@@ -1,5 +1,7 @@
 Use `lf-dial` on a page long enough that a reader might want only a quick pass, such as
-a report, an investigation or a plan. At Skim the reader sees the title, the lede, open
+a report, an investigation or a plan.
+
+At Skim the reader sees the title, the lede, open
 questions, the blocks marked `.gist` and the headings above them, and nothing else.
 Mark `.gist` whatever else a reader needs to understand the page at a high level. A
 gist may be any block. Often it is a picture

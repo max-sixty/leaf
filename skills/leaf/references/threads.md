@@ -86,7 +86,7 @@ the whole passage it turns on including conditions (collapsing long quotes in `<
 
 Use `--text` for one-liners and `--file` or stdin heredoc for longer text. Use a `math`
 fence for display formulas and `<code class="language-math">` inline (escaping Markdown
-syntax like `\\{` and `\*`, per `page-authoring.md`, "Markup"). Attach images via
+syntax like `\\{` and `\*`, per `page-authoring.md`, "The document"). Attach images via
 `leaf page media <page> <file>` and a Markdown image of the printed path.
 
 `leaf thread reply` takes either a delivered `answer.ref` or `<page> <message>`:

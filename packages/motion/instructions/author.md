@@ -1,5 +1,7 @@
 Use `lf-motion` for several previews compared at the same instant: recorded videos,
-authored animations, or both. Put the previews in its body and give each a caption;
+authored animations, or both.
+
+Put the previews in its body and give each a caption;
 choose layout and frame
 size for what the reader needs to compare. The shared toolbar stays visible while
 the previews scroll beneath it.

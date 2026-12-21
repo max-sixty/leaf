@@ -58,7 +58,7 @@ Keep each capture in its own image file rather than stitching captures together.
 uniform matrix of captures that isn't a version-to-version diff (such as moments of a
 journey, or one state across widths and colour schemes), default to a `<table>` with one
 capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on each
-`<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent cells
+`<img>`, and compared captures in adjacent cells
 so shifts show directly. For where option captures and current-vs-proposed pairs sit in a
 decision, see `authoring-on-me.md`.
 
@@ -68,7 +68,7 @@ per action; read the `playwright-trace` contract's producer instructions for the
 command:
 
 ```bash
-leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].instructions.producer'
+leaf page reference <page> lf-trace
 ```
 
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings

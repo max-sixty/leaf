@@ -29,7 +29,7 @@
         }
       }
     },
-    "instructions": "Copy the current markup verbatim into lf-old and put the proposed markup in lf-new. Both slots replace, lf-new alone inserts, and lf-old alone deletes; a change to a widget also uses its complete old and new markup. Suggestions cannot nest, contain a draft, or appear in a reply. Set `resolves` to the comment whose thread should close when the user accepts. To withdraw an undecided suggestion, replace the whole `lf-suggestion` with `lf-old`'s contents. Keeping `lf-new`'s contents instead would accept it without the user's decision. When you work a decided suggestion into the surrounding prose, keep its surviving branch and its ids.",
+    "instructions": "Copy the current markup verbatim into `lf-old` and put the proposed markup in `lf-new`. `lf-new` alone inserts, and `lf-old` alone deletes.\n\nA change to a widget also uses its complete old and new markup. Suggestions cannot nest, contain a draft, or appear in a reply. Set `resolves` to the comment whose thread should close when the user accepts. To withdraw an undecided suggestion, replace the whole `lf-suggestion` with `lf-old`'s contents. Keeping `lf-new`'s contents instead would accept it without the user's decision. When you work a decided suggestion into the surrounding prose, keep its surviving branch and its ids.",
     "example": "<p>Refill rules for the season:</p>\n<lf-suggestion id=\"sug-refill\">\n  <lf-old><p id=\"refill-rule\">Refill every feeder each morning.</p></lf-old>\n  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>\n</lf-suggestion>"
   },
   "lf-old": {
@@ -50,19 +50,22 @@
     "description": "How long ago a moment was, as “12m ago”, kept current while the page is open: for a time the reader weighs by its age, such as when a check last ran.",
     "attributes": {
       "properties": {
-        "datetime": { "type": "string", "format": "date-time" }
+        "datetime": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
       "required": ["datetime"]
     },
     "inline": true,
-    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width` (`page-margins-and-layers.md`, \"Space for changing text\").",
+    "instructions": "Set `datetime` to the moment, with its seconds and its zone, and write the time inside in your own words.\n\nOn the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. The words inside show wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width` (`page-margins-and-layers.md`, \"Space for changing text\").",
     "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
   },
   "lf-leaf-icon": {
     "description": "An empty box in page layout that seats the Leaf icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",
     "content": "empty",
     "inline": true,
-    "instructions": "Place `<lf-leaf-icon>` where the Leaf icon should sit (such as a rail footer or header). Style its own box (size, fill, border, `border-radius`, `color-scheme`, and `--lf-*` tokens) and match `:state(open)` while open; `border-radius`, `color-scheme`, and `--lf-*` tokens inherit into Leaf's transparent button, which fills the seat's content box. Leaf renders the Leaf icon, its badges, and its tooltip inside the first visible `<lf-leaf-icon>` and opens the panel (and passing notices) above or below it, whichever has more of the window; when none is visible in the viewport, the panel falls back to its ordinary placement. Page rules written for `button` inside the seat's container (such as `.rail-footer button`) outweigh Leaf's chrome guard and restyle the Leaf icon; give your own buttons a class. Keep seats at least 44px square so badges do not crowd Leaf's mark.",
+    "instructions": "Place it where the icon should sit, such as the foot of a rail, at least 44px square.\n\nStyle its own box (size, fill, border, `border-radius`, `color-scheme`, and `--lf-*` tokens) and match `:state(open)` while open; `border-radius`, `color-scheme`, and `--lf-*` tokens inherit into Leaf's transparent button, which fills the seat's content box. Leaf renders the Leaf icon, its badges, and its tooltip inside the first visible `<lf-leaf-icon>` and opens the panel (and passing notices) above or below it, whichever has more of the window; when none is visible in the viewport, the panel falls back to its ordinary placement. Page rules written for `button` inside the seat's container (such as `.rail-footer button`) outweigh Leaf's chrome guard and restyle the Leaf icon; give your own buttons a class. Below 44px square, badges crowd Leaf's mark.",
     "example": "<footer class=\"rail-footer\">\n  <button type=\"button\">Settings</button>\n  <lf-leaf-icon class=\"rail-leaf\"></lf-leaf-icon>\n</footer>"
   },
   "$languages": {
@@ -151,9 +154,9 @@
     "detail": "The JSON Schema of the action's `detail`, for a verb with no `record`, whose state is then the detail of its action in force, shaped as the widget defines it. A verb declares a record or a detail schema, never both, and one that `creates` a child declares a detail schema. Composing the vocabulary writes the schema's `type` and `additionalProperties`, as `$keys.attributes` says.",
     "writer": "`\"agent\"`: the agent writes the verb with `leaf page report`, as `report` events ($report). Without it the user writes it from the page, as `action` events. An agent verb declares an `attribute` or `value` record, so a revision's markup can be compared with the report, and creates no child.",
     "text": "`true`, on an agent verb only: each report carries a non-empty `detail.text`, a short note the widget reads in that verb's `detail` and the page's history shows as written.",
-    "decides": "`true` declares the widget\u2019s one deciding user verb: it folds by widget and requires a string-enum `outcome` in its detail. That outcome selects which members retire (`retired-when`) or withdraws the proposal (`withdraws`). Other verbs may use an `outcome` field without deciding semantics. Question answers remain the conditions in `awaits`.",
+    "decides": "`true` declares the widget’s one deciding user verb: it folds by widget and requires a string-enum `outcome` in its detail. That outcome selects which members retire (`retired-when`) or withdraws the proposal (`withdraws`). Other verbs may use an `outcome` field without deciding semantics. Question answers remain the conditions in `awaits`.",
     "withdraws": "On the deciding verb: the outcome that declines the proposal. It answers the question without closing the widget's `resolves` thread. A revision may also remove an unanswered proposal outright, whether or not it has retirable members; ids from earlier revisions don't prevent it.",
-    "contract": "An optional instance binding `{field, attribute}` on a custom-detail verb. The widget declares `attribute` a string, and composition gives it the data contract name grammar. Its authored value names one $data.contracts entry whose schema also validates the entire detail `field`; the package\u2019s base detail schema still applies. An absent attribute keeps the base schema. Page checks refuse unknown contracts, and admission reads the binding from the immutable document that sent the action. This selects an instance\u2019s payload contract without replacing the widget declaration.",
+    "contract": "An optional instance binding `{field, attribute}` on a custom-detail verb. The widget declares `attribute` a string, and composition gives it the data contract name grammar. Its authored value names one $data.contracts entry whose schema also validates the entire detail `field`; the package’s base detail schema still applies. An absent attribute keeps the base schema. Page checks refuse unknown contracts, and admission reads the binding from the immutable document that sent the action. This selects an instance’s payload contract without replacing the widget declaration.",
     "creates": "A verb (`verbs`) that adds a child element declares `{child, words}`: `child` is the tag it creates, and `words` names the detail field holding the child's text; the verb's `unit` field holds the child's id. The user typed that text, so it reads as inline Markdown, as a message does, each line break a line. While the action is in force, the widget has that child; undoing or retracting the action removes it. Admission records the child's tag in `meaning.creates`, so a reader without the registry still knows what the action made, and refuses an id the sending document already uses. It also stores the verb's state definition in `meaning.state`, so a later incompatible definition doesn't change how the action reads.",
     "record": "How the state reads in markup. `{attr}`: one scalar in the unit's own `attr`; `detail.value` takes that attribute's schema, so the log and the markup can't disagree. This is the `value` kind, and composing the vocabulary writes `kind: \"value\"` into a record that names no `kind`. `{kind: \"attribute\", attr}`: the elements inside the unit that carry `attr`, as the list of ids in `detail.value`, an array even where the widget allows one. `{kind: \"body\"}`: the unit's own words. `{kind: \"position\", within}`: where the unit sits in a `within` container. `detail.unit` names the moved member (never the widget), `detail.value` the container, and `detail.rank` its sort key there: a base-36 fraction, digits 0-9a-z not ending in 0, compared as a string, ties broken by id. Authored members rank by authored order, and a widget computes a dropped member's rank between its new neighbours with `rankAt` from `runtime/lib/rank.js`. The rank places the member in the same gap while later revisions author the container the same way; a revision that authors it differently translates the rank, keeping the member right after the nearest member before it that the revision still authors there and that no move places. Undo takes back any move. Admission refuses a move made on an older revision whose container the newest one authors differently, or whose moves a revision since translated. Two tabs dropping into one gap get equal ranks, and the id order can put the later drop outside that gap. Leaf starts from the authored value (null for an absent value attribute or a verb with no record, the authored ids for an attribute set), applies the actions in force and the user's unsent updates, and renders the complete state without resetting or rebuilding the DOM on undo or refusal."
   },
@@ -195,12 +198,12 @@
   },
   ".lf-scroll": {
     "description": "A box that scrolls sideways with keyboard access and cues when more content lies out of view.",
-    "instructions": "Images, SVG drawings and videos placed directly inside it keep their drawn width. Page CSS can override `overflow-x: auto` and `min-width: 0`.",
+    "instructions": "Images, SVG drawings and videos placed directly inside it keep their drawn width.\n\nPage CSS can override `overflow-x: auto` and `min-width: 0`.",
     "example": "<div id=\"timeline\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
   },
   "svg.lf-drawing": {
     "description": "A schematic the page draws itself as inline SVG, such as a layout or a mechanism (typically inside a `<figure>` when captioned), with `role=\"img\"` and an `aria-label` stating its point for a reader who can't see it.",
-    "instructions": "Use no `<title>`: the browser shows it as a tooltip over the whole drawing. Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and `.ok`, `.warn` and `.danger` fills. Text is muted; `.strong`, `.small` and `.mono` restyle it. Without a `width`, the drawing fills its container; give a thumbnail a `width`. For a mark particular to the subject, add a page-local class that uses the same tokens.",
+    "instructions": "Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and `.ok`, `.warn` and `.danger` fills. Text is muted; `.strong`, `.small` and `.mono` restyle it. Without a `width`, the drawing fills its container. Use no `<title>`: the browser shows it as a tooltip over the whole drawing.\n\nGive a thumbnail a `width`. For a mark particular to the subject, add a page-local class that uses the same tokens.",
     "example": "<figure id=\"sidebar-width\">\n  <svg class=\"lf-drawing\" viewBox=\"0 0 320 120\" role=\"img\" aria-label=\"The sidebar takes 240px left of the column\">\n    <rect class=\"frame\" x=\"4\" y=\"4\" width=\"312\" height=\"112\" rx=\"6\"/>\n    <rect class=\"box hot\" x=\"16\" y=\"20\" width=\"72\" height=\"84\" rx=\"3\"/>\n    <rect class=\"line\" x=\"104\" y=\"24\" width=\"180\" height=\"6\" rx=\"3\"/>\n    <rect class=\"line soft\" x=\"104\" y=\"38\" width=\"150\" height=\"6\" rx=\"3\"/>\n    <text class=\"strong\" x=\"52\" y=\"66\" text-anchor=\"middle\">240</text>\n  </svg>\n  <figcaption>In a narrow window the sidebar returns to the column.</figcaption>\n</figure>"
   },
   ".lf-lede": {
@@ -213,7 +216,7 @@
   },
   ".lf-callout": {
     "description": "An aside set off from the prose by a tint, for something the user must not miss.",
-    "instructions": "Add `ok`, `warn` or `danger` when it reports a status, as `class=\"lf-callout warn\"` for a paused release; the tint takes the tone and the prose keeps the body's ink. In a flow wider than the column, such as a pane, it keeps the prose width; one holding a wide chart or table takes `data-width`.",
+    "instructions": "Add `ok`, `warn` or `danger` when it reports a status, as `class=\"lf-callout warn\"` for a paused release.\n\nIn a flow wider than the column, such as a pane, it keeps the prose width; one holding a wide chart or table takes `data-width`.",
     "example": "<aside class=\"lf-callout\" id=\"rollback-note\">Rollback is one flag flip; the backfill is idempotent.</aside>"
   },
   ".lf-facts": {
@@ -222,12 +225,12 @@
   },
   ".lf-metric": {
     "description": "A metric tile: one figure under the label that names it, with an optional change beside the figure in a `<small>`, written as a one-term definition list.",
-    "instructions": "A row of them goes in the page's own grid of equal cells, as the example's `style` writes it. It is set as type under a hairline rather than as a card; restyle it through the theme's tokens.",
+    "instructions": "A row of them goes in the page's own grid of equal cells, as the example's `style` writes it.\n\nIt is set as type under a hairline rather than as a card; restyle it through the theme's tokens.",
     "example": "<div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem\">\n  <dl class=\"lf-metric\" id=\"open-failures\">\n    <dt>open failures</dt>\n    <dd><strong>2</strong> <small>change: -1</small></dd>\n  </dl>\n  <dl class=\"lf-metric\" id=\"duration\">\n    <dt>sample duration</dt>\n    <dd><strong>4 min</strong></dd>\n  </dl>\n</div>"
   },
   ".lf-compare": {
     "description": "Items side by side, such as an existing design beside proposed changes, whose matching rows (a header, a caption, an artifact, a footer) stay level when one item's row wraps to more lines.",
-    "instructions": "Put the class on the container, a `<div>` or a `<fieldset>`; its columns are at least 18rem wide, and page CSS can set others, such as two by two. Give every item the same element children in the same order, up to six: each child is one row, so wrap text, and inline peers such as a title and its chip, in one element. Where only some items have a row, give the others an empty element in its place. An item with seven or more children leaves every item in its normal flow. It draws no frame, so items keep their own look; a pane, such as `lf-pane`, keeps its own rows and doesn't line up.",
+    "instructions": "Put the class on the container and give every item the same element children in the same order, up to six: each child is one row.\n\nThe container is a `<div>` or a `<fieldset>`; its columns are at least 18rem wide, and page CSS can set others, such as two by two. Wrap text, and inline peers such as a title and its chip, in one element. Where only some items have a row, give the others an empty element in its place. An item with seven or more children leaves every item in its normal flow. It draws no frame, so items keep their own look; a pane, such as `lf-pane`, keeps its own rows and doesn't line up.",
     "example": "<div class=\"lf-compare\" data-width=\"available\">\n  <section id=\"cache-existing\">\n    <header><strong>Existing</strong> <span>In-memory</span></header>\n    <p>Cold start after each deploy.</p>\n  </section>\n  <section id=\"cache-proposed\">\n    <header><strong>Proposed</strong> <span>Shared Redis cluster across all workers</span></header>\n    <p>Warm across deploys.</p>\n  </section>\n</div>"
   },
   "button": {
@@ -242,7 +245,7 @@
   },
   "fieldset.lf-radio-group": {
     "description": "A native radio group drawn as a recessed segmented control, matching Leaf's own view switchers, with an optional `<legend>` above.",
-    "instructions": "Place each `<label><input type=\"radio\">…</label>` directly inside the `<fieldset>`. Draws on unthemed pages too, and page CSS outranks it.",
+    "instructions": "Place each `<label><input type=\"radio\">…</label>` directly inside the `<fieldset>`.\n\nDraws on unthemed pages too, and page CSS outranks it.",
     "example": "<fieldset class=\"lf-radio-group\">\n  <legend>Palette</legend>\n  <label><input type=\"radio\" name=\"palette\" value=\"light\" checked> Light</label>\n  <label><input type=\"radio\" name=\"palette\" value=\"dark\"> Dark</label>\n</fieldset>"
   },
   "table": {
@@ -255,8 +258,8 @@
     "example": "<hgroup>\n  <p>design proposal</p>\n  <h1>Widgets</h1>\n</hgroup>"
   },
   "details": {
-    "description": "Native disclosure with a clickable <summary>; find-in-page reaches the collapsed content. `page-authoring.md`, \u2018Reading cost\u2019, owns when to use one.",
-    "example": "<details>\n  <summary>Full diagnostic output</summary>\n  <pre>\u2026</pre>\n</details>"
+    "description": "Native disclosure with a clickable <summary>; find-in-page reaches the collapsed content. For a detail few readers want.",
+    "example": "<details>\n  <summary>Full diagnostic output</summary>\n  <pre>…</pre>\n</details>"
   },
   "pre > code[class*=\"language-\"]": {
     "description": "A literal the user can select and quote, such as a command, a config file or a snippet of output.",

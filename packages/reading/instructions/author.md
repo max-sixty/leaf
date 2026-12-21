@@ -1,6 +1,5 @@
 Select this package for prose-led narratives, essays, and editorial reports. It gives the
-page warm paper, 17 px serif prose, generous reading rhythm, themed native controls,
-syntax-highlighted code blocks, scrolling tables, framed figures, and styled disclosures.
+page warm paper, 17 px serif prose, generous reading rhythm, and framed figures.
 
 For operational surfaces — workspaces, dashboards, queues, and interactive tools — or
 technical reviews led by benchmarks, comparisons, or diagrams, select `ui` instead, or

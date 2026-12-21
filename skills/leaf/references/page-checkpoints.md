@@ -2,8 +2,9 @@
 
 ## Pre-handover review
 
-`SKILL.md`, "Check and review", says when to review. Start with the browser
-check, which includes the markup check.
+This longer review is for a page that will be used beyond the conversation, such as a
+record or one shared with others; `SKILL.md`, "Make a page", has the look every page
+gets. Start with the browser check, which includes the markup check.
 
 ```bash
 leaf page check <page> --render

@@ -125,8 +125,8 @@
           <p id="try-intro">
             Select any sentence, describe the change you want, and send the comment. A
             small demo agent will revise your private copy here in about half a minute.
-            You can also ask it to write about your own work, such as a plan for your next
-            migration with the decisions as options to pick.
+            You can also ask it for something new, such as a plan for your next migration
+            with options to pick.
           </p>
           <p id="try-data">
             leaf.page stores your copy, which only this browser can open. The demo agent
@@ -138,16 +138,6 @@
       <section id="range">
         <h2>Example pages</h2>
         <ul class="home-examples" id="example-pages">
-          <li id="example-alert-review">
-            <a href="/examples/alert-review/">
-              <img
-                alt="A queue of alerts beside a chart of when one of them fired and three options for it."
-                loading="lazy"
-              />
-              <strong>Decide what to change</strong>
-              <span>Pick a fix for each noisy alert, beside a chart of when it fired.</span>
-            </a>
-          </li>
           <li id="example-notification-playground">
             <a href="/examples/notification-playground/">
               <img
@@ -169,8 +159,8 @@
               />
               <strong>Follow a release</strong>
               <span
-                >See which checks pass while a rollout is paused at 25%, then roll back or
-                hold.</span
+                >See which checks pass while a rollout is paused at 25%, then roll back
+                or hold.</span
               >
             </a>
           </li>
@@ -187,6 +177,16 @@
               >
             </a>
           </li>
+          <li id="example-alert-review">
+            <a href="/examples/alert-review/">
+              <img
+                alt="A queue of alerts beside a chart of when one of them fired and three options for it."
+                loading="lazy"
+              />
+              <strong>Decide what to change</strong>
+              <span>Pick a fix for each noisy alert, beside the evidence for it.</span>
+            </a>
+          </li>
         </ul>
         <p id="range-grow">
           When a task needs a new widget, your agent can build it and reuse it in later
@@ -198,20 +198,33 @@
       <section id="loop">
         <h2>Comments, choices and revisions</h2>
         <p id="loop-session">
-          Leaf is a plugin for Claude Code, Codex and Antigravity. Your agent writes a page
-          on your machine and gives you its link. What you do there goes to the same
-          session: a comment on a sentence or a line of a diff, an option you pick, a card
-          you move. A busy agent gets it between steps and an idle one wakes, with nothing
-          to copy back to the terminal.
+          Leaf is a plugin for Claude Code, Codex and Antigravity. Your agent writes a
+          page on your machine and gives you its link. What you do there goes to the
+          same session: a comment on a sentence or a line of a diff, an option you pick,
+          a card you move. A busy agent gets it between steps and an idle one wakes,
+          with nothing to copy back to the terminal.
         </p>
         <p id="loop-revise">
           The agent then revises the page while you read it. Your choices, open threads,
           half-typed words and place on the page stay as they were.
         </p>
+        <p id="loop-after">
+          When you quit the agent, the page’s link stops loading. The page, your comments
+          and your choices stay in files on your machine, and a later session can open the
+          page again at the same address. To send a page to someone, ask the agent to
+          export it as one HTML file, which shows the page and your choices without the
+          conversation.
+        </p>
       </section>
 
       <section id="install">
         <h2>Bring Leaf to your agent.</h2>
+        <p id="requirements">
+          Leaf runs on macOS and Linux, and needs
+          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and, in
+          Claude Code, a
+          <a href="https://github.com/max-sixty/leaf#install">recent version</a>.
+        </p>
         <div class="harnesses">
           <div>
             <h3>Claude Code</h3>
@@ -234,11 +247,12 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          The browser runtime is ready to use; neither Leaf nor custom packages need a
-          browser build or an npm command. Then ask your agent: “Use Leaf to write a
-          plan for these changes” or “Use Leaf to make a dashboard showing the release
-          steps.” See <a href="/how-it-works/#harnesses">harness support</a> for what
-          each harness provides.
+          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf to
+          make a dashboard showing the release steps.” It answers with a link that opens in
+          your browser, from a small web server running on your machine. What you do on the
+          page goes back to that terminal session.
+          <a href="/how-it-works/#harnesses">Harness support</a> says how Claude Code,
+          Codex and Antigravity differ.
         </p>
       </section>
 
@@ -246,24 +260,22 @@ codex plugin add leaf@leaf</code></pre>
         <h2>Cost, data and maturity</h2>
         <p id="cost-data">
           Leaf is free, MIT licensed and needs no account. Your pages are files on your
-          machine, shown by a local server, and Leaf sends nothing to its author. Writing
-          and revising them uses your agent’s plan. The README lists
-          <a
-            href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
+          machine, shown by a local server, and Leaf sends nothing to its author.
+          Writing and revising them uses your agent’s plan. The README lists
+          <a href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
             >what Leaf runs, reads and sends</a
           >.
         </p>
         <p id="maturity">
-          Leaf is experimental software. An install follows its <code>main</code> branch,
-          which changes every day, and there are no numbered releases yet.
+          Leaf is experimental software. An install takes its <code>main</code> branch as
+          it stands that day, and there are no numbered releases yet.
         </p>
       </section>
 
       <footer class="site-footer" id="colophon">
         <p id="links">
           <a href="/">Home</a> · <a href="/examples/">Examples</a> ·
-          <a href="/using/">Using</a> ·
-          <a href="/how-it-works/">How it works</a> ·
+          <a href="/using/">Using</a> · <a href="/how-it-works/">How it works</a> ·
           <a href="/extending/">Extending</a> ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
           <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>

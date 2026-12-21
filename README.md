@@ -34,15 +34,17 @@ demo agent revises your private copy in about half a minute. The
 </table>
 
 - **What you do on a page goes to the agent session you already have open.** Comment on
-  a sentence, a chart or a line of a diff, pick an option, move a card, or rewrite a
-  draft. A busy agent gets it between steps and an idle one wakes, with nothing to copy
-  back to the terminal.
+  a sentence or a line of a diff, pick an option, move a card or rewrite a draft. A busy
+  agent gets it between steps and an idle one wakes, with nothing to copy back to the
+  terminal.
 - **The agent revises the page while you read it.** Your choices, open threads,
   half-typed words and reading position stay as they were.
-- **A page is any HTML the agent can write.** Leaf adds widgets it can use, such as
-  option cards, charts, diffs, diagrams, boards and sliders. When a task needs
-  something else, the agent writes it in plain HTML, CSS and JavaScript, with no build
+- **A page is any HTML the agent can write.** Leaf adds widgets such as option cards,
+  charts, diffs, diagrams and sliders, and the agent can write new ones, with no build
   step.
+- **It all runs on your machine, alongside your agent.** Pages are files that a small
+  local server shows in your browser. When you quit the agent the link stops loading, and
+  the page, your comments and your choices stay on disk for a later session to reopen.
 
 ## Install
 
@@ -80,45 +82,47 @@ Then ask: “Use Leaf to write up the options for this change.”
 
 ## What Leaf runs, reads and sends
 
-- **Runs**: Leaf's hooks run with your account's permissions, outside the agent's
-  sandbox, as your agent takes its turns. A session with a page also runs a local
-  server, which shows the page in your browser at an address that, by default, only your
-  machine can open.
-- **Reads**: its own pages, and the agent's session files, to tell whether a comment
-  has reached the agent. A page's folder also keeps a log of what you type and click on
-  that page.
-- **Sends**: nothing to Leaf's author, with no account and no telemetry. Your agent's
-  model provider sees pages and comments as it sees the rest of the session.
-- **Costs**: Leaf is free, and its pages use your agent's plan. Besides the agent's own
-  writing, Leaf names each thread with a small model call. In Claude Code it also
-  rereads the conversation to post a progress message when you comment and to check the
-  page as each turn ends.
-- **Updates**: an install follows the `main` branch, which changes every day. There are
-  no numbered releases yet.
+- **Runs**: hooks, at each prompt and between the agent's steps. Like any plugin's
+  hooks, they have your account's permissions and run outside the agent's sandbox. A
+  session with a page also runs a local web server. The page's link carries a secret key and opens only on your machine, unless
+  you work over SSH or serve it on another host.
+- **Reads**: its own pages, and the agent's session files, to tell whether a comment has
+  reached the agent. Each page's folder keeps a log of what you type, paste and click on
+  the page, except passwords.
+- **Sends**: nothing to Leaf's author. There is no account or telemetry. Your agent's
+  model provider sees pages and comments, and dictation uses your browser's speech
+  service, which in Chrome is Google's.
+- **Costs**: nothing for Leaf itself. Pages use your agent's plan, and so do Leaf's own
+  model calls: one to name each thread and, in Claude Code, one for a progress message
+  when you comment and one to check the page as each turn ends.
+- **Updates**: an install takes the `main` branch as it stands that day. There are no
+  numbered releases yet.
 - **Removing it**: `/plugin uninstall leaf@leaf` in Claude Code, `codex plugin remove
-  leaf@leaf`, or `agy plugin uninstall leaf`. Your pages stay in `~/.local/state/leaf`
-  until you delete that folder.
+  leaf@leaf`, or `agy plugin uninstall leaf`. Then delete `~/.local/state/leaf`, which
+  holds your pages.
 
-## Leaf, plain HTML and Claude artifacts
+## Similar tools
 
-An agent can write an HTML file without Leaf, and you then type what to change in the
-terminal. [Claude artifacts](https://code.claude.com/docs/en/artifacts) are hosted on
-claude.ai, where you can share them and where a comment can reach your Claude Code
-session. A Leaf page stays on your machine, sends the agent your choices as well as your
-comments, and works in Codex and Antigravity too. Each page has one user: to show it to
-someone else, ask the agent to export it as a single HTML file.
+- [Claude artifacts](https://code.claude.com/docs/en/artifacts) are hosted on claude.ai,
+  where you can share them and send a comment to your Claude Code session. A Leaf page
+  stays on your machine, needs no claude.ai login, and also works in Codex and
+  Antigravity.
+- [Open Artifacts](https://github.com/openartifactsai/open-artifacts) and
+  [Artideck](https://github.com/Innei/artideck) have an editor for each format, such as
+  slides, sheets or design options, and
+  [Plannotator](https://github.com/backnotprop/plannotator) reviews plans and diffs. All
+  three support more agents than Leaf, and Windows. One Leaf page can hold a plan, a
+  diff, a chart and a few decisions, and you can comment on any sentence of it.
+
+A Leaf page has one user. To show it to someone else, ask the agent to export it as a
+single HTML file.
 
 ## Documentation
 
-- [Examples](https://leaf.page/examples/): pages agents built for plan reviews,
-  decisions, editable drafts, code reviews, interactive playgrounds, and live work.
-- [Using a page](https://leaf.page/using/): the floating panel, threads, On Me, and
-  the keyboard and touch routes.
-- [How it works](https://leaf.page/how-it-works/): the exchange between agent and
-  page, [harness support](https://leaf.page/how-it-works/#harnesses), the event log,
-  revisions, and the browser runtime.
-- [Extending](https://leaf.page/extending/): themes, layouts, packages, and widgets
-  your agent builds for a task and reuses in later pages.
-- [Principles](skills/leaf/SOUL.md) and [Leaf skill](skills/leaf/SKILL.md): what
-  users and authors can count on, and the agent instructions for authoring, serving,
-  and continuing a Leaf page.
+- [Using a page](https://leaf.page/using/): comments, threads, what waits on you, and
+  the keys.
+- [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
+  and [what each harness supports](https://leaf.page/how-it-works/#harnesses).
+- [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.
+- [Principles](skills/leaf/SOUL.md) and the [skill](skills/leaf/SKILL.md) the agent
+  follows.

@@ -9,8 +9,8 @@ directly:
   `page check`, activation, `page stamp` and `page init` all run ("Static validation").
 - **The HTML in an agent's message**, by `authored_checks.admission.check_markup`, which
   holds it to the same vocabulary as the page. The user's words never draw HTML.
-- **A layer**, by each Leaf process that serves, checks or exports with it
-  ([layer-registry.md](layer-registry.md)).
+- **A layer**, by `page init` and by each Leaf process that serves, checks or exports
+  with it, but not where a page is only read ([layer-registry.md](layer-registry.md)).
 - **What only a browser can see**, by the browser runs below.
 
 Every check reports `findings.Finding` records, and the words of each message are in
@@ -57,7 +57,8 @@ These are the decisions behind them:
   corpus refuses that.
 
 A button whose `commandfor` names no element is refused, as any other broken reference
-is, since the browser wouldn't report it.
+is, since the browser wouldn't report it. A widget's `resolves` must name a thread the
+log holds.
 
 The code behind each kind of write decides whether the write also activates the saved
 source. An agent's answer does. Progress and failure replies don't, and are made on the
@@ -70,17 +71,18 @@ none, every browser check is skipped with a note and changes no exit status, sin
 page reports the same errors whenever a browser draws it.
 
 **Page code.** Plain `page check` also runs the page once in a browser if it carries
-code of its own, or a widget whose module reads something no static check can, such as a
-chart's body (`source/browser_judged.py`). It fails on whatever the runtime would post
-as an `error` event. A message whose markup places such a widget is run the same way
-before it posts.
+code of its own, or places a widget that draws a data body or page media, which only the
+widget's module can judge (`source/browser_judged.py`). It fails on whatever the runtime
+would post as an `error` event. A message whose markup places such a widget is run the
+same way before it posts, and before the command takes the page's lock.
 
-**`page check --render`** draws the page at a sweep of window sizes, in the engine and
-color scheme of the browser that last showed it and starting from that browser's window
-(`render_check/command.py`), and looks for faults at each. An agent runs it before first
-handing over a page's URL. The page's server runs it on each revision the agent hands
-over, and sends the agent a `render` event with the findings that the reading before it
-didn't have (`handover_pass.py`). `render_check.version.render_revision` is its one
+**`page check --render`** draws the page at a sweep of window sizes and looks for faults
+at each. It starts from the window and color scheme of the browser that last showed the
+page, and draws in Firefox if that is what the reader uses and the host has it, and
+otherwise in Chromium (`render_check/command.py`). An agent runs it before first handing
+over a page's URL. The page's server runs it on each revision the agent hands over, and
+sends the agent a `render` event with the findings that the reading before it didn't
+have (`handover_pass.py`). `render_check.version.render_revision` is its one
 implementation, which the suite calls over the shipped examples.
 
 - It fails a page only for a fault that the page's author can fix. A fault in Leaf's own
@@ -119,7 +121,7 @@ Access rests on the key in a cookie (`serving/http_security.py`):
   cookie.
 
 Every response carries `X-Content-Type-Options: nosniff`, and the data and media routes
-serve only JSON and known image types, so neither can become a script.
+serve only JSON and known image types, so neither can become a script module.
 
 ## Passages
 
@@ -138,10 +140,10 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   (`anchor_capture.capture_anchor`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do (`source_history.revision_reanchors`);
-- tell the agent about a selection in data. A change to data moves no thread. An anchor
-  with an `identity` follows its subject from one value to the next ([events.md,
-  "Anchors"](events.md#anchors)). When the new value no longer holds the words an open
-  thread quotes, `page check` and each reply command list that thread
+- tell the agent about a selection in data. A change to data makes no revision and moves
+  no thread. An anchor with an `identity` follows its subject from one value to the next
+  ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the
+  words an open thread quotes, `page check` and each reply command list that thread
   (`source.dropped_quotes`).
 
 The registry says which of a widget's words count as the page's. `verbatim` marks an

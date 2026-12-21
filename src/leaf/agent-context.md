@@ -27,12 +27,12 @@ and how its thread digests are cut down.
 - **Bounded by** `Harness.hook_context_bytes`, past which a harness wouldn't show the
   model all of it, and by `hook_transport.CONFIRM_WITHIN`, past which the hook might be
   stopped before it recorded the delivery. Either turns the delivery into a pointer. A
-  thread's digest is cut to `thread_context.SHOWN` messages. `sessions.STATUS_RENEWAL`
-  spaces the reminders.
+  thread's digest is cut to `thread_context.SHOWN` messages, besides any that hold a
+  widget. `sessions.STATUS_RENEWAL` spaces the reminders.
 - **Not bounded**: the length of a user's message, so one long message turns the whole
-  delivery into a pointer. What a hook says beside a delivery or without one, which is
-  never measured. The queue's length, how many tasks on hold are listed, and
-  instructions that repeat from one turn to the next.
+  delivery into a pointer. What a hook says without a delivery, or after a pointer to
+  one, which is never measured. The queue's length, how many tasks on hold are listed,
+  and instructions that repeat from one turn to the next.
 - **Owners**: `src/leaf/commands/hook_transport.py`, `src/leaf/agents/delivery.py`,
   `src/leaf/log/thread_context.py`, and `src/leaf/agents/codex.py` for Codex.
 
@@ -50,9 +50,9 @@ and how its thread digests are cut down.
 ### SessionStart after compaction
 
 - **Hook events**: `SessionStart`.
-- **Carries**: to an agent holding a page, a note naming what compaction removed (the
-  skill, its references and `leaf page reference`), and the user's `instructions` from
-  `config.toml`.
+- **Carries**: to an agent holding a page, a note to read again what compaction took and
+  the work still needs (the skill, its references, `leaf page reference`), and the
+  user's `instructions` from `config.toml`.
 - **Bounded by** the note's fixed text, sent once for each compaction. **Not bounded**:
   `instructions`. A user with a long guide should put it in a skill and name the skill
   there.
@@ -80,8 +80,9 @@ and how its thread digests are cut down.
   quote it would find none. For owed work it names each item and what the agent can do
   about it. Where a line queued for the agent is what wakes the session, that line is
   sent as it stands.
-- **Bounded by** `wake.MAX_WAKE_ATTEMPTS` in number. **Not bounded**: the quote, which
-  is whole on purpose, since a cut one could hide a condition the user made.
+- **Bounded by** `wake.MAX_WAKE_ATTEMPTS`, the number of tries for a nudge that fails.
+  **Not bounded**: the quote, which is whole on purpose, since a cut one could hide a
+  condition the user made.
 - **Owners**: `src/leaf/agents/wake.py`, `src/leaf/commands/session.py`,
   `src/leaf/agents/delivery.py`.
 
@@ -109,13 +110,14 @@ its prompt says (`src/leaf/agents/instructions.py`), and `hooks/claude-code.ts` 
 - **Carries**: whatever the command prints. The large ones are `leaf wait` and
   `leaf delivery read` (deliveries), `leaf page state`, `leaf page check` with its
   screens, and `leaf page reference` (the vocabulary and instructions of the page's
-  packages). `leaf page init`, `leaf page claim` and `leaf server start` add the user's
-  `instructions`.
+  packages). `leaf page init`, `leaf page claim` and a session's `leaf server start` add
+  the user's `instructions`.
 - **Bounded by** `delivery.READ_BYTES`, past which a delivery is read in parts of
-  `delivery.READ_CHARS`. `agent_state.HISTORY_LIMIT` caps how many of a thread's
-  messages are printed at a time. `leaf page state` leaves out what has ended unless it
-  is given `--all`. `leaf page check --render` takes screenshots as it scrolls the page
-  at each window size, and `screens.MOST_SCREENS` caps how many it takes at one size.
+  `delivery.READ_CHARS`. `agent_state.HISTORY_LIMIT` is how many of a thread's messages
+  are printed at a time unless `--limit` says otherwise. `leaf page state` for a whole
+  page leaves out what has ended unless it is given `--all`. `leaf page check --render`
+  takes screenshots in several passes over the page, and `screens.MOST_SCREENS` caps how
+  many each pass takes.
 - **Not bounded**: a page's findings, its open threads and tasks, its events and
   observations, and what `leaf page reference` prints, which grows with the packages
   selected.

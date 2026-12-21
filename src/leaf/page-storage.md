@@ -1,8 +1,8 @@
 # Page storage
 
 A page is a directory. The author writes `index.html` and what is under `page/`, and
-Leaf owns everything else in it. What Leaf keeps outside the page, about a page or a
-session, is in the state home, `$XDG_STATE_HOME/leaf` or `~/.local/state/leaf`
+Leaf owns every other file named below. What Leaf keeps outside the page, about a page
+or a session, is in the state home, `$XDG_STATE_HOME/leaf` or `~/.local/state/leaf`
 (`state.state_home`). A record about one page is named by a key made from the page's
 resolved path (`state.page_key`). The module that owns each file is named beside it, and
 its header holds the rest.
@@ -26,7 +26,8 @@ In the page directory:
   nobody finds half a revision. It holds neither the runtime nor the layer that the
   selected packages make: the Leaf serving the page supplies both
   ([layer-registry.md](layer-registry.md)). These bundles share files by hard link, so
-  nothing under `revisions/` is ever written in place (`revision_artifact.py`).
+  nothing under `revisions/` is ever written in place (`revision_artifact.py`). A save
+  that changes nothing makes no new revision.
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session
@@ -34,7 +35,7 @@ In the page directory:
   The agent's acknowledgements are events in the log too, so the record of how far it
   has read lasts exactly as long as the log does.
 
-- `media/` — images shared by all revisions, each named by its content
+- `media/` — media shared by all revisions, each named by its content
   (`media.media_name`). `page check` and the message commands refuse any other name.
   Every host serves media at the page root.
 
@@ -79,8 +80,9 @@ In the page directory:
   belongs to the machine, not to the page (`server.host_key`).
 
 - `server.lock` — the running server's lease, whose bytes name that server. A server is
-  running only while something holds the kernel lock on this file and the bytes match
-  the server that `service.json` names. The file stays after release (`leases.py`).
+  running only while something holds the kernel lock on this file, `service.json` is
+  enabled, and the bytes match the server it names. The file stays after release
+  (`leases.py`).
 
 - `serving.lock` — taken by whatever changes which server runs the page or which session
   holds the page ([session-lifetime.md](session-lifetime.md), "Starting a server").
@@ -122,25 +124,25 @@ In the state home:
   when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
   reading above so that drawing one never marks a revision as checked.
 
-- `<state-home>/deliveries/<id>.json` — one batch of the user's input for an agent,
+- `<state-home>/deliveries/<id>.json` — one delivery of the user's input to an agent,
   frozen when it was made (`delivery.py`). It is outside pages because one can carry
   input from several. It never changes, whatever becomes of a harness's own record of
   it. Each input in it that is owed an answer has a reference (`answer.ref`), which the
   agent answers with and Leaf looks up here.
 
-The page listings, render readings and drawn visuals are disposable, and no page's state
-is read from them. `<state-home>/sessions/` holds each session's own files
+The page listings, render readings and drawn visuals are disposable: no question, task
+or widget state rests on them. `<state-home>/sessions/` holds each session's own files
 ([session-lifetime.md](session-lifetime.md), "A session's files").
 
 `page init` on a new page removes any claim, connection grant and render reading that an
 earlier page at the same path left behind. A record whose pages are all gone is removed
-by the next Leaf that lists it (`state.retire_if_gone`).
+by the next Leaf of its shape that lists it (`state.retire_if_gone`).
 
 Each JSON record is a `state.Record` declared in the module that owns it, and only that
 module's functions write it. The names above leave out the number of the record's shape.
 Every such record but `layer.json` has it before the suffix, as in
-`drafts@<since>.json`, so two versions of Leaf with different shapes never touch each
-other's files ([layer-registry.md](layer-registry.md), "Page protocol").
+`drafts@<since>.json`, so two versions of Leaf with different shapes never read or
+overwrite each other's files ([layer-registry.md](layer-registry.md), "Page protocol").
 
 ## Revision delivery
 
@@ -176,8 +178,9 @@ run.
 
 A query must allow for this:
 
-- A run over several pages leaves the same observation on each, under one `observation`
-  id. Count its cost once.
+- A run over several pages leaves an observation on each. Where they are identical they
+  share an `observation` id, and where they differ each keeps the run's id. Count the
+  run's cost once.
 - A hook drops an observation rather than wait for the trace's lock, so an absent one
   proves nothing. Time or tokens nobody measured are unknown rather than zero.
 - What entered the agent's conversation is in the harness's transcript. The trace says

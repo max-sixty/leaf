@@ -15,11 +15,13 @@ selection. So an approved revision keeps what the user wrote and decided, and it
 comes from the Leaf serving it and may change with that Leaf.
 
 `page init` writes the selection. A new one must compose, and the page's own
-declarations must validate against it, before anything is written, so a refused change
-leaves the page and its server as they were. The user's past decisions never block a
-change. Each records the operation it was admitted under (`events.md`, "Admission",
-`meaning.state`), so a decision the new layer still accepts goes on applying, and any
-other stays in the log and sets nothing.
+declarations must validate against it, before anything is written, so a refused change,
+like one that changes nothing, leaves the page and its server as they were. A change
+that goes through restarts the server. Running `page init` again keeps the selection
+unless `--package` or `--no-packages` replaces it. What the user decided and the agent
+reported never blocks a change. Each records the operation it was admitted under
+(`events.md`, "Admission", `meaning.state`), so one the new layer still accepts goes on
+applying, and any other stays in the log and sets nothing.
 
 To read a page's documents, state or instructions, Leaf takes the merged vocabulary
 without validating it. It validates the vocabulary, and parses the layer's stylesheets
@@ -65,7 +67,8 @@ checks it before reading anything else in the record (`registry.storage.layer_re
   refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
 - **Lower**: the session holding the page renews it, at its first command that writes to
   the page or its first hook that reads the session's pages (`vendoring.renew_layer`). A
-  read-only command doesn't renew the page, and refuses it if it needs the layer.
+  read-only command neither renews the page nor touches its server, and if it needs the
+  layer it refuses the page and names `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
@@ -107,30 +110,32 @@ identity is computed as the layer is composed and stored nowhere, so installing 
 package again, or replacing a page's copy of one, changes it under a server that is
 already running.
 
-A document carries the identity it was served with, and the tab sends it with each
-event. The server composes the layer of the tab's revision afresh for each request,
-names its identity in the response (`vocabulary.page_layer`), and doesn't admit an event
-sent under another. The tab rejects a response with another identity, and reloads only
-when its own request for the registry reports the new one too, so that it can't loop
-against a server still running older code.
+A document carries the identity it was served with (`data-lf-layer`), and the tab sends
+it with each event (`Leaf-Layer`). The server resolves the layer of the tab's revision
+afresh for each request, names its identity in the same header of the response
+(`vocabulary.page_layer`), and doesn't admit an event sent under another. The tab
+rejects a response with another identity, and reloads only when its own request for the
+registry reports the new one too, so that it can't loop against a server still running
+older code.
 
 A revision captures the selection and not the identity. A new selection therefore makes
 a new revision, which open tabs load as a fresh document rather than a patch. Another
 version of Leaf makes no new revision, even where it composes the same selection
 differently.
 
-The runtime has an identity of its own, which covers everything a Leaf ships
-(`runtime_selection.py`). A tab opened before a restart under another Leaf rejects the
-new server's responses and reloads, rather than read a newer server's state with older
-code. `runtime/bootstrap.js` also reloads a tab when its server or its layer has
-changed, and on leaf.page when the site has a new release. A page that never finished
-starting is reloaded once, when it reaches its server.
+The runtime has an identity of its own, which covers everything a Leaf ships and which
+every response names (`Leaf-Runtime`, `runtime_selection.py`). A tab opened before a
+restart under another Leaf rejects the new server's responses and reloads, rather than
+read a newer server's state with older code. `runtime/bootstrap.js` also reloads a tab
+when its server or its layer has changed, and on leaf.page when the site has a new
+release. A page that never finished starting is reloaded once, when it reaches its
+server.
 
 ## Composition stamps
 
 Composition adds these facts to the vocabulary, so that validation and every later
-reader see one complete version instead of each deriving them. They replace anything a
-package declared under the same name:
+reader see one complete version instead of each deriving them. The first three replace
+anything a package declared under those names:
 
 - `$modules`: the module that draws each element. Having one is what makes a tag a
   widget that its module draws, rather than one drawn by CSS alone. A page's own

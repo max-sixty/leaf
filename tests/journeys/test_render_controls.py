@@ -1452,7 +1452,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                     rendered(page)
                     # A key press makes the focus that follows keyboard focus. Shift
                     # moves nothing: a Tab could stand in the panel's field, whose
-                    # caret starts writing there (panel/floating-panel.js, `writing`).
+                    # caret starts writing there (panel/panel.js, `writing`).
                     page.keyboard.press("Shift")
                     target.focus()
                     # A note on the details shelf is reached from the element that

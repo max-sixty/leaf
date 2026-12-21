@@ -190,11 +190,11 @@ async function boot() {
     ) satisfies Layer.Layer<MarginChrome, never, unknown>;
     // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
     // the icon draws the panel's props and tells the panel's controller of its press
-    // (panel/panel-host.js, `panelFeatures`).
+    // (panel/panel.js, `features`).
     const icon = (
       offlineInteractive ? hiddenLeafIconLayer : app.leafIcon
     ) satisfies Layer.Layer<LeafIconFeature, never, unknown>;
-    // The floating panel (panel/panel-host.js, `panelFeatures`), which draws threads and
+    // The floating panel (panel/panel.js, `features`), which draws threads and
     // the comment box and so needs what the app provides.
     const panel = app.panel.pipe(Layer.provide(app.layer));
     const rootLayer = Layer.mergeAll(withSeats, margin, panel, AgeElement, icon).pipe(

@@ -1,7 +1,7 @@
 /* Compiled from field-readings.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's comment field says while it is empty, and what its end
  * offers: one reading at a time, the first in `FIELD_READINGS` that claims the field.
  * This is the rule's one home. The panel reads the moment's facts for the field it asks
- * about, the page's or an open thread's reply box (field-controller.ts, `fieldReading`),
+ * about, the page's or an open thread's reply box (field.ts, `fieldReading`),
  * and the guide's "What the panel's line says" (docs/using.html) lists the page field's
  * readings in this order, which tests/runtime/field-readings.test.mjs holds it to.
  *
@@ -11,11 +11,11 @@
  * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). Walk pips sit before these
  * words and leave the status readable (records/walk-position.ts). A mode such as Draw
- * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
+ * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
  *
  * What stands before a reading's words (`lead`) is where the user stands ("standing";
- * field-controller.ts, `standing`), or nothing. A notice takes nothing, since news often
+ * field.ts, `standing`), or nothing. A notice takes nothing, since news often
  * announces a change to where the user stands ("Annotations hidden"),
  * which would otherwise be said twice; where the user stands comes back with the status
  * a moment later. The Go-to word follows the standing facts.
@@ -44,7 +44,7 @@
  *   else the page's own press, Open latest on an older revision, or Next On Me while its
  *   walk would take the user anywhere (to a stop where they are on none, or to another,
  *   since on a walk's only stop its press leaves them where they are;
- *   field-controller.ts, `pagePress`); else Comment… and its key. The user chose On Me
+ *   field.ts, `pagePress`); else Comment… and its key. The user chose On Me
  *   alone at rest over Next thread, which an active `t` walk and a Resolve's notice still
  *   offer. In a thread, in a mode its Close; else the thread's own press (Reopen and R on
  *   a resolved thread), else Reply… and its key, after whose turn it is or a notice's
@@ -165,7 +165,7 @@ import { noticeWords } from "../transport/notifications.js";
 
 /** The readings in the order they claim the field; each names how long it stands. */
 export const FIELD_READINGS                          = Object.freeze([
-  // An error about no particular box, until the user's first edit (field-controller.js,
+  // An error about no particular box, until the user's first edit (field.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
   // at any box (records/comment-field.js). The user chose this over errors riding the
@@ -185,7 +185,7 @@ export const FIELD_READINGS                          = Object.freeze([
     end: "key",
   },
   // While the user writes in the field, the word every comment box says there
-  // (field-controller.ts, `whereTo`). Nothing that passes is said over it, and the field
+  // (field.ts, `whereTo`). Nothing that passes is said over it, and the field
   // says what still stands once they stop.
   {
     says: "destination",
@@ -194,7 +194,7 @@ export const FIELD_READINGS                          = Object.freeze([
   },
   // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word while its sequence waits. A press on the field comments on them
-  // (field-controller.ts, `selectedWords`), the one route a finger has to them; the user
+  // (field.ts, `selectedWords`), the one route a finger has to them; the user
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
@@ -225,7 +225,7 @@ export const FIELD_READINGS                          = Object.freeze([
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
   // An open thread's reply box shows whose turn it is beside the Leaf icon
-  // (field-controller.ts, `replyTurn`). Its end says Reply with the key that
+  // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
   // thread's view stays open. The user chose this so the next action reads apart from

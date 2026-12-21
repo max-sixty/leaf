@@ -35,7 +35,7 @@
  * compares it with that room, and `fitsRun` checks whether the vertical run from a
  * start element's top to a later element's foot fits its room. Where a landing would
  * leave a destination (`landedBox`) is read by the same arithmetic, so a surface that
- * would stand over it there can give way first (panel/panel-keyboard-controller.ts,
+ * would stand over it there can give way first (panel/keys.ts,
  * `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown

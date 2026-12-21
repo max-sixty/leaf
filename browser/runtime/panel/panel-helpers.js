@@ -14,15 +14,7 @@
    - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
      disclosure heading (`.lf-fp-settled`), followed by its rows. */
 
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Renderer,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Option, Renderer, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import {
   KeySequence,
@@ -30,7 +22,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { ThreadActions } from "../records/thread/actions.js";
 import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
 
@@ -60,7 +52,7 @@ export const optionAttrs = (
       }
     : {};
 
-export const SaidPart = Schema.Struct({
+const SaidPart = Schema.Struct({
   text: Schema.String,
   voice: Schema.Literals(["agent", "leaf"]),
 });
@@ -113,38 +105,17 @@ const FeedbackSpecSchema = Schema.Struct({
 });
 
 
-
-
-export const ObserveFeedbackFnSchema = strictRef                   (
-  (value)                             => typeof value === "function",
-);
-
-// Each node of the agent's status line is observed while a view draws it, and let
-// go as it stops.
+// Each node of the agent's status line is observed while a view draws it, where the page
+// keeps what the user has read (records/thread/read.js), and let go as it stops.
 export const ObserveFeedback = Mount.make(
   "FloatingPanel.observeFeedback",
-  {
-    args: {
-      feedback: FeedbackSpecSchema,
-      observe: Schema.NullOr(ObserveFeedbackFnSchema),
-    },
-  },
-  (node         , _args, changes)                                       => {
-    let stop                      = null;
-    return Stream.runForEach(changes, ({ feedback, observe }) =>
-      Effect.sync(() => {
-        stop?.();
-        stop = observe ? observe(node, feedback) : null;
-      }),
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          stop?.();
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
+  { args: { feedback: FeedbackSpecSchema } },
+  (node         , { feedback }                            ) =>
+    Effect.gen(function* () {
+      const actions = Option.getOrNull(yield* Effect.serviceOption(ThreadActions));
+      const stop = actions?.commands.read.observeFeedback(node, feedback);
+      return yield* Effect.never.pipe(Effect.ensuring(Effect.sync(() => stop?.())));
+    }),
 );
 
 const isStatusWordList = (
@@ -157,7 +128,6 @@ const isStatusWordList = (
 export const statusNodes =      (
   h             ,
   words                                    ,
-  observe                          ,
 )                                 => {
   const parts                        = isStatusWordList(words) ? words : [words];
   const nodes                                 = [];
@@ -174,6 +144,7 @@ export const statusNodes =      (
     } else {
       nodes.push(
         h.span
+          .key(`feedback:${part.source.event_id}`)
           .class("lf-fp-status-feedback")
           .attr("data-lf-voice", part.voice)
           .onMount(
@@ -185,7 +156,6 @@ export const statusNodes =      (
                 presentation_kind: "status_words",
                 surface: "panel",
               },
-              observe,
             }),
           )
           .children(part.text),

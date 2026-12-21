@@ -16,13 +16,11 @@
    `GoToSequence`, `Reactions`); a port a lower module names, such as
    `CommandHintsHost`, it fills from the controllers themselves. Work an owner does on
    what a view draws binds where the view mounts, as the floating panel binds to its box
-   (panel/panel-host.js, `PanelHost`). Owners that act through one another are made in
+   (panel/panel.js, `PanelHost`). Owners that act through one another are made in
    one order and reach those made after them through closures. Each such cycle stands
    for a fact the two share, which a redesign would make state both read:
    - the floating panel and the comment surface (`commentOnTarget`; `pageComment`,
      `revealResponse`): where the comment box stands, and the page field's opening;
-   - the floating panel and select mode (`searchPageText`, `pageSearchOpen`;
-     `searchPanel`): the page search's opening and words (state/page-search.js);
    - the comment surface and the reactions (`setReact`, `isReactArmed`; `response`):
      whether reactions stand armed on the box's target;
    - the comment surface and drawing (`drawingEdits`; `draftDrawing`,
@@ -147,8 +145,7 @@ import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-mar
 import { createDesignMode } from "./annotations/design.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
-import { createFloatingPanel } from "./panel/floating-panel.js";
-import { panelFeatures } from "./panel/panel-host.js";
+import { createPanel } from "./panel/panel.js";
 import {
   openPageMap,
   pageMapDialogContains,
@@ -228,7 +225,7 @@ function createApplication({
   let engagement                                     ;
   let items                                       ;
   let onListWalk                                     ;
-  let floatingPanel                                        ;
+  let floatingPanel                                ;
   let responseSurface                                          ;
   let reactions                                             ;
   let targets                                     ;
@@ -352,7 +349,7 @@ function createApplication({
     captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
     restoreQuestionCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
-    versionsShown: (get) => floatingPanel.doors.versions.shows(get),
+    versionsShown: (get) => floatingPanel.versionsShown(get),
   });
 
   engagement = createEngagement({
@@ -722,7 +719,7 @@ function createApplication({
 
   // The chrome's controllers, made before the document's root draws. Each acts on what
   // its view draws once the view stands: the floating panel binds to its box as the box
-  // mounts (panel/panel-host.js, `PanelHost`).
+  // mounts (panel/panel.js, `PanelHost`).
   items = createQuestionView({
     focusForNavigation,
     arrive: anchorTravel.arrive,
@@ -746,9 +743,7 @@ function createApplication({
     arrive: anchorTravel.arrive,
   });
 
-  floatingPanel = createFloatingPanel({
-    pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
-    searchPageText: (value) => targets.search(value),
+  floatingPanel = createPanel({
     read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
@@ -761,8 +756,8 @@ function createApplication({
     messageCommands: inlineView,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
   });
-  // The panel and Leaf's icon, drawn from the panel's controller (panel/panel-host.js).
-  const panel = panelFeatures(floatingPanel.drawing);
+  // The panel and Leaf's icon, as the document's root draws them (panel/panel.js).
+  const panel = floatingPanel.features;
   // The box that writes a page comment is the floating panel's field.
   const pageCommentBox = floatingPanel.pageComment;
   const passageSelection = createPassageSelection({
@@ -804,7 +799,6 @@ function createApplication({
     updateBox: responseSurface.updateBox,
     readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
     armChanged: () => aim.refreshAim(),
-    searchPanel: floatingPanel.searchPanel,
   });
   drawing = createDrawingController({
     refreshAim: aim.refreshAim,

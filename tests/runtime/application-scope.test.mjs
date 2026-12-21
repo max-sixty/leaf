@@ -151,7 +151,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   await settled();
   // The owners' keys and rows go with the scope, and so do listeners the root added. The
   // page field's row is its module's, offered while the keyboard's last reading names
-  // its command (panel/field-controller.js).
+  // its command (panel/field.js).
   assert.deepEqual(commands(), commandsBefore);
   assert.deepEqual(
     rows().filter((key) => key !== "command:comment.page"),

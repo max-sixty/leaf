@@ -5,12 +5,13 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Component, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView, PanelActs } from "/runtime/panel/panel-view.js";
+import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 
 // The keyboard the document's root hosts, which the panel's own root reports to.
 await hostKeyboard({ after });
@@ -22,8 +23,8 @@ const baseProps = (overrides = {}) => ({
   offers: false,
   asks: false,
   corner: false,
-  resolved: false,
   head: null,
+  thread: null,
   joinedNotice: null,
   stage: null,
   controls: null,
@@ -38,20 +39,9 @@ const baseProps = (overrides = {}) => ({
   leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
+  keys: [],
   callbacks: null,
   ...overrides,
-});
-const control = (key) => ({
-  kind: "control",
-  key,
-  row: key,
-  label: key,
-  value: "",
-  shortcut: [],
-  command: null,
-  urgent: false,
-  opens: false,
-  disabled: false,
 });
 // The menu standing open over `keys`, one row each, under the words `query`.
 const menu = (keys, query = "", searching = true) =>
@@ -69,16 +59,9 @@ const menu = (keys, query = "", searching = true) =>
     stage: {
       openingKey: "menu",
       route: "menu",
-      threadId: null,
-      rises: false,
       body: {
         kind: "menu",
-        props: {
-          status: null,
-          rows: keys.map(control),
-          searchQuery: null,
-          observeFeedback: null,
-        },
+        props: menuOf(keys.map((key) => menuControl(key))),
       },
     },
   });
@@ -90,12 +73,11 @@ async function panel(props) {
   document.body.append(host);
   const state = createStateAtom(props);
   const emitted = /** @type {any[]} */ ([]);
-  // Told nothing from outside the view (panel-host.js, `PanelActs`).
-  const view = Component.provide(
-    FloatingPanelView,
-    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+  const view = FloatingPanelView(
+    UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
+    shownAnew(state.atom),
   );
-  const root = mountChrome(view, host, state.atom, {
+  const root = mountChrome(view, host, Atom.make({}), {
     onEmit: (event) => emitted.push(event),
   });
   await settled();
@@ -189,26 +171,17 @@ const versions = () =>
     stage: {
       openingKey: "versions",
       route: "versions",
-      threadId: null,
-      rises: false,
       body: {
         kind: "versions",
-        props: {
-          failed: null,
-          token: "v3",
-          latest: true,
-          rows: [1, 2, 3].map((version) => ({
-            key: `v${version}`,
+        props: versionsReading(
+          [1, 2, 3].map((version) => ({
             version,
             active: version === 3,
-            name: `v${version}`,
-            note: null,
             current: version === 3,
-            at: version === 2,
             comparable: version < 3,
-            comparing: false,
           })),
-        },
+          { token: "v3", offered: 2, latest: { shown: "v3", disabled: false } },
+        ),
       },
     },
   });
@@ -216,18 +189,17 @@ const versions = () =>
 test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for the row the user is on", async () => {
   const view = await panel(versions());
   try {
-    await view.focus('[data-lf-walk-key="v1"]');
+    await view.focus('[data-lf-walk-key="version:1"]');
     assert.ok(view.keysOf(null).includes("v") && view.keysOf(null).includes("1"));
     await press("v");
     await press("2");
     await press("l");
-    await view.focus('[data-lf-walk-key="v3"]');
+    await view.focus('[data-lf-walk-key="version:3"]');
     await press("v");
-    const sent = view.emitted.map(({ event }) => event);
-    assert.deepEqual(sent, [
-      { _tag: "RequestedCompare", version: 1 },
-      { _tag: "RequestedShow", version: 2, current: false, active: false },
-      { _tag: "RequestedLatest" },
+    assert.deepEqual(view.emitted, [
+      { _tag: "PressedCompare", version: 1 },
+      { _tag: "PressedVersion", version: 2, current: false, active: false },
+      { _tag: "PressedLatest" },
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.
     assert.ok(!view.keysOf(null).includes("v"));

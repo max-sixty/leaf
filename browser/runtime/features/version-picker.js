@@ -1,5 +1,5 @@
 /* Compiled from version-picker.ts by build/typescript.mjs; edit that file. */ /* The version picker's commands and immutable presentation model, for the floating
- * panel's Versions list (panel/floating-panel.js), menu, field, keyboard controller,
+ * panel's Versions list (panel/panel.js), menu, field, keyboard controller,
  * and page controls (`versions`, `latest`).
  *
  * The picker paints its immutable reading from what it reads of the application's
@@ -8,7 +8,7 @@
  * changed since it, and names the version the user last saw (host/since-seen.js)
  * "last seen" while the page has changed since it. Versions opens on the version it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
- * (panel/panel-keyboard-controller.ts). A lit Compare clears the comparison. The
+ * (panel/keys.ts). A lit Compare clears the comparison. The
  * picker's presentation needs no application capability, so it lives at module scope,
  * one per document, and other surfaces import its readers directly.
  *
@@ -392,6 +392,10 @@ export const versionsAtom                             = Atom.make((get) => {
     comparison: bound ? get(bound) : NO_COMPARISON,
   });
 });
+
+/** Whether the live latest revision is on offer, from an older one. */
+export const latestOffered = ({ latest }                 ) =>
+  latest.shown !== null && !latest.disabled;
 
 // Whether Versions stands open, as the floating panel says (`createVersionController`).
 let versionsStand = (_get          ) => false;

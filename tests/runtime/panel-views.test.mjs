@@ -10,26 +10,20 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import {
-  MenuStatus,
-  MenuViewEvents,
-  MenuViewProps,
-  menuView,
-} from "/runtime/panel/menu-view.js";
+import { MenuStatus, menuView } from "/runtime/panel/menu-view.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
-import {
-  HoldCardSeat,
-  OnListViewEvents,
-  OnListViewProps,
-  onListView,
-} from "/runtime/panel/on-list-view.js";
-import {
-  ThreadsListEvents,
-  ThreadsListProps,
-  threadsListView,
-} from "/runtime/panel/threads-list.js";
+import { HoldCardSeat, onListView, WalkedCard } from "/runtime/panel/on-list-view.js";
+import { threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
+import {
+  findCommands,
+  menuControl,
+  menuOf,
+  menuRule,
+  onListItem,
+} from "./panel-fixtures.mjs";
 
 const identity = (event) => event;
 const wrapView = (name, props, events, render) =>
@@ -45,19 +39,15 @@ const wrapView = (name, props, events, render) =>
     view: (h) => render(h, h.props, identity),
   });
 
-const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
+const anyProps = Schema.Record(Schema.String, Schema.Unknown);
+const MenuView = wrapView("MenuViewTestHost", anyProps, PanelEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
-  ThreadsListProps,
-  ThreadsListEvents,
+  anyProps,
+  PanelEvents,
   threadsListView,
 );
-const OnListView = wrapView(
-  "OnListViewTestHost",
-  OnListViewProps,
-  OnListViewEvents,
-  onListView,
-);
+const OnListView = wrapView("OnListViewTestHost", anyProps, PanelEvents, onListView);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
@@ -79,7 +69,7 @@ const rootStatus = {
 };
 
 test("The menu's head observes the agent's status words", () =>
-  scene(MenuStatus, { ...rootStatus, observeFeedback: null }, (s) => {
+  scene(MenuStatus, rootStatus, (s) => {
     s.expect(Locator.text("Running checks")).toExist();
     s.expectMount(
       ObserveFeedback({
@@ -90,7 +80,6 @@ test("The menu's head observes the agent's status words", () =>
           presentation_kind: "status_words",
           surface: "panel",
         },
-        observe: null,
       }),
     );
   }));
@@ -98,56 +87,27 @@ test("The menu's head observes the agent's status words", () =>
 test("MenuView renders seated controls, copy row, and groups", () =>
   scene(
     MenuView,
-    {
-      status: rootStatus,
-      rows: [
-        { kind: "errors", key: "errors", count: 2, unseen: true, disabled: false },
+    menuOf(
+      [
         {
-          kind: "control",
-          key: "versions",
-          row: "versions",
-          label: "Versions",
-          value: "v3",
-          shortcut: ["g", "V"],
-          command: "navigation.panel.versions",
-          urgent: false,
-          disabled: false,
-          opens: true,
+          key: "errors",
+          label: "Errors",
+          value: "2",
+          dot: true,
+          press: { _tag: "PressedErrors" },
         },
+        menuControl("versions", { label: "Versions", value: "v3", keys: ["g", "V"] }),
         {
-          kind: "copy",
           key: "copy:path",
-          row: "copy:path",
-          label: "page path",
-          copies: "/tmp/page",
-          disabled: false,
-          title: "/tmp/page",
+          label: "Copy page path",
+          copies: { words: "/tmp/page", name: "page path" },
+          detail: "/tmp/page",
         },
-        {
-          kind: "group",
-          key: "group:navigate",
-          name: "navigate",
-          label: "Navigate",
-          value: "",
-          disabled: false,
-        },
-        { kind: "rule", key: "rule" },
-        {
-          kind: "control",
-          key: "gone-row",
-          row: "gone-row",
-          label: "Gone action",
-          value: "",
-          shortcut: [],
-          command: null,
-          urgent: false,
-          disabled: true,
-          opens: false,
-        },
+        menuRule,
+        menuControl("gone-row", { label: "Gone action", disabled: true }),
       ],
-      searchQuery: null,
-      observeFeedback: null,
-    },
+      { status: rootStatus },
+    ),
     (s) => {
       s.expectMount(
         WatchCopy({
@@ -164,8 +124,6 @@ test("MenuView renders seated controls, copy row, and groups", () =>
       s.emitted({ _tag: "PressedErrors" });
       s.click(Locator.attr("data-lf-row", "versions"));
       s.emitted({ _tag: "PressedControl", key: "versions", binding: null });
-      s.click(Locator.attr("data-lf-row", "group:navigate"));
-      s.emitted({ _tag: "PressedGroup", name: "navigate" });
       s.mounted(WatchCopy, "copied");
       s.emitted({ _tag: "Copied" });
       s.mounted(WatchCopy, "error");
@@ -173,86 +131,12 @@ test("MenuView renders seated controls, copy row, and groups", () =>
     },
   ));
 
-test("MenuView renders search matches, empty match notice, and command search fallback", () => {
-  scene(
-    MenuView,
-    {
-      status: null,
-      rows: [
-        { kind: "thread", key: "thread:t-1", threadKey: "t-1", name: "Audit plan" },
-        {
-          kind: "version",
-          key: "version:2",
-          version: 2,
-          current: false,
-          active: false,
-          name: "v2",
-          note: "Tightened audit",
-        },
-      ],
-      searchQuery: "audit",
-      observeFeedback: null,
-    },
-    (s) => {
-      s.expect(Locator.text("No row, thread or version matches.")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "thread:t-1"));
-      s.emitted({ _tag: "PressedThread", key: "t-1" });
-      s.click(HtmlLocator.role("button", { name: "v2Tightened auditVersion" }));
-      s.emitted({
-        _tag: "PressedVersion",
-        version: 2,
-        current: false,
-        active: false,
-      });
-      s.click(HtmlLocator.role("button", { name: "Search commands for “audit”" }));
-      s.emitted({ _tag: "PressedFindCommands", query: "audit" });
-    },
-  );
-  scene(
-    MenuView,
-    {
-      status: null,
-      rows: [],
-      searchQuery: "zzz",
-      observeFeedback: null,
-    },
-    (s) => {
-      s.expect(Locator.text("No row, thread or version matches.")).toExist();
-      s.expect(
-        HtmlLocator.role("button", { name: "Search commands for “zzz”" }),
-      ).toExist();
-    },
-  );
-});
-
-test("MenuView renders a group subview without a search footer", () =>
-  scene(
-    MenuView,
-    {
-      status: null,
-      rows: [
-        {
-          kind: "control",
-          key: "map",
-          row: "map",
-          label: "Page Map",
-          value: "",
-          shortcut: ["g", "P"],
-          command: "navigation.map.open",
-          urgent: false,
-          disabled: false,
-          opens: false,
-        },
-      ],
-      searchQuery: null,
-      observeFeedback: null,
-    },
-    (s) => {
-      s.expect(Locator.tag("hr")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "map"));
-      s.emitted({ _tag: "PressedControl", key: "map", binding: null });
-    },
-  ));
+test("MenuView says where its search matches nothing", () =>
+  scene(MenuView, menuOf([menuRule, findCommands("zzz")], { empty: true }), (s) => {
+    s.expect(Locator.text("No row, thread or version matches.")).toExist();
+    s.click(HtmlLocator.role("button", { name: "Search commands for “zzz”" }));
+    s.emitted({ _tag: "PressedFindCommands", query: "zzz" });
+  }));
 
 test("The menu's head keeps the lines its first real status took while it stands, and a head drawn anew measures again", async (t) => {
   const box = document.createElement("div");
@@ -286,8 +170,7 @@ test("The menu's head keeps the lines its first real status took while it stands
       ready,
     },
     rows: [],
-    searchQuery: null,
-    observeFeedback: null,
+    empty: false,
   });
 
   // Connecting… is not yet a status, so the head holds nothing.
@@ -326,8 +209,7 @@ test("The menu's head keeps the lines its first real status took while it stands
   props.set({
     status: null,
     rows: [],
-    searchQuery: "foo",
-    observeFeedback: null,
+    empty: true,
   });
   await view.committed();
   assert.equal(box.querySelector(".lf-fp-state"), null);
@@ -480,79 +362,48 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
 // ---------- OnListView ----------
 
 test("OnListView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
-  const choiceCard = {
-    key: "ob-1",
+  const choiceCard = onListItem("ob-1", {
     list: "user",
     card: true,
-    opened: false,
     questionId: "ob-1",
     walked: true,
     where: "Design",
-    kind: "",
-    heading: { kind: "text", text: "Pick a caching strategy" },
-    name: { kind: "text", text: "Pick a caching strategy" },
-    title: "Pick a caching strategy",
+    name: "Pick a caching strategy",
     prompt: "Which layer should own invalidation?",
-    message: null,
-    carried: [{ kind: "outlet", threadKey: "t-carry", messageKey: "m-2" }],
+    carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
-    answered: false,
-    answers: {
-      kind: "choices",
-      choices: [
-        {
-          key: "answer:1",
-          label: "edge",
-          chosen: false,
-          commits: false,
-          recommended: true,
-          description: "Fastest reads",
-        },
-        {
-          key: "commit:2",
-          label: "done",
-          chosen: false,
-          commits: true,
-          recommended: false,
-          description: "Record picks",
-        },
-      ],
-    },
-    discussThreadKey: "t-1",
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  };
-  const answeredCard = {
-    key: "ob-2",
+    choices: [
+      {
+        key: "answer:1",
+        label: "edge",
+        chosen: false,
+        commits: false,
+        recommended: true,
+        description: "Fastest reads",
+      },
+      {
+        key: "commit:2",
+        label: "done",
+        chosen: false,
+        commits: true,
+        recommended: false,
+        description: "Record picks",
+      },
+    ],
+    discussThread: "t-1",
+  });
+  const answeredCard = onListItem("ob-2", {
     list: "done",
     card: true,
-    opened: false,
     questionId: "ob-2",
-    walked: false,
-    where: "",
-    kind: "",
-    heading: { kind: "thread", pending: false, name: "API shape" },
-    name: { kind: "thread", pending: false, name: "API shape" },
-    title: "API shape",
-    prompt: "",
+    name: "API shape",
     message: { threadKey: "t-2", messageKey: "m-1" },
-    carried: [],
-    canShow: false,
-    commentTarget: null,
     answered: true,
-    answers: {
-      kind: "answered",
-      ending: [{ text: "Picked REST", voice: "leaf" }],
-      canUndo: true,
-      waitingThreadKey: "t-wait",
-    },
-    discussThreadKey: null,
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  };
+    said: [{ text: "Picked REST", voice: "leaf" }],
+    canUndo: true,
+    waitingThread: "t-wait",
+  });
   scene(
     OnListView,
     {
@@ -580,6 +431,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     (s) => {
       s.expectMount(Locator.attr("data-lf-key", "ob-1"), HoldCardSeat());
       s.expectMount(Locator.attr("data-lf-key", "ob-2"), HoldCardSeat());
+      s.expectMount(WalkedCard());
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
       assert.equal(card1.attrs["data-lf-walked"], "");
@@ -598,7 +450,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
         choiceKey: "commit:2",
       });
       s.click(HtmlLocator.role("button", { name: "Discuss" }));
-      s.emitted({ _tag: "PressedDiscuss", threadKey: "t-1" });
+      s.emitted({ _tag: "PressedThread", key: "t-1" });
       s.click(HtmlLocator.role("button", { name: "Comment" }));
       s.emitted({ _tag: "PressedComment", key: "ob-1", target: "cache-q" });
       s.click(HtmlLocator.role("button", { name: "Show" }));
@@ -606,7 +458,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       s.click(HtmlLocator.role("button", { name: "Undo" }));
       s.emitted({ _tag: "PressedUndo", key: "ob-2" });
       s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedDiscuss", threadKey: "t-wait" });
+      s.emitted({ _tag: "PressedThread", key: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
     },
@@ -621,7 +473,10 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     questionId: "ob-3",
     canShow: true,
     answered: false,
-    answers: { kind: "reply", threadKey: "t-msg" },
+    replyTo: "t-msg",
+    said: null,
+    canUndo: false,
+    waitingThread: null,
   };
   scene(
     OnListView,
@@ -647,7 +502,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
       s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
       s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedDiscuss", threadKey: "t-msg" });
+      s.emitted({ _tag: "PressedThread", key: "t-msg" });
     },
   );
 });
@@ -708,34 +563,22 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           folds: false,
           open: true,
           items: [
-            {
-              key: "task-1",
+            onListItem("task-1", {
               list: "agent",
-              card: false,
               opened: true,
               questionId: "task-1",
-              walked: false,
               where: "Intro",
               kind: "Task",
-              heading: { kind: "text", text: "Check benchmarks" },
-              name: { kind: "text", text: "Check benchmarks" },
-              title: "Check benchmarks",
+              name: "Check benchmarks",
               prompt: "Compare base and head",
-              message: null,
-              carried: [],
               canShow: true,
-              commentTarget: null,
-              answered: false,
-              answers: { kind: "none" },
-              discussThreadKey: null,
               end: {
-                kind: "words",
                 words: [{ text: "Working", voice: "leaf" }],
                 age: { datetime: "2026-11-30T17:01:00.000Z", text: "1m" },
               },
               runningLine: { text: "Measuring threads 256", voice: "agent" },
               previewAt: "Mon, Nov 30, 9:01 AM PT",
-            },
+            }),
           ],
         },
       ],
@@ -748,7 +591,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Compare base and head")).toExist();
 
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "PressedPlanOnMe" });
+      s.emitted({ _tag: "TurnedTab", tab: "user", fromStrip: true });
       s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
       s.emitted({ _tag: "ToggledItem", key: "task-1" });
     },
@@ -834,30 +677,14 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
-  const makeCard = (choices) => ({
-    key: "ob-1",
-    list: "user",
-    card: true,
-    opened: false,
-    questionId: "ob-1",
-    walked: false,
-    where: "",
-    kind: "",
-    heading: { kind: "text", text: "Pick options" },
-    name: { kind: "text", text: "Pick options" },
-    title: "Pick options",
-    prompt: "",
-    message: null,
-    carried: [],
-    canShow: false,
-    commentTarget: null,
-    answered: false,
-    answers: { kind: "choices", choices },
-    discussThreadKey: null,
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  });
+  const makeCard = (choices) =>
+    onListItem("ob-1", {
+      list: "user",
+      card: true,
+      questionId: "ob-1",
+      name: "Pick options",
+      choices,
+    });
 
   props.set({
     kind: "list",

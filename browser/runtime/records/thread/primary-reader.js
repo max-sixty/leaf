@@ -78,7 +78,7 @@ import { turns } from "../../state/thread/model.js";
 
 // The places a primary reader draws its threads at: its own layout, and its message and
 // reply parts (held-news.js). The floating panel's view shows what its card holds as
-// it opens a thread itself (panel/panel-thread-controller.js, `showOpened`).
+// it opens a thread itself (panel/thread.js, `showOpened`).
 const OWN_PLACES = Object.freeze([READER, PARTS]);
 
 /* A selected primary reader joins the required thread presentation. It draws complete

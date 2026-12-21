@@ -1,24 +1,23 @@
-/* Compiled from threads-list.ts by build/typescript.mjs; edit that file. */ /* Threads, a view of the floating panel (panel/floating-panel.js, `VIEWS`): unsent
+/* Compiled from threads-list.ts by build/typescript.mjs; edit that file. */ /* Threads, a view of the floating panel (panel/panel.js, `VIEWS`): unsent
    drafts under Drafts, open threads (or search matches) under Open / Matches, and
    settled threads folded under Resolved, with an empty line and a loading/offline
    footer where the inventory has not yet arrived.
 
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
-   and counts from `threads-controller.ts` (`threadsListing`, `draftsListing`), plus
+   and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages so clock ticks remain tracked by the panel's
    frame atom. Each draft and thread row renders through `h.lazy` with primitive
    fields and stable callback references so repainting one row leaves untouched rows
    unreconciled. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
+import { drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
-  AgeProps,
   BandedGroups,
   holdsSearch,
   keepsFocus,
@@ -26,67 +25,22 @@ import {
   optionAttrs,
   PanelAge,
   PanelRowRef,
-  SaidPart,
 } from "./panel-helpers.js";
 
-const DraftRowProps = Schema.Struct({
-  key: Schema.String,
-  context: Schema.String,
-  said: InlineSchema,
-  about: InlineSchema,
-  gone: Schema.Boolean,
-  kind: Schema.String,
-});
+import { PanelEvents } from "./panel-events.js";
 
 
-const ThreadHeadingProps = Schema.Struct({
-  pending: Schema.Boolean,
-  name: InlineSchema,
-  titled: Schema.Boolean,
-});
-
-const ThreadRowProps = Schema.Struct({
-  key: Schema.String,
-  heading: ThreadHeadingProps,
-  unread: Schema.Boolean,
-  resolved: Schema.Boolean,
-  userTurn: Schema.Boolean,
-  status: Schema.NullOr(SaidPart),
-  // How old the status is, beside it: when the thread was resolved, or since when the
-  // agent's On it has stood (`workflow.workflowSince`).
-  age: Schema.NullOr(AgeProps),
-});
 
 
-export const ThreadsListProps = Schema.Struct({
-  drafts: Schema.Array(DraftRowProps),
-  open: Schema.Array(ThreadRowProps),
-  openCount: Schema.Number,
-  resolved: Schema.Array(ThreadRowProps),
-  hasResolved: Schema.Boolean,
-  resolvedCount: Schema.Number,
-  resolvedOpen: Schema.Boolean,
-  searched: Schema.Boolean,
-  phase: Schema.Literals(["loading", "ready", "offline"]),
-});
 
 
-export const ThreadsListEvents = UiSchema.TaggedEnum({
-  PressedDraft: { context: Schema.String },
-  PressedThread: { key: Schema.String },
-  ToggledGroup: { key: Schema.String },
-});
+
 
 
 const DraftRowView =      (
   h             ,
-  key        ,
-  context        ,
-  said        ,
-  about        ,
-  gone         ,
-  kind        ,
-  onEvent                                   ,
+  { key, context, said, about, gone, kind }          ,
+  onEvent                             ,
   combobox         ,
   selected         ,
 ) =>
@@ -100,7 +54,7 @@ const DraftRowView =      (
       .attr("data-lf-walk-key", key)
       .attr("data-lf-key", key)
       .attr("data-lf-draft", context)
-      .on("click", onEvent(ThreadsListEvents.PressedDraft({ context })))
+      .on("click", onEvent(PanelEvents.PressedDraft({ context })))
       .children(
         h.span.class("lf-row-lead"),
         h.span
@@ -128,17 +82,8 @@ const DraftRowView =      (
 
 const ThreadRowView =      (
   h             ,
-  key        ,
-  pending         ,
-  name        ,
-  unread         ,
-  resolved         ,
-  userTurn         ,
-  statusText               ,
-  statusVoice                         ,
-  ageAt               ,
-  ageText               ,
-  onEvent                                   ,
+  { key, heading, unread, resolved, userTurn, status, age }           ,
+  onEvent                             ,
   combobox         ,
   selected         ,
 ) =>
@@ -154,7 +99,7 @@ const ThreadRowView =      (
       .attr("data-lf-unread", unread ? "" : undefined)
       .attr("data-lf-resolved", resolved ? "" : undefined)
       .attr("data-lf-turn", userTurn ? "user" : undefined)
-      .on("click", onEvent(ThreadsListEvents.PressedThread({ key })))
+      .on("click", onEvent(PanelEvents.PressedThread({ key })))
       .children(
         h.span.class("lf-row-lead").children(
           h.span
@@ -164,18 +109,10 @@ const ThreadRowView =      (
         ),
         h.span
           .class("lf-fp-label lf-row-main")
-          .children(threadHeadingNodes(h, { pending, name, titled: false })),
+          .children(threadHeadingNodes(h, { ...heading, titled: false })),
         h.span
           .class("lf-row-end")
-          .children(
-            statusText !== null && statusVoice !== null
-              ? voicedNodes(h, { text: statusText, voice: statusVoice })
-              : null,
-            ageAt !== null && ageText !== null ? " " : null,
-            ageAt !== null && ageText !== null
-              ? PanelAge(h, { datetime: ageAt, text: ageText })
-              : null,
-          ),
+          .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),
       ),
     {
       key,
@@ -223,11 +160,9 @@ export const threadsListView =      (
     searched,
     phase,
   }                  ,
-  onEvent                                   ,
-  selection                                                                      ,
+  onEvent                             ,
+  { combobox = false, selectedKey = null                  } = {},
 ) => {
-  const combobox = Boolean(selection?.combobox);
-  const selectedKey = selection?.selectedKey ?? null;
   const inventoried = phase === "ready";
   const openGroups =
     open.length > 0
@@ -252,36 +187,16 @@ export const threadsListView =      (
         },
       ]
     : [];
-  const renderDraft = (draft                                    , asOption         ) =>
+  const draftRow = (draft          ) =>
     h.lazy(
       DraftRowView,
-      draft.key,
-      draft.context,
-      draft.said,
-      draft.about,
-      draft.gone,
-      draft.kind,
+      draft,
       onEvent,
-      asOption,
-      asOption && draft.key === selectedKey,
+      combobox,
+      combobox && draft.key === selectedKey,
     );
-  const renderThread = (row                                  , asOption         ) =>
-    h.lazy(
-      ThreadRowView,
-      row.key,
-      row.heading.pending,
-      row.heading.name,
-      row.unread,
-      row.resolved,
-      row.userTurn,
-      row.status?.text ?? null,
-      row.status?.voice ?? null,
-      row.age?.datetime ?? null,
-      row.age?.text ?? null,
-      onEvent,
-      asOption,
-      asOption && row.key === selectedKey,
-    );
+  const threadRow = (row           , asOption = combobox) =>
+    h.lazy(ThreadRowView, row, onEvent, asOption, asOption && row.key === selectedKey);
   const emptyEl =
     open.length || (searched && drafts.length) || !inventoried
       ? null
@@ -310,17 +225,17 @@ export const threadsListView =      (
       BandedGroups(
         h,
         drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-        (draft) => renderDraft(draft, combobox),
+        draftRow,
         undefined,
         { listbox: combobox },
       ),
-      BandedGroups(h, openGroups, (row) => renderThread(row, combobox), undefined, {
+      BandedGroups(h, openGroups, (row) => threadRow(row), undefined, {
         listbox: combobox,
       }),
     );
   return h.div
     .class("lf-fp-list")
-    .attr("aria-busy", phase === "loading" ? "true" : undefined)
+    .attr("aria-busy", inventoried || phase === "offline" ? undefined : "true")
     .children(
       combobox
         ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
@@ -334,8 +249,8 @@ export const threadsListView =      (
               BandedGroups(
                 h,
                 resolvedGroups,
-                (row) => renderThread(row, false),
-                (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+                (row) => threadRow(row, false),
+                (key) => onEvent(PanelEvents.ToggledGroup({ key })),
               ),
             )
         : null,

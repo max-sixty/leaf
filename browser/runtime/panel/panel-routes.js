@@ -1,10 +1,8 @@
-/* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* Shared route types, opening-record state, view constants, and thread lookup helpers
-   for the floating panel and its controllers (`floating-panel.ts`,
-   `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
-   `panel-keyboard-controller.ts`). */
+/* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* The floating panel's routes, the record of the view it has open, and thread lookup,
+   which its state and every part of it share (`panel.ts`). */
 
 import { inlineText } from "../lib/inline.js";
+import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
@@ -37,7 +35,7 @@ export const ON_VIEW                                  = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (`leafOpens`), by the name its label and tooltip give it.
+// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
   user: "On Me",
@@ -46,7 +44,7 @@ export const LEAF_PRESSES = Object.freeze({
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
-// The Leaf icon's press by key (`pressLeaf`); the icon itself is the finger's route to it.
+// The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
 export const LEAF = "panel.floating.leaf";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
@@ -58,6 +56,9 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 ]);
 
 
+/** The name of an On list's tab, for the page's `agent`. */
+export const tabLabel = (tab           , agent        ) =>
+  onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
 
@@ -115,11 +116,6 @@ export function pathToRoute(route            )                        {
 
 
 
-
-
-
-
-
 export const threadByKey = (key                           , state             ) =>
   key ? threadNamed(key, state) : null;
 
@@ -133,23 +129,13 @@ export const threadTitle = (key        , state             ) => {
 };
 
 // What one opening of the view over the row keeps, from the change that opens it to
-// the one that puts it away, by its route's key (`transition`): a change of key,
+// the one that puts it away, by its route's key (panel-nav.js, `transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
 // next, and a change that keeps the key keeps the opening. Within it, a field goes
 // back only where what it holds lapses while the view stands: the user's turn, a
 // tab, a list refitting. Each opening draws its view in a node of its own, so nothing
 // the browser keeps on one view's node, such as how far it was scrolled, reaches the
 // next.
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -168,9 +154,5 @@ export function createOpening(id        )          {
     markShown,
     id,
     drawn: false,
-    arrived: false,
-    landed: false,
-    room: null,
-    writing: false,
   };
 }

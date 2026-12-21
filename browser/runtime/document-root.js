@@ -36,7 +36,7 @@
    and the margin's thread card come first, the margin's bars and ink next, then the
    live region, a live page's status and the page's jumps; the corner chips follow the
    margin's rows and the comment box they name, and Go-to's chips, drawn among the keys'
-   views after the floating panel (panel/panel-host.ts) and the dialogs, follow the
+   views after the floating panel (panel/panel.ts) and the dialogs, follow the
    jumps they name. The margin's chrome is a feature the annotation overlay implements
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
    a page that presents its own annotations. */
@@ -63,7 +63,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
-import { FloatingPanel } from "./panel/panel-host.js";
+import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
@@ -390,7 +390,7 @@ export const ChromeRoot = Html.component({
             })
           : null,
         // The floating panel, which the application makes from its controller
-        // (panel/panel-host.js, `panelFeatures`).
+        // (panel/panel.js, `features`).
         FloatingPanel.render(h, {
           key: "panel",
           props: {},

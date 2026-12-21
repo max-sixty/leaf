@@ -1,10 +1,8 @@
-/* Shared route types, opening-record state, view constants, and thread lookup helpers
-   for the floating panel and its controllers (`floating-panel.ts`,
-   `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
-   `panel-keyboard-controller.ts`). */
+/* The floating panel's routes, the record of the view it has open, and thread lookup,
+   which its state and every part of it share (`panel.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
+import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -37,7 +35,7 @@ export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (`leafOpens`), by the name its label and tooltip give it.
+// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
   user: "On Me",
@@ -46,7 +44,7 @@ export const LEAF_PRESSES = Object.freeze({
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
-// The Leaf icon's press by key (`pressLeaf`); the icon itself is the finger's route to it.
+// The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
 export const LEAF = "panel.floating.leaf";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
@@ -58,6 +56,9 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
 ]);
 
 export type OnListTab = "user" | "agent";
+/** The name of an On list's tab, for the page's `agent`. */
+export const tabLabel = (tab: OnListTab, agent: string) =>
+  onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
 export type PanelDoor = "menu" | "threads" | OnListTab | "versions";
@@ -110,15 +111,10 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  listed?: (get: AtomRead) => boolean;
   launcher?: boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };
-
-export type ViewLookup = <K extends PanelRoute["view"]>(
-  route: RouteFor<K>,
-) => PanelView<RouteFor<K>>;
 
 export const threadByKey = (key: string | null | undefined, state: ThreadState) =>
   key ? threadNamed(key, state) : null;
@@ -133,7 +129,7 @@ export const threadTitle = (key: string, state: ThreadState) => {
 };
 
 // What one opening of the view over the row keeps, from the change that opens it to
-// the one that puts it away, by its route's key (`transition`): a change of key,
+// the one that puts it away, by its route's key (panel-nav.js, `transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
 // next, and a change that keeps the key keeps the opening. Within it, a field goes
 // back only where what it holds lapses while the view stands: the user's turn, a
@@ -143,19 +139,9 @@ export const threadTitle = (key: string, state: ThreadState) => {
 export interface Opening {
   id: string;
   drawn: boolean;
-  // Whether a thread's arrival in the view has run (floating-panel.js, `arrive`), and
-  // whether its reader has landed the user in it once its card drew it
-  // (panel-thread-controller.js, `drawn`).
-  arrived: boolean;
-  landed: boolean;
-  // The height the open view holds, a list's or a thread's, or null where it fits what
-  // it holds, and whether the caret in a rewrite, or in a reply the view's growth would
-  // move, holds it (`writing`).
-  room: number | null;
-  writing: boolean;
   // Settles once the opening's view stands, which its own mount says
-  // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
-  // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
+  // (thread.js, `mountView`), or once a newer opening replaces it
+  // (panel-state.js, `panelOpening`): what waits on the view to be drawn waits on
   // this, and finds the opening replaced where it never drew.
   shown: Promise<void>;
   markShown: () => void;
@@ -168,9 +154,5 @@ export function createOpening(id: string): Opening {
     markShown,
     id,
     drawn: false,
-    arrived: false,
-    landed: false,
-    room: null,
-    writing: false,
   };
 }

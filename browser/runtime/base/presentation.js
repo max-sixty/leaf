@@ -7,14 +7,19 @@
  * A wait reads the work a microtask after it starts and after each change. So it counts
  * work held later in the step that started it, as by another subscriber to the same
  * publication, and work begun in the step that ends the last piece. A caller naming a
- * region
- * (`widget:id:render`) waits for that region and every region under it
+ * region (`widget:id:render`) waits for that region and every region under it
  * (`widget:id:render:<drawing>`). */
 
 
 
 
 const standing            = new Set();
+// How many pieces of work stand on each region and on each region under it, by every
+// prefix of a region's name that ends before a `:`. A wait asks about the regions it
+// names, at a cost that doesn't grow with the work standing.
+const covering                      = new Map();
+const prefixes = (region        ) =>
+  region.split(":").map((_, at, parts) => parts.slice(0, at + 1).join(":"));
 const subscribers                  = new Set();
 let wake                             = Promise.withResolvers();
 
@@ -31,8 +36,11 @@ export function pending(wanted                   )                    {
 }
 
 /** Whether no work stands on `wanted`, or on the page. */
-export const presented = (wanted                   ) =>
-  wanted ? !pending(wanted).length : !standing.size;
+export function presented(wanted                   ) {
+  if (!wanted) return !standing.size;
+  for (const region of wanted) if (covering.has(region)) return false;
+  return true;
+}
 
 // Each change wakes the waiters. Subscribers hear once each time the page comes to be
 // presented, a microtask later and only where it still is then.
@@ -55,9 +63,17 @@ function changed() {
 export function hold(region        )             {
   const work       = Object.freeze({ region });
   standing.add(work);
+  for (const prefix of prefixes(region))
+    covering.set(prefix, (covering.get(prefix) ?? 0) + 1);
   changed();
   return () => {
-    if (standing.delete(work)) changed();
+    if (!standing.delete(work)) return;
+    for (const prefix of prefixes(region)) {
+      const left = covering.get(prefix)  - 1;
+      if (left) covering.set(prefix, left);
+      else covering.delete(prefix);
+    }
+    changed();
   };
 }
 

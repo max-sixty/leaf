@@ -56,8 +56,13 @@ loop (`changed`).
 Native watches are rationed among every program the user runs: inotify's limits are
 per user, and macOS's fseventsd caps its streams for each process and for the whole
 system. So Leaf can't count on a native watch however few it holds. When the system
-refuses one because a limit ran out, that directory is polled instead, and a note
-names the limit, so the process notices its changes later rather than exiting.
+refuses one because a limit ran out, a note names the limit, and the process's waits
+end every `REFUSED_LOOK_S`, so each owner compares the files it reads, as it does on
+any wake, and notices a change that much later. watchdog's polling observer would
+instead stat every file in the directory each time, and the state home's `sessions/`
+and `claims/` keep files for every session and page the machine has had, thousands on
+one used daily. Only a subscription that collects paths, which no owner could compare
+for it, is polled that way.
 """
 
 import contextlib
@@ -77,6 +82,9 @@ from leaf.source.page_inputs import outside_inputs, page_input, page_roots
 if TYPE_CHECKING:
     from watchdog.events import FileSystemEventHandler
     from watchdog.observers.api import BaseObserver
+
+# How often an owner looks for itself where the system refused it a native watch.
+REFUSED_LOOK_S = 1.0
 
 
 class FileChanges:
@@ -138,19 +146,24 @@ class FileChanges:
 
 def wait(marks: Iterable[tuple[FileChanges, int]], timeout: float | None) -> bool:
     """Whether any of these subscriptions, each paired with the generation to wait
-    from, has heard a change since or was closed, waiting up to `timeout` for one.
-    They share their process's observer, so one wait covers them all."""
+    from, has heard a change since or was closed, or may have changed unheard
+    (`_Native.refused`), waiting up to `timeout` for one. They share their process's
+    observer, so one wait covers them all."""
     marks = list(marks)
-    condition = marks[0][0].native.condition
-    with condition:
-        moved = condition.wait_for(lambda: _moved(marks), timeout=timeout)
+    native = marks[0][0].native
+    look = native.refused and (timeout is None or timeout > REFUSED_LOOK_S)
+    with native.condition:
+        moved = native.condition.wait_for(
+            lambda: _moved(marks), timeout=REFUSED_LOOK_S if look else timeout
+        )
         _raise(marks)
-        return moved
+        return moved or look
 
 
 async def changed(marks: Iterable[tuple[FileChanges, int]]) -> None:
     """`wait`, for an owner on an event loop: return once any of these subscriptions
-    has heard a change since its generation or was closed. No thread waits meanwhile:
+    has heard a change since its generation or was closed, or may have changed unheard
+    (`_Native.refused`). No thread waits meanwhile:
     the observer's thread wakes the loop as it hands out each event
     (`_Native.notify`). Cancel it to stop waiting."""
     # Imported here: hooks and `leaf` commands load this module and never wait on a loop.
@@ -174,7 +187,11 @@ async def changed(marks: Iterable[tuple[FileChanges, int]]) -> None:
                 if _moved(marks):
                     _raise(marks)
                     return
-            await woken.wait()
+            try:
+                async with asyncio.timeout(REFUSED_LOOK_S if native.refused else None):
+                    await woken.wait()
+            except TimeoutError:
+                return
             woken.clear()
     finally:
         with native.condition:
@@ -196,22 +213,25 @@ def _raise(marks: list[tuple[FileChanges, int]]) -> None:
 
 class _Watch:
     """One directory scheduled in one recursion mode, pinned by an open
-    descriptor."""
+    descriptor. Where the system refused it a native watch, it is polled if `polled`
+    says to and otherwise goes unscheduled."""
 
-    def __init__(self, path: Path, recursive: bool, native: "_Native"):
+    def __init__(self, path: Path, recursive: bool, native: "_Native", polled: bool):
         # Keep the directory object alive for exactly this watch. Linux can reuse a
         # deleted directory's inode after an inotify watch is revoked; an open
         # descriptor prevents that identity alias.
         self.descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
-            self.observer, self.watch, self.emitter = native.schedule(path, recursive)
+            self.scheduled = native.schedule(path, recursive)
+            if self.scheduled is None and polled:
+                self.scheduled = native._schedule(path, recursive, polling=True)
         except BaseException:
             os.close(self.descriptor)
             raise
 
     def holds(self, path: Path) -> bool:
         """Whether this watch still covers the directory now at `path`."""
-        if not self.emitter.is_alive():
+        if self.scheduled is not None and not self.scheduled[2].is_alive():
             return False
         held = os.fstat(self.descriptor)
         try:
@@ -221,7 +241,9 @@ class _Watch:
         return (held.st_dev, held.st_ino) == (current.st_dev, current.st_ino)
 
     def stop(self) -> None:
-        self.observer.unschedule(self.watch)
+        if self.scheduled is not None:
+            observer, watch, _emitter = self.scheduled
+            observer.unschedule(watch)
         os.close(self.descriptor)
 
 
@@ -247,6 +269,8 @@ class _Native:
         self.wakers: set[Callable[[], None]] = set()
         self.subscriptions: list[FileChanges] = []
         self.watches: dict[tuple[Path, bool], _Watch] = {}
+        # Whether any of them goes unscheduled, so a change there goes unheard.
+        self.refused = False
         # The native observer, and the polling one, each by whether it polls.
         self.observers: dict[bool, BaseObserver] = {}
         self.handler: FileSystemEventHandler | None = None
@@ -267,7 +291,7 @@ class _Native:
                     roots = _existing_roots(requested)
                     try:
                         for key in roots.items():
-                            self._ensure(*key)
+                            self._ensure(*key, polled=subscription.pending is not None)
                     except FileNotFoundError:
                         # Selecting, pinning and scheduling are one operation: a
                         # rename can retire a root between any two steps, so plan
@@ -280,12 +304,16 @@ class _Native:
             finally:
                 self._sweep()
 
-    def _ensure(self, path: Path, recursive: bool) -> None:
+    def _ensure(self, path: Path, recursive: bool, *, polled: bool) -> None:
         """Schedule `path` unless a watch already covers the directory now there.
         Called holding `subscribing`."""
         key = (path, recursive)
         watch = self.watches.get(key)
-        if watch is not None and watch.holds(path):
+        if (
+            watch is not None
+            and watch.holds(path)
+            and not (polled and watch.scheduled is None)
+        ):
             return
         if watch is not None:
             # The directory at this path was replaced, and the watch follows the
@@ -293,11 +321,11 @@ class _Native:
             # leaves before the new one is scheduled.
             del self.watches[key]
             watch.stop()
-        self.watches[key] = _Watch(path, recursive, self)
+        self.watches[key] = _Watch(path, recursive, self, polled)
 
     def schedule(self, path: Path, recursive: bool):
-        """Schedule a directory on the native observer, or on the polling one when
-        the system has no native watch left to give: inotify refuses one with the
+        """Schedule a directory on the native observer, or return None when the
+        system has no native watch left to give: inotify refuses one with the
         errno of the limit it ran out of, and FSEvents with the `SystemError`
         watchdog raises when `FSEventStreamStart` won't start a stream. Any other
         failure reaches the owner."""
@@ -315,7 +343,7 @@ class _Native:
                 values={"limit": limit, "roots": [str(path)]},
             )
         )
-        return self._schedule(path, recursive, polling=True)
+        return None
 
     def _schedule(self, path: Path, recursive: bool, *, polling: bool):
         from watchdog import events
@@ -365,6 +393,7 @@ class _Native:
             wanted = {key for each in self.subscriptions for key in each.roots.items()}
         for key in [key for key in self.watches if key not in wanted]:
             self.watches.pop(key).stop()
+        self.refused = any(watch.scheduled is None for watch in self.watches.values())
 
     def dispatch(self, event) -> None:
         """Hand one event to every subscription that accepts a path it names.

@@ -1,19 +1,20 @@
 /* lf-table: the author's table with a column of marks for each answer a row can take.
  *
- * The table keeps the theme's own face and hairlines; this sheet draws the marks, holds
- * the header and Done in view while a long table passes, and stacks each row where the
- * columns no longer fit.
+ * The author's cells keep the theme's own face; this sheet gives the generated ones the
+ * same, draws the marks, holds the header and Done in view while a long table passes, and
+ * stacks each row where the columns no longer fit.
  *
  * A mark's face says whose word it is. The agent's proposal is a grey dot in its ring,
  * and the user's own answer a filled green disc with a check, as a chosen option's is, so
- * the rows nobody has ruled on read apart from the confirmed ones across the whole
- * column. A changed row keeps the grey dot where the agent put it and wears the wash. */
+ * the rows nobody has ruled on read apart from the confirmed ones down the whole column.
+ * A changed row keeps the grey dot where the agent put it, and wears the wash. */
 lf-table {
   display: block;
   container-type: inline-size;
-  /* The headers stuck above the table, which its own head stands under. */
+  /* The headers stuck above the table, under which its own stands: a theme's table sets
+   * `--lf-top` to nothing for what it holds. */
   --lf-table-top: var(--lf-top, 0px);
-  --lf-table-ring: color-mix(in srgb, var(--lf-muted) 55%, var(--lf-ground));
+  --lf-table-disc: 18px;
 }
 
 /* A theme's table scrolls sideways in a box of its own, which would hold a sticky header
@@ -25,7 +26,6 @@ lf-table > table {
   border-collapse: separate;
   border-spacing: 0;
 }
-
 @media screen {
   lf-table > table > thead > tr > th {
     position: sticky;
@@ -33,18 +33,29 @@ lf-table > table {
     z-index: 2;
     background: var(--lf-ground);
   }
+  /* A row the keys land on stops clear of the header and of Done. */
+  lf-table > table > tbody > tr {
+    scroll-margin-block: calc(var(--lf-table-top) + 3rem) 4rem;
+  }
 }
 
 /* ---------- The marks ---------- */
 
 .lf-table-answer {
   position: relative;
-  padding-inline: var(--lf-sp-1);
+  padding: 8px var(--lf-sp-1);
+  border-block-end: 1px solid var(--lf-rule);
+  vertical-align: top;
   text-align: center;
   white-space: nowrap;
+  font: var(--lf-font-widget);
 }
 th.lf-table-answer {
-  min-inline-size: 3rem;
+  min-inline-size: 3.5rem;
+  border-block-end-color: var(--lf-border);
+  color: var(--lf-muted);
+  font-size: var(--lf-t-working-label);
+  font-weight: 600;
 }
 .lf-table-answer > .lf-key-badge {
   position: absolute;
@@ -54,13 +65,13 @@ th.lf-table-answer {
 }
 .lf-table-mark {
   display: inline-grid;
-  place-items: center;
+  grid-template-columns: var(--lf-table-disc);
+  align-items: center;
   block-size: 1lh;
-  inline-size: var(--lf-aim-floor);
   padding: 0;
   border: 0;
   background: none;
-  color: var(--lf-muted);
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }
@@ -74,24 +85,24 @@ th.lf-table-answer {
   content: "";
   grid-area: 1 / 1;
   box-sizing: border-box;
-  inline-size: 18px;
-  block-size: 18px;
-  border: 1.5px solid var(--lf-table-ring);
+  block-size: var(--lf-table-disc);
+  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
   border-radius: 50%;
 }
 .lf-table-mark[data-lf-proposed]::before {
   background: radial-gradient(circle, var(--lf-muted) 0 3.5px, transparent 4px);
 }
-.lf-table-mark[data-lf-here]::before {
+.lf-table-mark[aria-checked="true"]::before {
   border-color: var(--lf-muted);
 }
-:is([data-lf-standing="confirmed"], [data-lf-standing="changed"])
+.lf-table-answer:is([data-lf-standing="confirmed"], [data-lf-standing="changed"])
   > .lf-table-mark::before {
   border-color: var(--lf-ok);
   background: var(--lf-ok);
 }
 .lf-table-check {
   grid-area: 1 / 1;
+  justify-self: center;
   inline-size: 14px;
   block-size: 14px;
   color: light-dark(var(--lf-card), var(--lf-paper));
@@ -107,10 +118,9 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
 .lf-table-word {
   display: none;
 }
-
 @media (hover: hover) {
   lf-table > table > tbody > tr[data-lf-standing]:hover {
-    background: var(--lf-field);
+    background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
   .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
     border-color: var(--lf-ok);
@@ -119,8 +129,7 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
 
 /* ---------- Done ---------- */
 
-.lf-table-foot > td {
-  border-block-end: 0;
+.lf-table-foot > tr > td {
   padding: 0;
 }
 .lf-table-end {
@@ -141,7 +150,7 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   font-variant-numeric: tabular-nums;
 }
 @media screen {
-  .lf-table-foot > td {
+  .lf-table-foot > tr > td {
     position: sticky;
     inset-block-end: 0;
     z-index: 2;
@@ -155,12 +164,10 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
 @container (width < 38rem) {
   lf-table > table,
   lf-table > table > :is(tbody, tfoot),
-  lf-table > table > tfoot > tr,
+  lf-table > table > :is(tbody, tfoot) > tr,
   lf-table > table > tfoot > tr > td,
-  lf-table > table > tbody > tr,
-  lf-table > table > tbody > tr > :is(th[scope="rowgroup"], :first-child) {
+  lf-table > table > tbody > tr > :first-child {
     display: block;
-    inline-size: auto;
     min-inline-size: 0;
   }
   lf-table > table > thead {
@@ -178,37 +185,38 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
     display: inline;
     white-space: normal;
-    &:empty {
-      display: none;
-    }
     &::before {
-      content: attr(data-lf-column) " ";
+      content: " \00b7  " attr(data-lf-column) " ";
       color: var(--lf-muted);
       font: var(--lf-font-small);
     }
-    &::after {
-      content: " \00b7  ";
-      color: var(--lf-muted);
+    &:nth-child(2)::before {
+      content: attr(data-lf-column) " ";
+    }
+    &:empty::before {
+      content: none;
+    }
+    &[data-lf-end]::after {
+      content: "\a";
+      white-space: pre;
     }
   }
   lf-table > table > tbody > tr > .lf-table-answer {
     display: inline-block;
-    padding: 0;
     margin-block-start: var(--lf-sp-1);
-    margin-inline-end: var(--lf-sp-3);
+    margin-inline-end: var(--lf-sp-2);
+    padding: 0 var(--lf-sp-2) 0 0;
+    border-radius: var(--lf-r);
   }
-  /* The answers start a line of their own after the facts. */
-  lf-table > table > tbody > tr > :not(.lf-table-answer) + .lf-table-answer::before {
-    content: "\a";
-    white-space: pre;
+  /* A row with no marks, as a group's heading, needs no room for them. */
+  lf-table > table > tbody > tr > .lf-table-answer:empty {
+    display: none;
   }
   .lf-table-mark {
-    display: inline-flex;
-    gap: var(--lf-sp-2);
-    inline-size: auto;
+    grid-template-columns: var(--lf-table-disc) auto;
+    column-gap: var(--lf-sp-2);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
-    color: var(--lf-ink);
   }
   .lf-table-word {
     display: inline;
@@ -220,17 +228,22 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
 
 /* ---------- Before the marks draw, and on paper ---------- */
 
-/* The proposal stands as a last cell, so the page reads whole before its code runs, with
- * scripts off, and in print. */
+/* The proposal stands as a last cell, so the page reads whole before its code runs and
+ * with scripts off. */
 lf-table:not([data-lf-rendered]) > table > tbody > tr[data-answer]::after {
   content: attr(data-answer);
   display: table-cell;
   padding: 8px var(--lf-sp-2);
   border-block-end: 1px solid var(--lf-rule);
   color: var(--lf-muted);
+  font: var(--lf-font-widget);
 }
+/* Printing drops the presses, so each row's answer stands in their place. */
 @media print {
-  tr[data-lf-standing] > .lf-table-answer[data-lf-standing]::after {
+  .lf-table-answer[data-lf-standing]::after {
     content: "✓";
+  }
+  .lf-table-answer[data-lf-standing="untouched"]::after {
+    content: "•";
   }
 }

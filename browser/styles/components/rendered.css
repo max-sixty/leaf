@@ -35,7 +35,7 @@
 }
 /* One owner for message type and spacing on every surface, including widget shadow
    trees: a message and the comment field it is typed in read in `--lf-font-message`
-   (base.css). A contextual
+   (tokens.css). A contextual
    card supplies its editor's vertical inset; retaining its viewport never changes
    these rules.
    Paragraphs keep the editor's whitespace, and a Markdown message's blocks the blank
@@ -263,8 +263,7 @@ leaf-text.lf-response-control,
  * block after `.lf-quiet` is named under its slot's tag, and the block before a trailing
  * corner mark is named under `[data-lf-rendered]` (keeping `:last-child`'s weight via
  * `:where()`), which engines check before the sibling
- * (test_sending_a_comment_restyles_only_the_rows_it_changes,
- * test_code_copy_reads_sources_before_positioning_many_controls). */
+ * (test_sending_a_comment_restyles_only_the_rows_it_changes). */
 @container (style(--lf-block-frame: 1) or style(--lf-block-frame: trim) or style(--lf-frame-start: 1)) and (not style(--lf-holds-edge: 1)) {
   :where(:not(.lf-ui, [data-lf-gen], [popover], .lf-chrome > *)):first-child,
   lf-old > .lf-quiet:first-child + *,

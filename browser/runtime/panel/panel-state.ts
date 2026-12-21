@@ -344,7 +344,7 @@ export interface PanelStore {
   /** The state, without following it. */
   peek(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
-  /** The thread `thread` arrives in the view (panel.js, `arrive`), a fresh
+  /** The thread `thread` arrives in the view (thread.js, `arrive`), a fresh
    *  opening of it unless the view already stands for it (`again`): the lists standing
    *  under it are the ones it stands over from now on, so its going takes them with it,
    *  and Expand stays as it stood where a view stood as it arrived. */

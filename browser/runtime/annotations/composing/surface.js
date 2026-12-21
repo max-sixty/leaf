@@ -346,9 +346,9 @@ export function createResponseSurface({
   };
 
   // The label of the hold the outlet seating the box offers (records/thread/outlets.js,
-  // `SeatOffer`), which the field's second send says (selection.js, `wire`). A comment
-  // holds the widget it is about and nothing in it, so the hold is offered only on the
-  // widget's own target.
+  // `SeatOffer`), which the field's second send says (comment-field.js, `alternate`). A
+  // comment holds the widget it is about and nothing in it, so the hold is offered only
+  // on the widget's own target.
   const boxHoldAt = (get           = readAtom) =>
     outletOf({ anchor: boxAnchor(get), about: anchoredCommentBoxAbout(get) })
       ? (get(commentSeatAtom)?.hold ?? null)
@@ -540,7 +540,7 @@ export function createResponseSurface({
   let placing = true;
   const activePlacement = () => (placing && !seated() ? floating() : null);
   // What the box answers changed: the responses it offers, and what its field is called,
-  // which the field says itself (selection.js, `wire`). The box draws whether only its
+  // which the field says itself. The box draws whether only its
   // target is chosen and what it is called from the same state (anchored-comment-box.js).
   function paintBox() {
     anchoredCommentBox.syncResponseOptions(anchorNow());

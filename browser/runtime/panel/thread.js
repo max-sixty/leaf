@@ -89,7 +89,7 @@ import { threadByKey, threadOf } from "./panel-routes.js";
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
  *  end; after a press on its held news, at the first message the news showed, among those
  *  not `before` it; and reopened where the user had read it to (`reading`,
- *  records/thread/reply-landing.js, `restoreCurrentLocation`). */
+ *  `restoreCurrentLocation`). */
 
 
 
@@ -312,8 +312,8 @@ export function createPanelThread({
   }
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (panel.js, `focusThread`), or on the thread a send starts
-  // (`part`), and the view it was chosen from goes, uncovering the page.
+  // its reply as a row's opening does (records/thread/focus.js), or on the thread a
+  // send starts (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key        ,
     {
@@ -626,7 +626,7 @@ export function createPanelThread({
       // placement, which ends once the page can draw it. The view shows the thread the
       // reading of where the open thread is drawn puts here (panel-state.js,
       // `createPanelStore`); asked to open it, the thread arrives in the view
-      // (panel.js, `arrive`), and the user lands in it where the route takes
+      // (`arrive`), and the user lands in it where the route takes
       // them once it is drawn (`request.part`): the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
       takes,

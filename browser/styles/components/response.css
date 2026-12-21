@@ -199,8 +199,8 @@ leaf-composition-field,
   padding-inline-end: var(--lf-compose-pad-inline-start);
 }
 /* The words keep room at their end for the field's own action where the field holds it.
-   A rewrite's Save stands at its message's head (`submitIn`), so its words take the
-   whole line. */
+   A rewrite's Save stands at its message's head (comment-field.js, `seated`), so its
+   words take the whole line. */
 .lf-compose-field:where(:has(> .lf-compose-submit))
   > leaf-text:not(.lf-response-control) {
   --lf-field-end-room: calc(

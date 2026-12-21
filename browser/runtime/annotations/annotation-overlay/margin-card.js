@@ -129,7 +129,7 @@
    They also chose outward frame expansion for comment-box Send (the card's border, shadow
    and focus ring expand from the comment field around opaque, stationary typed words) and
    smooth reply growth (unfolding arriving turns via `unfoldBlock` in
-   `records/thread/transcript.ts`), over both a detached FLIP backdrop (which carried a
+   `records/thread/answers.ts`), over both a detached FLIP backdrop (which carried a
    ~1,500-line layer and separate ring/clip bookkeeping) and a fade-and-rise opening stub
    (which blinked and shifted the words the user had just typed); stepping between threads
    (Previous/Next/Resolve) lands without a tween (`browser/AGENTS.md`, "Motion is brief

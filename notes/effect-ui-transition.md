@@ -562,7 +562,7 @@ remaining uncertainties in isolation.
   caret and undo after Escape in the panel, and the age element.
   Follow a panel action back to its own view. Try deleting the controller round
   trip and the second description of the same state in props together.
-- **Measure a scroll box: done (#PRNUM).** Reach keeps one record for each box that
+- **Measure a scroll box: done (#10459).** Reach keeps one record for each box that
   scrolls, and one paint reads and writes what the box wears, as the script that changed
   something ends (`dom/reach.ts`, header). A hold or its end, Leaf's scroll or the
   browser's, a widget's layout signal, a change in what the box holds, its size and the

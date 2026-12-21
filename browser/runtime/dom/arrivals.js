@@ -597,13 +597,13 @@ export function watchScrolls(listener                               ) {
   return () => scrollListeners.delete(listener);
 }
 
-// Each box's scroll sequence, from its first scroll until it ends: at its `scrollend`,
-// or, where none will come, after a quiet spell of SETTLE_MS and two rendering updates
-// with no scroll in the box. Chromium, Firefox and WebKit send one for every move that
+// A scroll sequence ends at `scrollend` or after SETTLE_MS without a scroll,
+// counted from the first rendering update after the input or last movement.
+// Chromium, Firefox and WebKit send `scrollend` for every move that
 // lands, a script's, a clamp's and an anchoring adjustment's included, but none for an
 // input that moves nothing, a box that leaves mid-scroll or Chromium's stop of a smooth
-// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell needs
-// both: Firefox's main thread hears its smooth scroll's frames late, and a busy page
+// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell spans frames
+// because Firefox hears its smooth scroll's frames late, and a busy page
 // delays the updates that carry a scroll's events past any clock. A Firefox starved of
 // CPU can outlast both, applying a key's scroll well after the key and pausing
 // longer than the spell between its frames, so there the spell can end the reader's
@@ -624,9 +624,8 @@ const endListeners                              = new Set();
 
 
 
-
-// Each box whose sequence runs, with how many of its scrolls have been heard, when the
-// last one was, and where the box stood when the reader's input started it
+// Each box whose sequence runs, with how many of its scrolls have been heard
+// and where the box stood when the reader's input started it
 // (`startReaderScroll`).
 const sequences = new Map                   ();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
@@ -637,19 +636,23 @@ const heardAt                                                                   
   new WeakMap();
 function sequenceIn(box         )           {
   let sequence = sequences.get(box);
-  if (!sequence) sequences.set(box, (sequence = { heard: 0, at: performance.now() }));
+  if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
 }
 function inSequence(box         ) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
-  sequence.at = performance.now();
-  const quiet = () => {
-    if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-    if (performance.now() - sequence.at < SETTLE_MS) nextFrame(quiet);
-    else endSequence(box);
-  };
-  nextFrame(() => nextFrame(quiet));
+  // Count quiet from the first chance to draw. A busy keypress can outlast
+  // the whole spell before the browser starts a smooth scroll.
+  nextFrame(() => {
+    const drawn = performance.now();
+    const quiet = () => {
+      if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
+      if (performance.now() - drawn < SETTLE_MS) nextFrame(quiet);
+      else endSequence(box);
+    };
+    nextFrame(quiet);
+  });
 }
 function endSequence(box         ) {
   if (!sequences.has(box)) return;

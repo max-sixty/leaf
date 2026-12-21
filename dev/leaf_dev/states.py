@@ -4021,7 +4021,8 @@ FAILED = (
 def fleet_requests(page: Page) -> None:
     """What the user asked of Fleet's agent, at the head of Fleet's rail: a new session
     and the end of one it has yet to answer, a session it started, and a launch that
-    failed and waits on the user, in Needs attention."""
+    failed and waits on the user, in Needs attention. The row of the page whose session
+    is to end says so."""
     served = served_page.get()
     client = PageClient(served.address)
     now = datetime.now().astimezone()
@@ -4060,7 +4061,8 @@ def fleet_requests(page: Page) -> None:
     as_agent("data", "set", "fleet-answers", "--text", value)
     origin = page.evaluate("location.origin")
     importer = fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1)
-    serve_fleet_listing(page, [importer])
+    survey = fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2)
+    serve_fleet_listing(page, [importer, survey])
 
 
 def fleet_row_popover(page: Page) -> None:
@@ -4117,13 +4119,14 @@ def fleet_agent_order(page: Page) -> None:
 def fleet_sessions(page: Page) -> None:
     """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
     sessions `fleet.data.json` lists that no row names as its page's session, each with
-    its Ask for a page."""
+    its Ask for a page, and the first one asked."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
     if not group.is_visible():
         # A phone folds the sidebar behind the shown page's title.
         page.locator(".lf-fleet-ribbon-trigger").click()
     group.click()
+    page.locator(".lf-fleet-ask-btn").first.click()
     settle(page)
 
 

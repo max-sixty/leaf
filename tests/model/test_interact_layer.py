@@ -4377,10 +4377,13 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     installed = leaf("package", "install", source)
     assert installed.exit_code == 0, installed.output
     shutil.rmtree(source)
+    # uv names itself to what it runs, so one the launcher found outside PATH serves.
+    outside_path = {"UV": shutil.which("uv"), "PATH": "/usr/bin:/bin"}
 
     def run(*arguments):
         return subprocess.run(
             [*LEAF_COMMAND, "package", "run", *arguments],
+            env=os.environ | outside_path,
             input="one\ntwo\n",
             capture_output=True,
             text=True,

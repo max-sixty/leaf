@@ -4,6 +4,8 @@ The checks return findings (`findings.py`); this module and `validation/command.
 are where they become the JSON document `page check` and `package check` print."""
 
 import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
@@ -104,7 +106,7 @@ def _pinned() -> bool:
 
 
 class NoBrowser(Exception):
-    """No browser ran: the message says why."""
+    """No browser ran: the message says why, in whole sentences."""
 
 
 def run_in_browser(read, engine: str = "chromium"):
@@ -133,8 +135,17 @@ def _launch(read, engine):
         try:
             p = stack.enter_context(sync_playwright())
         except Exception as error:
-            # Playwright raises bare Exception on driver EOF.
-            return f"Playwright's driver did not start: {error}"
+            # Playwright raises bare Exception on driver EOF, and what the driver said
+            # went to this command's stderr: often a system library its Node needs and
+            # few distributions install, such as libatomic.
+            asked = subprocess.run(
+                [sys.executable, "-m", "playwright", "--version"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            said = asked.stderr.strip().splitlines() or [str(error)]
+            return f"Playwright's driver did not start: {said[-1]}."
         try:
             browser, browser_name = launch_browser(p, engine)
         except PlaywrightError as error:

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Claude Code's background-watch transport, separate from Leaf's application.
 
 This supervisor calls `bin/leaf` with its own arguments, which the registration
@@ -10,6 +9,10 @@ stays quiet. The hook at the same event says a launcher is failing (`claude-hook
 The harness's timeout signal is forwarded to the child, allowing the watch to
 release its lease. Only Claude Code's registrations run it: Codex
 ignores asyncRewake and would wait on this long-running command.
+
+They run it on the Python of Leaf's own environment, so it needs none on the host,
+where Claude Code would show nothing of its failure and the session would never wake.
+Until that environment stands no Leaf has run from this copy, and nothing is watched.
 """
 
 import signal

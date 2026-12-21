@@ -31,7 +31,9 @@ case " $* " in
         [ -z "$digest" ] || [ -d "$claims/$(printf %.32s "$digest")" ] || exit 0 ;;
 esac
 
-[ "$event" != watch ] || exec python3 hooks/scripts/background-watch.py "$@"
+# A copy that no hook has run yet has no Python; the hook beside this watch builds it,
+# and the next event's watch runs.
+[ "$event" != watch ] || exec .venv/bin/python hooks/scripts/background-watch.py "$@"
 
 failing=${TMPDIR:-/tmp}/leaf-failing-$CLAUDE_CODE_SESSION_ID
 # The hook's stdout, its output to the turn, goes straight to Claude Code.
@@ -46,9 +48,14 @@ fi
 
 # Where no directory can be kept, each failure shows.
 if mkdir "$failing" 2>/dev/null || [ ! -d "$failing" ]; then
-    # A traceback ends with its error.
-    printf 'Leaf could not run, so a comment on its page may wait. It tries again at the next step. %s\n%s\n' \
-        "$(printf '%s\n' "$error" | tail -n 1)" "$error" >&2
+    # A traceback ends with its error; uv and `bin/leaf` start with theirs.
+    case "$error" in
+        *"Traceback (most recent call last)"*)
+            error="$(printf '%s\n' "$error" | tail -n 1)
+$error" ;;
+    esac
+    printf 'Leaf could not run, so a comment on its page may wait. It tries again at the next step. %s\n' \
+        "$error" >&2
     code=1
 fi
 touch "$failing/$event" 2>/dev/null

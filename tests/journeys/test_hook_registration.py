@@ -30,7 +30,11 @@ def run_hook(event, payload):
     return subprocess.run(
         ["/bin/sh", "-c", registered_hook_command("claude-code", event)],
         input=json.dumps(payload),
-        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
+        env=os.environ
+        | {
+            "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT),
+            "CLAUDE_CODE_SESSION_ID": payload["session_id"],
+        },
         capture_output=True,
         text=True,
         timeout=COMPOSITE_TIMEOUT,

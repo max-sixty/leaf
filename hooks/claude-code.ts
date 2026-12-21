@@ -324,13 +324,13 @@ function stopFollower() {
   return current?.stop();
 }
 
-/** Have the band say that the pages follower failed with `error`, whose last line is
- * the error itself where it is a traceback. The transcript gets nothing: a launcher
- * that can't start fails the session's command hooks too, which say so there
- * (`scripts/claude-hook`). */
+/** Have the band say that the pages follower failed with `error`: the line that states
+ * it, a traceback's last, and otherwise the first, where uv and `bin/leaf` state
+ * theirs. */
 function failed($: EngineInterface, error: string) {
   $.ui.log(`Leaf: the pages follower failed: ${error}`, { to: "debug" });
-  failing = error.trim().split("\n").at(-1);
+  const lines = error.trim().split("\n");
+  failing = lines.at(error.includes("Traceback (most recent call last)") ? -1 : 0);
   show($, []);
 }
 
@@ -501,7 +501,7 @@ function follow($: EngineInterface, session: string) {
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
           $.ui.log(`Leaf: the pages follower ${diagnostic}`, { to: "debug" });
-        else error = diagnostic;
+        else error = stderr.trim() || diagnostic;
       }
     } catch (thrown) {
       error = String(thrown);
@@ -948,8 +948,8 @@ export const register: Register = (on, options) => {
         { flexDirection: "column" },
         h(
           Text,
-          { color: "warning", wrap: "truncate-end" },
-          `Leaf isn't running, and tries again at your next prompt: ${failing}`,
+          { color: "warning" },
+          `Leaf isn't running, and tries again at your next prompt. ${failing}`,
         ),
         beneath,
       ) as RenderElement;

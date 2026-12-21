@@ -539,7 +539,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
 
 
 def failing_band(error: str) -> list[tuple[str, ...]]:
-    return [(f"Leaf isn't running, and tries again at your next prompt: {error}",)]
+    return [(f"Leaf isn't running, and tries again at your next prompt. {error}",)]
 
 
 @pytest.mark.parametrize("failure", ["exit", "startup", "spawn"])
@@ -547,10 +547,9 @@ def test_the_band_says_why_a_pages_follower_fails_until_one_works(
     spawn, sessionless, tmp_path, failure
 ):
     """A launcher that fails, is missing, as after Claude Code deleted the copy a
-    session loaded, or can't be started has the band say so, with the last line of its
-    error, which is where a traceback names it. The transcript gets nothing, since the
-    session's command hooks report the same launcher there. The next turn tries again
-    with nothing asked of the user, and the band clears once the launcher works."""
+    session loaded, or can't be started has the band say so, with the line of its error
+    that states it: a traceback's last, and otherwise the first. The next turn tries
+    again with nothing asked of the user, and the band clears once the launcher works."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     if failure == "exit":

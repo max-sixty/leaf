@@ -44,6 +44,22 @@
 # is running, and under what id, is the hook registration's and payload's to
 # say, or a shell command's environment's (`harness.py`), never this launcher's.
 #
+# uv is the one program Leaf can't start without. A harness keeps the PATH it
+# started with, so this also looks where uv's installer, which the refusal names,
+# puts uv: retrying after installing it then works without restarting the harness.
+# Every hook of a harness fails without uv, and Codex shows each failure as "hook
+# exited with code 1" and never why. So a hook says why once, as the session starts,
+# in the field Codex shows its user (`systemMessage`), and otherwise says nothing.
+# Claude Code's pages follower fails instead, which its hooks module shows above the
+# prompt until a follower starts.
+#
+# Leaf's first run downloads some 60 MB, and a Python too where the host's is too old,
+# which takes longer than a hook's 20 s on a line slower than about 25 Mbit/s. A hook
+# with nothing to do until its session holds a page (`--if-claimed`) holds the user's
+# turn while it runs, so it exits at once until a Leaf has run for this user and made
+# the state home, which keeps every claim. The launches nothing waits on (the pages
+# follower, Codex's MCP server) and the agent's own commands make that first run.
+#
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
 # (`bridge.py`). `-I` keeps the agent's directory off the module path.
@@ -64,4 +80,24 @@ fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
-exec uv run -q --no-dev --project "$root" python -P -m leaf "$@"
+case "$*" in
+"hook --harness "*" --if-claimed")
+    [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0
+    ;;
+esac
+uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
+if [ -z "$uv" ]; then
+    why="Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    case "$*" in
+    "hook "*" --pages") ;;
+    "hook "*)
+        case "$(cat)" in
+        *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;
+        esac
+        exit 0
+        ;;
+    esac
+    echo "$why" >&2
+    exit 127
+fi
+exec "$uv" run -q --no-dev --project "$root" python -P -m leaf "$@"

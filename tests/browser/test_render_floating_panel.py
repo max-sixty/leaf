@@ -5780,11 +5780,12 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
     """The menu's search finds a version by its name or its note, says which it is, and
     a press of it shows that version, as its row in Versions does."""
-    url = serve(LONG_PAGE)
+    url = live_url(serve(LONG_PAGE))
+    page = floating(browser, url)
     stamp_page(
         serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Reworded."), "tightened"
     )
-    page = floating(browser, url)
+    wait_for_revision(page, 2)
     expect(page.locator("#p0")).to_contain_text("Reworded.")
     menu = panel_menu(page)
     search = page.get_by_role("combobox", name="Search menu")

@@ -253,7 +253,7 @@ test("createStateAtom's atom notifies no one of an unchanged write", (t) => {
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
-test("a reading derived from a state atom reads a write made earlier in the same batch", (t) => {
+test("a reading that gets a state atom reads a write made earlier in the same batch", (t) => {
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
 

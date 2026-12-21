@@ -6,11 +6,12 @@
    code that writes it reads it with `peek`. A write commits inside `Atom.batch`, and an
    unchanged write (`equals`, default `Object.is`) notifies no one.
    The exposed `atom` is the written atom itself, typed `Atom.Atom` so that the type
-   checker refuses any write but the handle's `set`. A reading derived from it through
-   `get` reads a write at once, even inside the batch the write joined. A combinator
-   that copies an atom, such as `Atom.keepAlive` or `Atom.withEquality`, copies its
-   state too: the copy is a second node that `set` never writes, so derive a reading
-   with `Atom.make` instead. Custom `equals` predicates must be reflexive
+   checker refuses any write but the handle's `set`. A reading that reads it through
+   `get` reads a write at once, even inside the batch the write joined. A reading of
+   that reading can still hold the old value until the outermost batch commits. A
+   combinator that copies an atom, such as `Atom.keepAlive` or `Atom.withEquality`,
+   copies its state too: the copy is a second node that `set` never writes, so derive a
+   reading with `Atom.make` instead. Custom `equals` predicates must be reflexive
    (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
 import { Atom,                   } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";

@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import resource
 import shutil
 import socket
 import stat
@@ -3557,10 +3558,10 @@ def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
     assert raw.splitlines() == raw.rstrip("\n").split("\n")
 
 
-def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
-    """A crash tears an append mid-line. The next append restores the line
-    discipline rather than gluing onto the fragment, the fragment's event is
-    gone (its sender saw the failure), and the seqs around it hold."""
+def test_a_torn_tail_is_taken_back_and_the_log_keeps_reading(page_dir):
+    """A crash tears an append mid-line. The next append takes the fragment back
+    rather than gluing onto it, so its event is gone (its sender saw the failure)
+    and the log holds only whole events."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
     )
@@ -3571,7 +3572,7 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
     )
     events = event_model.read_events(page_dir)
     assert [e["text"] for e in events] == ["before", "after"]
-    assert [e["seq"] for e in events] == [1, 3]  # the torn line keeps its number
+    assert [e["seq"] for e in events] == [1, 2]
     # A tear lands mid-character as easily as mid-line — ensure_ascii=False
     # writes multi-byte UTF-8 — and a strict whole-file decode would raise
     # before any line-level tolerance could reach it.
@@ -3585,6 +3586,40 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
         "after",
         "again",
     ]
+
+
+def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
+    """A full disk takes part of an append and refuses the rest. The page still opens
+    while the disk is full, and the same words sent again once there is room land
+    once. A limit on the file's size stands for the disk: it cuts a write short the
+    same way."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
+    )
+    log = page_dir / "events.jsonl"
+    sent = {"kind": "comment", "author": "user", "text": "words " * 40}
+
+    def send():
+        with transaction_model.PageTransaction(page_dir) as page:
+            page._append_record(dict(sent))
+
+    def texts():
+        with transaction_model.PageTransaction(page_dir) as page:
+            return [event["text"] for event in page.events]
+
+    unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(
+        resource.RLIMIT_FSIZE, (log.stat().st_size + 50, unlimited[1])
+    )
+    try:
+        with pytest.raises(OSError):
+            send()
+        assert not log.read_bytes().endswith(b"\n")  # the disk took part of it
+        assert texts() == ["before"]
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
+    send()
+    assert texts() == ["before", sent["text"]]
 
 
 def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):
@@ -3613,16 +3648,16 @@ def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
     page_dir, monkeypatch
 ):
     """A writer can fail after durable bytes land; the transaction must read them."""
-    real_fsync = event_model.os.fsync
+    real_flush = event_model.flush_to_disk
 
     def sync_then_fail(fd):
-        real_fsync(fd)
+        real_flush(fd)
         raise OSError("failed after syncing")
 
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.events == []
         with monkeypatch.context() as patch:
-            patch.setattr(event_model.os, "fsync", sync_then_fail)
+            patch.setattr(event_model, "flush_to_disk", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
                 page._append_record(
                     {"kind": "comment", "author": "user", "text": "landed"}

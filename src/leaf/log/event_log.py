@@ -5,6 +5,7 @@ append and is stripped from application readings, returned records and attempt
 comparisons.
 """
 
+import fcntl
 import json
 import os
 import secrets
@@ -124,22 +125,47 @@ def new_event_id(events: list[dict]) -> str:
             return candidate
 
 
-def end_last_line(f) -> None:
-    """End the log's last line, under its exclusive lease, before an append and
-    before a transaction reads the log (`transaction.PageTransaction`).
+def mend_last_line(f) -> None:
+    """Leave the log ending in a whole line, under its exclusive lease, before an
+    append and before a transaction reads the log (`transaction.PageTransaction`).
 
-    A crash can tear an append mid-line: SIGKILL under a buffered flush, a full
-    disk. The line discipline is the writer's, so the lease holder restores it.
-    Without this, the next event glues onto the torn fragment and one lost event
-    becomes an unreadable line mid-file. And a reader takes only whole lines
-    (`_Tail`), so a record the tear left complete but for its newline would stay
-    unread, and a retry of its attempt would be appended again."""
-    f.seek(0, os.SEEK_END)
-    if f.tell():
-        f.seek(-1, os.SEEK_END)
-        if f.read(1) != b"\n":
-            f.write(b"\n")
-            f.flush()
+    A crash or a full disk can tear an append mid-line, and the next event would
+    glue onto the fragment. The fragment is taken back: its sender was never told it
+    landed, and no reader took it, since each takes only whole lines (`_Tail`).
+    Taking it back needs no room, so a page still opens on the full disk that tore
+    its log. A record the tear left complete but for its newline gets the newline,
+    since a retry of its attempt has to find it."""
+    if not f.seek(0, os.SEEK_END):
+        return
+    f.seek(-1, os.SEEK_END)
+    if f.read(1) == b"\n":
+        return
+    f.seek(0)
+    log = f.read()
+    tail = log[log.rfind(b"\n") + 1 :]
+    try:
+        json.loads(tail)
+    except ValueError:
+        f.truncate(len(log) - len(tail))
+    else:
+        f.write(b"\n")
+        f.flush()
+
+
+def flush_to_disk(descriptor: int) -> None:
+    """Return once the file's writes would survive the machine losing power.
+
+    macOS's `fsync` returns with them in the drive's own cache, which power loss
+    empties (fsync(2)); `F_FULLFSYNC` empties that cache onto the disk first, with
+    whatever else was synced into it before. A filesystem that has no such flush, as
+    some network and external volumes don't, gets what `fsync` gives."""
+    if hasattr(fcntl, "F_FULLFSYNC"):
+        try:
+            fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
+            return
+        except OSError:
+            pass
+    os.fsync(descriptor)
 
 
 def append_event_unlocked(
@@ -156,16 +182,16 @@ def append_event_unlocked(
     else:
         event["id"] = new_event_id(events)
     event.setdefault("ts", now_iso())
-    end_last_line(f)
+    mend_last_line(f)
     f.seek(0)
     seq = f.read().count(b"\n") + 1
     stored = event if context is None else {**event, "context": context}
     f.write((jsonl_line(stored) + "\n").encode())
-    # To the platter before the caller is told it landed: an event is a
-    # decision, the sender's 200 (or a CLI exit 0) is the claim it is kept,
-    # and events are rare enough that a flush per append costs nothing.
+    # On the disk before the caller is told it landed: an event is a decision, the
+    # sender's 200 (or a CLI exit 0) is the claim it is kept, and events are rare
+    # enough to pay a flush each.
     f.flush()
-    os.fsync(f.fileno())
+    flush_to_disk(f.fileno())
     # The record as every reader reads it back: seq is its line number, which the
     # stored line does not carry.
     return {**event, "seq": seq}
@@ -251,12 +277,11 @@ def _stored_events(data: bytes, before: int = 0) -> list[dict]:
             event = json.loads(line.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             # The final line is a concurrent append mid-flush, complete on the
-            # next read. An earlier one is the tear a crash left, standing alone
-            # because append_event_unlocked repairs the discipline before
-            # writing: that event's sender already saw its send fail, the seqs
-            # around it hold,
-            # and there is nothing anyone could do with a fragment — so it is
-            # skipped, not raised over, and the page keeps reading.
+            # next read, or the tear a crash left, which the next transaction takes
+            # back (`mend_last_line`). Leaf leaves no earlier one, but a file synced
+            # or edited from outside can hold one, and nobody could do anything with
+            # a fragment, so it is skipped, not raised over, and the page keeps
+            # reading.
             continue
         event["seq"] = before + i + 1
         events.append(event)

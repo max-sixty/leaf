@@ -153,9 +153,12 @@ why it arises, what you'd do and why; its options follow. An option's title says
 choosing it does (“Keep handwritten types”, not “Not now”). Put inside each option what
 shows its result, such as its own drawing, capture, diff or wording, and what it costs,
 so the user compares and picks in one place rather than matching cards to a section above.
-What every option shares goes above them, once. Place a question beside the finding it
-depends on, ask independent ones separately, leave out one that only some answer to
-another would raise, and keep the main decision on the first screen or one link from it.
+What every option shares goes above them, once.
+
+Place a question beside the finding it depends on, ask independent ones separately, and
+leave out one that only some answer to another would raise. Keep the main decision in view:
+on a page that fills the window, in the `<footer>` of the workspace or of a pane, not behind
+a tab; on a long one, a link away from the first screen.
 
 Anything else you need from them, such as running a command, goes on the same list as a
 question of its own (`references/conversation-loop.md`, "The On lists").

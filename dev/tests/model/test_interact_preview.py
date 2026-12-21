@@ -115,7 +115,6 @@ def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatc
     monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
     pinned = tmp_path / "cache" / "base-revision"
     (pinned / "examples" / "media").mkdir(parents=True)
-    (pinned / ".complete").touch()
     catalog_preview = pinned / "examples" / "example-comparison.jpg"
     catalog_preview.write_bytes(b"the base's preview")
     checkout = tmp_path / "base"
@@ -263,7 +262,7 @@ def test_a_preview_subscribes_to_a_root_over_every_input_it_follows():
         )
     ] == []
     assert [root for root in watched.roots if ".tmp" in root.parts] == []
-    # The example images are a pinned copy under `.tmp`, so their pin stands in.
+    # The example images are a pinned copy, so their pin stands in.
     assert str(ROOT / ".config" / "leaf-assets.json") in watched.paths
     assert ROOT not in watched.roots  # A single assets pin does not watch its checkout.
 

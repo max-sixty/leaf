@@ -5,7 +5,7 @@
  * description of it as props; each press in the view runs the Command that does it
  * (presses.js), those that act on the panel's parts provided from them (`commands`);
  * the panel's work on its box runs as the box's
- * Mount (`PanelHost`) and around each draw of the root (`PanelFlush`); and the page's
+ * Mount (`PanelHost`), around each draw of the root among it (`bind`); and the page's
  * search is select mode's (annotations/composing/select-mode.js), whose state the view
  * reads and whose words it finds, so the panel takes no part in it. It
  * presents what other owners hold, so it reads their readings and calls their commands:
@@ -221,14 +221,14 @@
  * it. A landing on what the draw puts up runs `HtmlCommand.focus`; one on what may
  * already stand looks its node up after the draw commits, in a Command. What waits on
  * a draw for another reason waits on the mount of what the draw puts up: a view's
- * arrival (`viewArrival`), and a landing the user's request for a thread asks
- * (`focusThread`) after it, on the view's (`Opening.shown`); Resume writing's arrival
- * on the page's box (field.js, `mountPageBox`). What needs no draw waits on
- * none.
+ * arrival (panel-nav.js, `viewArrival`), and a landing the user's request for a thread
+ * asks after it; Resume writing's arrival on the page's box (field.js, `pageBox`). What
+ * needs no draw waits on none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
  * panel/box-motion.ts) animate panel fold/unfold, More room, view switches,
- * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
+ * list refits, and bare page comments smoothly together on `--lf-motion-ease`, as the
+ * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { followPagePlace, keepPlaceFrom } from "./page-place.js";
@@ -241,16 +241,18 @@ import {
   underPanel,
 
 } from "./panel-nodes.js";
-import { agentLayout, createOnLists } from "./on-lists.js";
+import { createOnLists } from "./on-lists.js";
 import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
   Atom,
+  AtomRegistry,
   Component,
   Effect,
   Html,
   Layer,
   Mount,
+  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -262,11 +264,7 @@ import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
-import {
-  flushSubscription,
-  mergeSourceAttrs,
-  withSource,
-} from "../readings/authored-tree.js";
+import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { LeafIconFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
@@ -301,7 +299,6 @@ import {
   goBack,
   listPlace,
   openPanel,
-  playHeight,
   putPanelAway,
   setPanelRest,
   turnList,
@@ -327,7 +324,6 @@ import {
 import {
   standBox,
   boxFlippedAtom,
-  boxMotion,
   boxPointerAtom,
   heldHeight,
   longDraftAtom,
@@ -367,7 +363,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import { chosenGrouping,                       } from "./on-list-walk.js";
+import { agentLayout, chosenGrouping,                       } from "./on-list-walk.js";
 
 
 
@@ -490,9 +486,6 @@ function panelCore({
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
-    mountView: thread.mountView,
-    mountReplyOutlet: thread.mountReplyOutlet,
-    mountPageBox: field.mountPageBox,
     partCommands: partCommands(messageCommands),
   };
   // The panel's props, which the document's root draws from its first draw
@@ -582,11 +575,6 @@ function panelCore({
       callbacks: panelCallbacks,
     }         ;
   }
-  let committedOpening = "";
-  // Where the user stood as a draw of the panel began, and whether it draws new props
-  // (`before`).
-  let keeping                               = null;
-  let drawingProps = false;
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
 
   const openCount = (get           = readAtom) =>
@@ -689,13 +677,6 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  function afterCommit() {
-    committedOpening = panelNow().opening;
-    field.replyGone();
-    boxMotion()?.drawn();
-    playHeight();
-    onLists.fitOpened();
-  }
   // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.
   function peekProps(folded         , get           = readAtom) {
@@ -705,20 +686,9 @@ function panelCore({
     const words = noticeWords(notice);
     return { kind: "notice"         , words: Array.isArray(words) ? words : [words] };
   }
-  // Keep keyboard focus on the Leaf icon when it remounts into another seat or the corner tile
-  // (including after `display: none` blurs the outgoing seat before `whenChanges` runs).
-  let focusedLeaf                     = null;
-  const leafHandlers = {
-    onPointerDown: keepPlaceFrom,
-    onAttached: (button             , seated         ) => {
-      if (seated) standsFor(button, () => panelNodes()?.host ?? null);
-      if (focusedLeaf && focusedLeaf !== button) {
-        focusedLeaf = button;
-        focusDestination(button, "return");
-      }
-    },
-  };
-  const followLocation = () =>
+  // Where the user goes, while the box stands (`bind`), and where they stood on the Leaf
+  // icon (`focusedLeaf`).
+  const followLocation = (focusedLeaf                            ) =>
     onCurrentLocation((node) => {
       // Entering the editable page comment field while a non-thread view stands open
       // closes that view so bare `Comment…` stands alone over the page (matching `g C`).
@@ -728,9 +698,9 @@ function panelCore({
       }
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
-      if (node && node === leaf) focusedLeaf = leaf;
-      else if (node || (focusedLeaf && focusedLeaf.isConnected && drawn(focusedLeaf)))
-        focusedLeaf = null;
+      const on = focusedLeaf.at;
+      if (node && node === leaf) focusedLeaf.at = leaf;
+      else if (node || (on && on.isConnected && drawn(on))) focusedLeaf.at = null;
       // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
       // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
       // any carried open state so it does not pop back open when the seat returns, while
@@ -770,8 +740,9 @@ function panelCore({
   // shell the view draws in the box (`nodes`), hears presses and the pointer on it,
   // moves the box (box-motion.js), registers the panel as the page's primary
   // thread presentation, declares the panel's keys, and follows where the user is, the
-  // panel's state and the moments the Leaf icon answers.
-  function bind(host             )             {
+  // panel's state and the moments the Leaf icon answers. Around each draw of the
+  // document's root it holds where the user is in the panel (`before`, `after`).
+  function bind(host             , read          ) {
     const shell =                                      (selector        ) => {
       const node = host.querySelector   (selector);
       if (!node) throw new Error(`Floating panel template is missing ${selector}`);
@@ -820,23 +791,73 @@ function panelCore({
     const listening = new AbortController();
     const capture = { capture: true, signal: listening.signal };
     document.addEventListener("mousedown", pressRun, capture);
-    setLeafHandlers(leafHandlers);
+    // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
+    // corner tile (including after `display: none` blurs the outgoing seat before
+    // `whenChanges` runs).
+    const focusedLeaf                             = { at: null };
+    setLeafHandlers({
+      onPointerDown: keepPlaceFrom,
+      onAttached: (button             , seated         ) => {
+        if (seated) standsFor(button, () => panelNodes()?.host ?? null);
+        if (focusedLeaf.at && focusedLeaf.at !== button) {
+          focusedLeaf.at = button;
+          focusDestination(button, "return");
+        }
+      },
+    });
+    const box = standBox(at, read);
+    const fitOpened = onLists.fitter();
     const stops = [
       field.bind(at),
-      standBox(at),
+      box.release,
       thread.bind(at),
       onLists.bind(),
-      followLocation(),
+      followLocation(focusedLeaf),
       followPagePlace(host),
       putAwayFrom(host),
       keys.giveWayAt(),
       followGestures(host),
       unstand,
     ];
-    return () => {
-      for (const stop of stops) stop();
-      listening.abort();
-      setLeafHandlers(null);
+    // Where the user stood in the panel as a draw began, held across it, whether it drew
+    // a new reading of the panel (`fresh`), whether it left a thread's reply for no view
+    // (field.js, `leavesReply`), and the opening the last such draw left.
+    let keeping                               = null;
+    let drawing = { fresh: false, leavesReply: false };
+    let drawnOpening = panelNow().opening;
+    return {
+      // Before a draw of the root writes anything, told whether it draws a new reading:
+      // where the user is in the panel, held across it, and where the box stands.
+      before(fresh         ) {
+        drawing = { fresh, leavesReply: field.leavesReply() };
+        keeping = holdFocus(host, { key: "data-lf-key" });
+        box.before();
+      },
+      // Once a draw has written: where the draw took the user's node away, they land on
+      // the node its key (`data-lf-key`) marks now, else on the view the same opening
+      // still shows, else, where they left a thread's reply for no view, on the Leaf icon
+      // (dom/focus-holds.js, `holdFocus`), unless a control a widget in a message
+      // contributes dropped them and its contribution places them
+      // (features/contribution-controls.js, `contributionTakesUserFrom`); then the box
+      // moves and judges the press in the view the draw shows (box-motion.js), and a card
+      // On opened in a draw of a new reading fits (on-lists.js, `fitter`).
+      after() {
+        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
+        keeping = null;
+        const { fresh, leavesReply } = drawing;
+        void keep?.(
+          () => (panelNow().opening === drawnOpening ? shownView() : null),
+          () => (leavesReply ? drawnPanelLeaf() : null),
+        );
+        if (fresh) drawnOpening = panelNow().opening;
+        box.after(fresh);
+        if (fresh) fitOpened();
+      },
+      release() {
+        for (const stop of stops) stop();
+        listening.abort();
+        setLeafHandlers(null);
+      },
     };
   }
   return {
@@ -845,34 +866,6 @@ function panelCore({
     drawing: {
       read: (get          ) => panelProps(get),
       bind,
-      // Before a draw of the root writes anything, told whether it draws a new reading,
-      // where the user is in the panel, held across it: where a draw takes their node
-      // away, they land on the node its key (`data-lf-key`) marks now, else on the view
-      // the same opening still shows, else, where they left a thread's reply for no view,
-      // on the Leaf icon (dom/focus-holds.js, `holdFocus`), unless a control a widget in
-      // a message contributes dropped them and its contribution places them
-      // (features/contribution-controls.js, `contributionTakesUserFrom`); once a draw of
-      // a new reading has written, the panel's own work after it (`afterCommit`); and
-      // once any draw has, the judge of the press in the view the draw shows
-      // (box-motion.js, `judgePress`).
-      before: (fresh         ) => {
-        drawingProps = fresh;
-        const host = panelNodes()?.host;
-        keeping = host ? holdFocus(host, { key: "data-lf-key" }) : null;
-      },
-      after: () => {
-        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
-        keeping = null;
-        void keep?.(
-          () => (panelNow().opening === committedOpening ? shownView() : null),
-          () => (field.leftReply() ? drawnPanelLeaf() : null),
-        );
-        if (drawingProps) {
-          drawingProps = false;
-          afterCommit();
-        }
-        boxMotion()?.judgePress();
-      },
       // What the view's presses run of what the panel's parts were made with
       // (presses.js).
       commands: Layer.mergeAll(
@@ -1020,23 +1013,30 @@ export function createPanel(options              ) {
     Atom.make((get) => drawing.read(get)),
     { name: "FloatingPanel.reading" },
   );
-  // The panel's work around each draw of the root (`panelCore`, `before`, `after`).
-  const PanelFlush = flushSubscription(
-    "FloatingPanel.flush",
-    () => ({ before: drawing.before, after: drawing.after }),
-    reading.atom,
-  );
   // The panel's work on its box, from the host the box draws, for as long as the box
-  // stands (`panelCore`, `bind`).
+  // stands, and around each draw of the root while it does (`panelCore`, `bind`), told
+  // whether the draw draws a new reading of the panel, as Effect UI's FLIP form runs
+  // (`Renderer.onFlush`).
   const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
     Effect.gen(function* () {
       const drawn = box.firstElementChild;
       if (!(drawn instanceof HTMLElement))
         throw new Error("The floating panel's box drew no host");
-      yield* Effect.acquireRelease(
-        Effect.sync(() => drawing.bind(drawn)),
-        (release) => Effect.sync(release),
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const read           = (atom) => registry.get(atom);
+      const work = yield* Effect.acquireRelease(
+        Effect.sync(() => drawing.bind(drawn, read)),
+        ({ release }) => Effect.sync(release),
       );
+      let drawnReading = registry.get(reading.atom);
+      yield* Renderer.onFlush({
+        before: () => {
+          const now = registry.get(reading.atom);
+          work.before(now !== drawnReading);
+          drawnReading = now;
+        },
+        after: work.after,
+      });
       return Component.noop;
     }),
   );
@@ -1065,7 +1065,6 @@ export function createPanel(options              ) {
     model: Schema.Null,
     message: Schema.Never,
   }).make({
-    subscriptions: () => (offlineInteractive ? [] : [PanelFlush]),
     init: () => null,
     update: {},
     view: (h) => {

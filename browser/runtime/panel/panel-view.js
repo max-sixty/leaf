@@ -65,7 +65,7 @@ import {
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered,                      } from "../features/version-picker.js";
 import { asSearchField } from "../dom/control-labels.js";
-import { moveScrollerBy } from "../dom/scrolling.js";
+import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
@@ -85,7 +85,7 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
+import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -118,6 +118,9 @@ import {
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
+import { standView } from "./panel-nodes.js";
+import { declareView } from "./thread.js";
+import { StandPageBox } from "./field.js";
 import { PANEL_EVENTS, PanelAct, PanelActs, TabId } from "./panel-events.js";
 import {
   Arrange,
@@ -209,17 +212,6 @@ const LeafSaysProps = Schema.Struct({
 
 
 
-
-
-
-
-
-
-
-
-const MountViewSchema = strictRef                                   (
-  (value)                                             => typeof value === "function",
-);
 
 
 
@@ -461,7 +453,6 @@ const EditorsRef = Html.ref("FloatingPanel.editors", "div");
 const fieldBox = (
   h   ,
   { thread, threadId, says, hintLead, reopens, saves }           ,
-  callbacks                       ,
 ) => {
   const shared = { ...says, cornerAtRest: false, ring: "surface" }         ;
   const PressedRest = () =>
@@ -474,7 +465,7 @@ const fieldBox = (
     ? h.div
         .key("page")
         .class("lf-fp-box")
-        .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
+        .onMount(StandPageBox())
         .children(
           CommentField(h, {
             key: PAGE_DRAFT,
@@ -505,7 +496,7 @@ const fieldBox = (
         .class("lf-fp-reply-outlet")
         .attr("data-lf-thread", threadId ?? undefined)
         .attr("data-lf-thread-view", threadId === null ? undefined : "")
-        .onMount(PresentView({ mountView: callbacks?.mountReplyOutlet ?? null }))
+        .onMount(DeclareThreadParts())
         .children(
           threadId !== null
             ? ReplyBox(h, {
@@ -717,32 +708,44 @@ const panelPressed =
     return undefined;
   };
 
-// Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
-// `opening.drawn`) to the view element's mount lifetime.
+// The open view standing, from its mount until it goes: it stands for the opening it
+// shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
+// the draw that puts it up (`beforeCommit`), and declares the open thread's parts as its
+// own (thread.js, `declareView`). A thread's view stands on its foot, beside the field,
+// and keeps what stands there as the room the box gives it changes, read back or not
+// (dom/scrolling.js, `keepFoot`). Where the box reaches the window's top, a line the
+// field gains takes its room from the view rather than carrying the view up, so the view
+// gives way at its top and its words move up with the field, as they do while the box
+// has room. The user asked for this over the view keeping its scroll and giving way at
+// its foot, which lets a long reply cover the agent's last line.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
-  {
-    args: {
-      mountView: Schema.NullOr(MountViewSchema),
-    },
-    beforeCommit: true,
-  },
-  (
-    view             ,
-    args
-
-     ,
-  ) => {
-    const unmount = args.mountView?.(view) ?? null;
-    return Effect.never.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          unmount?.();
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
+  { args: { opening: Schema.String, route: Schema.String }, beforeCommit: true },
+  (view             , { opening, route }                                    ) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const unstand = standView(opening, route);
+        declareView(view);
+        const unkeep = route === "thread" ? keepFoot(view) : null;
+        return () => {
+          unkeep?.();
+          unstand();
+        };
+      }),
+      () => Effect.never,
+      (release) => Effect.sync(release),
+    ).pipe(Effect.as(Component.noop)),
+);
+// The field's outlet for the open thread's reply declares the thread's parts as its own
+// (thread.js, `declareView`).
+const DeclareThreadParts = Mount.make(
+  "FloatingPanel.replyParts",
+  { beforeCommit: true },
+  (outlet             ) =>
+    Effect.sync(() => {
+      declareView(outlet);
+      return Component.noop;
+    }),
 );
 
 // Owns the floating panel's roving `tabindex`, its one writer across commits and focus
@@ -1103,11 +1106,7 @@ const stageView = (
     .attr("data-lf-route", stage.route)
     .attrs(standsForThread(thread) ?? {})
     .attr("data-lf-rises", stage.route === "thread" ? "" : undefined)
-    .onMount(
-      PresentView({
-        mountView: callbacks?.mountView ?? null,
-      }),
-    );
+    .onMount(PresentView({ opening: stage.openingKey, route: stage.route }));
   if (body.kind === "errors") return base.children(errorsListView(h, body.props));
   if (body.kind === "versions") return base.children(versionsListView(h, body.props));
   if (body.kind === "menu")
@@ -2154,7 +2153,7 @@ export const FloatingPanelView = (
         // A thread's reply is a box in the thread, so it stands in the question the thread
         // asks and leaves for the thread by its own Escape.
         .attr(KEY_SCOPE, props.thread?.question ?? undefined)
-        .children(boxes ? fieldBox(h, boxes, props.callbacks) : null);
+        .children(boxes ? fieldBox(h, boxes) : null);
       // When flipped below a seat in a top header, place the comment row and list controls
       // first in both DOM and paint order so they stay pinned to the fixed top edge and
       // Tab order matches top-to-bottom reading; thread views keep the reply under messages.

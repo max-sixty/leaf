@@ -150,34 +150,26 @@ const IDLE_NOTICE: NoticeReading = Object.freeze({
 });
 const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
 
-const steppingState = Atom.make(false);
-const noticeState = Atom.make<NoticeReading>(IDLE_NOTICE);
-const gestureState = Atom.make<GestureBeat>(INITIAL_GESTURE);
-const announcementState = Atom.make<Announcement | null>(null);
-
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; what it is `about` (the header); whether it is
 // news, which answers no gesture of the user's; and whether it is past its time, held
 // until the user's next input (`showNotice`). Errors are no notices: they go through errors.js, which
-// keeps them until they are dealt with.
-export const answeringStepAtom: Atom.Atom<boolean> = Atom.make((get) =>
-  get(steppingState),
-);
-export const noticeReadingAtom: Atom.Atom<NoticeReading> = Atom.make((get) =>
-  get(noticeState),
-);
+// keeps them until they are dealt with. Each reading below is the atom the service sets,
+// typed read-only, so a reader takes the service's own reading and nothing else writes it.
+const stepping = Atom.make(false);
+const noticed = Atom.make<NoticeReading>(IDLE_NOTICE);
+const gestured = Atom.make<GestureBeat>(INITIAL_GESTURE);
+const announced = Atom.make<Announcement | null>(null);
+export const answeringStepAtom: Atom.Atom<boolean> = stepping;
+export const noticeReadingAtom: Atom.Atom<NoticeReading> = noticed;
 // The latest moment the Leaf icon answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
-export const gestureAtom: Atom.Atom<GestureBeat> = Atom.make((get) =>
-  get(gestureState),
-);
+export const gestureAtom: Atom.Atom<GestureBeat> = gestured;
 /** The latest words said for a listener, numbered among the announcements (`said`),
  *  which the live region draws (`LiveRegion`). */
 export type Announcement = Readonly<{ said: number; words: string }>;
-export const announcementAtom: Atom.Atom<Announcement | null> = Atom.make((get) =>
-  get(announcementState),
-);
+export const announcementAtom: Atom.Atom<Announcement | null> = announced;
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
 // quotes the agent's or the user's words too is given as parts, each said by whoever
@@ -226,17 +218,17 @@ export class Notifications extends Context.Service<
         const yields = Atom.make((get) => yieldsTo(get));
         const readInRegistry: AtomRead = (atom) => registry.get(atom);
         const mounted = [
-          registry.mount(gestureAtom),
-          registry.mount(noticeReadingAtom),
-          registry.mount(answeringStepAtom),
-          registry.mount(announcementAtom),
+          registry.mount(stepping),
+          registry.mount(noticed),
+          registry.mount(gestured),
+          registry.mount(announced),
         ];
         const setAtom = <T>(writable: Atom.Writable<T>, next: T) =>
           Atom.batch(() => registry.set(writable, next));
         // The reading changes in the gesture's task. Its seat paints visible news immediately
         // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
         const presentNotice = (reading: NoticeReading) =>
-          setAtom(noticeState, Object.freeze(reading));
+          setAtom(noticed, Object.freeze(reading));
 
         const runSeatTimer = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
           Effect.map(unhandledRunner),
@@ -253,8 +245,8 @@ export class Notifications extends Context.Service<
         let waiting: Notice | null = null;
 
         function gestureInLayer(moment: Moment) {
-          const beat = registry.get(gestureState).beat + 1;
-          setAtom(gestureState, Object.freeze({ moment, beat }));
+          const beat = registry.get(gestured).beat + 1;
+          setAtom(gestured, Object.freeze({ moment, beat }));
         }
 
         function leaveSeat(keepsNews: boolean) {
@@ -265,7 +257,7 @@ export class Notifications extends Context.Service<
             previous.stopWatching?.();
             if (keepsNews) waiting ??= previous.news;
           } else if (previous.kind === "step") {
-            setAtom(steppingState, false);
+            setAtom(stepping, false);
           }
         }
 
@@ -279,10 +271,10 @@ export class Notifications extends Context.Service<
             Effect.sleep(30).pipe(
               Effect.andThen(
                 Effect.sync(() => {
-                  const said = (registry.get(announcementState)?.said ?? 0) + 1;
+                  const said = (registry.get(announced)?.said ?? 0) + 1;
                   const words = typeof msg === "function" ? msg(readInRegistry) : msg;
                   setAtom(
-                    announcementState,
+                    announced,
                     Object.freeze({ said, words: wordsText(words).trim() }),
                   );
                 }),
@@ -378,7 +370,7 @@ export class Notifications extends Context.Service<
               ),
             ),
           );
-          setAtom(steppingState, true);
+          setAtom(stepping, true);
         }
 
         const unyield = registry.subscribe(yields, (active) => {
@@ -398,7 +390,7 @@ export class Notifications extends Context.Service<
           announceInLayer(detail);
         addEventListener(ANNOUNCE, onAnnounce);
         const stopUserInput = onUserInput((event) => {
-          if (!registry.get(noticeState).held) return;
+          if (!registry.get(noticed).held) return;
           const path = event.composedPath();
           if (
             path.some(
@@ -417,8 +409,8 @@ export class Notifications extends Context.Service<
             leaveSeat(false);
             waiting = null;
             presentNotice(IDLE_NOTICE);
-            setAtom(gestureState, INITIAL_GESTURE);
-            setAtom(announcementState, null);
+            setAtom(gestured, INITIAL_GESTURE);
+            setAtom(announced, null);
             for (const unlisten of mounted) unlisten();
           }),
         );
@@ -427,7 +419,12 @@ export class Notifications extends Context.Service<
     );
 }
 
-const Said = UiAtom.share(announcementAtom, { name: "Notifications.said" });
+// Shared read-only: a share of the writable atom itself would give views a `.set`
+// Command for it (UiAtom.ts, `share`).
+const Said = UiAtom.share(
+  Atom.make((get) => get(announcementAtom)),
+  { name: "Notifications.said" },
+);
 /** The page's live region, which the chrome draws (document-root.js): the latest
  *  announcement, in a node of its own for each, so a screen reader hears words said
  *  again as a fresh arrival. */

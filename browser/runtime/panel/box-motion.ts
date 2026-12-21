@@ -3,38 +3,49 @@
 
    - Container transitions (synchronized WAAPI `width`/`left` on the host,
      `createHeightTransition` on the card, and temporary flex stretch while
-     expanding): smoothly animates panel fold/unfold, More room, view switches,
-     list refits, and sends while leaving `height: auto` at rest so typing lands
-     in one frame.
+     expanding): the box moves as the panel's state changes what it stands at, read
+     around each draw of the document's root as Effect UI's FLIP form reads it
+     (`Renderer.onFlush`): before the draw writes, where the state about to draw folds or
+     unfolds the box, widens it, opens another view, changes what the open list shows by
+     the user's choice or grows the height the view holds (`shape`), the box reads where
+     it stands; after the draw commits it plays from there to where it stands now. A view
+     arriving in another's place plays once it stands (panel-state.js, `viewStands`),
+     fading in as the box moves to it, but for the one a send shows (`sendShows`), whose
+     turn arrives by itself. At rest the box stands at `height: auto`, so typing lands in
+     one frame, and an input cancels any motion under way.
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
-   - View-height holds (`holdThread`, `holdRoom`, `refit`, a click in the view and
-     rewrite-focus holds): keeps controls under the pointer and holds standing lists'
-     heights while news arrives. The view draws the height it holds (`heldHeight`;
-     panel.js, `room`), before the next frame. Each hold of a thread's view takes the height the
+   - View-height holds (`held`): keeps controls under the pointer and holds standing
+     lists' heights while news arrives, for the opening and what its list shows that it
+     was taken for (`fit`), so a list the user turns, filters, searches or unfolds fits
+     what it then shows. The view draws the height it holds (`heldHeight`; panel.js,
+     `room`), before the next frame. Each hold of a thread's view takes the height the
      view stood at before the change it guards; a head-line control that grows the view
      holds it in its own command before the draw it causes (thread.js, `showNews`,
-     `resolving`), so a landing after that draw scrolls the view at the height it holds.
+     `resolving`, through `holdThreadView`), so a landing after that draw scrolls the
+     view at the height it holds. A click in the view is judged once the draw it causes
+     commits (`judgePress`), and the caret entering a rewrite holds the view too.
    - Readings: the pointer near the fold mark's corner, a long draft, and an anchored
      panel flipped below its seat.
 
-   The panel makes it as its box mounts and ends it as the box goes (panel.js,
-   `bind`): every listener, observer and declaration it makes goes with it (`release`). */
+   The panel stands it as its box mounts and ends it as the box goes (panel.js,
+   `bind`): every listener, observer and declaration it makes goes with it (`release`).
+   What the rest of the panel asks of the box is state the box reads, set through the
+   acts below. */
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
+import { agentLayout, chosenGrouping } from "./on-list-walk.js";
 import {
   listArrived,
   panelAtom,
   panelExpanded,
   panelNow,
-  panelOpening,
   panelRow,
   panelTop,
+  viewStands,
 } from "./panel-state.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { afterSettling } from "../base/rendering.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
@@ -58,7 +69,7 @@ import { holdPlaceOf } from "../readings/user-place.js";
 // much as the hold takes: `offsetHeight`'s whole pixel by up to half of one, a device
 // pixel on a screen of two to the CSS pixel, and a bounding rect's height by the page's
 // `zoom`.
-export const heightOf = (view: Element | null): number | null =>
+const heightOf = (view: Element | null): number | null =>
   view instanceof HTMLElement ? elementBorderFrame(view).height : null;
 
 export const contentTop = (node: Element, view: HTMLElement): number =>
@@ -87,59 +98,126 @@ export const boxPointerAtom = pointerAt.atom;
 export const boxPointedAtom = Atom.make((get) => get(pointerAt.atom) !== "out");
 const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
-// The height the open view holds, a list's or a thread's, which it draws; null where it
-// fits what it holds, as each opening does at first.
-const held = createStateAtom<{ opening: string; height: number } | null>(null);
-export const heldHeight = (get: AtomRead = readAtom) => {
-  const at = get(held.atom);
-  return at?.opening === get(panelAtom).opening ? at.height : null;
-};
-const holdHeight = (height: number | null) =>
-  held.set(height === null ? null : { opening: panelNow().opening, height });
 
-let standing: ReturnType<typeof createBoxMotion> | null = null;
-/** The box's motion while the box stands: what moves it, and what holds its view. */
-export const boxMotion = () => standing;
-/** The box stands at its nodes until what this returns takes it away. */
-export function standBox(nodes: PanelNodes) {
-  const motion = createBoxMotion(nodes);
-  standing = motion;
-  return () => {
-    motion.release();
-    if (standing === motion) standing = null;
+// What the open list shows by the user's own choice, besides which view it is: the On
+// list turned to and how On is arranged, whether Threads' search stands, and the sections
+// unfolded. A thread's view shows its thread whatever the user chooses.
+const listShows = (get: AtomRead) => {
+  const { onListTab, searching, unfolded } = get(panelAtom);
+  if (panelTop(get)?.thread) return "";
+  return [
+    onListTab,
+    get(chosenGrouping),
+    get(agentLayout),
+    searching,
+    ...[...unfolded].sort(),
+  ]
+    .map(String)
+    .join("\0");
+};
+// The open view as the user chose it, the words of its search included: what a height
+// the view holds was taken for.
+const fitOf = (get: AtomRead = readAtom) => {
+  const { opening, query } = get(panelAtom);
+  return [opening, listShows(get), query].join("\0");
+};
+
+// The height the open view holds, a list's or a thread's, which it draws, for the view as
+// the user chose it when it was taken (`fitOf`), so a view the user changes fits what it
+// shows again; null where it fits what it holds, as each opening does at first. While the
+// caret holds it (`writing`), in a rewrite or in a reply the view's growth would move, it
+// holds again once a motion ends at the height the view stands at then.
+type Held = Readonly<{ fit: string; height: number | null; writing: boolean }>;
+const held = createStateAtom<Held | null>(null);
+const heldNow = (get: AtomRead) => {
+  const at = get(held.atom);
+  return at?.fit === fitOf(get) ? at : null;
+};
+export const heldHeight = (get: AtomRead = readAtom) => heldNow(get)?.height ?? null;
+const writingHeld = () => {
+  const at = held.peek();
+  return Boolean(at?.writing && at.fit === fitOf());
+};
+const hold = (height: number | null, writing = writingHeld()) =>
+  held.set(height === null && !writing ? null : { fit: fitOf(), height, writing });
+const holdThread = (height: number | null, writing = false): boolean => {
+  if (!panelTop()?.thread || heldHeight() !== null || height === null) return false;
+  hold(height, writing);
+  return true;
+};
+/** The open thread's view holds the height it stands at, where nothing holds it yet,
+ *  through the change a press on its head line makes (thread.js, `holdView`). */
+export const holdThreadView = () => holdThread(heightOf(threadView()));
+/** The view of the user's own act fits what it holds again, as Expand asks. */
+export const fitView = () => hold(null);
+/** The user's turn lets go of the height a press, or their caret, held. */
+export const letGoHeight = () => held.set(null);
+/** The view takes `change` more height, or gives it up, which the next draw writes and
+ *  the box plays to (`shape`). */
+export const growView = (change: number) =>
+  hold(Math.max(0, (heldHeight() ?? 0) + change));
+
+// The opening a send from the page's box left, whose thread's view, arriving in its
+// place, comes in with its turn rather than fading in (`sendShows`).
+const sentFrom = createStateAtom<string | null>(null);
+/** A send from the page's box shows its thread in the view standing now's place. */
+export const sendShows = () => sentFrom.set(panelNow().opening);
+
+// What the box stands at, as a draw of the panel's state leaves it (`standBox`).
+const shapeOf = (get: AtomRead) => {
+  const { opening, query } = get(panelAtom);
+  return {
+    folded: panelRow(get).folded,
+    expanded: panelExpanded(get),
+    opening,
+    view: Boolean(panelTop(get)),
+    list: listShows(get),
+    query,
+    held: heldHeight(get),
   };
+};
+type Shape = ReturnType<typeof shapeOf>;
+type HeightKind = "fold" | "expand" | "open-expand" | "resize";
+// How the box moves from `was` to `next`, or null where it stands as it stood: a list's
+// search narrowing what it shows moves nothing, since typing never tweens.
+function motionBetween(was: Shape, next: Shape): HeightKind | null {
+  if (next.folded !== was.folded) return next.folded ? "fold" : "resize";
+  if (next.folded) return null;
+  if (next.opening !== was.opening || next.list !== was.list) return "resize";
+  if (next.expanded !== was.expanded) return next.view ? "open-expand" : "expand";
+  const grows = was.held !== null && next.held !== null && next.held !== was.held;
+  return grows ? "resize" : null;
 }
 
-function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
+/** The box's motion and holds while the box stands at `nodes`: what runs around each
+ *  draw of the document's root (`before`, `after`), reading the panel's state through
+ *  `read`, as the box's Mount reads its registry (panel.js, `PanelHost`), and what takes
+ *  it away. */
+export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomRead) {
   const listening = new AbortController();
   const { signal } = listening;
-  // A view that arrives fades in as the box moves to it, but for the one a send shows,
-  // whose turn arrives by itself.
-  const fadeIn = (view: HTMLElement) => {
-    if (unsettle) return;
+  // A view that arrives fades in as the box moves to it.
+  const fadeIn = (view: HTMLElement) =>
     playMotion(view, [{ opacity: 0 }, { opacity: 1 }], {
       duration: motionTime("--lf-motion-view-in", host),
       easing: "linear",
     });
-  };
 
   // The open thread's view's height as last drawn, which the caret entering a rewrite
-  // holds.
+  // holds, and the view it is read from.
   let stood: number | null = null;
-  // The opening whose view's height the caret holds, in a rewrite or in a reply the view's
-  // growth would move.
-  let writing: string | null = null;
-  type HeightKind = "fold" | "expand" | "open-expand" | "resize" | "send";
-  // Pending height/box transition kind: set when a gesture initiates a panel size change
-  // (fold, More room, view expand, view switch, list refit, or send) and played once the DOM commits.
-  let pendingHeight: HeightKind | null = null;
-  // The box as it stood before the change, which the motion moves from.
+  let observed: Element | null = null;
+  // What the box stood at as the last draw left it (`shapeOf`), and the motion a later
+  // draw owes from there: its kind and the opening the box stood for, whose replacement
+  // the motion waits on to stand (`playPending`), with the box as it stood.
+  let shape = shapeOf(read);
+  let pending: { kind: HeightKind; opening: string } | null = null;
   let captured: ReturnType<typeof readParts> | null = null;
   let boxAnimation: Animation | null = null;
   const innerMotions: Animation[] = [];
-  // A send's wait for its rendering to settle, which a newer send or the box going
-  // withdraws; the box is sending while it waits.
-  let unsettle: (() => void) | null = null;
+  // Whether the draw under way changes what the open list shows, after which the list
+  // takes its room again once it stands at what it then fits (`refit`).
+  let refits = false;
 
   let roomFrame = 0;
   let coverStated: string | null = null;
@@ -190,7 +268,7 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
   };
 
   const cancelMotion = () => {
-    pendingHeight = null;
+    pending = null;
     captured = null;
     clearBoxMotion();
     heightMotion.cancel();
@@ -326,11 +404,31 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     return animateInner;
   }
 
-  function playPendingHeight({ includeSend = false } = {}) {
-    const kind = pendingHeight;
-    if (!kind || (kind === "send" && !includeSend)) return false;
-    pendingHeight = null;
-    return playHeight(kind);
+  // The motion a draw owes plays as the draw commits, but for one from a view another
+  // has replaced, which plays once the view arriving stands (`viewStands`) and has drawn
+  // what it holds, in the frame that first shows it: a thread's card draws its messages
+  // in draws its own mount starts after the one that puts the view up. The draws between
+  // play none. The view fades in as the box moves to it, but for the one a send shows
+  // (`sendShows`).
+  let arrival = 0;
+  function playPending() {
+    const at = pending;
+    if (!at) return;
+    if (at.opening === panelNow().opening || !panelTop()) {
+      pending = null;
+      playHeight(at.kind);
+      return;
+    }
+    arrival ||= nextRender(() => {
+      arrival = 0;
+      const owed = pending;
+      if (!owed || !viewStands(read)) return;
+      pending = null;
+      playHeight(owed.kind);
+      const arrived = owed.opening !== panelNow().opening;
+      const view = arrived && sentFrom.peek() !== owed.opening ? shownView() : null;
+      if (view) fadeIn(view);
+    });
   }
 
   // The fold mark rides the box's bottom-left corner on both the row and open views,
@@ -378,34 +476,23 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     !panelRow().folded &&
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
-  // The box moves as the panel folds, widens or turns to another view.
-  const sizeAtom = Atom.make((get) => ({
-    folded: panelRow(get).folded,
-    expanded: panelExpanded(get),
-    view: panelTop(get)?.view,
-  })).pipe(Atom.withEquality(Equal.equals));
-  let size = documentRuntime.registry.get(sizeAtom);
-  const unsize = documentRuntime.registry.subscribe(sizeAtom, (next) => {
-    const was = size;
-    size = next;
-    if (next.folded && !was.folded) captureHeight("fold");
-    else if (!next.folded && (was.folded || next.expanded !== was.expanded))
-      captureHeight(
-        was.folded || next.view !== was.view
-          ? "resize"
-          : next.view
-            ? "open-expand"
-            : "expand",
-      );
-  });
 
   // Leaf's reader draws into the open thread's view on its own schedule; keep the
   // resting height and cover reach current without resizing an ancestor inside the
-  // ResizeObserver delivery.
+  // ResizeObserver delivery. The view read is the one a draw left open (`followView`).
   const fit = sizeObserver(() => {
     if (!heightMotion.active()) stood = heightOf(threadView());
     announceReach();
   });
+  const followView = () => {
+    const view = threadView();
+    if (view === observed) return;
+    fit.disconnect();
+    observed = view;
+    const outlet = view?.querySelector(".lf-fp-messages");
+    if (view) fit.observe(view);
+    if (outlet) fit.observe(outlet);
+  };
   const follow = sizeObserver(() => {
     readPointer();
     announceReach();
@@ -437,26 +524,12 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     };
   });
 
-  function capture() {
+  // The box as it stands before a draw moves it, which the motion plays from; a motion
+  // still owed keeps the box it started from, and takes the newer kind.
+  function capture(kind: HeightKind, opening: string) {
     heightMotion.capture();
     captured ??= readParts();
-  }
-
-  // Capture pre-send height so the card smoothly resizes once a bare page comment opens
-  // its thread view and the field clears.
-  function streamSend() {
-    capture();
-    pendingHeight = "send";
-    unsettle?.();
-    unsettle = afterSettling(() => {
-      unsettle = null;
-      if (pendingHeight === "send") playPendingHeight({ includeSend: true });
-    });
-  }
-
-  function captureHeight(kind: Exclude<HeightKind, "send"> = "resize") {
-    capture();
-    if (pendingHeight !== "send") pendingHeight = kind;
+    pending = { kind, opening: pending?.opening ?? opening };
   }
 
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
@@ -486,18 +559,12 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     });
   }
 
-  const holdThread = (height: number | null): boolean => {
-    if (!panelTop()?.thread || heldHeight() !== null || height === null) return false;
-    holdHeight(height);
-    return true;
-  };
-
   // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
   // view stands at once no container motion is moving it: the caret can land in the
   // reply as the view opens.
   const holdWriting = () => {
-    if (writing === panelNow().opening && !pendingHeight && !heightMotion.active())
-      holdThread(heightOf(threadView()));
+    if (heldNow(read)?.writing && !pending && !heightMotion.active())
+      holdThread(heightOf(threadView()), true);
   };
 
   // The view's head line stands on the edge its growth carries. Its controls that grow
@@ -537,8 +604,8 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     };
   }
   let pressed: ReturnType<typeof pressAt> = null;
-  // The panel judges the press as each draw of the document's root commits
-  // (panel.js, `PanelFlush`): what a press changes draws in its own task, after its
+  // The box judges the press as each draw of the document's root commits
+  // (`after`): what a press changes draws in its own task, after its
   // handlers, so the first draw after it is the press's. A press whose task draws
   // nothing goes in the task after it, as a press's record does (dom/press.js), so a
   // later draw, as news arriving, judges it only where that draw's task was already
@@ -597,21 +664,20 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     const replying =
       flipped.peek() &&
       Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
-    const { opening } = panelNow();
-    if ((rewriting || replying) === (writing === opening)) return;
+    if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
     if (rewriting) {
-      writing = holdThread(stood) ? opening : null;
+      holdThread(stood, true);
     } else if (replying) {
-      writing = heldHeight() === null ? opening : null;
+      if (heldHeight() === null) hold(null, true);
       holdWriting();
     } else {
-      writing = null;
-      holdHeight(null);
+      held.set(null);
     }
   });
 
   // A list takes its room as soon as it stands at what it fits: in the paint that
-  // first draws it, or the frame after a refit settles (`refit`), and never before what it
+  // first draws it, or the frame after the draw that changes what it shows settles
+  // (`refit`), and never before what it
   // lists has arrived (`listed`), so a list opened before the page's state came stands
   // at its rows rather than at the line saying it loads. Taking it then writes only
   // the height the list already stands at, and before news can arrive: Chromium suspends
@@ -623,17 +689,14 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    if (panelOpening().drawn && listArrived(at.view)) holdHeight(heightOf(shownView()));
+    if (viewStands(read) && listArrived(at.view)) hold(heightOf(shownView()));
   }
 
   // A tab, filter or search the user presses changes what the list shows, which it
-  // then fits, moving as one opening does; each such press repaints. Typing in search
-  // (`instant: true`) lands in one frame with no height tween. The list takes its room
-  // again in the next frame, once it stands at what it now fits.
-  function refit({ instant = false } = {}) {
-    holdHeight(null);
-    if (instant) cancelMotion();
-    else captureHeight();
+  // then fits, moving as one opening does (`motionBetween`), while words typed in search
+  // land in one frame. The list takes its room again in the next frame, once it stands
+  // at what it now fits.
+  function refit() {
     if (refitting) return;
     refitting = nextRender(() => {
       refitting = 0;
@@ -648,15 +711,6 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     });
   }
 
-  function observeThreadView(view: Element, outlet: Element | null): () => void {
-    fit.observe(view);
-    if (outlet) fit.observe(outlet);
-    return () => {
-      fit.unobserve(view);
-      if (outlet) fit.unobserve(outlet);
-    };
-  }
-
   follow.observe(card);
   addEventListener("resize", announceReach, { signal });
 
@@ -667,7 +721,6 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     uncover();
     unclip();
     unflip();
-    unsize();
     length.disconnect();
     follow.disconnect();
     fit.disconnect();
@@ -676,8 +729,8 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     roomFrame = 0;
     if (refitting) cancelRender(refitting);
     refitting = 0;
-    unsettle?.();
-    unsettle = null;
+    if (arrival) cancelRender(arrival);
+    arrival = 0;
     pressed = null;
     // What the box read of its nodes goes with them.
     Atom.batch(() => {
@@ -689,32 +742,30 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
   }
 
   return {
-    fadeIn,
-    streamSend,
-    captureHeight,
-    playPendingHeight,
-    holdThread,
-    // The view of the user's own act fits what it holds again, as Expand asks.
-    fitView: () => holdHeight(null),
-    // The user's turn lets go of the height a press, or their caret, held.
-    letGoHeight() {
-      writing = null;
-      holdHeight(null);
+    // Before a draw writes: where the state about to draw moves the box, the box as it
+    // stands, which the motion plays from (`motionBetween`).
+    before() {
+      const was = shape;
+      shape = shapeOf(read);
+      if (shape.opening === was.opening)
+        refits ||= shape.list !== was.list || shape.query !== was.query;
+      const kind = motionBetween(was, shape);
+      if (kind) capture(kind, was.opening);
     },
-    // The view takes `change` more height, or gives it up. The next draw writes it, and
-    // the box plays to it.
-    growView(change: number) {
-      captureHeight();
-      holdHeight(Math.max(0, (heldHeight() ?? 0) + change));
-    },
-    // The box as a draw of the panel's own reading left it.
-    drawn() {
+    // Once a draw has committed: the list takes its room, the box plays the motion it
+    // owes, and the press in the view is judged. `fresh` says whether the draw drew a new
+    // reading of the panel's state, which may flip an anchored box below its seat.
+    after(fresh: boolean) {
+      if (refits) {
+        refits = false;
+        refit();
+      }
       holdRoom();
-      flipped.set(flips());
+      if (fresh) flipped.set(flips());
+      playPending();
+      followView();
+      judgePress();
     },
-    refit,
-    observeThreadView,
-    judgePress,
     release,
   };
 }

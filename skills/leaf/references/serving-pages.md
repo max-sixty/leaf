@@ -1,7 +1,8 @@
 # Serving pages
 
-Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
-`leaf server start` prints. This reference covers offline export, host binding, Leaf
+Serve a page with `leaf server start`, which returns once it is up, rather than
+`leaf server run`, which would hold your turn open. `leaf page claim <page>` holds a page
+this session didn't serve. This reference covers offline export, host binding, Leaf
 updates, lifetimes, and resuming a page.
 
 ## Exported files

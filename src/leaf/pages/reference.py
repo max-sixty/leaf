@@ -11,8 +11,9 @@ bulk and matter only to a page using that entry, so naming the entry prints them
 import json
 from pathlib import Path
 
+from leaf.base.locations import paths_same
 from leaf.base.refusals import Refused
-from leaf.base.schema import INSTRUCTIONS_DIR
+from leaf.base.schema import BUNDLED_PACKAGES, INSTRUCTIONS_DIR
 from leaf.source.layer import selectable_packages, selected_vocabulary
 from leaf.source.registry.storage import layer_record
 from leaf.source.vocabulary import require_candidate
@@ -68,12 +69,18 @@ def _values(schema: dict) -> str:
 
 
 def _unselected(selected: set[str]) -> str:
-    """Each other package with the sentence that opens its author instructions."""
-    return "\n".join(
-        f"- `{name}`: {_opening(author.read_text(encoding='utf-8'))}"
+    """Each other package with the sentence that opens its author instructions, the
+    user's own first."""
+    others = [
+        (paths_same(root, BUNDLED_PACKAGES / name), name, author)
         for name, root in selectable_packages().items()
         if name not in selected
         and (author := root / INSTRUCTIONS_DIR / "author.md").is_file()
+    ]
+    return "\n".join(
+        f"- `{name}`{'' if bundled else ' (installed by the user)'}:"
+        f" {_opening(author.read_text(encoding='utf-8'))}"
+        for bundled, name, author in sorted(others)
     )
 
 

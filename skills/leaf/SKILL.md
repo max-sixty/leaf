@@ -24,11 +24,16 @@ leaf page init --package ui <page> && leaf page reference <page>
 `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds a
 theme or widgets, and a page takes as many as it needs, each with its own `--package`.
 `ui` is the theme for tools, dashboards and technical work, and `reading` the one for
-prose; with neither, the page's look is all yours.
+prose; with neither, the page's look is all yours. Others add widgets, such as `diff` for a
+patch, `diagram` for boxes and arrows, `playground` for settings the user tries on a live
+preview, and `monitoring` for readings that change.
 
 What it prints is all you need to write the page: the Layouts, colours and elements it
-can use, each with an example, and the packages that would add more. To take one of
-those, run the command again naming every package the page should have.
+can use, each with an example, and the packages that would add more. A package the user
+installed shows how they want their pages, so it comes before one of Leaf's that does the
+same job. To add one, run the command again naming every package the page should have.
+`user_instructions`, where it prints any, is what the user asks of every page: follow it
+over this file, and load a skill it names.
 `leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
 you name.
 
@@ -55,10 +60,30 @@ Fix each `error`, look at the screens it saves, and weigh its `advice` at the si
 user has. A save that breaks the page stays off it, so once the page holds together, a
 small fix needs no second check.
 
-End your turn with the page's URL and what you need from the user. Input on the page
-wakes you.
+End this turn, and each later one, with the page's URL and what you need from the user.
+Input on the page wakes you, so there is nothing to wait for. Where your harness shows
+pages beside the chat, as Claude Desktop's Browser pane and Codex's `open_in_codex` do,
+open the URL there too. In Claude Code, make the last line
+`needs input: <what you need>` while the page asks the user anything and
+`result: <what you delivered>` once it doesn't, since the session list sorts by it.
 
 ## When the user responds
 
-Read `references/conversation-loop.md`, `references/threads.md` and
-`references/harnesses.md`.
+Read `references/conversation-loop.md`, then `references/threads.md` for a message and
+`references/harnesses.md` for how your harness delivers input.
+
+## Other work
+
+Read a reference when its subject comes up, unless its text is still in your context.
+
+- `references/conversation-loop.md`: work that runs past the turn, delegated work, a
+  request no widget answers, and what the user has seen.
+- `references/authoring-on-me.md`: asking the user something in a thread, or on a page
+  they have already seen.
+- `references/authoring-revisions.md`: changing a page the user has seen.
+- `references/page-checkpoints.md`: a page that has to be especially good or outlast this
+  conversation, stamping a version, and ending a page.
+- `references/live-samples.md`: a Leaf page the user operates inside a page or a message.
+- `references/serving-pages.md`: `--export`, a URL the user can't reach, a page that
+  outlives the session, a page from another session, and a page a Leaf update broke.
+- `references/extending-leaf.md`: writing a widget, a theme or a package.

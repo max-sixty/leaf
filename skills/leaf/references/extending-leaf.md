@@ -1,7 +1,7 @@
 # Extending Leaf
 
 Read this reference when writing a custom widget, a theme, a reusable package, or a
-page script beyond [page-behavior.md](page-behavior.md).
+page script beyond what the `script` entry of `leaf page reference` covers.
 
 Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 

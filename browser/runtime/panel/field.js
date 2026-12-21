@@ -650,6 +650,7 @@ export function createField({
   // it (readings/reading-place.js, `sectionsInView`).
   function sendPage(raw        ) {
     const viewing = sectionsInView();
+    const from = panelNow().opening;
     const handle = sendMessage(
       PAGE_DRAFT,
       () => loadDraft(PAGE_DRAFT)?.text === raw,
@@ -671,7 +672,7 @@ export function createField({
       },
     );
     if (!handle) return;
-    sendShows(handle.attempt);
+    sendShows(handle.attempt, from);
     showThread(handle.attempt);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved

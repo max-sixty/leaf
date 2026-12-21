@@ -49,54 +49,52 @@ lists the rest. One the user installed comes before a bundled one that does the 
 If `page init` prints `user_instructions`, follow them as the user's own, and load any
 skill they name first.
 
-**2. Write the whole page and put it up.** Save `<page>/index.html`, then:
+**2. Write the whole page, and look at it once.** Save `<page>/index.html`, then:
+
+```bash
+leaf page check <page> --render
+```
+
+This opens the page in a browser, prints each fault it finds, and saves screens of it
+under `browser.screens`. View the first screen at the user's window, as they would: does
+it show what they came for, and is anything missing, overlapping, badly wrapped or
+pushed off the screen? A picture shows what no check names, such as a chart with no
+line. Fix each `error` and what you saw in one edit, and go on; `advice` is yours to
+weigh.
+
+**3. Put it up and hand it over.**
 
 ```bash
 leaf server start <page>
 ```
 
 It prints the page's `url`, how many questions it puts to the user (`on_user`), and a
-`source_error` where a fault keeps the save from showing. Give the user the link in a
-line as soon as this returns, before you run anything else: they can read while you
-review, and each save after this one shows in their tab.
+`source_error` where a fault keeps the save from showing. The final reply says what you
+found and what the user can do on the page, with its exact URL, as does every later
+final reply while you hold the page. Then end your turn, without `leaf wait`: your
+harness wakes you when the user comments or answers. Leaf meanwhile checks the page
+itself at other widths, on a phone and in the dark scheme, and wakes you if anything
+fails, so leave that check to it. Fix what it names, and each save shows in the user's
+open tab.
 
-**3. Look at it once, and fix what you see.**
+Where the harness can show a page beside the chat, as Claude Desktop's Browser pane does
+(`preview_start` or `browser_repl`) and Codex's `open_in_codex`, open the URL there too,
+and go on with the link alone if it can't. In Claude Code, end every final reply while
+you hold the page with a line of its own, by which `claude agents` files the session:
+`needs input: <what you want back>` while the page asks the user anything, or
+`result: <what you delivered>` once nothing waits on them or on running work.
 
-```bash
-leaf page check <page> --render
-```
-
-This opens the page in a browser, prints each fault it finds, and saves screens of it under
-`browser.screens`. It is the slowest step here, so run it once. View the screens for the
-window the user will read in, as they would: does the first one show what they came for,
-and does anything overlap, wrap badly or run off? Fix each `error` and what you saw in one
-edit, which their tab shows as you save. `advice` is yours to weigh, and its `widths` say
-where it applies. Leaf runs this check again itself on the page you hand over and wakes you
-if anything fails, so run it a second time only to see an edit that rearranged the page.
-
-What you press on the served page is recorded as the user's. To try controls you scripted,
-drive a copy that needs no server, where everything works but Submit, with the Playwright
-in Leaf's own Python:
+**When the page needs more.** What you press on the served page is recorded as the
+user's, so try controls you scripted in a copy, where everything works but Submit, with
+the Playwright in Leaf's own Python:
 
 ```bash
 leaf page export <page> --draft --runtime -o try.html
 "$(leaf --root)/.venv/bin/python" -I try.py   # opens file://…/try.html
 ```
 
-A quick page the user reacts to once and drops needs neither look. One that will outlast
-the conversation gets the longer review in `references/page-checkpoints.md`.
-
-**4. Hand it over.** The final reply says what you found and what the user can do on the
-page, with its exact URL, as does every later final reply while you hold the page. Then
-end your turn, without `leaf wait`: your harness wakes you when the user comments or
-answers. Where the harness can show a page beside the chat, as Claude Desktop's Browser
-pane does (`preview_start` or `browser_repl`) and Codex's `open_in_codex`, open the URL
-there too, and go on with the link alone if it can't.
-
-In Claude Code, end every final reply while you hold the page with a line of its own, by
-which `claude agents` files the session: `needs input: <what you want back>` while the
-page asks the user anything, or `result: <what you delivered>` once nothing waits on
-them or on running work.
+A page that will outlast the conversation, such as a record or one shared with others,
+gets the longer review in `references/page-checkpoints.md` before you hand it over.
 
 For material this session has worked over in several drafts, such as a full rewrite of a
 document, an author subagent without this session's history writes a fresher page. Give

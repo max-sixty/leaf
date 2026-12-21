@@ -87,7 +87,7 @@ case "$*" in
 esac
 uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
-    why="Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    why="Leaf needs uv and can't find it. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
     "hook "*" --pages") ;;
     "hook "*)

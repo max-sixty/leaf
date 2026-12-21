@@ -258,8 +258,9 @@ that file whole. A task's procedure, whose loss only slows the task, goes in
 will meet it. The comment of the check that refuses a trap, or the header of the module
 that avoids it, explains the trap. A module's header holds its contract and product
 decisions, with what the maintainer approved and what alternatives cost, and
-`src/leaf/*.md` holds the boundaries between modules. No other file repeats this one's
-rules or sends its reader back to them, though one may point to a detail here.
+`src/leaf/*.md` holds the boundaries between modules. No other file repeats the rules of
+this `AGENTS.md` or sends its reader back to them, though one may point to a detail
+here.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to
@@ -322,8 +323,8 @@ Core runtime, server and stylesheets never name, list or branch on a widget that
 package ships. They read the facts in each tag's registry declaration, which is the
 tag's complete schema, so a new widget needs only its own package's files. Core may name
 Leaf's own elements (`browser/registry.json`). Leaf's own instructions (`skills/leaf/`,
-`browser/registry.json`, `kernel-registry.json`) name forms, such as a chart, or
-declared facts, and a package's widget only as an example. Packages, tests and
+`browser/registry.json`, `kernel-registry.json`) ask for a form, such as a chart, or a
+declared fact, and name a package's widget only as an example. Packages, tests and
 `leaf-dev` may name the widgets they compose or exercise.
 
 ### Keep the package interface small
@@ -331,10 +332,11 @@ declared facts, and a package's widget only as an example. Packages, tests and
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
 package interface"); `browser/runtime/lib/` is shared web code outside it. The interface
 sprawls through additions that each look reasonable alone. Prioritize parsimony of the
-interface; keep its cardinality low. One name with which Leaf does some work itself can
-leave authors less to learn than a rule that every widget needing the work follows. Meet
-each widget need with the smallest interface possible (`packages/AGENTS.md`, "A widget's
-need of Leaf"); a smaller interface is worth a small visible difference.
+interface; keep its cardinality low. Adding one name with which Leaf does some work
+itself can leave authors less to learn than a rule that every widget needing the work
+must follow. Meet each widget need with the smallest interface possible
+(`packages/AGENTS.md`, "A widget's need of Leaf"); a smaller interface is worth a small
+visible difference.
 
 ### Wait for the event that ends the work
 

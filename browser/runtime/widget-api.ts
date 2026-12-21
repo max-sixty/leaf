@@ -63,8 +63,10 @@ export { langForPath } from "./state/registry.js";
 // It waits for a navigation under way, and writes nothing where nothing would change.
 export { replaceEntry } from "./records/history.js";
 
-// `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
-// `sourceById(get, id, scope)` and `readPageSource(get)` instead.
+// `elementById(get, address, from)`: the element an address names on the page as it
+// stands, including one only the page draws, which has no Source. A widget that follows
+// what holds an id reads the Source with `sourceById(get, id, scope)` and
+// `readPageSource(get)`.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";

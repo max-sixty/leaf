@@ -2014,9 +2014,10 @@ export function createMarginProjection({
         let postBatch                      = null;
         // Commit the inventory and any card-intent transition in one batch so
         // `shownThreadAtom` and `MarginCard` never observe a transient `null` across row
-        // moves or Resolve.
+        // moves or Resolve. The inventory is written last: `setIntent` reads the thread
+        // the card shows from the inventory its place was decided against, and a reading
+        // of a state atom sees a write at once, even inside this batch.
         Atom.batch(() => {
-          cardInventory.set(nextInventory);
           const decision = decideCardTransition({
             prev: prevIntent,
             posture: prevPosture,
@@ -2050,7 +2051,7 @@ export function createMarginProjection({
             case "yield":
               card.yieldPlace();
               postBatch = () => closedPreview(prevIntent);
-              return;
+              break;
             // The thread closes in the same commit as the inventory that no longer holds
             // it, so no reading in between leaves it to the floating panel
             // (records/thread/destination.js, `drawnAtom`); the card goes after.
@@ -2060,13 +2061,13 @@ export function createMarginProjection({
                 decision.landing === "target"
                   ? closePreview("page", { from: liveTarget ?? undefined })
                   : card.close();
-              return;
+              break;
             // The cluster folded over the card's thread opens to show it, carrying a user
             // who stood on the card's entry to the thread's own.
             case "unfold":
               postBatch = () =>
                 unfoldOpenThreadOwner(decision.entry, decision.transferOpenerFocus);
-              return;
+              break;
             case "stay":
             case "advance":
               card.setIntent(decision.intent, decision.landing === "card");
@@ -2084,8 +2085,9 @@ export function createMarginProjection({
                 }
                 previewChanged();
               };
-              return;
+              break;
           }
+          cardInventory.set(nextInventory);
         });
         if (postBatch) (postBatch              )();
         syncOpener();

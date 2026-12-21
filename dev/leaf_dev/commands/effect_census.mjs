@@ -35,7 +35,6 @@ const OPEN_EVENTS = new Set([
   "lf-page-interface",
   "lf-sample-return",
   "lf-command-invoked",
-  "lf-presentation",
   "lf-startup-failed",
   "lf-startup-fault",
   "lf-announce",

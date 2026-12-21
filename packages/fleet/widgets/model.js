@@ -46,7 +46,10 @@
  * the rail in a band of their own, and one that failed or waits on the user leads Needs
  * attention instead (`requestNeedsUser`), moving by the same rule as a page's row:
  * while the reader is in the sidebar, those in Needs attention are the ones that stood
- * there as they entered, so a request they make then stays where it was drawn. */
+ * there as they entered, so a request they make then stays where it was drawn. A
+ * request about a page or session listed in the rail (`about`) shows where the user
+ * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
+ * than push down the list they are working through. */
 
 
 
@@ -140,7 +143,10 @@ export const HARNESS_NAMES                                                    = 
 
 
 /** What the user asked of Fleet's agent, as its row says it: the agent's `line` once it
- *  has answered (null until then), and the `thread` holding the answer. */
+ *  has answered (null until then), and the `thread` holding the answer. `about` is the
+ *  page or session it was asked of, by `page_key` or `sessionKey`, and null for a new
+ *  session. */
+
 
 
 
@@ -536,13 +542,16 @@ export function buildRailSections(
 )                         {
   const { heldRequests } = options;
   const filtered = filterPages(pages, options.search);
-  const requests = filterRequests(options.requests, options.search);
+  const requests = filterRequests(options.requests, options.search).filter(
+    ({ id, about }) =>
+      !heldRequests || about === null || Object.hasOwn(heldRequests, id),
+  );
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((page) => isParked(page, options.parked));
   const unparked = filtered.filter((page) => !isParked(page, options.parked));
   const inAttention = (request              ) =>
     options.group === "attention" &&
-    (heldRequests ? heldRequests.includes(request.id) : requestNeedsUser(request));
+    (heldRequests ? heldRequests[request.id] === true : requestNeedsUser(request));
   const urgent = requests.filter(inAttention);
   const asked = requests.filter((request) => !inAttention(request));
   const sections                = [];
@@ -647,6 +656,12 @@ export function sessionPlace(session              )         {
     : HARNESS_NAMES[session.harness];
 }
 
+/** What tells a session from every other, across harnesses. */
+export const sessionKey = ({
+  harness,
+  session,
+}                                           ) => `${harness}:${session}`;
+
 /** The running sessions that hold none of the pages Fleet lists, as each page's
  *  listing names the session holding it (`claim_session`), in the order
  *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
@@ -707,13 +722,23 @@ const promptTitle = (prompt        ) =>
     .map((line) => line.trim())
     .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
 
-/** What each verb that asks for something of Fleet's agent calls its request. */
-const REQUEST_TITLES
+/** What each verb that asks for something of Fleet's agent calls its request, and what
+ *  the request is about. */
+const REQUEST_KINDS
+
+
+
 
   = {
-  launch: ({ prompt }) => promptTitle(String(prompt)),
-  end: ({ title }) => `End ${title}`,
-  ask: ({ name }) => `Ask ${name} for a page`,
+  launch: ({ prompt }) => ({ title: promptTitle(String(prompt)), about: null }),
+  end: ({ title, page_key }) => ({ title: `End ${title}`, about: String(page_key) }),
+  ask: ({ name, harness, session }) => ({
+    title: `Ask ${name} for a page`,
+    about: sessionKey({
+      harness: harness                           ,
+      session: String(session),
+    }),
+  }),
 };
 
 /** The user's requests whose answer stands unresolved or is still to come, newest
@@ -723,8 +748,8 @@ export function fleetRequests(
   data                                     ,
   threads                 ,
 )                          {
-  const requests = Object.entries(REQUEST_TITLES).flatMap(
-    ([verb, title])                          => {
+  const requests = Object.entries(REQUEST_KINDS).flatMap(
+    ([verb, kind])                          => {
       const reading = state?.[verb];
       if (!reading || !("units" in reading)) return [];
       return Object.entries(reading.units).flatMap(([id, { detail }]) => {
@@ -734,7 +759,7 @@ export function fleetRequests(
         return [
           {
             id,
-            title: title(detail),
+            ...kind(detail),
             asked: String(detail.asked),
             line: answer?.line ?? null,
             failed: answer?.failed ?? false,

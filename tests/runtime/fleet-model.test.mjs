@@ -715,7 +715,9 @@ test("a request stands from its press until the thread answering it is resolved"
         r4: unit({ prompt: image, asked: at(14) }),
       },
     },
-    end: { units: { r5: unit({ title: "Old survey", asked: at(13) }) } },
+    end: {
+      units: { r5: unit({ title: "Old survey", page_key: "o", asked: at(13) }) },
+    },
   };
   const answer = (thread, line, failed = false) => ({ thread, line, failed });
   const data = {
@@ -776,12 +778,18 @@ test("a request stands from its press until the thread answering it is resolved"
     ["Needs attention", 2, ["Fix the flake", "Importer"]],
     quiet,
   ]);
-  // While the reader is in the sidebar, a request stays where they last saw it, and one
-  // they make then stays where it was drawn.
-  assert.deepEqual(sections({ heldRequests: [] }), [
+  // While the reader is in the sidebar, a request stays where they last saw it, and a
+  // launch they make then stays where it was drawn.
+  assert.deepEqual(sections({ heldRequests: { r5: false } }), [
     ["Requests", 4, [...asked, "Fix the flake"]],
     ["Needs attention", 1, ["Importer"]],
     quiet,
+  ]);
+  // One about a listed page, which says it there, joins once they leave.
+  assert.deepEqual(sections({ heldRequests: {} })[0], [
+    "Requests",
+    3,
+    ["New session", "Reword the docs", "Fix the flake"],
   ]);
   assert.deepEqual(sections({ group: "repo" })[0], [
     "Requests",

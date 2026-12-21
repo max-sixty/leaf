@@ -1,13 +1,8 @@
 {
-  "[data-bound]": {
-    "description": "A box of yours that scrolls on its own, such as a long list or a log: `start` opens at its top, and `end` at its newest line, which it follows. Leaf keeps the reader’s place in it through your revisions, which `overflow: auto` alone doesn’t.",
-    "instructions": "Set the height with `max-block-size` or `--lf-bound` (28rem unless you set it). Let the page itself scroll unless keeping something else in view helps the task.",
-    "example": "<div id=\"run-log\" data-bound=\"end\" style=\"--lf-bound: 16rem\">\n  <pre>14:02 lint passed\n14:06 build failed: no space left on device</pre>\n</div>"
-  },
   ":root": {
     "description": "The colours, type sizes, spacing and corners your own CSS draws on. They follow light and dark. Set `--lf-paper`, `--lf-ink` and `--lf-accent` here to give the page and Leaf’s controls a palette of your own.",
     "instructions": "`--lf-t-3` to `--lf-t-6` are type sizes from a subheading down to fine print, and `--lf-sp-1` to `--lf-sp-5` spaces from tight to loose. `--lf-sans`, `--lf-serif` and `--lf-mono` are the faces. `ok`, `warn` and `danger` each have a mark colour, an `-ink` for words and a `-tint` for a ground. `--lf-series-1` to `--lf-series-5` colour a chart’s series, `--lf-col` and `--lf-wide` are the widths of the reading column and of a wide block, and `--lf-top` is the height of what is pinned at the window’s top, for a `position: sticky` box of yours. A palette drawn for one scheme sets `color-scheme: light` or `dark` too. Scope rules to your own classes and ids, since a bare `button:hover` or an `!important` reaches Leaf’s controls as well. A framework’s reset goes in `@layer reset`, which sits below Leaf. Put a `transform`, `filter` or `opacity` for the whole page on `main`, and open a page’s own dialog or menu with `showModal()` or `popover`, so Leaf’s panel stays where it is and in reach.",
-    "example": "<style>\n  .tile {\n    padding: var(--lf-sp-3);\n    color: var(--lf-ink);\n    background: var(--lf-card);\n    border: 1px solid var(--lf-rule);\n    border-radius: var(--lf-r);\n  }\n  .tile small { color: var(--lf-muted); font-size: var(--lf-t-6); }\n  .tile.late { color: var(--lf-danger-ink); background: var(--lf-danger-tint); }\n  .bar { background: var(--lf-series-1); }\n</style>"
+    "example": "<style>\n  /* Also --lf-ink-2, --lf-accent and --lf-accent-tint, ok and warn named as danger is,\n     --lf-t-3 to --lf-t-6, --lf-sp-1 to --lf-sp-5, --lf-series-1 to --lf-series-5,\n     --lf-sans, --lf-serif and --lf-mono. */\n  .tile {\n    padding: var(--lf-sp-3);\n    color: var(--lf-ink);\n    background: var(--lf-card);\n    border: 1px solid var(--lf-rule);\n    border-radius: var(--lf-r);\n  }\n  .tile small { color: var(--lf-muted); font-size: var(--lf-t-6); }\n  .tile.late { color: var(--lf-danger-ink); background: var(--lf-danger-tint); }\n  .bar { background: var(--lf-series-1); }\n</style>"
   },
   ".layout-column": {
     "description": "On `main`, a document: a reading column, with room on both sides that a wider block takes with `data-width`: `wide` for a third more than the column, `available` for all the window has.",
@@ -19,6 +14,11 @@
     "instructions": "The body is one pane, one widget, or your own grid of panes. A pane’s `footer` stays in view while its body scrolls. In a laptop’s window, 720px tall, the decision or the current state should show without scrolling.",
     "example": "<main class=\"layout-workspace\">\n  <header><h1>Nightly import</h1> <span class=\"lf-tag warn\">2 files held</span></header>\n  <div id=\"regions\">\n    <lf-pane id=\"files\" label=\"Files\">…</lf-pane>\n    <lf-pane id=\"file-log\" label=\"Log\">…</lf-pane>\n  </div>\n</main>\n<style>\n  #regions { display: grid; grid-template-columns: minmax(16rem, 1fr) 2fr; }\n  @container (width < 44rem) { #regions { grid-template-columns: 1fr; } }\n</style>"
   },
+  "[data-bound]": {
+    "description": "A box of yours that scrolls on its own, such as a long list or a log: `start` opens at its top, and `end` at its newest line, which it follows. Leaf keeps the reader’s place in it through your revisions, which `overflow: auto` alone doesn’t.",
+    "instructions": "Set the height with `max-block-size` or `--lf-bound` (28rem unless you set it). Let the page itself scroll unless keeping something else in view helps the task.",
+    "example": "<div id=\"run-log\" data-bound=\"end\" style=\"--lf-bound: 16rem\">\n  <pre>14:02 lint passed\n14:06 build failed: no space left on device</pre>\n</div>"
+  },
   "script": {
     "description": "Your page’s own script. Leaf draws the page and then runs it once, and sends `lf-page-interface` then and after each revision, so a listener for that draws both times.",
     "instructions": "Give what a script draws an element of its own that the markup leaves empty, and each row it draws an `id`, so a comment on the row survives a redraw. Listen on `body`, which a revision keeps, and act only on events from your own content. What a script holds in memory or `localStorage` never reaches you: an answer needs a widget that records it, and a script reads a widget’s state from the attributes its instructions name. A module can import `/runtime/widget-api.js`, whose `dressCode(element)` colours code and typesets formulas the script writes, and files beside it under `page/`. Curb motion under `prefers-reduced-motion`. For readings that change while the page is open, use a data source (`references/extending-leaf.md`, \"State, data, and coordination\"). `references/page-behavior.md` covers a script that draws asynchronously, takes keys or uses shadow DOM.",
@@ -28,72 +28,6 @@
     "description": "A picture or recording. `leaf page media <page> <file>…` copies it into the page and prints the `/media/…` path to use. The reader opens a picture full size with a click.",
     "instructions": "Give a decorative picture `alt=\"\"`, `video` and `audio` `controls` and a label, and `video` a `poster`. Keep each capture in its own file rather than stitching captures together, cropped to what it shows with enough around it to place it. Captures that vary along two lines, such as state and width, read best in a table with one in each cell and an `id` on each. `lf-shot` compares two versions of one view.",
     "example": "<figure id=\"empty-inbox\">\n  <img src=\"/media/3f9c1e.png\" alt=\"The empty inbox, with its button below the fold\">\n  <figcaption>On a laptop, the button starts below the fold.</figcaption>\n</figure>"
-  },
-  "lf-suggestion": {
-    "description": "One proposed change to content the user has already seen, with accept and reject controls.",
-    "attributes": {
-      "properties": {
-        "resolves": {
-          "type": "string",
-          "pattern": "^[a-z0-9]+$"
-        }
-      }
-    },
-    "content": "members",
-    "inline": true,
-    "awaits": {
-      "value": "decide",
-      "all": "accept"
-    },
-    "verbs": {
-      "decide": {
-        "decides": true,
-        "withdraws": "reject",
-        "detail": {
-          "properties": {
-            "outcome": {
-              "enum": ["accept", "reject"]
-            }
-          },
-          "required": ["outcome"]
-        }
-      }
-    },
-    "instructions": "Copy the current markup verbatim into lf-old and put the proposed markup in lf-new. Both slots replace, lf-new alone inserts, and lf-old alone deletes; a change to a widget also uses its complete old and new markup. Suggestions cannot nest, contain a draft, or appear in a reply. Set `resolves` to the comment whose thread should close when the user accepts. To withdraw an undecided suggestion, replace the whole `lf-suggestion` with `lf-old`'s contents. Keeping `lf-new`'s contents instead would accept it without the user's decision. When you work a decided suggestion into the surrounding prose, keep its surviving branch and its ids.",
-    "example": "<p>Refill rules for the season:</p>\n<lf-suggestion id=\"sug-refill\">\n  <lf-old><p id=\"refill-rule\">Refill every feeder each morning.</p></lf-old>\n  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>\n</lf-suggestion>"
-  },
-  "lf-old": {
-    "description": "The current markup a suggestion proposes to replace or delete.",
-    "owners": ["lf-suggestion"],
-    "inline": true,
-    "retired-when": "accept",
-    "instructions": "Copy the current markup verbatim, including its ids. Omit this slot for an insertion."
-  },
-  "lf-new": {
-    "description": "The proposed markup in a suggestion.",
-    "owners": ["lf-suggestion"],
-    "inline": true,
-    "retired-when": "reject",
-    "instructions": "Omit this slot for a deletion."
-  },
-  "lf-age": {
-    "description": "How long ago a moment was, as “12m ago”, kept current while the page is open: for a time the reader weighs by its age, such as when a check last ran.",
-    "attributes": {
-      "properties": {
-        "datetime": { "type": "string", "format": "date-time" }
-      },
-      "required": ["datetime"]
-    },
-    "inline": true,
-    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
-    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
-  },
-  "lf-leaf-icon": {
-    "description": "An empty box in page layout that seats the Leaf icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",
-    "content": "empty",
-    "inline": true,
-    "instructions": "Place `<lf-leaf-icon>` where the Leaf icon should sit (such as a rail footer or header). Style its own box (size, fill, border, `border-radius`, `color-scheme`, and `--lf-*` tokens) and match `:state(open)` while open; `border-radius`, `color-scheme`, and `--lf-*` tokens inherit into Leaf's transparent button, which fills the seat's content box. Leaf renders the Leaf icon, its badges, and its tooltip inside the first visible `<lf-leaf-icon>` and opens the panel (and passing notices) above or below it, whichever has more of the window; when none is visible in the viewport, the panel falls back to its ordinary placement. Page rules written for `button` inside the seat's container (such as `.rail-footer button`) outweigh Leaf's chrome guard and restyle the Leaf icon; give your own buttons a class. Keep seats at least 44px square so badges do not crowd Leaf's mark.",
-    "example": "<footer class=\"rail-footer\">\n  <button type=\"button\">Settings</button>\n  <lf-leaf-icon class=\"rail-leaf\"></lf-leaf-icon>\n</footer>"
   },
   "$languages": {
     "description": "The code languages this layer can color, and how a filename maps to one. `names` is the full list, and build/vendor.mjs builds a grammar for each. A block of code names its language with a `language-…` class, as HTML recommends, by one of these names or an alias the grammar's build gives it, such as `py` for python; any other name shows uncolored, except `math`, whose LaTeX the runtime typesets as a formula. `paths` maps a file extension to a language, for widgets with no class to name one: a diff spans several files, and a file editor shows one. A file whose extension is not listed shows uncolored.",
@@ -296,5 +230,71 @@
     "description": "A literal the user can select and quote, such as a command, a config file or a snippet of output.",
     "instructions": "To color it, add `class=\"language-NAME\"` with a name from `$languages`; leave the class off where the body is in no language, such as a log. A walkthrough with numbered lines, highlighted ranges or remarks at a line belongs in a code widget that draws them instead; quoted Markdown belongs in a text document that previews it, unless Markdown syntax or literal tags are the subject.",
     "example": "<pre><code class=\"language-bash\">leaf page check ~/.local/state/leaf/pages/auth-diagnosis --render</code></pre>"
+  },
+  "lf-age": {
+    "description": "How long ago a moment was, as “12m ago”, kept current while the page is open: for a time the reader weighs by its age, such as when a check last ran.",
+    "attributes": {
+      "properties": {
+        "datetime": { "type": "string", "format": "date-time" }
+      },
+      "required": ["datetime"]
+    },
+    "inline": true,
+    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
+    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
+  },
+  "lf-leaf-icon": {
+    "description": "An empty box in page layout that seats the Leaf icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",
+    "content": "empty",
+    "inline": true,
+    "instructions": "Place `<lf-leaf-icon>` where the Leaf icon should sit (such as a rail footer or header). Style its own box (size, fill, border, `border-radius`, `color-scheme`, and `--lf-*` tokens) and match `:state(open)` while open; `border-radius`, `color-scheme`, and `--lf-*` tokens inherit into Leaf's transparent button, which fills the seat's content box. Leaf renders the Leaf icon, its badges, and its tooltip inside the first visible `<lf-leaf-icon>` and opens the panel (and passing notices) above or below it, whichever has more of the window; when none is visible in the viewport, the panel falls back to its ordinary placement. Page rules written for `button` inside the seat's container (such as `.rail-footer button`) outweigh Leaf's chrome guard and restyle the Leaf icon; give your own buttons a class. Keep seats at least 44px square so badges do not crowd Leaf's mark.",
+    "example": "<footer class=\"rail-footer\">\n  <button type=\"button\">Settings</button>\n  <lf-leaf-icon class=\"rail-leaf\"></lf-leaf-icon>\n</footer>"
+  },
+  "lf-suggestion": {
+    "description": "One proposed change to content the user has already seen, with accept and reject controls.",
+    "attributes": {
+      "properties": {
+        "resolves": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+$"
+        }
+      }
+    },
+    "content": "members",
+    "inline": true,
+    "awaits": {
+      "value": "decide",
+      "all": "accept"
+    },
+    "verbs": {
+      "decide": {
+        "decides": true,
+        "withdraws": "reject",
+        "detail": {
+          "properties": {
+            "outcome": {
+              "enum": ["accept", "reject"]
+            }
+          },
+          "required": ["outcome"]
+        }
+      }
+    },
+    "instructions": "Copy the current markup verbatim into lf-old and put the proposed markup in lf-new. Both slots replace, lf-new alone inserts, and lf-old alone deletes; a change to a widget also uses its complete old and new markup. Suggestions cannot nest, contain a draft, or appear in a reply. Set `resolves` to the comment whose thread should close when the user accepts. To withdraw an undecided suggestion, replace the whole `lf-suggestion` with `lf-old`'s contents. Keeping `lf-new`'s contents instead would accept it without the user's decision. When you work a decided suggestion into the surrounding prose, keep its surviving branch and its ids.",
+    "example": "<p>Refill rules for the season:</p>\n<lf-suggestion id=\"sug-refill\">\n  <lf-old><p id=\"refill-rule\">Refill every feeder each morning.</p></lf-old>\n  <lf-new><p>Refill a feeder when its camera shows it half-empty.</p></lf-new>\n</lf-suggestion>"
+  },
+  "lf-old": {
+    "description": "The current markup a suggestion proposes to replace or delete.",
+    "owners": ["lf-suggestion"],
+    "inline": true,
+    "retired-when": "accept",
+    "instructions": "Copy the current markup verbatim, including its ids. Omit this slot for an insertion."
+  },
+  "lf-new": {
+    "description": "The proposed markup in a suggestion.",
+    "owners": ["lf-suggestion"],
+    "inline": true,
+    "retired-when": "reject",
+    "instructions": "Omit this slot for a deletion."
   }
 }

@@ -490,6 +490,9 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
         page.wait_for_function("navigation.transition === null")
         page.reload(wait_until="commit")
         holding(page, held, 1, "the reload's first reading")
+        # Firefox's driver ends a resize on the window's `resize` event, which a
+        # document still loading can leave unfired; the load doesn't wait on the reading.
+        page.wait_for_load_state("load")
         size = page.viewport_size
         page.set_viewport_size({"width": size["width"] // 2, "height": size["height"]})
         release(page, held)

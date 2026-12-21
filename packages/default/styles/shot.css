@@ -228,6 +228,34 @@ lf-shot {
   background: var(--lf-card);
   overflow: clip;
 }
+/* Captures at two widths each fit half the row and the screen's height at their own
+   scale, never past the size they were captured at. */
+.lf-shotview[data-lf-shot-layout="own"] {
+  --lf-shot-canvas-width: 100%;
+}
+@media screen {
+  .lf-shotview[data-lf-shot-layout="own"] {
+    .lf-shotcanvas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      inline-size: 100%;
+    }
+    :is(.lf-shotframe, .lf-shotviewport, .lf-shotimage, .lf-shotplane) {
+      position: static;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      block-size: auto;
+      aspect-ratio: auto;
+    }
+    .lf-shotframe {
+      margin-inline: auto;
+    }
+    .lf-shotplane > img {
+      inline-size: auto;
+      max-inline-size: min(100%, var(--lf-shot-own-width));
+      max-block-size: var(--lf-shot-room);
+    }
+  }
+}
 /* Each capture's window keeps the height the fit gave it, and at actual size the reader
    scrolls the capture inside it, so both frames keep one size. */
 @media screen {

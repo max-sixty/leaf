@@ -237,7 +237,7 @@ should stack.
 ## Scripts
 
 A script of the page's own runs once, after Leaf has drawn the page, and can do what it
-would on any page: filter, sort, step a drawing, compute from inputs. Three things differ:
+would on any page: filter, sort, step a drawing, compute from inputs. Four things differ:
 
 - What it keeps in memory or `localStorage` never reaches you. An answer you need comes
   through an element that asks, or a playground, which submits its fields.
@@ -245,14 +245,19 @@ would on any page: filter, sort, step a drawing, compute from inputs. Three thin
   the script again. Draw into elements the markup leaves empty, attach listeners to
   `document.body` and match with `event.target.closest(…)`, and redraw on Leaf's
   `lf-page-interface` event, which it sends on `document` after each update.
+- To compute from what the user set in one of Leaf's elements, read its attributes and
+  watch them with a `MutationObserver`, not its clicks, so a preset, Undo or another tab
+  reaches the script too: `selected` on an `lf-option`, or
+  `data-lf-playground-field-NAME` on an `lf-playground`.
 - Leaf has keys of its own, and leaves letters to a focused input.
 
 ## More on one part
 
 Read one of these before writing the part it names, and no others:
 
-- `references/page-layout.md`: a workspace's regions, page views in tabs, a box that scrolls on its own.
-- `references/page-behavior.md`: modules, custom elements, following a widget's state, live data.
+- `references/page-layout.md`: a workspace's regions, or page views in tabs.
+- `references/page-behavior.md`: modules, custom elements, data that changes while the page
+  is open.
 - `references/authoring-on-me.md`: a decision with several drawn or captured options, permission for
   an action, retiring a question.
 - `references/authoring-evidence.md`: captures before and after, a file on disk shown live,

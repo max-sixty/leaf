@@ -19,9 +19,9 @@ When changing an existing design, put it beside the alternatives, labelled **Exi
 with its branch name, such as `main`, and label the version that follows the choices
 **Proposed**. Call a preset that reproduces the current design **Match existing**.
 
-Keep the controls and the parts being compared still as settings change
-(`references/page-margins-and-layers.md`, "Space for changing text"). Whole pages can run
-in `<lf-sample window>` (`references/live-samples.md`).
+Keep the controls and the parts being compared still as settings change, by stacking a
+part's states in one grid cell and hiding all but one with `visibility`. Whole pages can
+run in `<lf-sample window>` (`references/live-samples.md`).
 
 ## Arrange the comparison
 

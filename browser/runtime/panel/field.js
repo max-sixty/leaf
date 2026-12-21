@@ -10,15 +10,12 @@ import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes
 import { documentRuntime } from "../base/effect-runtime.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { clearPanelRow } from "./panel-nav.js";
-import {  boxMotion, boxPointerAtom } from "./box-motion.js";
+import { boxMotion, boxPointerAtom } from "./box-motion.js";
 import {                  retainUserIntent } from "../dom/user-intent.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../records/field-frame.js";
-import {
-  holdsDraft,
-  writesIn,
-  } from "../records/comment-field.js";
+import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
   PAGE_CONTROL_RANK,
   readPageControls,
@@ -63,15 +60,21 @@ import {
   PAGE_DRAFT,
   replyContext,
 } from "../records/drafts.js";
-import {
-  registerDraftHost,
-  shownIn,
-} from "../records/draft-editors.js";
+import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
-import { dispatchPanel, hasFieldDraft, panelAtom, panelRow, panelSearch, panelThread, panelTop, standingDraft } from "./panel-state.js";
+import {
+  dispatchPanel,
+  hasFieldDraft,
+  panelAtom,
+  panelRow,
+  panelSearch,
+  panelThread,
+  panelTop,
+  standingDraft,
+} from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import {                   panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
@@ -96,15 +99,8 @@ import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
-import {
-  statusNodes,
-
-} from "./panel-helpers.js";
-import {
-  LATEST_VERSION_COMMAND,
-  threadByKey,
-  threadTitle,
-} from "./panel-routes.js";
+import { statusNodes,                 } from "./panel-helpers.js";
+import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 
 
 
@@ -243,23 +239,19 @@ const ABSENT               = Object.freeze({
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-
-export function createField(
-  {
-    threadActions,
-    resumeDraft,
-    onMeLeads,
-    showThread,
-  }
+export function createField({
+  threadActions,
+  resumeDraft,
+  onMeLeads,
+  showThread,
+}
 
 
 
 
 
 
-   ,
-) {
-
+ ) {
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
@@ -284,13 +276,13 @@ export function createField(
   // the response surface offers them (annotations/composing/surface.js,
   // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
   // Null while none stand.
-  const selectedWords = createStateAtom                      (null, { registry: documentRuntime.registry });
-
+  const selectedWords = createStateAtom                      (null, {
+    registry: documentRuntime.registry,
+  });
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
   const fieldError = (get           = readAtom) => sayable(get)[0] ?? null;
-
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
@@ -401,11 +393,7 @@ export function createField(
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
   const pageOfferAtom = Atom.make((get)                    =>
-    latestOffered(get(versionsAtom))
-      ? OPEN_LATEST
-      : onMeLeads(get)
-        ? NEXT_ON_ME
-        : null,
+    latestOffered(get(versionsAtom)) ? OPEN_LATEST : onMeLeads(get) ? NEXT_ON_ME : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
     if (get(boxPointerAtom) === "out") return get(pageOfferAtom);
@@ -483,8 +471,7 @@ export function createField(
       thread: !page,
       keys: advertisesKeys(get),
       // While a search holds the field, no box takes the keys.
-      writing:
-        !panelSearch(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
+      writing: !panelSearch(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
       error: error && {
         message: error.message,
         press:
@@ -595,7 +582,6 @@ export function createField(
     });
   }
 
-
   // The field under the view standing now: the page's box, or the open thread's reply,
   // whose thread reads as its view draws it, held news included (records/thread/card.js,
   // `panelDrawnAtom`), and null where the thread is gone. The two never stand together,
@@ -620,21 +606,21 @@ export function createField(
       thread: key,
       threadId: panelThread(get)?.id ?? null,
       says: {
-              label: key
-                ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
-                : now.says === "selection"
-                  ? "Comment on the selection"
-                  : PAGE_FIELD_NAME,
-              hint: wordsText(now.words),
-              hintParts: fieldHint(now),
-              enters: now.end,
-              pips: now.pips,
-              closed,
-              marks: {
-                ...marks(now),
-                ...(!key && { "data-lf-command": "comment.page" }),
+        label: key
+          ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
+          : now.says === "selection"
+            ? "Comment on the selection"
+            : PAGE_FIELD_NAME,
+        hint: wordsText(now.words),
+        hintParts: fieldHint(now),
+        enters: now.end,
+        pips: now.pips,
+        closed,
+        marks: {
+          ...marks(now),
+          ...(!key && { "data-lf-command": "comment.page" }),
         },
-            },
+      },
       hintLead: drawn && replyTurn(drawn, now, get),
       // Whether the press at the field's end is the thread's Reopen, which the view
       // presses as the head line's (`PressedReopen`).

@@ -47,7 +47,11 @@ const runs =
     });
 
 // ---------- the panel's own presses ----------
-export const GoBack = Command.make("FloatingPanel.back", {}, runs(() => goBack()));
+export const GoBack = Command.make(
+  "FloatingPanel.back",
+  {},
+  runs(() => goBack()),
+);
 export const ClosePanel = Command.make("FloatingPanel.close", {}, runs(closePanel));
 // Expand widens a thread's view, or More room the page's box.
 export const ToggleExpand = Command.make(
@@ -289,7 +293,8 @@ export const Arrange = Command.make(
       if (mine) {
         const grouping = ON_ME_GROUPINGS.find((one) => one === value);
         if (grouping) registry.set(chosenGrouping, grouping);
-      } else if (value === "list" || value === "summary") registry.set(agentLayout, value);
+      } else if (value === "list" || value === "summary")
+        registry.set(agentLayout, value);
       if (value === "summary") dispatchPanel({ _tag: "SetOpenItem", key: null });
       dispatchPanel({ _tag: "ShowFromTop" });
     });
@@ -308,9 +313,12 @@ export const Choose = Command.make(
   }),
 );
 /** A fold's band (on-lists.js, `toggleGroup`). */
-export class ToggleGroup extends Command.Service<ToggleGroup>()("FloatingPanel.foldGroup", {
-  args: { key: Schema.String },
-}) {}
+export class ToggleGroup extends Command.Service<ToggleGroup>()(
+  "FloatingPanel.foldGroup",
+  {
+    args: { key: Schema.String },
+  },
+) {}
 /** A card's Comment, on the element `target` (on-lists.js, `comment`). */
 export class CommentOnItem extends Command.Service<CommentOnItem>()(
   "FloatingPanel.comment",

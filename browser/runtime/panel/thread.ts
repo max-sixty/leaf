@@ -8,8 +8,20 @@
      reader where the opening asks (`Opening.landing`).
    - Its head line's news and Resolve hold the view's height through what they change.
    - Its place is carried across a revision (`captureCurrentLocation`). */
-import { fieldEditor, panelNodes, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
-import {     closePanel, giveWayToThread, goBack, openPanel, viewArrival } from "./panel-nav.js";
+import {
+  fieldEditor,
+  panelNodes,
+  shownView,
+  threadView,
+  type PanelNodes,
+} from "./panel-nodes.js";
+import {
+  closePanel,
+  giveWayToThread,
+  goBack,
+  openPanel,
+  viewArrival,
+} from "./panel-nav.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
@@ -17,7 +29,19 @@ import { panelDrawnAtom } from "../records/thread/card.js";
 import { landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 import type { createReadTracking } from "../records/thread/read.js";
-import { dispatchPanel, hasFieldDraft, openingStands, panelAtom, panelNow, panelOpening, panelSearch, panelThread, panelTop, panelTrail, threadArrived } from "./panel-state.js";
+import {
+  dispatchPanel,
+  hasFieldDraft,
+  openingStands,
+  panelAtom,
+  panelNow,
+  panelOpening,
+  panelSearch,
+  panelThread,
+  panelTop,
+  panelTrail,
+  threadArrived,
+} from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import type { ThreadReading } from "../base/held-place.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -34,7 +58,10 @@ import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
-import type {  OpenPrimary, createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  OpenPrimary,
+  createThreadDestinations,
+} from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -44,20 +71,21 @@ import {
   showReading,
   showReturnTurn,
 } from "../records/thread/reply-landing.js";
-import { 
+import {
   declareThreadParts,
   drawnThreadId,
-  type ThreadParts } from "../records/thread/selectors.js";
+  type ThreadParts,
+} from "../records/thread/selectors.js";
 import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
-import {  
-  chooseThreadsInPanel,
-  threadsInPanel, BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
-import {  lastChange, newestFirst, hasUnread } from "../state/thread/model.js";
-import {  heightOf, boxMotion } from "./box-motion.js";
 import {
-  threadByKey,
-  threadOf,
-} from "./panel-routes.js";
+  chooseThreadsInPanel,
+  threadsInPanel,
+  BESIDE_PASSAGES,
+  wouldChoose,
+} from "../records/thread/threads-in-panel.js";
+import { lastChange, newestFirst, hasUnread } from "../state/thread/model.js";
+import { heightOf, boxMotion } from "./box-motion.js";
+import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
@@ -72,24 +100,22 @@ export type ThreadLanding =
 const REPLY = ".lf-fp-reply-outlet";
 const MESSAGE = ".lf-msg[data-lf-message]";
 
-export function createPanelThread(
-  {
-    threadActions,
-    registerChromeThreadPresentation,
-    threadOpening,
-    firstUnread,
-  }: {
-    threadActions: ReturnType<typeof createThreadActions>;
-    registerChromeThreadPresentation: RegisterChromeThreadPresentation;
-    // Where the open thread is drawn, and the opening the panel's own acts change
-    // (records/thread/destination.js, `drawnAtom`).
-    threadOpening: Pick<
-      ReturnType<typeof createThreadDestinations>,
-      "drawn" | "record" | "showElement" | "showsOnPage"
-    >;
-    firstUnread: ReturnType<typeof createReadTracking>["firstUnread"];
-  },
-) {
+export function createPanelThread({
+  threadActions,
+  registerChromeThreadPresentation,
+  threadOpening,
+  firstUnread,
+}: {
+  threadActions: ReturnType<typeof createThreadActions>;
+  registerChromeThreadPresentation: RegisterChromeThreadPresentation;
+  // Where the open thread is drawn, and the opening the panel's own acts change
+  // (records/thread/destination.js, `drawnAtom`).
+  threadOpening: Pick<
+    ReturnType<typeof createThreadDestinations>,
+    "drawn" | "record" | "showElement" | "showsOnPage"
+  >;
+  firstUnread: ReturnType<typeof createReadTracking>["firstUnread"];
+}) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
   // (records/thread/presentation.js, `registerChromeThreadPresentation`), yielding to one
@@ -124,8 +150,6 @@ export function createPanelThread(
     return visit;
   };
 
-
-
   // The height the thread's view stands at, held through the change a press on its head
   // line makes (box-motion.js, `holdThread`).
   const holdView = () => boxMotion()?.holdThread(heightOf(threadView()));
@@ -135,8 +159,6 @@ export function createPanelThread(
     const outlet = view.querySelector<HTMLElement>(".lf-fp-messages");
     return outlet ? { view, outlet } : null;
   };
-
-
 
   // Resolving a thread opened from Threads moves the user on: to the open thread after it
   // in the list's order, or before it at the end, standing on its view so `r`, `t` and
@@ -201,7 +223,9 @@ export function createPanelThread(
       showReturnTurn(transcript, thread);
     }
   }
-  const messagesIn = (node: Element) => [...node.querySelectorAll<HTMLElement>(MESSAGE)];
+  const messagesIn = (node: Element) => [
+    ...node.querySelectorAll<HTMLElement>(MESSAGE),
+  ];
 
   // The thread's held news is a fact about the thread, so it reads whole on the view's
   // head line, after the thread's name and before its presses, and pressing it shows
@@ -279,7 +303,9 @@ export function createPanelThread(
           ) ?? null)
         : null,
     move: (view) =>
-      openIn(view) ? (panelNodes()?.head.querySelector(".lf-thread-move") ?? null) : null,
+      openIn(view)
+        ? (panelNodes()?.head.querySelector(".lf-thread-move") ?? null)
+        : null,
     whole: (view) => (openIn(view) ? threadView() : null),
     controls: (view) => (openIn(view) ? (panelNodes()?.head ?? null) : null),
   });
@@ -551,7 +577,10 @@ export function createPanelThread(
       ).then(() => true);
     threadOpening.record(key, "primary");
     const route = panelTop();
-    if (!route?.thread || route.thread !== threadByKey(key, readAtom(threadStateAtom))?.key)
+    if (
+      !route?.thread ||
+      route.thread !== threadByKey(key, readAtom(threadStateAtom))?.key
+    )
       return Promise.resolve(false);
     const arrived = arrive();
     if (!focus) return arrived;

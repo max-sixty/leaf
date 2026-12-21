@@ -424,6 +424,10 @@ export function fieldExit(get          ) {
   if (search === "menu" || (!search && modeSays(get) === null)) return null;
   const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
   return exit
-    ? { label: exit.label, press: () => exit.press?.(null), disabled: Boolean(exit.disabled) }
+    ? {
+        label: exit.label,
+        press: () => exit.press?.(null),
+        disabled: Boolean(exit.disabled),
+      }
     : null;
 }

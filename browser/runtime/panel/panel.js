@@ -881,11 +881,15 @@ function panelCore({
         PressLeaf.toLayer(() => Effect.sync(leaf.press)),
         PressPanelKey.toLayer(({ command }) => Effect.sync(() => keys.press(command))),
         OpenThreadRow.toLayer(({ key }) => Effect.sync(() => thread.openRow(key))),
-        NextUnread.toLayer(({ thread: id }) => Effect.sync(() => thread.nextUnread(id))),
+        NextUnread.toLayer(({ thread: id }) =>
+          Effect.sync(() => thread.nextUnread(id)),
+        ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
         LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
-        ResumeDraft.toLayer(({ context }) => Effect.sync(() => threads.resume(context))),
+        ResumeDraft.toLayer(({ context }) =>
+          Effect.sync(() => threads.resume(context)),
+        ),
         ToggleGroup.toLayer(({ key }) => Effect.sync(() => onLists.toggleGroup(key))),
         CommentOnItem.toLayer(({ key, target }) =>
           Effect.sync(() => onLists.comment(key, target)),

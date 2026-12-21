@@ -22,19 +22,32 @@
    `bind`): every listener, observer and declaration it makes goes with it (`release`). */
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {  type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { listArrived, panelAtom, panelExpanded, panelNow, panelOpening, panelRow, panelTop } from "./panel-state.js";
-import {  Atom, Equal } from "/vendor/effect-ui.js";
+import {
+  listArrived,
+  panelAtom,
+  panelExpanded,
+  panelNow,
+  panelOpening,
+  panelRow,
+  panelTop,
+} from "./panel-state.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { afterSettling } from "../base/rendering.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import {  announceRoom, declareCover, declareRestClip, whenChanges } from "../dom/geometry.js";
+import {
+  announceRoom,
+  declareCover,
+  declareRestClip,
+  whenChanges,
+} from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import {  createHeightTransition, tweenMotion, playMotion } from "../dom/motion.js";
+import { createHeightTransition, tweenMotion, playMotion } from "../dom/motion.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { atLayoutPrecision, } from "../lib/keeps.js";
+import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
@@ -351,7 +364,8 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
   const length = sizeObserver(() => {
     const input = fieldEditor();
     const lines = input
-      ? (input.scrollHeight - 10) / Number.parseFloat(getComputedStyle(input).lineHeight)
+      ? (input.scrollHeight - 10) /
+        Number.parseFloat(getComputedStyle(input).lineHeight)
       : 0;
     longDraft.set(lines > 3.5);
   });
@@ -375,7 +389,11 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     if (next.folded && !was.folded) captureHeight("fold");
     else if (!next.folded && (was.folded || next.expanded !== was.expanded))
       captureHeight(
-        was.folded || next.view !== was.view ? "resize" : next.view ? "open-expand" : "expand",
+        was.folded || next.view !== was.view
+          ? "resize"
+          : next.view
+            ? "open-expand"
+            : "expand",
       );
   });
 
@@ -527,7 +545,12 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
     const press = pressed;
     pressed = null;
     const view = threadView();
-    if (!press || press.opening !== panelNow().opening || !view || !press.node.isConnected)
+    if (
+      !press ||
+      press.opening !== panelNow().opening ||
+      !view ||
+      !press.node.isConnected
+    )
       return;
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
@@ -598,8 +621,7 @@ function createBoxMotion({ host, card, restBox, field }: PanelNodes) {
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    if (panelOpening().drawn && listArrived(at.view))
-      holdHeight(heightOf(shownView()));
+    if (panelOpening().drawn && listArrived(at.view)) holdHeight(heightOf(shownView()));
   }
 
   // A tab, filter or search the user presses changes what the list shows, which it

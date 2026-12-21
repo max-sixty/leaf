@@ -118,7 +118,13 @@ import {
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { PANEL_EVENTS, PanelAct, PanelEvents, TabId, viewActs } from "./panel-events.js";
+import {
+  PANEL_EVENTS,
+  PanelAct,
+  PanelEvents,
+  TabId,
+  viewActs,
+} from "./panel-events.js";
 import {
   Arrange,
   ClosePanel,
@@ -1112,7 +1118,8 @@ const stageView = (
         mountView: callbacks?.mountView ?? null,
       }),
     );
-  if (body.kind === "errors") return base.children(errorsListView(h, body.props, pressed));
+  if (body.kind === "errors")
+    return base.children(errorsListView(h, body.props, pressed));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, pressed));
   if (body.kind === "menu")
@@ -1736,7 +1743,10 @@ export const FloatingPanelView = (
       panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
       comment: CommentSeat,
       seat: PanelSeat,
-      asks: { provider: SearchAsks, onChange: () => FloatingPanelMessage.SearchAsked() },
+      asks: {
+        provider: SearchAsks,
+        onChange: () => FloatingPanelMessage.SearchAsked(),
+      },
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
@@ -2007,7 +2017,8 @@ export const FloatingPanelView = (
       ToggledFind: ($) => $.run(ToggleFind.make()),
       PressedErrors: ($) => $.run(OpenErrors.make()),
       PressedGroup: ($, { name }) => $.run(OpenGroup.make({ name })),
-      PressedControl: ($, { key, binding }) => $.run(PressControl.make({ key, binding })),
+      PressedControl: ($, { key, binding }) =>
+        $.run(PressControl.make({ key, binding })),
       Copied: ($) => $.run(CopyDone.make()),
       CopyRefused: ($) => $.run(RefuseCopy.make()),
       PressedFindCommands: ($, { query }) => $.run(FindCommands.make({ query })),
@@ -2021,7 +2032,8 @@ export const FloatingPanelView = (
       PressedError: ($, { id }) => $.run(PressError.make({ id })),
       DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
       ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),
-      PressedComment: ($, { key, target }) => $.run(CommentOnItem.make({ key, target })),
+      PressedComment: ($, { key, target }) =>
+        $.run(CommentOnItem.make({ key, target })),
       PressedShow: ($, { key }) => $.run(ShowItem.make({ key })),
       PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
       PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),

@@ -333,7 +333,9 @@ test("renders Versions view inline and emits its events directly", () =>
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.version", { version: 1, current: false, active: false }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.version", { version: 1, current: false, active: false }],
+      ]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
     },
@@ -428,12 +430,16 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "user", fromStrip: true }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.turnTab", { tab: "user", fromStrip: true }],
+      ]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
       ]);
       s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.foldGroup", { key: "done:user" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.foldGroup", { key: "done:user" }],
+      ]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
@@ -449,7 +455,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       assert.deepEqual(settlePresses(s), [["FloatingPanel.query", { value: "beta" }]]);
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.arrange", { value: "kind" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.arrange", { value: "kind" }],
+      ]);
     },
   );
 });
@@ -603,7 +611,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
         }),
       );
       s.click(Locator.attr("data-lf-row", "group:navigate"));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.group", { name: "navigate" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.group", { name: "navigate" }],
+      ]);
       s.mounted(WatchCopy, "copied");
       assert.deepEqual(settlePresses(s), [["FloatingPanel.copied", {}]]);
     },
@@ -645,7 +655,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
       s.click(Locator.attr("data-lf-key", "t-1"));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.thread", { key: "t-1" }]]);
       s.click(Locator.attr("data-lf-band", ""));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.foldGroup", { key: "resolved" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.foldGroup", { key: "resolved" }],
+      ]);
     },
   );
   // Mounted root renders an open view and the notice of joining threads, whose press
@@ -1049,10 +1061,14 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
     }),
     (s) => {
       s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "agent", fromStrip: false }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.turnTab", { tab: "agent", fromStrip: false }],
+      ]);
       assert.deepEqual(settleHtmlCommands(s), []);
       s.send({ _tag: "SteppedTab", direction: -1, fromTab: "menu" });
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "threads", fromStrip: true }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.turnTab", { tab: "threads", fromStrip: true }],
+      ]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[threads]"],
       ]);

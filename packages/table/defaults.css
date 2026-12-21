@@ -1,8 +1,9 @@
 /* lf-table: the author's table with a column of marks for each answer a row can take.
  *
  * The author's cells keep the theme's own face; this sheet gives the generated ones the
- * same, draws the marks, holds the header and Done in view while a long table passes, and
- * stacks each row where the columns no longer fit.
+ * same, draws the marks, holds the header in view while a long table passes, and stacks
+ * each row where the columns no longer fit. Done stands after the last row, so the way to
+ * it passes every row, and nothing stands over the page's foot beside Leaf's panel.
  *
  * A mark's face says whose word it is. The agent's proposal is a grey dot in its ring,
  * and the user's own answer a filled green disc with a check, as a chosen option's is, so
@@ -27,23 +28,24 @@ lf-table > table {
   border-spacing: 0;
 }
 @media screen {
+  /* The room over the names holds each answer's key. */
   lf-table > table > thead > tr > th {
     position: sticky;
     inset-block-start: var(--lf-table-top);
     z-index: 2;
+    padding-block-start: 20px;
     background: var(--lf-ground);
   }
-  /* A row the keys land on stops clear of the header and of Done. */
+  /* A row the keys land on stops clear of the header. */
   lf-table > table > tbody > tr {
-    scroll-margin-block: calc(var(--lf-table-top) + 3rem) 4rem;
+    scroll-margin-block-start: calc(var(--lf-table-top) + 4rem);
   }
 }
 
 /* ---------- The marks ---------- */
 
 .lf-table-answer {
-  position: relative;
-  padding: 8px var(--lf-sp-1);
+  padding: 0;
   border-block-end: 1px solid var(--lf-rule);
   vertical-align: top;
   text-align: center;
@@ -52,34 +54,38 @@ lf-table > table {
 }
 th.lf-table-answer {
   min-inline-size: 3.5rem;
+  padding: 20px var(--lf-sp-1) 8px;
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
   font-size: var(--lf-t-working-label);
   font-weight: 600;
 }
+/* The end of a row that takes no answer, such as a group's heading. */
+.lf-table-answer:empty {
+  border-block-end-color: var(--lf-border);
+}
 .lf-table-answer > .lf-key-badge {
   position: absolute;
-  inset-block-end: 100%;
+  inset-block-start: 2px;
   inset-inline-start: 50%;
-  translate: -50% 4px;
+  translate: -50%;
 }
+/* The press runs its column's width and stands as tall as a one-line row, its disc level
+ * with the row's first line. */
 .lf-table-mark {
   display: inline-grid;
   grid-template-columns: var(--lf-table-disc);
+  justify-content: center;
   align-items: center;
-  block-size: 1lh;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: calc(1lh + 16px);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-/* The whole cell takes the press. */
-.lf-table-mark::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 .lf-table-mark::before {
   content: "";
@@ -122,7 +128,12 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr[data-lf-standing]:hover {
     background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
-  .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
+  /* Its ring answers the pointer, rather than the wash a worded press takes. */
+  .lf-table-mark:hover {
+    background: none;
+    box-shadow: none;
+  }
+  .lf-table-mark:not([aria-disabled="true"]):hover::before {
     border-color: var(--lf-ok);
   }
 }
@@ -139,7 +150,6 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   justify-content: flex-end;
   gap: var(--lf-sp-1) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
-  background: var(--lf-ground);
   font: var(--lf-font-ui);
 }
 .lf-table-counts {
@@ -148,13 +158,6 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   gap: 0 var(--lf-sp-3);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
-}
-@media screen {
-  .lf-table-foot > tr > td {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 2;
-  }
 }
 
 /* ---------- Narrow: each row stacks ---------- */
@@ -219,6 +222,7 @@ tr[data-lf-standing="changed"] > .lf-table-answer {
   .lf-table-mark {
     grid-template-columns: var(--lf-table-disc) auto;
     column-gap: var(--lf-sp-2);
+    inline-size: auto;
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
   }

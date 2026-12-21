@@ -84,10 +84,6 @@ pi install git:github.com/max-sixty/leaf
 
 Then ask: “Use Leaf to write up the options for this change.”
 
-Leaf's hooks and page server run with your own permissions, outside your agent's
-sandbox. Leaf also makes model calls of its own on your plan, such as the one that
-names a comment thread.
-
 ## Explore and extend
 
 - [Examples](https://leaf.page/examples/): pages agents built for plan reviews,

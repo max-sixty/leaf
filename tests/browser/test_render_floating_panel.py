@@ -2732,7 +2732,8 @@ def test_a_thread_s_view_opens_on_its_first_unread_reply(browser, serve):
     reply's head and its New at the view's top rather than above it. A long reply
     shown only in part stays unread, so Next unread is offered; scrolling the view to
     its end shows the rest of it, and every reply then counts as read, so Next unread
-    is no longer offered and leaves the line."""
+    is no longer offered and leaves the line, and New leaves the reply's head without
+    moving the head's words, which here say the reply waits on the user."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
     agent_said(
@@ -2740,6 +2741,7 @@ def test_a_thread_s_view_opens_on_its_first_unread_reply(browser, serve):
         root,
         "The mounts come first. " + "The frost dates hold them. " * 150,
         responds=root,
+        question=True,
     )
     agent_said(serve.page_dir, root, "Then the beds.")
     page = floating(browser, url)
@@ -2763,6 +2765,10 @@ def test_a_thread_s_view_opens_on_its_first_unread_reply(browser, serve):
     expect(long_reply).to_have_class(unread)
     press = page.locator(".lf-fp-head .lf-next-unread")
     expect(press).to_have_text("Next unread")
+    waits = long_reply.locator(".lf-msg-leaves")
+    expect(waits).to_have_text("Waiting on me")
+    left = "(words) => words.getBoundingClientRect().left"
+    stood_at = waits.evaluate(left)
 
     # Read tracking needs a reply's whole extent shown (records/thread/read.js), so the wheel
     # steps by less than the view's height and each step draws before the next.
@@ -2782,6 +2788,7 @@ def test_a_thread_s_view_opens_on_its_first_unread_reply(browser, serve):
                 " requestAnimationFrame(() => requestAnimationFrame(done)))"
             )
     expect(long_reply).not_to_have_class(unread)
+    assert waits.evaluate(left) == stood_at
     expect(view.locator(".lf-msg", has_text="Then the beds.")).not_to_have_class(unread)
     expect(press).to_be_hidden()
     expect(press).to_be_disabled()

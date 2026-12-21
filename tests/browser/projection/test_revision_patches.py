@@ -1567,6 +1567,7 @@ def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
         "First.", "Second."
     )
     (serve.page_dir / "index.html").write_text(second)
+    told(page)
     expect(page.locator("#after")).to_have_text("Second.")
     expect(page.locator("#holder")).to_have_class("second")
 

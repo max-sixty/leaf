@@ -373,24 +373,27 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
-    choices: [
-      {
-        key: "answer:1",
-        label: "edge",
-        chosen: false,
-        commits: false,
-        recommended: true,
-        description: "Fastest reads",
-      },
-      {
-        key: "commit:2",
-        label: "done",
-        chosen: false,
-        commits: true,
-        recommended: false,
-        description: "Record picks",
-      },
-    ],
+    answers: {
+      kind: "choices",
+      choices: [
+        {
+          key: "answer:1",
+          label: "edge",
+          chosen: false,
+          commits: false,
+          recommended: true,
+          description: "Fastest reads",
+        },
+        {
+          key: "commit:2",
+          label: "done",
+          chosen: false,
+          commits: true,
+          recommended: false,
+          description: "Record picks",
+        },
+      ],
+    },
     discussThread: "t-1",
   });
   const answeredCard = onListItem("ob-2", {
@@ -399,10 +402,13 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     questionId: "ob-2",
     name: "API shape",
     message: { threadKey: "t-2", messageKey: "m-1" },
-    answered: true,
-    said: [{ text: "Picked REST", voice: "leaf" }],
-    canUndo: true,
-    waitingThread: "t-wait",
+    answers: {
+      kind: "answered",
+      ending: [{ text: "Picked REST", voice: "leaf" }],
+      handoff: null,
+      canUndo: true,
+      waitingThread: "t-wait",
+    },
   });
   scene(
     OnListView,
@@ -472,11 +478,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     list: "user",
     questionId: "ob-3",
     canShow: true,
-    answered: false,
-    replyTo: "t-msg",
-    said: null,
-    canUndo: false,
-    waitingThread: null,
+    answers: { kind: "reply", thread: "t-msg" },
   };
   scene(
     OnListView,
@@ -683,7 +685,7 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
       card: true,
       questionId: "ob-1",
       name: "Pick options",
-      choices,
+      answers: { kind: "choices", choices },
     });
 
   props.set({

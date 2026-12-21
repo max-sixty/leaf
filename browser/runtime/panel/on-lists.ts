@@ -19,7 +19,7 @@ import { Atom, Option, Schema } from "/vendor/effect-ui.js";
 import { PanelAct } from "./panel-events.js";
 import type { ServedPlanStep } from "../../types/contract.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { agentSays, runOf } from "../base/voice.js";
+import { agentSays, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import type { createUndo } from "../records/undo.js";
@@ -208,6 +208,31 @@ const workOn = (item: PanelOnListItem, agent: string) => ({
         since: item.workflow?.ts ?? null,
       }),
 });
+
+// What an On card offers for an answer: for work that ended, how and when; once
+// answered, the answer, whom it went to, Undo while it can be taken back, and the thread
+// that waits on the user since; On Me's question, its choices; else a reply to the
+// thread that asks it in words; or nothing.
+type OnAnswers =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "ending";
+      readonly outcome: readonly WordPart[];
+      readonly ended: AgeProps | null;
+    }
+  | {
+      readonly kind: "answered";
+      readonly ending: readonly WordPart[];
+      readonly handoff: ReturnType<typeof workStatus> | null;
+      readonly canUndo: boolean;
+      readonly waitingThread: string | null;
+    }
+  | {
+      readonly kind: "choices";
+      readonly choices: NonNullable<ReturnType<typeof choicesOf>>;
+    }
+  | { readonly kind: "reply"; readonly thread: string };
+const NO_ANSWERS: OnAnswers = { kind: "none" };
 
 // The undo list's entry for the gesture that answered a question, where it can still
 // be taken back (records/undo.js).
@@ -402,21 +427,33 @@ export function createOnLists({
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
-    // What the card offers for an answer: On Me's question its choices, else a reply to the
-    // thread that asks it in words; once answered, the answer, whom it went to, and Undo;
-    // and for work that ended, how. Discuss leads to the item's thread but where the
-    // answer's own presses do.
+    // What the card offers for an answer (`OnAnswers`). Discuss leads to the item's
+    // thread but where the answer's own presses do.
     const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     const next = answered && record ? deliveryFor(get, record.id) : null;
-    const asks = list === "user" && !ending && !answered;
-    const offers = asks ? (choices ?? []) : [];
-    const replyTo = asks && !offers.length && inWords && thread ? thread.key : null;
-    const said =
-      answered && record
-        ? runOf(questionEndingWith(get, record))
-        : card && ending
-          ? runOf(itemOutcome(item))
-          : null;
+    const answers: OnAnswers = ending
+      ? card
+        ? {
+            kind: "ending",
+            outcome: runOf(itemOutcome(item)),
+            ended: ending.ended ? ageProps(ending.ended, get) : null,
+          }
+        : NO_ANSWERS
+      : answered && record
+        ? {
+            kind: "answered",
+            ending: runOf(questionEndingWith(get, record)),
+            handoff: (next && workStatus(next, get(agentAtom))) ?? null,
+            canUndo: Boolean(gesture),
+            waitingThread: waiting?.thread.key ?? null,
+          }
+        : list !== "user"
+          ? NO_ANSWERS
+          : choices?.length
+            ? { kind: "choices", choices }
+            : inWords && thread
+              ? { kind: "reply", thread: thread.key }
+              : NO_ANSWERS;
     const stop = onListStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.placeWith(get, item);
@@ -445,11 +482,8 @@ export function createOnLists({
         age: ending.ended ? ageProps(ending.ended, get) : null,
       };
       if (ending.ended) previewAt = clockTime(ending.ended);
-    } else if (!card && said && !opened) {
-      end = {
-        words: said,
-        age: null,
-      };
+    } else if (!card && answers.kind === "answered" && !opened) {
+      end = { words: answers.ending, age: null };
     } else if (!card && where) {
       end = { words: [{ inline: where }], age: null };
     }
@@ -490,16 +524,11 @@ export function createOnLists({
       })),
       canShow,
       commentTarget,
-      answered,
-      said,
-      ended: card && ending?.ended ? ageProps(ending.ended, get) : null,
-      handoff: next && workStatus(next, get(agentAtom)),
-      canUndo: Boolean(gesture),
-      waitingThread: answered && record ? (waiting?.thread.key ?? null) : null,
-      choices: offers,
-      replyTo,
+      answers,
       discussThread:
-        (answered && record) || replyTo ? null : (conversation?.key ?? null),
+        answers.kind === "answered" || answers.kind === "reply"
+          ? null
+          : (conversation?.key ?? null),
       end,
       runningLine: work?.line ?? null,
       result: answer || (ending ? workResult(get, item) : null),

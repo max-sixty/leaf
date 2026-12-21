@@ -104,6 +104,7 @@ const askedHere = ({ questionId }                               ) =>
 
 
 
+
 const planStepView =      (
   h             ,
   step          ,
@@ -261,7 +262,7 @@ const itemPress =      (
 const choiceView =      (
   h             ,
   question        ,
-  choice                               ,
+  choice                                                                        ,
   onEvent           ,
 ) => {
   const { key, description, recommended } = choice;
@@ -303,40 +304,54 @@ const choiceView =      (
 };
 
 // What answers the item, or says how it was answered or ended, with the presses that
-// follow from that.
+// follow from that (on-lists.js, `OnAnswers`).
 const answersNodes =      (h             , item            , onEvent           ) => {
-  const { key, said, ended, handoff, canUndo, waitingThread, choices } = item;
-  return [
-    said &&
-      h.span
-        .key("said")
-        .class("lf-fp-said")
-        .children(
-          voicedNodes(h, said),
-          ended && [" ", PanelAge(h, ended, { key: `ended:${key}`, face: null })],
-        ),
-    handoff &&
-      h.span
-        .key("handoff")
-        .class("lf-fp-handoff")
-        .children("→ ", voicedNodes(h, handoff)),
-    canUndo &&
-      itemPress(
-        h,
-        "",
-        { action: "undo", key: `undo:${key}` },
-        onEvent(PanelEvents.PressedUndo({ key })),
-      ),
-    waitingThread &&
-      itemPress(
-        h,
-        "lf-fp-reply",
-        { key: `reply:${key}` },
-        onEvent(PanelEvents.PressedThread({ key: waitingThread })),
-        "Reply",
-      ),
-    ...choices.map((choice) => choiceView(h, item.questionId ?? key, choice, onEvent)),
-  ].filter((node) => node !== null && node !== false && node !== "");
+  const { key, answers } = item;
+  const said = (words               , ended                  = null) =>
+    h.span
+      .key("said")
+      .class("lf-fp-said")
+      .children(
+        voicedNodes(h, words),
+        ended && [" ", PanelAge(h, ended, { key: `ended:${key}`, face: null })],
+      );
+  switch (answers.kind) {
+    case "none":
+    case "reply":
+      return [];
+    case "ending":
+      return [said(answers.outcome, answers.ended)];
+    case "choices":
+      return answers.choices.map((choice) =>
+        choiceView(h, item.questionId ?? key, choice, onEvent),
+      );
+    case "answered": {
+      const { ending, handoff, canUndo, waitingThread } = answers;
+      return [
+        said(ending),
+        handoff &&
+          h.span
+            .key("handoff")
+            .class("lf-fp-handoff")
+            .children("→ ", voicedNodes(h, handoff)),
+        canUndo &&
+          itemPress(
+            h,
+            "",
+            { action: "undo", key: `undo:${key}` },
+            onEvent(PanelEvents.PressedUndo({ key })),
+          ),
+        waitingThread &&
+          itemPress(
+            h,
+            "lf-fp-reply",
+            { key: `reply:${key}` },
+            onEvent(PanelEvents.PressedThread({ key: waitingThread })),
+            "Reply",
+          ),
+      ].filter((node) => node !== null && node !== false);
+    }
+  }
 };
 
 // Each open card holds the height it first stood at, its asked messages drawn, so
@@ -460,7 +475,8 @@ const onListItemView =      (
   onEvent           ,
   drawn              ,
 ) => {
-  const { key, message, replyTo, discussThread, commentTarget } = item;
+  const { key, message, answers: offered, discussThread, commentTarget } = item;
+  const answered = offered.kind === "answered";
   const answers = answersNodes(h, item, onEvent);
   const discuss =
     discussThread &&
@@ -519,12 +535,12 @@ const onListItemView =      (
             { action: "comment", key: `comment:${key}` },
             onEvent(PanelEvents.PressedComment({ key, target: commentTarget })),
           ),
-        replyTo &&
+        offered.kind === "reply" &&
           itemPress(
             h,
             "lf-fp-reply",
             { action: "reply", key: `reply:${key}` },
-            onEvent(PanelEvents.PressedThread({ key: replyTo })),
+            onEvent(PanelEvents.PressedThread({ key: offered.thread })),
           ),
         show,
       );
@@ -534,7 +550,7 @@ const onListItemView =      (
       .attrs({
         "data-lf-walk-key": `card:${key}`,
         "data-lf-card": "",
-        "data-lf-answered": item.answered ? "" : undefined,
+        "data-lf-answered": answered ? "" : undefined,
       })
       .children(
         item.walked ? head.onMount(WalkedCard()) : head,
@@ -583,7 +599,7 @@ const onListItemView =      (
           .attr("aria-expanded", item.opened ? "true" : "false")
           .attr(
             "data-lf-resolved",
-            !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
+            !item.opened && (item.list === "done" || answered) ? "" : undefined,
           )
           .on("click", onEvent(PanelEvents.ToggledItem({ key: item.key })))
           .children(

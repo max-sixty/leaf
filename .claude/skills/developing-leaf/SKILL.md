@@ -49,8 +49,8 @@ before the page's next revision or handoff. When a subagent writes the page, its
 states the content and the decisions the user has to make, and leaves how to pose those
 decisions to the skill.
 
-Markup and layout contracts change between commits with no protocol change, so serve
-and check a page built in another checkout, such as a subagent's worktree, with that
+Markup and layout contracts change between commits with no protocol change, so serve and
+check a page built in another checkout, such as a subagent's worktree, with that
 checkout's launcher, and judge it against that checkout's instructions. The session's
 hooks, its pages follower and the hooks module run the session's own copy of Leaf
 whichever launcher you use. To try a change to them, run the agent journey ("Run the
@@ -100,13 +100,12 @@ module header give its options.
 Make one Leaf page for the handoff and link it in the reply. On it, show each difference
 that a still can capture as an `lf-shot` of its stills crops, with a sentence saying
 what changed. Show a difference once, in the state where it is clearest, and name the
-states that repeat it.
-Add a dark-scheme or phone pair only where the change looks different there. For an
-interaction or motion change, record the same journey on both versions
-(`references/recordings.md`), or serve `preview --base` ("Compare checkout versions")
-when the user needs to explore the change live. If you also serve a live preview, keep
-the pairs, link to the section of the preview that shows the change, and leave it
-running. Keep screenshots, captures, recordings and raw output in `.tmp/`.
+states that repeat it. Add a dark-scheme or phone pair only where the change looks
+different there. For an interaction or motion change, record the same journey on both
+versions (`references/recordings.md`), or serve `preview --base` ("Compare checkout
+versions") when the user needs to explore the change live. If you also serve a live
+preview, keep the pairs, link to the section of the preview that shows the change, and
+leave it running. Keep screenshots, captures, recordings and raw output in `.tmp/`.
 
 ## Review a UI change
 
@@ -127,10 +126,10 @@ Make sure someone is fixing any failure on main, and any that appears only in a 
 run. Tend, the repository's CI agent, files a `tend-ci-cause` issue for each cause of a
 failed `ci` run on main. The issue names each failing test, so search for the test's
 full name. Tend marks the issue with an eyes reaction while it works, and links the
-issue from its fix. A local-only failure never reaches Tend. Look
-for a pull request, Tend run, session or worktree (Codex's are under
-`~/.codex/worktrees`) that is already fixing it. If there is none and the user you work
-for maintains Leaf, start a local session for it.
+issue from its fix. A local-only failure never reaches Tend. Look for a pull request,
+Tend run, session or worktree (Codex's are under `~/.codex/worktrees`) that is already
+fixing it. If there is none and the user you work for maintains Leaf, start a local
+session for it.
 
 ## Tasks with their own reference
 

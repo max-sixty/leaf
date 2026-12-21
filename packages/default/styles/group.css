@@ -65,10 +65,14 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
  * since the two would otherwise share one cell. */
 lf-group[list] {
   container-type: inline-size;
+  /* The list's heading runs its width, so its Thread button stands at the list's edge. */
+  & > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    max-inline-size: none;
+  }
   & > lf-group {
     padding-block: var(--lf-sp-2) var(--lf-sp-3);
     border-block-start: 1px solid var(--lf-rule);
-    & > * {
+    & > :not(.lf-group-controls) {
       margin-block: var(--lf-sp-2) 0;
     }
     & > :first-child {

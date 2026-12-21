@@ -42,7 +42,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { onCurrentLocation, typing } = await import("/runtime/dom/focus.js");
-const { Atom } = await import("/vendor/effect-ui.js");
+const { Atom, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const serverClient = () => getService(ServerClient);
@@ -157,4 +157,35 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     other.remove();
     button.remove();
   }
+});
+
+test("while a reload is owed, an answer settles a gesture only where it says what became of it", async (t) => {
+  assert.equal(serverClient().deliveryReloading(), true);
+  const event = { kind: "comment", text: "kept", attempt: "attempt-owed" };
+  let answer;
+  t.mock.method(globalThis, "fetch", async (url) =>
+    new URL(url).pathname.endsWith("/api/event")
+      ? answer
+      : new Response(null, { status: 204 }),
+  );
+  const send = () => Effect.runPromise(serverClient().postEventEffect(event));
+
+  // The updated server took it: its log holds the event.
+  const held = { ...event, id: "ev-1", seq: 1 };
+  answer = Response.json(
+    { ok: true, event: held },
+    { headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-1" } },
+  );
+  assert.deepEqual(await send(), { logged: held });
+
+  // Its layer gate turned it away.
+  answer = Response.json(
+    { layer: "layer-2" },
+    { headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" } },
+  );
+  assert.equal(await send(), null);
+
+  // Something between the page and its server answered, so the send goes again.
+  answer = new Response("<h1>Sign in to Wi-Fi</h1>");
+  await assert.rejects(send());
 });

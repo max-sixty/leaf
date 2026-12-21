@@ -356,6 +356,64 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
 // A reading that logs a gesture takes it off the application's ledger before its sender
 // has the answer that reading came with. Its attempt names it until the sender has it,
 // or a second gesture under the same attempt would take the first one's answer.
+// The page asks before it is left when this returns false.
+const leave = () =>
+  window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+test("a send abandoned with its server goes again, and leaving asks while a gesture has no request out", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const posted = [];
+  let answers = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    const { attempt } = JSON.parse(String(init?.body));
+    posted.push(attempt);
+    // A connection that died without a word: only the page can end the request.
+    if (!answers)
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      );
+    return Response.json({
+      ok: true,
+      state: servedState({
+        taken: ++seq,
+        reading: `r-${seq}`,
+        events: [admittedEvent(attempt)],
+      }),
+    });
+  });
+
+  assert.equal(leave(), true);
+  const first = ledger.enqueue({ kind: "comment", text: "one" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      // The request that is out outlives the page (`keepalive`), so leaving asks nothing.
+      assert.equal(leave(), true);
+      const second = ledger.enqueue({ kind: "comment", text: "two" });
+      assert.equal(leave(), false);
+
+      getService(ServerClient).abandonRequests();
+      yield* Effect.promise(() => setImmediate());
+      assert.match(readAtom(errorsAtom)[0]?.message, /^Lost the connection/u);
+      assert.equal(leave(), false);
+
+      answers = true;
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+      assert.deepEqual(posted, [
+        first.event.attempt,
+        first.event.attempt,
+        second.event.attempt,
+      ]);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.equal(leave(), true);
+});
+
 test("an attempt stays taken until its sender has its answer, after a reading logs it", (t) => {
   const { ledger } = setupDelivery(t);
   const handle = ledger.enqueue({ kind: "comment", text: "first", attempt: "reused" });

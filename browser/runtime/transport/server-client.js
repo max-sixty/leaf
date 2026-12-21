@@ -578,16 +578,18 @@ function createServerClient({
   const requestJsonFn =    (url        , init             , what        )             =>
     runPromise(requestJsonEffectFn   (url, init, what));
 
-  // The event the log holds for `event`, read from an answer this document can't
-  // otherwise read: one from a server whose layer gate let the event through
-  // (http_routes.py, `layer_gate`), as an updated Leaf's does. Null where the gate turned
-  // it away.
+  // What an answer this document can't read says of `event`: the event the log holds for
+  // it, from a server whose layer gate let it through (http_routes.py, `layer_gate`), as
+  // an updated Leaf's does, or null where the gate turned it away. Any other answer, as
+  // one from something between the page and its server, says nothing of the event, so the
+  // send is tried again.
   const logged = async (response          , event                ) => {
-    if (response.headers.get("Leaf-Layer") !== layerIdentity) return null;
+    const layer = response.headers.get("Leaf-Layer");
+    if (layer && layer !== layerIdentity) return null;
     const answer = await response.json();
-    return answer.ok && answer.event.attempt === event.attempt
-      ? { logged: answer.event                }
-      : null;
+    if (answer.event?.attempt !== event.attempt)
+      throw new EventPostError({ message: "the answer names no event for this send" });
+    return { logged: answer.event                };
   };
 
   const postEventEffectFn = (

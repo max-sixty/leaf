@@ -179,6 +179,7 @@
           "author": "agent",
           "agent": "Claude",
           "parent": "retries-comment",
+          "responds": "retries-comment",
           "title": "Where dropped deliveries go",
           "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.",
           "anchor": {
@@ -238,8 +239,8 @@
         <h2>What happens to a comment</h2>
         <p id="comment-try">
           This is a page an agent might write, running live. Pick an option, or select
-          “then dropped” and press <kbd>c</kbd>, or tap the comment field. No agent is
-          watching this copy, so nothing answers.
+          “then dropped” and comment on it, by pressing <kbd>c</kbd> or tapping the
+          comment field. No agent is connected to this copy, so nothing answers.
         </p>
         <lf-sample id="retries" label="webhook retries, before the comment">
           <template id="retries-page" data-sample>
@@ -311,9 +312,9 @@
             <h3>It replies</h3>
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.", "anchor": {"element": "policy", "quote": "moved to a dead-letter queue", …}}</code></pre>
             <p>
-              The edit removed the words you commented on, so Leaf rejects any reply
-              that doesn’t say which new words answer you. This one does, and your
-              comment moves to them.
+              The edit removed the words you commented on, so Leaf rejects a reply that
+              doesn’t quote the new words that answer you. This reply quotes “moved to a
+              dead-letter queue”, and your comment moves there.
             </p>
           </li>
         </ol>
@@ -355,8 +356,8 @@
         <h3 id="here">Try it on this page</h3>
         <p id="here-how">
           This page is a Leaf page too. If you are reading it on leaf.page, comment on
-          any sentence, and a small hosted agent answers on your own copy. Show activity
-          lists what you and it have done.
+          any sentence, and a small hosted agent answers on your own copy. The Show
+          activity button lists what you and the agent have done.
         </p>
         <lf-activity id="here-activity"></lf-activity>
       </section>
@@ -412,7 +413,7 @@
             >, stay until you change them, and <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a
             Mac) takes the last one back. Leaf tells the agent to mark an option it
             gives a new meaning, which clears your pick and asks you again. If the agent
-            forgets, your old pick stands on the new meaning.
+            forgets, your old pick now counts for the new meaning.
           </li>
           <li id="keeps-comments">
             <strong>Comments</strong> stay attached to the words they quote, wherever
@@ -448,8 +449,8 @@
             <strong>Hooks</strong>, small commands your agent runs at each prompt, after
             tool calls and as a turn ends. They hand over what you did on the page. In a
             session with no page they exit at once. In Claude Code they run from a
-            module loaded into Claude Code itself, and Codex keeps one Leaf process
-            running for the whole session.
+            module loaded into Claude Code itself. Codex also keeps one Leaf process
+            running for the whole session, which runs Leaf’s commands for the agent.
           </li>
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
@@ -525,9 +526,10 @@
             conversation is billed at the cached rate, so each call costs roughly what
             one more step in the session does. The check also sends the page’s text at
             the full rate, so it costs more on a long page. There is no setting to turn
-            them off. They stop when the agent closes the page, which you can ask it to
-            do. A widget or script on a page can ask a model through the same login too.
-            <a href="/model-calls/">Model calls</a> shows the exact prompts.
+            them off. They stop when you ask the agent to close the page. Closing the
+            tab isn’t enough. A widget or script on a page can ask a model through the
+            same login too. <a href="/model-calls/">Model calls</a> shows the exact
+            prompts.
           </li>
         </ul>
       </section>
@@ -581,9 +583,9 @@
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
-          says how to stop it asking, and what each setting allows. In Claude Code,
-          Leaf’s skill also lets the agent run <code>leaf</code>, <code>jq</code> and
-          <code>mktemp</code> without a permission prompt.
+          lists the settings that stop it asking and what each one allows. In Claude
+          Code, Leaf’s skill also lets the agent run <code>leaf</code>,
+          <code>jq</code> and <code>mktemp</code> without a permission prompt.
         </p>
       </section>
 

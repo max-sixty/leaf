@@ -64,9 +64,6 @@ below.
   declares `--lf-holds-height: 1`, which tells the widget quality check that the fixed
   height is meant.
 
-`tests/shift_watch.js` and `tests/swap_watch.js` report what moves, and their headers
-say what they allow.
-
 ### Typed words survive
 
 - A box that holds the user's words closes only on a key or press meant to close it, or

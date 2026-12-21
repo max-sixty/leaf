@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever builds pages and packages.
+  someone deciding whether to use Leaf. Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -75,7 +75,7 @@
         <p id="using-scope">
           This guide is for the person working on a page: the floating panel, On Me,
           threads, and the keys and touch routes.
-          <a href="/how-it-works/">How it works</a> explains the mechanism behind it,
+          <a href="/how-it-works/">How it works</a> follows a comment to the agent and back,
           and <a href="/extending/">Extending</a> covers writing pages and packages.
           Leaf is experimental software.
           <a
@@ -94,6 +94,7 @@
               <ul>
                 <li><a href="#chrome">Panel, rail and thread cards</a></li>
                 <li><a href="#panel-line">What the panel's line says</a></li>
+                <li><a href="#status">Page status</a></li>
                 <li><a href="#on-me">On Me</a></li>
                 <li><a href="#updates-notices">Notices</a></li>
               </ul>
@@ -433,7 +434,7 @@
                   <tr id="panel-line-status">
                     <th scope="row">
                       Page
-                      <a href="/how-it-works/#updates-silence">status</a> (and version
+                      <a href="#status">status</a> (and version
                       when not on latest)
                     </th>
                     <td>
@@ -502,6 +503,55 @@
                 </p>
               </details>
             </section>
+            <section id="status">
+              <h2>Page status</h2>
+              <p id="status-lede">
+                The panel’s line says what the agent is doing on this page, here for an
+                agent named Claude.
+              </p>
+              <table id="status-table" class="site-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Meaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><em>Drafting the rollback steps</em></th>
+                    <td>The agent’s own words for what it is doing.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Working</em></th>
+                    <td>It is running and hasn’t said on what.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <td>It has a question or a permission prompt open in its own window.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Claude awaits</em></th>
+                    <td>It is idle and takes your next comment.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Stopped 3m ago</em>, <em>Last checked in 20m ago</em></th>
+                    <td>Its work stopped, or nothing has been heard for 15 minutes. It still takes comments.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Away</em></th>
+                    <td>Nothing takes comments now. They wait for its next turn.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not answering — nudge the terminal</em></th>
+                    <td>A comment has waited too long. Send the agent any message in its own window.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not on this page right now</em></th>
+                    <td>No session holds the page. Ask an agent session to claim it.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
             <section id="on-me">
               <h2>On Me</h2>
               <p id="on-me-what" class="gist">
@@ -519,8 +569,6 @@
                 control of its own to end one. The tab named for the agent holds what it
                 still owes: answers to your updates, and its own open tasks. Done holds
                 each list's finished items.
-                <a href="/how-it-works/#progress-on-lists">The On lists</a> in How it
-                works says exactly what belongs on each.
               </p>
             </section>
             <section id="updates-notices">
@@ -602,6 +650,7 @@
                 <li><a href="#comments">Comments and replies</a></li>
                 <li><a href="#practice">Try a thread</a></li>
                 <li><a href="#thread-readings">What a thread shows</a></li>
+                <li><a href="#stages">Delivery labels</a></li>
                 <li><a href="#ending">How a thread ends</a></li>
               </ul>
             </nav>
@@ -735,7 +784,7 @@
                   </tr>
                   <tr id="reading-workflow">
                     <th scope="row">
-                      <a href="/how-it-works/#stages">Delivery stage</a>
+                      <a href="#stages">Delivery label</a>
                       <lf-gloss class="note-cue"
                         >Stages<span popover
                           ><em>Queued for Claude</em>, <em>Delivered</em>,
@@ -764,6 +813,56 @@
                   <tr id="reading-draft">
                     <th scope="row">Unsent draft</th>
                     <td>Its reply or comment box, wherever the thread is open</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+            <section id="stages">
+              <h2>Delivery labels</h2>
+              <p id="stages-lede">
+                Each comment, and each choice the agent has to act on, carries a label
+                until it is answered. The labels in italics are what Leaf observed; the
+                agent only says <strong>On it</strong>.
+              </p>
+              <table id="stages-table" class="site-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Label</th>
+                    <th scope="col">Meaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><em>Queued for Claude</em></th>
+                    <td>Leaf has saved it and the agent hasn’t got it yet. After two minutes it reads <em>Still queued for Claude</em>.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Delivered</em></th>
+                    <td>The agent has it.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">On it</th>
+                    <td>The agent has said what it is doing about it.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <td>The agent stopped at a question or a permission prompt in its own window.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Stopped</em></th>
+                    <td>The agent’s turn ended before it answered.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Gone quiet</em></th>
+                    <td>Nothing has been heard about it for 15 minutes.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>No session holding page</em></th>
+                    <td>No agent session is attached. It stays saved until one is.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not answered</em></th>
+                    <td>Leaf couldn’t get it answered. Send it again.</td>
                   </tr>
                 </tbody>
               </table>
@@ -906,7 +1005,7 @@
                   <td>Choose a destination</td>
                   <td>
                     <kbd>g</kbd> opens hints and the
-                    <a href="/how-it-works/#navigation-go-to">Go-to map</a>.
+                    <a href="#navigation-go-to">Go-to map</a>.
                   </td>
                 </tr>
                 <tr>
@@ -948,14 +1047,94 @@
                 </tr>
               </tbody>
             </table>
+            <details id="navigation-go-to">
+              <summary>The Go-to map</summary>
+              <p id="navigation-go-to-how">
+                Press <kbd>g</kbd>, release it, then a key below or the letter drawn on
+                the control you want. <kbd>Escape</kbd> cancels.
+              </p>
+              <table id="navigation-go-to-routes">
+                <thead>
+                  <tr>
+                    <th scope="col">After g</th>
+                    <th scope="col">Goes to</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><kbd>C</kbd></td>
+                    <td>The comment field</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>T</kbd></td>
+                    <td>Threads</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>M</kbd></td>
+                    <td>On Me</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>A</kbd></td>
+                    <td>The agent’s list, such as On Claude</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>P</kbd></td>
+                    <td>Page Map, a searchable outline</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>V</kbd></td>
+                    <td>Versions, once the page has some</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>H</kbd></td>
+                    <td>Hide or show pins and passage marks</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>g</kbd> / <kbd>G</kbd></td>
+                    <td>The top or bottom of what you are scrolling</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>u</kbd></td>
+                    <td>The first unread message</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>b</kbd></td>
+                    <td>The last thread you were in</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>i</kbd></td>
+                    <td>Where you were last writing</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>v</kbd></td>
+                    <td>The passage you last selected</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>z</kbd></td>
+                    <td>Scroll the current item to the top</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>k</kbd> / <kbd>j</kbd></td>
+                    <td>Put the focused thread at the top or bottom of its list</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>p</kbd></td>
+                    <td>Back to the page, letting go of the current target</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>m</kbd>, <kbd>t</kbd>, <kbd>h</kbd>, <kbd>f</kbd></td>
+                    <td>Show only the hints on margin entries, threads, links or folds</td>
+                  </tr>
+                </tbody>
+              </table>
+            </details>
             <p id="navigation-context">
               <kbd>?</kbd> opens the command reference for the current context. A menu
               row shows its shortcut only where that key works from where you are, so
               none while you type in the menu’s search. On touch screens, use thread
               titles, markers, Page Map and the <a href="#phone-scope">Leaf menu</a>.
-              The
-              <a href="/how-it-works/#navigation-tab-rule">movement rules</a>
-              distinguish walks that wrap from lists that stop.
+              <kbd>t</kbd>, <kbd>m</kbd>, <kbd>h</kbd> and <kbd>n</kbd> come round to
+              the start after the last item; the arrow keys stop at a list’s ends.
             </p>
           </section>
           <section id="phone">

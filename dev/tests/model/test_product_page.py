@@ -87,14 +87,14 @@ def test_a_composed_part_refuses_an_authored_copy(slot, copy):
         docs.compose(source, authored.replace(slot, copy))
 
 
-def test_how_it_works_shows_each_prompt_as_leaf_writes_it():
-    """How it works shows every prompt `prompts.PROMPTS` renders, each in its own slot,
+def test_model_calls_shows_each_prompt_as_leaf_writes_it():
+    """Model calls shows every prompt `prompts.PROMPTS` renders, each in its own slot,
     with the text Leaf's function writes, escaped so it reads back exactly. The
     deliveries the prompts are written around, the recorded journey's included, take
     the shape a real one is stored under, so the page shows a fork what Leaf would
     give it, and a change to that shape fails here until the journey's batches are
     recorded again."""
-    source = named_source("how-it-works")
+    source = named_source("model-calls")
     tree = SourceDocument(docs.compose(source, source.read_text())).tree
     shown = {}
     for slot in tree.select("lf-text-document[data-prompt]"):

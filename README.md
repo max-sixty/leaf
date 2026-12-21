@@ -91,9 +91,9 @@ Then ask: “Use Leaf to write up the options for this change.”
   decisions, editable drafts, code reviews, interactive playgrounds, and live work.
 - [Using a page](https://leaf.page/using/): the floating panel, threads, On Me, and
   the keyboard and touch routes.
-- [How it works](https://leaf.page/how-it-works/): the exchange between agent and
-  page, [harness support](https://leaf.page/how-it-works/#harnesses), the event log,
-  revisions, and the browser runtime.
+- [How it works](https://leaf.page/how-it-works/): how a comment reaches your agent and
+  comes back as a revision, what runs on your machine, who can open a page, and
+  [supported agents](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, layouts, packages, and widgets
   your agent builds for a task and reuses in later pages.
 - [Principles](skills/leaf/SOUL.md) and [Leaf skill](skills/leaf/SKILL.md): what

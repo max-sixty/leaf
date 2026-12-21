@@ -143,7 +143,8 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const { toggleUnfolded, setOpenItem, panelNow } = await import("/runtime/panel/panel-state.js");
+  const { toggleUnfolded, setOpenItem, panelNow } =
+    await import("/runtime/panel/panel-state.js");
   const { onLists } = await listsOver("agent");
   toggleUnfolded("done:agent");
   const fold = () => onLists.toggleGroup("done:agent");

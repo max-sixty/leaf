@@ -634,7 +634,8 @@ export const toggleExpand = () => act({ _tag: "ToggleExpand" });
 export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });
 export const toggleUnfolded = (key: string) => act({ _tag: "ToggleFoldGroup", key });
 /** The opening of the thread standing offers Next unread. */
-export const offerUnread = () => act({ _tag: "OfferUnread", opening: store.peek().opening });
+export const offerUnread = () =>
+  act({ _tag: "OfferUnread", opening: store.peek().opening });
 export const toggleOpenItem = (key: string) => act({ _tag: "ToggleOpenItem", key });
 export const setOpenItem = (key: string | null) => act({ _tag: "SetOpenItem", key });
 /** The clipboard refused a copy, so the menu offers no copy rows from now on. */

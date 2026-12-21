@@ -203,14 +203,13 @@ function probe(attributes            , value        ) {
 }
 
 // What to write in place of an authored value a field can't hold: its options, or the
-// value its min, max and step turn that one into.
-function holdsInstead(
-  { options, input }                                  ,
-  raw        ,
-) {
+// number its min, max and step turn that one into. A slider given words takes its middle
+// value, which says nothing of them, so only a number is answered with one.
+function holdsInstead({ options, input }       , value      ) {
   if (options.length) return `; it holds ${options.join(", ")}`;
-  const held = input && number(probe(input, raw));
-  return held === null || held === Number(raw)
+  if (!input || typeof value !== "number" || !Number.isFinite(value)) return "";
+  const held = number(probe(input, String(value)));
+  return held === null || held === value
     ? ""
     : `; its min, max and step make that ${held}`;
 }
@@ -369,16 +368,12 @@ function fieldFromSource(name        , controls                          )      
     control.tag === "input" &&
     (inputType(control) === "range" || inputType(control) === "number")
   ) {
-    const input = control.attrs;
-    const authored = (input.value ?? "").trim();
-    const initial = number(probe(input, authored));
-    // The browser moves a slider's value to the nearest its step allows and says nothing,
-    // so Reset and a recorded choice would hold a number the author never wrote.
-    if (authored && initial !== Number(authored))
-      throw new Error(
-        `field ${name} starts at ${authored}, which it can't hold${holdsInstead({ options: [], input }, authored)}`,
-      );
-    return { ...base, kind: "number", input, initial };
+    return {
+      ...base,
+      kind: "number",
+      input: control.attrs,
+      initial: number(probe(control.attrs, control.attrs.value ?? "")),
+    };
   }
   if (control.tag === "select") {
     const options = collectSelectOptions(control.children);
@@ -568,7 +563,7 @@ function parseFormFromSource(props       )             {
             const value = parseSetting(target, raw);
             if (!holds(target, value))
               throw new Error(
-                `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, raw)}`,
+                `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, value)}`,
               );
             return [name, value];
           }

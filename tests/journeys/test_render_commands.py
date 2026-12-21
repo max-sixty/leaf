@@ -578,11 +578,9 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
         "preset Open sets gap to 1.7, which it can't hold; its min, max and step make "
         "that 1.8" in preset
     )
-    [default] = check(1, source.replace('value="1.6"', 'value="1.5"'))
-    assert (
-        "field gap starts at 1.5, which it can't hold; its min, max and step make that "
-        "1.6" in default
-    )
+    # Words get no number in reply: a slider given them takes its middle value.
+    [words] = check(1, source.replace('value="1.8"', 'value="wide"'))
+    assert "preset Open sets gap to wide, which it can't hold\n" in words
 
 
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):

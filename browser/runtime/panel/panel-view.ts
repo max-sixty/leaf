@@ -2514,6 +2514,15 @@ export const FloatingPanelView = (
                 .on("mousedown", () => undefined, keepsFocus)
                 .on("click", emit(PanelEvents.ToggledExpand())),
           ),
+          props.keys.map((scope) =>
+            KeyScopeRows(h, {
+              key: `keys:${scope.stands}`,
+              props: { scope },
+              onEmit: {
+                Pressed: ({ command }) => emit(PanelEvents.PressedKey({ command })),
+              },
+            }),
+          ),
           KeyScopeRows(h, {
             key: "keys:panel",
             props: { scope: panelScope(props, model) },

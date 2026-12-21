@@ -19,6 +19,8 @@ export const PanelEvents = UiSchema.TaggedEnum({
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
   PressedLeaf: {},
+  // One of the panel's keys that stand outside its view's own (keys.js).
+  PressedKey: { command: Schema.String },
   PressedMinimize: {},
   PressedTab: { tab: TabId },
   // `/` in Menu or Threads: search the menu, or find a thread.

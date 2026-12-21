@@ -5,6 +5,7 @@
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
+import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -58,6 +59,9 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
 ]);
 
 export type OnListTab = "user" | "agent";
+/** The name of an On list's tab, for the page's `agent`. */
+export const tabLabel = (tab: OnListTab, agent: string) =>
+  onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
 export type PanelDoor = "menu" | "threads" | OnListTab | "versions";

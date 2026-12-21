@@ -45,8 +45,7 @@ import {
   itemEnding,
   itemNoun,
   itemOutcome,
-  onList,
-} from "../state/on-lists.js";
+  } from "../state/on-lists.js";
 
 import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
@@ -248,9 +247,6 @@ const emptyListText = (name        , get           = readAtom) => {
   const words = emptyOnList(get(onListsAtom).phase, name);
   return words.endsWith("…") ? words : `${words}.`;
 };
-
-export const tabLabel = (tab           , agent        ) =>
-  onList(tab === "agent" ? agent : "me");
 
 // The stop the `m` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in On Me wears the ring a focused row wears, and the list brings

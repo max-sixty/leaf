@@ -906,10 +906,19 @@ export function createFieldController({
     },
   });
 
+  // What the field under the view standing now says, its thread as its record reads.
+  const readingAtom = Atom.make((get) =>
+    fieldReading(getTop(get)?.thread ?? null, null, get),
+  );
+  // The error the field says, if it says one.
+  const saidAtom = Atom.make((get) =>
+    get(readingAtom).says === "error" ? fieldError(get) : null,
+  );
   return {
     fieldReading,
     modeHolds,
-    fieldError,
+    reading: readingAtom,
+    said: saidAtom,
     hasFieldDraft,
     pageFieldProps,
     replyFieldProps,

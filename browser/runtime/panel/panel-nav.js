@@ -27,7 +27,6 @@ import { agentAtom } from "../state/semantic-state.js";
 
 import { contentTop,                                } from "./box-motion-controller.js";
 import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
-import { tabLabel } from "./on-list-controller.js";
 import {
 
   panelRouteKey,
@@ -35,6 +34,7 @@ import {
 
 
 
+  tabLabel,
   threadTitle,
 } from "./panel-routes.js";
 
@@ -386,6 +386,13 @@ export function createPanelNav(state            ) {
     focusDestination(view, "return");
   }
 
+  // A list's search cleared, its field kept.
+  function clearQuery() {
+    moving?.refit();
+    state.dispatch({ _tag: "SetQuery", query: "" });
+    const input = box.nodes?.searchInput;
+    if (input && focused(readAtom) !== input) focusDestination(input, "return");
+  }
   return {
     ...state,
     motion,
@@ -416,6 +423,7 @@ export function createPanelNav(state            ) {
     toggleFoldGroup,
     findThreads,
     closeThreadSearch,
+    clearQuery,
   };
 }
 /** The panel as each of its parts reads it and acts on it: where it stands

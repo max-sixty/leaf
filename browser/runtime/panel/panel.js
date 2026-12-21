@@ -283,20 +283,20 @@ import {
 } from "./panel-view.js";
 import {
   FOLD,
-  LEAF_PRESSES,
   ON_DOORS,
   ON_TABS,
   ON_VIEW,
 
 
 
+  tabLabel,
   threadByKey,
   threadOf,
   } from "./panel-routes.js";
 import { createPanelNav } from "./panel-nav.js";
 import { createPanelState,                                     } from "./panel-state.js";
 import { createBoxMotionController } from "./box-motion-controller.js";
-import { createMenu, errorsWaiting } from "./menu.js";
+import { createMenu, } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import {            hear, PanelEvents } from "./panel-events.js";
@@ -304,16 +304,15 @@ import { createThreadsController } from "./threads-controller.js";
 import {
   createOnListController,
 
-  tabLabel,
 } from "./on-list-controller.js";
 import { createFieldController, passing, } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
-import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
+import { createPanelKeys } from "./keys.js";
+import { createLeaf } from "./leaf-press.js";
 import {
   drawnPanelLeaf,
   hasAuthoredLeafIcon,
   isPanelAnchored,
-  panelAnchoredAtom,
   PanelSeat,
   registerLeafIcon,
   setLeafHandlers,
@@ -328,8 +327,7 @@ import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { hasUnread, isNews, threadCounts } from "../state/thread/model.js";
-import { threadLeading } from "../records/thread/workflow.js";
+import { hasUnread, threadCounts } from "../state/thread/model.js";
 import { wordsText } from "../base/voice.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { drawnThreadId, messageWithId, } from "../records/thread/selectors.js";
@@ -340,7 +338,6 @@ import { landSent } from "../records/thread/landing.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
 
 
-import { putAwayDraftsAtom } from "../records/draft-editors.js";
 
 import { retainUserIntent, } from "../dom/user-intent.js";
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
@@ -349,7 +346,6 @@ import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom,              noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
-  focused,
   getLastLocation,
   onCurrentLocation,
   currentLocationIn,
@@ -362,7 +358,6 @@ import {
   pressRecords,
   standsFor,
 } from "../dom/press.js";
-import { counted } from "../lib/words.js";
 import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -372,19 +367,6 @@ import { closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { leavePageModes } from "../dom/page-modes.js";
 
-// What the Leaf icon's marks count, as its label and tooltip say them: what waits on the user,
-// and the threads with news or, where none has news, the drafts put away.
-const leafMarks = (onUser        , news        , kept        ) =>
-  [
-    onUser ? `${onUser} waiting on me` : "",
-    news
-      ? `${counted(news, "thread")} with news`
-      : kept
-        ? `${counted(kept, "draft")} unsent`
-        : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 // How long the Leaf icon's green check confirmation stands once On Me empties.
@@ -521,9 +503,6 @@ function panelCore({
     mountPageBox: () => mountPageBox(),
     partCommands: partCommands(messageCommands),
   };
-  // Whether an error waits unseen that the field, reading `reading`, doesn't say.
-  const waiting = (reading                                        , get          ) =>
-    errorsWaiting(get, reading?.says === "error" ? fieldError(get) : null);
   // What each event the view says does.
   const heard       = {
     ...menu.acts,
@@ -571,7 +550,8 @@ function panelCore({
       panel.dispatch({ _tag: "SetQuery", query: value });
     },
     PressedExit: () => fieldExit(readAtom)?.press(),
-    PressedLeaf: pressLeaf,
+    PressedLeaf: () => leaf.press(),
+    PressedKey: ({ command }) => keys.press(command),
     // `/` in a list: Menu searches its rows, Threads finds a thread.
     PressedFind: () => {
       if (panel.showing("threads")) panel.findThreads();
@@ -611,11 +591,10 @@ function panelCore({
     const search = panel.search(get);
     const searchLabel = `Search ${search}`;
     const words = panel.hasFieldDraft(get);
-    const reading = fieldReading(top?.thread ?? null, null, get);
+    const reading = get(fieldNow);
     const selection = !search && reading.says === "selection" && words;
-    const { anchored, folded, leafCloses } = panel.row(get);
+    const { anchored, folded } = panel.row(get);
     const statusModel = panelStatus(get);
-    const { onUser, news, newsOnUser, kept } = leafCounts(get);
     const exit = fieldExit(get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
     // the head line, where a thread's presses stand and every other view's name. A
@@ -635,16 +614,6 @@ function panelCore({
           : null;
     const expanded = panel.expanded(get);
     const head = top ? headProps(top, closeAtFoot, search, get) : null;
-    const leafTarget = leafOpens(reading, get);
-    const leafLabel =
-      anchored && leafCloses
-        ? "Close"
-        : folded &&
-            (anchored
-              ? anchoredUnfoldsSelection(leafTarget, reading, get)
-              : leafTarget !== "user")
-          ? "Unfold Leaf"
-          : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
       flipped: get(panel.flipped.atom),
@@ -676,32 +645,10 @@ function panelCore({
           ? wordsText(reading.words)
           : null,
       exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
-      leaf: {
-        name: [leafLabel, leafMarks(onUser, news, kept), statusModel.summary]
-          .filter(Boolean)
-          .join(" · "),
-        tone: statusModel.tone || "",
-        expanded: anchored ? !folded : folded ? null : panel.onViewStands(get),
-        // The label carries the status's summary for a screen reader; the tooltip says
-        // it in full, folded, where neither the row nor the menu shows it.
-        says:
-          folded && passing(get)
-            ? null
-            : {
-                name: leafLabel,
-                counts: leafMarks(onUser, news, kept),
-                status: folded ? statusModel.explanationParts : null,
-              },
-      },
-      badges: {
-        unseen: waiting(reading, get),
-        news,
-        newsOnUser,
-        kept,
-        onUser,
-        cleared: onUser === 0 && get(clearedAtom.atom),
-      },
+      leaf: leaf.face(get),
+      badges: { ...get(leaf.marks), cleared: !get(onUserCountAtom) && get(clearedAtom.atom) },
       peek: peekProps(folded, get),
+      keys: get(keys.scopes),
       callbacks: panelCallbacks,
     }         ;
   }
@@ -764,24 +711,7 @@ function panelCore({
   // The beat of the moment the Leaf icon last answered (`gestureLeaf`).
   let answered = panel.registry.get(gestureAtom).beat;
   // ---------- one native editor per destination ----------
-  const {
-    fieldReading,
-    modeHolds,
-    fieldError,
-    pageFieldProps,
-    replyFieldProps,
-    pressEnd,
-    jumpWalkStop,
-    savePage,
-    sendPage,
-    pressPageKey,
-    pageField,
-    replyInput,
-    fieldInput,
-    pageComment,
-    mountPageBox,
-    bind: bindField,
-  } = createFieldController({
+  const field = createFieldController({
     host: () => panel.box.nodes?.host ?? null,
     threadActions,
     getStatus: (get = readAtom) => panelStatus(get),
@@ -797,6 +727,22 @@ function panelCore({
     focusPageField: panel.focusPageField,
     resumeDraft,
   });
+  const {
+    reading: fieldNow,
+    pageFieldProps,
+    replyFieldProps,
+    pressEnd,
+    jumpWalkStop,
+    savePage,
+    sendPage,
+    pressPageKey,
+    pageField,
+    replyInput,
+    fieldInput,
+    pageComment,
+    mountPageBox,
+    bind: bindField,
+  } = field;
   // The field's boxes as the panel's view draws them (panel-view.ts, `fieldBoxes`): the
   // page's, and the open thread's reply, which says what the thread's view draws of it,
   // held news included (records/thread/card.js, `panelDrawnAtom`).
@@ -832,8 +778,6 @@ function panelCore({
   const threads = (get           = readAtom) => get(threadStateAtom).collection.threads;
   const inventoried = (get           = readAtom) =>
     get(threadStateAtom).collection.phase === "ready";
-  const newCount = (get           = readAtom) =>
-    inventoried(get) ? threadCounts(threads(get)).unread : 0;
   const openCount = (get           = readAtom) =>
     inventoried(get) ? threadCounts(threads(get)).open : null;
   function stageBody(route            , get          ) {
@@ -1128,42 +1072,6 @@ function panelCore({
     panel.playHeight();
     afterOnListCommit();
   }
-  // ---------- gestures ----------
-  // The Leaf icon unfolds a folded panel (and opens On Me in the same step whenever
-  // `leafOpens` points to On Me, whether clicked or pressed with `o`; `.` unfolds
-  // only), and otherwise opens the On view on the tab its marks point at (`leafOpens`),
-  // or puts the view away where it stands, a view it leads to included. Go-to's doors
-  // open their view over the fold. Menu opens into its combobox search on desktop
-  // (where empty ← and → turn the other tabs, and ↑ and ↓ pick a row without leaving
-  // the field), and a finger reads the menu first, as it reads a thread before the
-  // keyboard rises (panel-view.js, `entered`).
-  function pressLeaf() {
-    if (isPanelAnchored()) {
-      const row = panel.row();
-      if (row.leafCloses) panel.setRest("mark");
-      else {
-        const reading = fieldReading(panel.top()?.thread ?? null);
-        const door = leafOpens(reading);
-        if (row.folded && anchoredUnfoldsSelection(door, reading)) panel.setRest("row");
-        else openDoor(door);
-      }
-      return;
-    }
-    if (panel.row().folded) {
-      const opensUser =
-        leafOpens(fieldReading(panel.top()?.thread ?? null)) === "user";
-      Atom.batch(() => {
-        panel.registry.set(panel.restAtom, "row");
-        if (opensUser) openDoor("user");
-      });
-      return;
-    }
-    if (panel.onViewStands()) {
-      panel.putAway();
-      return;
-    }
-    openDoor(leafOpens(fieldReading(panel.top()?.thread ?? null)));
-  }
   // A door to one of the panel's views, as the Leaf icon opens the one its marks point at and
   // Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
   // search words standing, turns On to the list it names (`openOnList`), or puts the
@@ -1177,60 +1085,6 @@ function panelCore({
         panel.open({ view: door });
       }
     });
-  }
-  // What the Leaf icon's marks count: what waits on the user, the threads with news, and the
-  // drafts put away. Where no thread has news, the Leaf icon's unread dot turns grey for
-  // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
-  // pressing the Leaf icon opens Threads, which lists them (`leafOpens`). The user asked for
-  // both, so a put-away draft stays in sight without opening Threads. A draft whose box
-  // is open doesn't count, so typing in a box doesn't dot the Leaf icon. The page's own
-  // draft is on no list, since the field shows it, so it counts while the folded panel
-  // hides the field (`keptDrafts`), as a draft put away elsewhere on the page does.
-  function keptDrafts(get          ) {
-    const folded = panel.row(get).folded;
-    return get(putAwayDraftsAtom).length + (folded && panel.hasFieldDraft(get) ? 1 : 0);
-  }
-  function leafCounts(get           = readAtom) {
-    const news = newCount(get);
-    const agent = news > 0 ? get(agentAtom) : "";
-    return {
-      onUser: get(onUserCountAtom),
-      news,
-      newsOnUser:
-        news > 0 &&
-        threads(get).some(
-          (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
-        ),
-      kept: news ? 0 : keptDrafts(get),
-    };
-  }
-  // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead
-  // of opening Menu, unless unseen errors wait. Menu focuses its search input and clears
-  // a desktop selection; on touch it hides the selection field — the finger's only route
-  // to comment on selected words (`field-readings.ts`). On Me and Threads already keep
-  // both the selection and the field.
-  function anchoredUnfoldsSelection(
-    door                           ,
-    reading                                 ,
-    get           = readAtom,
-  )          {
-    return (
-      door === "menu" && reading.says === "selection" && !waiting(reading, get)
-    );
-  }
-  // The tab a press on the Leaf icon opens the On view on, read from what its marks say: the
-  // menu while a page mode stands (so the Leaf icon acts as its launcher interrupt without
-  // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
-  // Leaf icon opens to the dotted row; else On Me while anything waits on the user; else
-  // Threads while a thread holds a reply they have not read or a draft they put away, or
-  // the fold hides the page's, which the field under Threads shows; else the menu.
-  function leafOpens(
-    reading                                        ,
-    get           = readAtom,
-  )                            {
-    if (modeHolds(get) || waiting(reading, get)) return "menu";
-    if (get(onUserCountAtom)) return "user";
-    return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
   // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.
@@ -1310,47 +1164,8 @@ function panelCore({
       () => (panel.trail().length > 0 ? panel.close() : panel.setRest("mark")),
     );
   // ---------- keyboard, doors, and cover give-way ----------
-  const {
-    clearFor,
-    doors,
-    bind: bindKeys,
-  } = createPanelKeyboardController({
-    box: () => panel.box.nodes,
-    focusLeaf: panel.focusLeaf,
-    inPanel: panel.inPanel,
-    underPanel: panel.underPanel,
-    onMeLists: onMe.lists,
-    viewOf: panel.viewOf,
-    getTrail: (get) => panel.trail(get),
-    getOpenItem: visibleOpenItem,
-    getQuery: (get) => get(panel.atom).query,
-    clearQuery: () => {
-      panel.motion()?.refit();
-      panel.dispatch({ _tag: "SetQuery", query: "" });
-      const searchInput = panel.box.nodes?.searchInput;
-      if (searchInput && focused(readAtom) !== searchInput)
-        focusDestination(searchInput, "return");
-    },
-    threadsSearching: (get) => get(panel.atom).searching,
-    getOnListTab: (get) => get(panel.atom).onListTab,
-    openDoor,
-    back: panel.back,
-    close: panel.close,
-    setRest: panel.setRest,
-    restAtom: panel.restAtom,
-    isAnchored: (get) => get(panelAnchoredAtom),
-    isFolded: (get) => panel.row(get).folded,
-    canCloseRow: (get) => panel.row(get).canClose,
-    leafCloses: (get) => panel.row(get).leafCloses,
-    foldItem,
-    closeThreadSearch: panel.closeThreadSearch,
-    leafOpensNow: (get) =>
-      leafOpens(
-        fieldReading(panel.top(get)?.thread ?? null, null, get),
-        get,
-      ),
-    pressLeaf,
-  });
+  const leaf = createLeaf(panel, field, openDoor);
+  const keys = createPanelKeys(panel, leaf, { visibleOpenItem, foldItem }, onMe);
   // A thread arriving in the view, which the reading of where the open thread is drawn
   // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
   // own act does (`showThread`), opens as any view does (`transition`), once per
@@ -1550,7 +1365,7 @@ function panelCore({
     stops.push(
       followLocation(),
       putAwayFrom(host),
-      bindKeys(),
+      keys.giveWayAt(),
       followStore(at.editorSeat),
       followGestures(),
       followSize(),
@@ -1613,9 +1428,9 @@ function panelCore({
       acts: panel.acts,
     },
     yieldToMode,
-    clearFor,
+    clearFor: keys.clearFor,
     pageComment,
-    doors,
+    versionsShown: (get          ) => keys.doorShows("versions", get),
     showForSample,
     openThread,
     showTask,
@@ -1642,7 +1457,7 @@ function panelCore({
     // draws it. Go-to, itself a mode, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.
     heldByMode: (element         ) =>
-      modeHolds(readAtom) &&
+      modeSays(readAtom) !== null &&
       !panel.search() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,

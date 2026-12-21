@@ -349,7 +349,7 @@ function createApplication({
     captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
     restoreQuestionCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
-    versionsShown: (get) => floatingPanel.doors.versions.shows(get),
+    versionsShown: (get) => floatingPanel.versionsShown(get),
   });
 
   engagement = createEngagement({

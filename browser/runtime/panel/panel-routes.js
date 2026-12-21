@@ -5,6 +5,7 @@
    `panel-keyboard-controller.ts`). */
 
 import { inlineText } from "../lib/inline.js";
+import { onList } from "../state/on-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
@@ -58,6 +59,9 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 ]);
 
 
+/** The name of an On list's tab, for the page's `agent`. */
+export const tabLabel = (tab           , agent        ) =>
+  onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
 

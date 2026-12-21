@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-leaf-dev = "leaf_dev.cli:cli"
+leaf-dev = "leaf_dev.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.9"]

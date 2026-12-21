@@ -80,7 +80,11 @@ export const tabLabel = (tab           , agent        ) =>
 
 
 // A route's key is also the `data-lf-row` of the menu's row that opens it, which going
-// back stands on, and determines whether a route transition starts a fresh `Opening`.
+// back stands on. A change of the top route's key, closing included, starts a fresh
+// opening of the view (panel-state.js, `openingId`), so nothing one view held reaches the
+// next, and a change that keeps the key keeps the opening. Each opening draws its view
+// in a node of its own, so nothing the browser keeps on one view's node, such as how
+// far it was scrolled, reaches the next.
 export function panelRouteKey(route            )         {
   if (route.view === "thread") return `thread:${route.thread}`;
   if (route.view === "group") return `group:${route.group.name}`;
@@ -127,30 +131,3 @@ export const threadTitle = (key        , state             ) => {
   const thread = threadByKey(key, state);
   return thread ? inlineText(threadName(thread)) : "this thread";
 };
-
-// What one opening of the view over the row keeps, from the change that opens it to
-// the one that puts it away, by its route's key (panel-nav.js, `transition`): a change of key,
-// closing included, starts a fresh opening, so nothing one view held reaches the
-// next, and a change that keeps the key keeps the opening. Each opening draws its view
-// in a node of its own, so nothing the browser keeps on one view's node, such as how
-// far it was scrolled, reaches the next.
-
-
-
-
-
-
-
-
-
-
-
-export function createOpening(id        )          {
-  const { promise: shown, resolve: markShown } = Promise.withResolvers      ();
-  return {
-    shown,
-    markShown,
-    id,
-    drawn: false,
-  };
-}

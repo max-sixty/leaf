@@ -7,16 +7,20 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { heldHeight } from "/runtime/panel/box-motion.js";
-import { closePanel, goBack, openPanel } from "/runtime/panel/panel-nav.js";
-import { panelNodes } from "/runtime/panel/panel-nodes.js";
+import { heldHeight, letGoHeight } from "/runtime/panel/box-motion.js";
+import {
+  closePanel,
+  goBack,
+  openPanel,
+  viewArrival,
+} from "/runtime/panel/panel-nav.js";
+import { panelNodes, standView } from "/runtime/panel/panel-nodes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
   pushRoute,
   setQuery,
-  openingStands,
   panelAtom,
   panelNow,
   panelShows,
@@ -599,27 +603,54 @@ test("a door that takes the view from a thread, inside a batch, lets go of it on
   assert.equal(panelTop()?.thread, "t");
 });
 
-test("a list holds the height it fits as it is drawn, and a refit holds the height it fits next", async (t) => {
+// What waits on a view the panel shows waits on the view's own mount
+// (panel-nodes.js, `standView`): its arrival completes once the view of its opening
+// stands, at once where it stands already, and as false once a newer opening replaces
+// it first (panel-nav.js, `viewArrival`).
+test("a view's arrival completes as its view stands, and as false once another opening replaces it", async (t) => {
   await standingPanel();
+  t.after(() => standingPanel());
+  pushRoute({ view: "menu" });
+  const menu = viewArrival();
+  const unstand = standView(panelNow().opening, "menu");
+  t.after(unstand);
+  assert.equal(await menu, true);
+  assert.equal(await viewArrival(), true);
+  pushRoute({ view: "versions" });
+  const versions = viewArrival();
+  closePanel();
+  assert.equal(await versions, false);
+});
+
+// The box holds a list at the height it fits once the draw that shows it commits, and
+// lets go of it as the user narrows what it shows, holding what it fits next a frame on
+// (box-motion.js, `held`, `refit`).
+test("a list holds the height it fits as it is drawn, and the height it fits next once its search narrows it", async (t) => {
+  await standingPanel();
+  t.after(() => standingPanel());
   const view = document.createElement("div");
   let fits = 240;
   view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? fits);
   pushRoute({ view: "menu" });
-  openingStands();
-  const { motion } = await standingBox(t, view);
+  t.after(standView(panelNow().opening, "menu"));
+  const { box } = await standingBox(t, view);
 
-  motion.drawn();
+  box.before();
+  box.after(true);
   assert.equal(heldHeight(), 240);
 
   fits = 140;
-  motion.refit({ instant: true });
+  setQuery("words");
+  assert.equal(heldHeight(), null);
+  box.before();
+  box.after(true);
   assert.equal(heldHeight(), null);
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   assert.equal(heldHeight(), 140);
 });
 
-// A press in a thread's view is judged as the draw it causes commits, which the panel
-// runs from its flush (box-motion.js, `judgePress`): where what it grows
+// A press in a thread's view is judged as the draw it causes commits, which the box
+// runs after each draw (box-motion.js, `judgePress`): where what it grows
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
@@ -634,17 +665,17 @@ test("a press in a thread's view is judged by the draw it causes, and one that d
   view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? 200);
   pressed.getBoundingClientRect = () => new DOMRect(0, 10, 320, 20);
   below.getBoundingClientRect = () => new DOMRect(0, 40, 320, 100 + grown);
-  const { motion } = await standingBox(t, view);
+  const { box } = await standingBox(t, view);
 
   pressed.click();
   grown = 50;
-  motion.judgePress();
+  box.after(false);
   assert.equal(heldHeight(), 200);
 
-  motion.letGoHeight();
+  letGoHeight();
   pressed.click();
   await new Promise((resolve) => setTimeout(resolve));
   grown = 120;
-  motion.judgePress();
+  box.after(false);
   assert.equal(heldHeight(), null);
 });

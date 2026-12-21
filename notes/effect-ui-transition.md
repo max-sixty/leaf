@@ -301,11 +301,18 @@ The landings, in order:
   through named acts and each press runs its Command (`panel/presses.ts`); page search
   reads Select mode's own state (`PageSearch`); the root's views take the sync Scheduler
   once (`browser/leaf.ts`). `readThreadsFrom` and `destination.ts`'s Scheduler are 3c's.
-- **3a′. Panel motion and arrival** (`panel/box-motion.ts`, `panel/panel-nav.ts`,
-  `transport/notifications.ts`): the box moves as panel state changes, from the box's
-  `Mount`, so the `standing` slot, the opening record (`standingOpening`), `arriving`,
-  `places`, the page box's `present` promise, the field's `leftReply` and the four
-  pass-through hops in `notifications.ts` go.
+- **3a′. Panel motion and arrival: done (#10493).** The box moves as the panel's state changes
+  what it stands at, read before and after each draw of the root from the box's Mount
+  (`panel/box-motion.ts`, `standBox`; `panel/panel.ts`, `PanelHost`'s
+  `Renderer.onFlush`), and what the panel asks of the box is state the box reads, set
+  by named acts (`held`, `sentFrom`). A view's arrival waits on the opening its own
+  mount stands (`panel/panel-nodes.ts`, `standView`; `panel/panel-nav.ts`,
+  `viewArrival`), Resume writing on the page box's Mount (`panel/field.ts`,
+  `StandPageBox`), and the place in the list under a view is an atom panel-nav
+  writes (`place`).
+  Readers of `notifications.ts` take the atoms the service sets. Gone: the `boxMotion()`
+  slot, the opening record, `arriving`, the `places` WeakMap, the page box's promise,
+  the field's `leftReply`, the four pass-through hops and the panel's `PanelFlush`.
 - **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
   onto 3a. Each piece of the box's state is private to the module that writes it,
   readers get a read-only `StateReading`, and the box's second copy of the draft

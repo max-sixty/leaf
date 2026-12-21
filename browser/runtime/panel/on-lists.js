@@ -11,11 +11,13 @@ import {
   panelShows,
   panelTop,
   panelTrail,
+  selectOnListTab,
+  toggleUnfolded,
 } from "./panel-state.js";
-import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js";
-import { boxMotion, heldHeight } from "./box-motion.js";
+import { closePanel, openPanel } from "./panel-nav.js";
+import { growView, heldHeight } from "./box-motion.js";
 
-import { Atom, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 
 import {                readAtom } from "../base/state-atom.js";
@@ -54,7 +56,6 @@ import {
 } from "../state/on-lists.js";
 
 import { agentAtom } from "../state/semantic-state.js";
-import { preference } from "../state/storage.js";
 
 import {                  threadByKey } from "./panel-routes.js";
 import { onListTitleWith } from "./on-list-title.js";
@@ -66,8 +67,11 @@ import {
   questionFor,
 } from "../records/on-list-work.js";
 import {
+  AGENT_LAYOUTS,
+  agentLayout,
 
   groupingLabel,
+  layOutAgentList,
   ON_ME_GROUPINGS,
   onListStop,
 } from "./on-list-walk.js";
@@ -81,19 +85,6 @@ import {
 
 
 
-
-const AGENT_LAYOUTS = Object.freeze(["list", "summary"]         );
-// How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
-export const agentLayout = preference({
-  key: "lf-on-agent-layout",
-  schema: Schema.Literals(AGENT_LAYOUTS),
-  defaultValue: () => "list"         ,
-});
-/** The layout the user chooses for On <agent>, one of `AGENT_LAYOUTS` by its name. */
-export function layOutAgentList(name        ) {
-  const layout = AGENT_LAYOUTS.find((one) => one === name);
-  if (layout) documentRuntime.registry.set(agentLayout, layout);
-}
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -307,22 +298,25 @@ export function createOnLists({
   // grow to show its card, and then rises only by the room the card needs.
   // The draw that shows the card fits it, whether a press on its line or an own task's
   // word in a thread (`showTask`) opened it, and an opening that starts with none fits
-  // nothing.
-  let fitted = { opening: "", item: null                 , seen: true };
-  function fitOpened() {
-    const { opening, openItem: item } = panelNow();
-    const before = fitted;
-    if (item === before.item && opening === before.opening && before.seen) return;
-    fitted = { opening, item, seen: true };
-    const view = panelShows("on-list") ? shownView() : null;
-    if (!view || (opening !== before.opening && !item)) return;
-    const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
-    const change = before.seen && heldHeight() !== null ? roomFor(view, card) : 0;
-    if (change) {
-      // The draw that shows the view at its new height brings the card into sight.
-      fitted.seen = false;
-      boxMotion()?.growView(change);
-    } else if (card) scrollIntoView(card, { block: "nearest", within: view });
+  // nothing. The panel runs the fitting after each draw of its state for as long as its
+  // box stands (panel.js, `bind`), which keeps the card it last fitted.
+  function fitter() {
+    let fitted = { opening: "", item: null                 , seen: true };
+    return () => {
+      const { opening, openItem: item } = panelNow();
+      const before = fitted;
+      if (item === before.item && opening === before.opening && before.seen) return;
+      fitted = { opening, item, seen: true };
+      const view = panelShows("on-list") ? shownView() : null;
+      if (!view || (opening !== before.opening && !item)) return;
+      const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
+      const change = before.seen && heldHeight() !== null ? roomFor(view, card) : 0;
+      if (change) {
+        // The draw that shows the view at its new height brings the card into sight.
+        fitted = { ...fitted, seen: false };
+        growView(change);
+      } else if (card) scrollIntoView(card, { block: "nearest", within: view });
+    };
   }
   function roomFor(view             , card                ) {
     const scale = elementMatrix(view).d;
@@ -806,12 +800,12 @@ export function createOnLists({
   // open, which says what the agent is doing about it and where it stands among the
   // rest. The keys land on the row's line, as `g M` lands on a list's first row; a
   // pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in
-  // view either way (`fitOpened`). Only the List layout draws rows, so the press turns a
+  // view either way (`fitter`). Only the List layout draws rows, so the press turns a
   // Summary to it, as its chooser would, and the chooser turns it back.
   function showTask(task        ) {
     Atom.batch(() => {
       layOutAgentList("list");
-      if (!turnList("agent")) boxMotion()?.refit();
+      selectOnListTab("agent");
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
       setOpenItem(task);
     });
@@ -827,7 +821,7 @@ export function createOnLists({
   // A fold that takes the open card away closes it.
   function toggleGroup(key        ) {
     const open = readAtom(openAtom);
-    toggleFoldGroup(key);
+    toggleUnfolded(key);
     if (open && !readAtom(openAtom)) setOpenItem(null);
   }
   // Comment, on a decision the page asks: the panel gives way to the place, where the
@@ -858,7 +852,7 @@ export function createOnLists({
     undo,
     foldItem,
     showTask,
-    fitOpened,
+    fitter,
     // On Me's seats follow the lists while the panel's box stands.
     bind: () => documentRuntime.registry.mount(seatsAtom),
   };

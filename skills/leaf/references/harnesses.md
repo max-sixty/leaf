@@ -1,14 +1,8 @@
 # Harness delivery and sandboxes
 
+How each harness brings a page's updates to you, and what lets `leaf` run in its sandbox.
 Serving, claiming, and handing over a page, including the final chat reply and the
 `claude agents` last line, live in `handoff.md`.
-
-## Delivery contract
-
-Handle each delivery's `ack` state per `conversation-loop.md`, "Delivered event
-batches". Follow every event's `handling` and post replies with
-`leaf thread reply <answer.ref>` — chat replies stay in the harness and never reach the
-page.
 
 ## Claude Code
 
@@ -19,25 +13,26 @@ through session messaging naming the page.
 
 ### Subagents
 
-Subagents share this session's id and leave your input for you; pages a subagent claims
-belong to this session. Keep `leaf wait` with the parent (a subagent's wait is refused while
-Leaf watches, or steals input from every page you hold). Separate Claude Code sessions have
-their own ids.
+Subagents share this session's id, so a page a subagent claims belongs to this session, and
+its input still comes to you. Run `leaf wait` only from the parent, since a subagent's would
+take the input of every page you hold.
 
-Each thread message comes to you, and you decide who does its work, so that the user hears
-back soon while your own work goes on. Give a message whose work can run beside yours to a
-fork of yourself in the background (the Agent tool's `fork` type): work that changes nothing
-you are working on, such as your files and branch, the page's source or your pull requests,
-settles no question you are weighing, and waits on nothing you have under way, such as a
-command you are running or a change you have started. Reading, a lookup, or research that
-writes only its own scratch files is such work, and the fork's answer in the thread carries
-what it found. Answer a message yourself where its work is a step or two, or you have
-nothing else under way. Unlike a worker that reports to you, the fork answers the message
-itself, with its `answer.ref`. A later message in that thread can go to the same fork with
-`SendMessage`, or to a new fork, each with its `answer.ref`. Explicitly start every message
-you give a fork with `leaf task status <page> <message> running --text "<what the fork is
-doing>"` before moving on, since the line fork's progress message in the thread doesn't
-start it.
+Every thread message comes to you. Give one to a fork of yourself in the background (the
+Agent tool's `fork` type) when its work can run beside yours, so that the user hears back
+soon while your own work goes on: a lookup, or research that writes only its own scratch
+files. Keep one yourself when it takes a step or two, or when it touches what you are
+working on: your files and branch, the page's source, your pull requests, a question you are
+weighing, or a command or change you have under way.
+
+The fork answers in the thread itself, with the message's `answer.ref`. Start the message
+before you move on, since the progress line that Leaf posts in the thread doesn't:
+
+```bash
+leaf task status <page> <message> running --text "<what the fork is doing>"
+```
+
+A later message in that thread goes to the same fork by `SendMessage`, or to a new one,
+with its own `answer.ref`.
 
 ## Codex
 

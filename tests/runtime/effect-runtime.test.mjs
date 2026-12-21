@@ -216,7 +216,7 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   assert.equal(host.textContent, "closed");
 });
 
-test("createStateAtom exposes a read-only Effect Atom that an unchanged write leaves still", (t) => {
+test("createStateAtom's atom notifies no one of an unchanged write", (t) => {
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
 
@@ -227,8 +227,6 @@ test("createStateAtom exposes a read-only Effect Atom that an unchanged write le
       registry: registry,
     },
   );
-  assert.equal(Atom.isWritable(state.atom), false);
-
   const seen = [];
   let shouldThrow = false;
   const stop = registry.subscribe(state.atom, (next) => {
@@ -255,6 +253,24 @@ test("createStateAtom exposes a read-only Effect Atom that an unchanged write le
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
+test("a reading that gets a state atom reads a write made earlier in the same batch", (t) => {
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+
+  const state = createStateAtom(1, { registry: registry });
+  const doubled = Atom.make((get) => get(state.atom) * 2);
+  // A view follows the reading, so its node stands before the write.
+  t.after(registry.mount(doubled));
+  assert.equal(registry.get(doubled), 2);
+
+  let read;
+  Atom.batch(() => {
+    state.set(2);
+    read = registry.get(doubled);
+  });
+  assert.equal(read, 4);
+});
+
 test("createStateAtom.dispose releases its nodes", async (t) => {
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
@@ -262,8 +278,8 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
   const before = registry.getNodes().size;
   const state = createStateAtom("open", { registry: registry });
   assert.equal(state.peek(), "open");
-  // The read-only atom stays mounted, and the value it reads with it.
-  assert.equal(registry.getNodes().size, before + 2);
+  // The atom stays mounted, and its value with it.
+  assert.equal(registry.getNodes().size, before + 1);
 
   state.set("updated");
   assert.equal(state.peek(), "updated");

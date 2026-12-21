@@ -5,9 +5,14 @@
    A reader follows a state atom through `get`, or reads it once with `readAtom`; the
    code that writes it reads it with `peek`. A write commits inside `Atom.batch`, and an
    unchanged write (`equals`, default `Object.is`) notifies no one.
-   The exposed `atom` is read-only (`Atom.isWritable(atom) === false`), enforcing one
-   writer per fact at runtime as well as in types. Custom `equals` predicates must be
-   reflexive (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
+   The exposed `atom` is the written atom itself, typed `Atom.Atom` so that the type
+   checker refuses any write but the handle's `set`. A reading that reads it through
+   `get` reads a write at once, even inside the batch the write joined. A reading of
+   that reading can still hold the old value until the outermost batch commits. A
+   combinator that copies an atom, such as `Atom.keepAlive` or `Atom.withEquality`,
+   copies its state too: the copy is a second node that `set` never writes, so derive a
+   reading with `Atom.make` instead. Custom `equals` predicates must be reflexive
+   (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
 import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
 
@@ -35,8 +40,8 @@ export function createStateAtom<T>(
   options: StateOptions<T> = {},
 ): StateAtom<T> {
   const state = stateOf(Atom.make<T>(initial), options);
-  // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
-  // that reads it once looks at its value rather than building a node and dropping it.
+  // The atom stays mounted, and its value with it, until `dispose`: a reader that reads
+  // it once looks at its value rather than building a node and dropping it.
   const dispose = (options.registry ?? documentRuntime.registry).mount(state.atom);
   return Object.freeze({ ...state, dispose });
 }
@@ -51,7 +56,7 @@ export function stateOf<T, W = T>(
   { equals = Object.is, registry = documentRuntime.registry }: StateOptions<T, W> = {},
 ): StateHandle<T, W> {
   return Object.freeze({
-    atom: Atom.make((get) => get(writable)),
+    atom: writable,
     peek: (): T => registry.get(writable),
     set: (next: W): boolean => {
       if (equals(registry.get(writable), next)) return false;

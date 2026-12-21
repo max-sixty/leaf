@@ -575,9 +575,18 @@ export const restSeated = (rest            ) => anchoredRest.set(rest);
 // from a thread let go of it: the editing session of its reply ends, keeping the
 // draft, since the field no longer draws that reply, and the thread closes unless the
 // reading has moved it to the page, where it stays (`leave`).
+// The application makes the thread destinations and the panel each with acts of the
+// other's, so the destinations come to this module as a registration for the life of
+// the panel's Layer (panel.js, `features`), until the destination is a Layer of its own
+// that the panel's acquires as it is built.
 const destinations = createStateAtom                           (null);
-/** Reads where the open thread is drawn from `from`, which the application makes. */
-export const readThreadsFrom = (from                    ) => destinations.set(from);
+/** Reads where the open thread is drawn from `from` until what this returns lets go. */
+export function readThreadsFrom(from                    ) {
+  destinations.set(from);
+  return () => {
+    if (destinations.peek() === from) destinations.set(null);
+  };
+}
 const store = createPanelStore(document, {
   reading: (get) => {
     const from = get(destinations.atom);

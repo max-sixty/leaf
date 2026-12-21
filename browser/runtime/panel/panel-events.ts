@@ -1,7 +1,8 @@
 /* What the user does in the floating panel's views (panel-view.js and the lists it
    draws): each press or edit is a message of the view's, whose update runs the Command
    that does it; and what happened outside the view that lands the user in it. */
-import { Effect, PubSub, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { registered } from "../lib/effect-helpers.js";
 import { ON_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(ON_TABS);
@@ -90,8 +91,29 @@ export const PanelAct = UiSchema.TaggedEnum({
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 export type PanelAct = typeof PanelAct.Type;
-const acts = Effect.runSync(PubSub.unbounded<PanelAct>());
+/** What happened outside the panel's view, published to every view standing then
+ *  (`tellView`), which hears it while it stands (panel-view.js, `HearOutside`). */
+export class PanelActs extends Context.Service<PanelActs, PubSub.PubSub<PanelAct>>()(
+  "leaf/FloatingPanel.acts",
+) {}
+// The acts the panel's Layer holds, while it stands, which its parts tell.
+let told: PubSub.PubSub<PanelAct> | null = null;
 /** Tells the panel's view, where one stands, what happened outside it. */
-export const tellView = (act: PanelAct) => PubSub.publishUnsafe(acts, act);
-/** What happened outside the view from now on, while the view hears it. */
-export const viewActs = Stream.fromPubSub(acts);
+export const tellView = (act: PanelAct) => {
+  if (told) PubSub.publishUnsafe(told, act);
+};
+/** The panel's acts for as long as the panel's Layer stands (panel.js, `features`). */
+export const panelActsLayer = Layer.effect(
+  PanelActs,
+  Effect.gen(function* () {
+    const acts = yield* PubSub.unbounded<PanelAct>();
+    yield* Effect.addFinalizer(() => PubSub.shutdown(acts));
+    yield* registered(() => {
+      told = acts;
+      return () => {
+        if (told === acts) told = null;
+      };
+    });
+    return acts;
+  }),
+);

@@ -112,7 +112,6 @@ import {
 import { PageSearch } from "../state/page-search.js";
 import {
   PressPicker,
-  SearchAsks,
   SearchPage,
   SearchSteps,
 } from "../annotations/composing/select-mode.js";
@@ -121,9 +120,9 @@ import { menuView, menuWalkStops } from "./menu-view.js";
 import {
   PANEL_EVENTS,
   PanelAct,
+  PanelActs,
   PanelEvents,
   TabId,
-  viewActs,
 } from "./panel-events.js";
 import {
   Arrange,
@@ -317,11 +316,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   ShownTab: { tab: TabId },
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
-  // Something outside the view happened that lands the user in it (`viewActs`).
+  // Something outside the view happened that lands the user in it (`HearOutside`).
   Acted: { act: PanelAct },
-  // The page's search asked for, standing already or not (select-mode.js,
-  // `SearchAsks`), which takes the field afresh.
-  SearchAsked: {},
+  // The page's search opened afresh, standing already or not (`shownAnew`).
+  SearchOpened: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1377,17 +1375,15 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
   return null;
 };
 
-// The page search's field emptied as the search is asked for again.
-const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const input = Option.getOrNull(yield* refs.lookup(SearchRef));
-    if (input) input.value = "";
-    return Component.noop;
-  }),
-);
 const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
-  Stream.map(viewActs, (act) => FloatingPanelMessage.Acted({ act })),
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const acts = yield* PanelActs;
+      return Stream.map(Stream.fromPubSub(acts), (act) =>
+        FloatingPanelMessage.Acted({ act }),
+      );
+    }),
+  ),
 );
 
 // The stop standing for the row `key` names in the list the stage shows: the stop
@@ -1690,12 +1686,13 @@ export function panelLeafView<Msg>(
 }
 
 // What a draw shows the user anew, which lands them as it commits: a list they entered
-// (`entered`), Threads' search opening where Threads stood (`Found`), or On turned to
-// another tab, whose name comes into sight where the strip overflows
-// (`HtmlCommand.focus` never scrolls, `effect-root.ts`). It keeps what it last read to
-// tell what is new.
+// (`entered`), the page's search opened afresh (`SearchOpened`), Threads' search
+// opening where Threads stood (`Found`), or On turned to another tab, whose name comes
+// into sight where the strip overflows (`HtmlCommand.focus` never scrolls,
+// `effect-root.ts`). It keeps what it last read to tell what is new.
 type ShownAnew = Readonly<{
   entry: NonNullable<FloatingPanelProps["stage"]>["entry"] | null;
+  pageSearch: number | null;
   searching: boolean | null;
   tab: PanelTabId | null;
   lands: FloatingPanelMessage | undefined;
@@ -1705,11 +1702,13 @@ export const shownAnew = (panel: Atom.Atom<FloatingPanelProps>) =>
     Atom.make((get): ShownAnew => {
       const props = get(panel);
       const entry = props.stage?.entry ?? null;
+      const { pageSearch } = props;
       const searching = threadsSearching(props);
       const tab = currentTab(props);
       const last = Option.getOrNull(get.self<ShownAnew>());
       if (
-        last?.searching === searching &&
+        last?.pageSearch === pageSearch &&
+        last.searching === searching &&
         last.tab === tab &&
         Equal.equals(last.entry, entry)
       )
@@ -1717,12 +1716,14 @@ export const shownAnew = (panel: Atom.Atom<FloatingPanelProps>) =>
       const lands =
         entry && !Equal.equals(entry, last?.entry)
           ? FloatingPanelMessage.Entered()
-          : searching && last?.searching === false
-            ? FloatingPanelMessage.Found()
-            : tab !== null && tab !== last?.tab
-              ? FloatingPanelMessage.ShownTab({ tab })
-              : undefined;
-      return { entry, searching, tab, lands };
+          : pageSearch !== null && pageSearch !== last?.pageSearch
+            ? FloatingPanelMessage.SearchOpened()
+            : searching && last?.searching === false
+              ? FloatingPanelMessage.Found()
+              : tab !== null && tab !== last?.tab
+                ? FloatingPanelMessage.ShownTab({ tab })
+                : undefined;
+      return { entry, pageSearch, searching, tab, lands };
     }),
     { name: "FloatingPanel.shown" },
   );
@@ -1743,10 +1744,6 @@ export const FloatingPanelView = (
       panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
       comment: CommentSeat,
       seat: PanelSeat,
-      asks: {
-        provider: SearchAsks,
-        onChange: () => FloatingPanelMessage.SearchAsked(),
-      },
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
@@ -1891,10 +1888,9 @@ export const FloatingPanelView = (
         $.reads.panel.searchMode === "page"
           ? $.run(SearchPage.make({ value }))
           : $.run(SetQuery.make({ value })),
-      // The page's search takes the field afresh, its words cleared, and lands the user
-      // in it once the draw naming the search has committed.
-      SearchAsked: ($) =>
-        $.run(ClearSearch.make({})).run(HtmlCommand.focus(SearchRef, noop)),
+      // The page's search opened afresh lands the user in its field, which the opening
+      // keys, once the draw naming the search has committed.
+      SearchOpened: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
       Walked: ($, { binding, from }) => {
         const { stops, versionFor } = panelWalkModel(
           $.reads.panel.stage,
@@ -2069,7 +2065,9 @@ export const FloatingPanelView = (
       const pageSearching = searchMode === "page";
       const optionKeys = searchOptionKeys(stage, searchMode);
       const activeKey = activeSearchKey(props, model, optionKeys);
+      // One field for every search, the page's taken afresh at each of its openings.
       const field = h.input
+        .key(pageSearching ? `page:${props.pageSearch}` : "search")
         .ref(SearchRef)
         .attr("type", "search")
         .attr("role", listSearching ? "combobox" : undefined)

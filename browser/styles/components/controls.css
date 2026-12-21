@@ -420,7 +420,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok);
 }
 /* Where nothing is unread, the Leaf icon and a thread's margin entry wear it in a faint grey
-   for an unsent draft (panel/floating-panel.js, `keptDrafts`;
+   for an unsent draft (panel/leaf-press.js, `marks`;
    features/annotation-inventory.js; tokens.css, `--lf-draft`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-draft);
@@ -1236,7 +1236,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
 }
 /* The answer face: one of the answers a question offers, as On Me's cards offer a
-   decision's choices (panel/floating-panel.js). Each stands in a hairline frame in the ink,
+   decision's choices (panel/on-list-view.js, `choiceView`). Each stands in a hairline frame in the ink,
    so the reader sees a set to pick from rather than presses that act, and the chosen
    one wears the user's green wash and edge, as the page marks its chosen option
    (lf-options), with a green check before its words. It stands exactly a line tall (`--lf-line`), so the words
@@ -2417,7 +2417,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
 }
 /* A row that is its group's band (`.lf-rows-group`, below), as Done and Resolved are
-   (panel/floating-panel.js, `settledHeading`), takes the band's ink, so it reads as the
+   (panel/panel-helpers.js, `BandedGroups`), takes the band's ink, so it reads as the
    list's other bands do. */
 .lf-row[data-lf-band] {
   color: inherit;
@@ -2607,7 +2607,7 @@ input[data-lf-voice="leaf"]::placeholder {
    focus brings into view stands below the band (dom/geometry.js `headerInset`), and a
    press in the band counts as shown where it sticks (surfaces.css, `--lf-head-inset`).
 
-   A group that folds has a press for its band (panel/floating-panel.js, `settledHeading`),
+   A group that folds has a press for its band (panel/panel-helpers.js, `BandedGroups`),
    with its arrow hanging in the band's start padding, so its name starts where every
    other band's does.
 

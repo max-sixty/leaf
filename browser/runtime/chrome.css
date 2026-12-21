@@ -164,7 +164,7 @@ html[data-lf-draw-mode] {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
   }
-  /* The floating panel's foreground (panel/panel-host.js) is an empty box at the chrome
+  /* The floating panel's foreground (panel/panel.js, `Panel`) is an empty box at the chrome
      root's corner: the document's origin, or the body's corner where the page positions
      its body. What it holds positions against the window or that corner and never reads
      its size. */

@@ -29,11 +29,10 @@ import {
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
 import {
-  askPageSearch,
   PressPicker,
-  SearchAsks,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
+import { panelActsLayer } from "/runtime/panel/panel-events.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -53,7 +52,8 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
-const PanelViewHere = (atom) => FloatingPanelView(share(atom), shownAnew(atom));
+const PanelViewHere = (atom) =>
+  Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), panelActsLayer);
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = ({ stage = null, ...overrides } = {}) => ({
@@ -72,6 +72,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   expanded: false,
   field: null,
   searchMode: "",
+  pageSearch: null,
   searchPrompt: "Find a thread or message…",
   query: "",
   queryEdit: 0,
@@ -117,7 +118,6 @@ const scene = (props, steps) =>
     // No comment box stands in the panel's row (anchored-comment-box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
-    s.shared(SearchAsks, 0);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
@@ -1293,9 +1293,18 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ["-1", "-1"],
     );
 
-    props.set(baseProps({ searchMode: "page", query: "eval", stage: null }));
+    // The page's search takes a field of its own opening's, naming no list.
+    props.set(
+      baseProps({ searchMode: "page", pageSearch: 1, query: "eval", stage: null }),
+    );
     await root.committed();
-    assert.equal(input?.getAttribute("role"), null);
+    const pageInput = /** @type {HTMLInputElement} */ (
+      host.querySelector("input.lf-fp-search")
+    );
+    assert.equal(pageInput.getAttribute("role"), null);
+    assert.equal(pageInput.ariaControlsElements ?? null, null);
+    assert.equal(pageInput.ariaActiveDescendantElement ?? null, null);
+    // The list search's field let go of the list it named as it went.
     assert.equal(input.ariaControlsElements, null);
     assert.equal(input.ariaActiveDescendantElement, null);
   } finally {
@@ -1507,30 +1516,40 @@ test("the open view stands at the height the box holds, and at what it fits once
   }
 });
 
-// The page's search asked for reaches the views hearing as it is asked, once: the view
-// it reaches lands the user in its field, and a view drawn again after it, as one drawn
-// again before the first heard it, lands no one (select-mode.js, `SearchAsks`).
-test("the page's search asked for lands once, and a view drawn again lands no one", async () => {
+// The page's search opened afresh takes the field afresh, its words cleared, and lands
+// the view standing in it, once; a view drawn again after it, as one drawn while the
+// search opened, lands no one (select-mode.js, `pageSearchOpening`).
+test("the page's search opened afresh takes its field afresh and lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const props = createStateAtom(
-    baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
-  );
+  const searching = (pageSearch) =>
+    baseProps({
+      searchMode: "page",
+      pageSearch,
+      mode: { kind: "search", scope: "page" },
+    });
+  const props = createStateAtom(searching(1));
   const view = PanelViewHere(props.atom);
   let root = mountChrome(view, host, Atom.make({}));
   try {
     await settled();
-    const search = () => host.querySelector("input.lf-fp-search");
-    askPageSearch();
+    const search = () =>
+      /** @type {HTMLInputElement | null} */ (host.querySelector("input.lf-fp-search"));
+    const field = search();
+    assert.ok(field);
+    field.value = "alpha";
+    props.set(searching(2));
     await settled();
     assert.equal(document.activeElement, search());
+    assert.notEqual(search(), field);
+    assert.equal(search()?.value, "");
     search()?.blur();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();
     assert.notEqual(document.activeElement, search());
-    // Asked as one view goes and another draws, it reaches neither.
-    askPageSearch();
+    // Opened afresh as one view goes and another draws, it reaches neither.
+    props.set(searching(3));
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();

@@ -251,14 +251,14 @@ import {
   Html,
   Layer,
   Mount,
-  Scheduler,
   Schema,
   Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { syncScheduler } from "../base/effect-runtime.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
+import { pageSearchOpening } from "../annotations/composing/select-mode.js";
+import { registered } from "../lib/effect-helpers.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -337,7 +337,7 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { PanelAct, tellView } from "./panel-events.js";
+import { PanelAct, panelActsLayer, tellView } from "./panel-events.js";
 import {
   CommentOnItem,
   LandOnReply,
@@ -469,7 +469,6 @@ function panelCore({
   messageCommands,
   commentOnTarget,
 }              ) {
-  readThreadsFrom(threadOpening);
   const menu = createMenu();
   const threads = createThreads(resumeDraft);
   const thread = createPanelThread({
@@ -564,6 +563,9 @@ function panelCore({
       expanded,
       field: field.face(get),
       searchMode: search,
+      // The page's search, by its opening, which keys the field its words are typed in
+      // (annotations/composing/select-mode.js, `pageSearchOpening`).
+      pageSearch: search === "page" ? pageSearchOpening(get) : null,
       searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
       queryEdit: state.queryEdit,
@@ -1119,19 +1121,18 @@ export function createPanel(options              ) {
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
   // last held (records/editor-sessions.js), as the comment surface keeps the comment's.
-  // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
-  // Layer is built in rather than of the root that draws it, so it brings Effect UI's
-  // sync Scheduler, as the margin's chrome does (margin-card.js, `chrome`): what the
-  // user types in the field reaches its draft in the task they type in.
+  // The entry module builds it on Effect UI's sync Scheduler, with the root's other
+  // views (leaf.js, `views`).
   const features = {
     panel: Layer.merge(
       FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
+          yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),
-    ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler))),
+    ).pipe(Layer.provide(panelActsLayer)),
     icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };

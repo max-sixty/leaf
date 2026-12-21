@@ -5,7 +5,8 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
+import { panelActsLayer } from "/runtime/panel/panel-events.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
@@ -32,6 +33,7 @@ const baseProps = (overrides = {}) => ({
   expanded: false,
   field: null,
   searchMode: "",
+  pageSearch: null,
   searchPrompt: "Search the menu…",
   query: "",
   mode: null,
@@ -73,9 +75,12 @@ async function panel(props) {
   const host = document.createElement("div");
   document.body.append(host);
   const state = createStateAtom(props);
-  const view = FloatingPanelView(
-    UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
-    shownAnew(state.atom),
+  const view = Component.provide(
+    FloatingPanelView(
+      UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
+      shownAnew(state.atom),
+    ),
+    panelActsLayer,
   );
   const root = mountChrome(view, host, Atom.make({}));
   await settled();

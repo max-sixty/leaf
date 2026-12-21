@@ -210,17 +210,13 @@ const canChoose = (get          ) => anchoringIsReady(get);
 /** Whether the page's search stands, which takes the floating panel's field
  *  (panel/panel-view.js). */
 export const pageSearchOpen = (get          ) => pickerShows(get) === "search";
-// How often the page's search has been asked for, standing or not. The floating panel's
-// view hears each ask as the count changes (`reads.onChange`, which runs on a change and
-// never as a reader mounts), to take its field afresh, its words cleared, and land the
+// The page's search, by its opening: a fresh one each time the search is asked for,
+// standing or not. The floating panel keys the field the search's words are typed in by
+// it, so each opening takes the field afresh, its words cleared, and the panel lands the
 // user in it once the page's name and prompt are drawn, so a reader hearing the focus
-// event learns which search opened (panel/panel-view.js, `SearchAsked`).
-const searchAsks = createStateAtom(0);
-export const SearchAsks = UiAtom.share(searchAsks.atom, {
-  name: "SearchAsks",
-  schema: Schema.Number,
-});
-export const askPageSearch = () => searchAsks.set(searchAsks.peek() + 1);
+// event learns which search opened (panel/panel-view.js, `shownAnew`).
+const searchOpening = createStateAtom(0);
+export const pageSearchOpening = (get          ) => get(searchOpening.atom);
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -818,7 +814,7 @@ export function createSelectMode({
   function setPageSearch(on         ) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     if (on) {
-      askPageSearch();
+      searchOpening.set(searchOpening.peek() + 1);
       publishSearch();
       getService(Notifications).announce("Search the page.");
     } else {

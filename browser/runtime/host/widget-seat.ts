@@ -73,14 +73,13 @@ import {
   Html,
   Layer,
   Mount,
-  Scheduler,
   Schema,
   Stream,
   Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
 import { actionPress } from "../lib/controls.js";
@@ -1364,12 +1363,8 @@ const Seat = Html.component({
   },
 });
 
-/** Document layer providing `SeatFeature` to page and chrome roots.
- *  A seat's layer, Commands and Subscriptions run on the Scheduler of the context this
- *  layer is built in, not of the root that draws the seat, so the layer brings Effect
- *  UI's sync Scheduler rather than the document's async one: a seat holds its region
- *  from the flush that first draws it, before the data version or the page's
+/** Document layer providing `SeatFeature` to page and chrome roots, which the entry
+ *  module builds on Effect UI's sync Scheduler (leaf.js, `views`): a seat holds its
+ *  region from the flush that first draws it, before the data version or the page's
  *  presentation reads whether it stands drawn (`makeSeatLayer`). */
-export const seatLayer = SeatFeature.toLayer(Seat).pipe(
-  Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
-);
+export const seatLayer = SeatFeature.toLayer(Seat);

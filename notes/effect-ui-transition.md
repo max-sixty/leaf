@@ -223,7 +223,7 @@ have landed. "Completed items" below lists the PRs.
        grows the thread view holds the view's height in its own command, as every hold
        of the view does: `holdThread` writes it at once, before the draw the press
        causes, and `syncRoom` stays the one writer of the view's height
-       (`panel/box-motion-controller.ts`, header; `panel/panel-thread-controller.ts`,
+       (`panel/box-motion.ts`, header; `panel/thread.ts`,
        `showNews`, `resolving`). It deleted the `afterScript` hop, which for every
        click the browser dispatches ran before the views' handlers, `holdThread`'s
        `immediate` mode and, in C1, the press's own hold, which those commands' holds

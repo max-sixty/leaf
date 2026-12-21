@@ -2278,7 +2278,7 @@
   /* ---------- anchored to a page-owned `<lf-leaf-icon>` seat ---------- */
   /* The active `<lf-leaf-icon>` owns the seat's outer box (`idioms.css`,
      `panel/leaf-icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
-     the real `.lf-fp-leaf` button (`panel/panel-host.js`, `LeafIcon`), so the button
+     the real `.lf-fp-leaf` button (`panel/panel.js`, `LeafIcon`), so the button
      sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */

@@ -357,7 +357,8 @@ def test_words_typed_in_a_closed_shadow_root_outlast_the_revision_that_redraws_i
 ):
     """A declared shadow root its author wrote closed draws on the first load, its field
     keeps every letter typed in it, and the words outlast a revision that redraws the
-    root: they join the page's own draft, as words do from a field no revision keeps."""
+    root: it waits while the user types there, and as they leave, the words join the
+    page's own draft, as words do from a field no revision keeps."""
 
     def page_with(words):
         return leaf_page(
@@ -374,6 +375,10 @@ def test_words_typed_in_a_closed_shadow_root_outlast_the_revision_that_redraws_i
     page.keyboard.type("awning")
     expect(page.get_by_label("Shade")).to_have_value("awning")
     stamp_page(serve.page_dir, page_with("Which shade, again?"), "Ask again")
+    told(page)
+    expect(page.get_by_text("Which shade?")).to_be_visible()
+    expect(page.get_by_label("Shade")).to_have_value("awning")
+    page.locator("#subject").click()
     wait_for_revision(page, 2)
     expect(page.get_by_text("Which shade, again?")).to_be_visible()
     expect(panel_field(page)).to_have_js_property("value", "Shade: awning")

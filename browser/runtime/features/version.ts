@@ -35,15 +35,17 @@
  *
  * A revision waits while the user is mid-gesture in what it would replace: an active
  * native editor, or a selected passage or open comment whose complete authored anchor
- * scope it changes (annotations/composing/engagement.js, `midComposition`). A fresh
- * document also waits while the user types anywhere (`dom/focus.js`, `typing`). Runtime
- * chrome stands through a revision and follows its own editor continuation. Unresolved
- * delivery holds either install. Each candidate's hold is one reading, which its
- * admission reads and, while it holds, this controller's Layer follows (`heldBy`), so the
- * revision installs as the hold ends. A revision whose document failed to load waits for
- * the clock's next tick (state/clock.js). Open latest, which the floating panel's field
- * offers at its end while it says the page is an older revision, and the Leaf menu's row
- * for the latest, install it over what the user is doing.
+ * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
+ * would replace is read from the plan its install draws (records/leaf-root.js,
+ * `planRevision`). A fresh document also waits while the user types anywhere
+ * (`dom/focus.js`, `typing`). Runtime chrome stands through a revision and follows its
+ * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * hold is one reading, which its admission reads and, while it holds, this controller's
+ * Layer follows (`heldBy`), so the revision installs as the hold ends. A revision whose
+ * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
+ * which the floating panel's field offers at its end while it says the page is an older
+ * revision, and the Leaf menu's row for the latest, install it over what the user is
+ * doing.
  *
  * Explicit historical travel carries reading position and the decision landmark,
  * without mechanical carry or question location. State application serializes
@@ -89,7 +91,11 @@ import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
-import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
+import {
+  buildPageSource,
+  planRevision,
+  type RevisionPlan,
+} from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
@@ -254,19 +260,26 @@ const authoredDocumentEffect = (
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
-const revisionDocuments = new Map<number, Promise<Document>>();
-function revisionDocument(revision: ServedRevision) {
-  const saved = revisionDocuments.get(revision.revision);
+// The newest revision's document and its body as Source, loaded and walked once however
+// often its admission is asked, until it draws or fails to load.
+type RevisionSource = Readonly<{ doc: Document; nodes: readonly SourceNode[] }>;
+const revisionSources = new Map<number, Promise<RevisionSource>>();
+function revisionSource(revision: ServedRevision) {
+  const saved = revisionSources.get(revision.revision);
   if (saved) return saved;
-  const arriving = authoredDocument(revision.url).catch((error) => {
-    revisionDocuments.delete(revision.revision);
-    throw error;
-  });
-  revisionDocuments.set(revision.revision, arriving);
+  const arriving = authoredDocument(revision.url)
+    .then((doc) => {
+      const source = pageDocument(doc);
+      warmWidgetModules(source);
+      return { doc, nodes: buildPageSource(source) };
+    })
+    .catch((error) => {
+      revisionSources.delete(revision.revision);
+      throw error;
+    });
+  revisionSources.clear();
+  revisionSources.set(revision.revision, arriving);
   return arriving;
-}
-function dropRevisionDocument(revision: number) {
-  revisionDocuments.delete(revision);
 }
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
@@ -720,7 +733,7 @@ export function createVersionController({
   openThread,
   midComposition,
   hasPending,
-  readAndApply,
+  readmit,
   syncLayout,
   patchLocations,
   captureQuestionCurrentLocation,
@@ -732,10 +745,12 @@ export function createVersionController({
   openThread: Parameters<typeof replyDestination>[1];
   midComposition: (
     get: AtomRead,
-    retains?: (node: Element | null | undefined) => boolean,
+    intact?: (node: Element | null | undefined) => boolean,
   ) => boolean;
   hasPending: (get: AtomRead) => boolean;
-  readAndApply: () => unknown;
+  // Admit the state in hand again, which installs the newest revision where nothing
+  // holds it.
+  readmit: () => unknown;
   syncLayout: () => unknown;
   patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
@@ -774,7 +789,7 @@ export function createVersionController({
     if (LIVE_ROOT) {
       if (runtime.showsActive) return;
       forceActivation = true;
-      readAndApply();
+      readmit();
       return;
     }
     location.href = PAGE_ROOT ?? "/";
@@ -785,11 +800,8 @@ export function createVersionController({
   // adopts against; `draw` runs once it has, so a widget the revision inserts first draws
   // with its adopted state (host/state-application.js). Everything the capture reads of
   // the page, it reads before the draw changes it.
-  function activateRevision(
-    doc: Document,
-    target: ServedRevision,
-    incomingNodes: readonly SourceNode[],
-  ) {
+  function activateRevision(doc: Document, target: ServedRevision, plan: RevisionPlan) {
+    forceActivation = false;
     const currentIntent = retainUserIntent();
     const view = continuity.captureView();
     const restoreLocations = patchLocations
@@ -805,12 +817,6 @@ export function createVersionController({
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
       seenAssetRoots.push(authoredRoot);
-    const plan = planRevision(outgoingNodes, incomingNodes, {
-      held: authoredRoot,
-      arriving: arrivingRoot,
-      pageRoot: PAGE_ROOT,
-      priorRoots: seenAssetRoots,
-    });
     const prior = readApplication().document;
     const sourceAuthored = stageAuthoredStates(source);
     const sourceDescriptors = stageWidgetDescriptors(source, {
@@ -849,7 +855,7 @@ export function createVersionController({
         descriptors,
       },
       draw: Effect.gen(function* () {
-        dropRevisionDocument(target.revision);
+        revisionSources.delete(target.revision);
         drawDescriptors(sourceDescriptors);
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
         // the revision publishes below (document-root.js), and puts the author's
@@ -929,7 +935,12 @@ export function createVersionController({
     };
   }
 
-  // The move a state asks of the live root, prepared ahead of the commit that makes it.
+  // The move a state asks of the live root, prepared ahead of the commit that makes it:
+  // its admission, which answers the install and the revision that leaves this document
+  // showing, or null while the move waits. State application judges the answer against
+  // that revision before the install edits anything, and adopts it against the revision
+  // afterwards, so the document's revision and the state that speaks for it become
+  // current in one reading (host/state-application.js).
   // Null where there is nothing to follow — no newer revision, or a document that failed
   // to load, which is reported; the commit's own render then lights the chip as the way
   // to try again. A new package selection arrives here as a revision whose executable
@@ -956,39 +967,28 @@ export function createVersionController({
     }
     // An answer a newer one has overtaken is dropped at the commit, so it says nothing
     // of what the newest revision waits on.
-    const activates = (engaged: (get: AtomRead) => boolean) => {
+    const admitted = <T>(engaged: (get: AtomRead) => boolean, install: () => T) => {
       if (
         runtime.currentRevision === null ||
         target.revision <= runtime.currentRevision ||
         applicationState.overtaken(state)
       )
-        return false;
+        return null;
       const force = forceActivation;
       const hold = Atom.make((get) => hasPending(get) || (!force && engaged(get)));
       const holds = readAtom(hold);
       heldBy.set(holds ? hold : null);
-      return !holds;
+      return holds ? null : { revision: target.revision, install };
     };
-    // The revision either install leaves this document showing. State application reads
-    // it to judge the answer before the install edits anything, and adopts the answer
-    // against it afterwards, so the document's revision and the state that speaks for it
-    // become current in one reading.
-    if (!servedExecutable || target.executable !== servedExecutable) {
-      return {
-        revision: target.revision,
-        activates: () => activates((get) => midComposition(get) || typing(get)),
-        install: () => reloadInto(target),
-      };
-    }
-    let doc: Document;
-    let source: HTMLElement;
-    let incomingNodes: readonly SourceNode[];
-    const outgoingNodes = readPageSource(readAtom);
+    if (!servedExecutable || target.executable !== servedExecutable)
+      return () =>
+        admitted(
+          (get) => midComposition(get) || typing(get),
+          () => reloadInto(target),
+        );
+    let arrived: RevisionSource;
     try {
-      doc = await revisionDocument(target);
-      source = pageDocument(doc);
-      warmWidgetModules(source);
-      incomingNodes = buildPageSource(source);
+      arrived = await revisionSource(target);
     } catch (error) {
       forceActivation = false;
       // The load goes again as the clock next ticks.
@@ -1000,29 +1000,21 @@ export function createVersionController({
       );
       return null;
     }
-    // Whether the install keeps each node, asked once a node: neither page source
-    // changes while the candidate stands, though the hold reads again at every key the
-    // user types in a box it holds for.
-    const kept = Atom.family((node: Element) =>
-      Atom.make(() =>
-        retains(outgoingNodes, incomingNodes, node, {
-          held: authoredRoot,
-          arriving: layerRoot(doc),
-          pageRoot: PAGE_ROOT,
-          priorRoots: seenAssetRoots,
-        }),
-      ),
-    );
-    return {
-      revision: target.revision,
-      activates: () =>
-        activates((get) =>
-          midComposition(get, (node) => !!node?.isConnected && get(kept(node))),
-        ),
-      install: () => {
-        forceActivation = false;
-        return activateRevision(doc, target, incomingNodes);
-      },
+    const { doc, nodes } = arrived;
+    // Admission and install run in one serialized step (host/state-application.js,
+    // `runSerialized`), so the plan made as admission is asked is the one the install
+    // draws.
+    return () => {
+      const plan = planRevision(readPageSource(readAtom), nodes, {
+        held: authoredRoot,
+        arriving: layerRoot(doc),
+        pageRoot: PAGE_ROOT,
+        priorRoots: seenAssetRoots,
+      });
+      return admitted(
+        (get) => midComposition(get, plan.intact),
+        () => activateRevision(doc, target, plan),
+      );
     };
   }
 
@@ -1037,8 +1029,8 @@ export function createVersionController({
     return new Promise<never>(() => {});
   };
 
-  // A revision a hold keeps out installs as the hold ends: the page reads and applies
-  // its state again, whose admission reads the candidate's hold afresh (`activates`).
+  // A revision a hold keeps out installs as the hold ends: the page admits the state it
+  // holds again, whose admission reads the candidate's hold afresh (`admitted`).
   // The hold is read as each move of it is delivered, once the script that moved it has
   // ended, so focus a script passes through on its way to another editor ends none
   // (dom/focus.js, `onCurrentLocation`).
@@ -1052,7 +1044,7 @@ export function createVersionController({
               Stream.take(1),
             ),
       ),
-      Stream.runForEach(() => Effect.sync(readAndApply)),
+      Stream.runForEach(() => Effect.sync(readmit)),
       Effect.forkScoped,
     ),
   );

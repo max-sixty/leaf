@@ -122,7 +122,7 @@ const sameShadowConfig = (
 
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
  *  revision delivery roots and checking inherited render context (`inExhibit`). */
-export function sameSource(
+function sameSource(
   before: SourceElement,
   after: SourceElement,
   roots: Roots,
@@ -163,7 +163,7 @@ export function sameSource(
 
 /** Whether `after` is drawn as a fresh element rather than as `before` revised, reading
  *  the widget's module (`select`), which says the place each delivered input reads. */
-export const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
+const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   if (after.opaque) return true;
   // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
   if ((before.ns ?? "") !== (after.ns ?? "")) return true;
@@ -207,7 +207,7 @@ const signatureOf = (
  *  delivery roots, and then by its place among siblings of its kind. A changed link,
  *  button or field with no `id` has no kind, so it is drawn anew, and a page revision
  *  moves the words typed into it to the page's draft (records/carry.js). */
-export function matchSourceElements(
+function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],
   roots: Roots,

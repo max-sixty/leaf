@@ -83,7 +83,6 @@ export type StateFeedOptions = Readonly<{
 }>;
 
 export type StateFeedService = Readonly<{
-  readAndApply: (read?: Promise<BufferedRead>) => Promise<void>;
   startFeed: (initialRead?: Promise<BufferedRead>) => void;
   onClockTick: (listener: () => void) => () => void;
 }>;
@@ -182,7 +181,7 @@ function readStateEffectWith({
 }
 
 // Start the page's first read without leaving a rejection unobserved while widget
-// startup continues. The result is still applied through readAndApply, at the boundary
+// startup continues. The result is still applied as the feed starts, at the boundary
 // that has captured the upgraded authored state. A malformed answer therefore remains a
 // startup fault; buffering changes when the network work runs, not what its answer
 // means. Initial presentation waits for this answer, or its bounded offline result.
@@ -351,9 +350,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             signal,
           });
 
-        const buffer = (abandonSignal?: AbortSignal): Promise<BufferedRead> =>
+        const buffer = (): Promise<BufferedRead> =>
           runHttpPromise(
-            readStateNow(abandonSignal).pipe(
+            readStateNow().pipe(
               Effect.map((answer): BufferedRead => answer),
               Effect.catch((error): Effect.Effect<BufferedRead> =>
                 Effect.succeed({ error }),
@@ -401,23 +400,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           await tick();
         }
 
-        // A read and its application together, for the callers that want to be told when the
-        // page has taken the answer in: the buffered first read, and a revision
-        // activation, which asks for the state it is about to show.
-        async function readAndApply(
-          read: Promise<BufferedRead> = buffer(abandonment.signal),
-        ) {
-          const answer = await read;
-          if ("error" in answer) throw answer.error;
-          const { state, fault } = answer;
-          if (!state) {
-            await readNothing(fault);
-            return;
-          }
-          await receiveState(state);
-          readAnswered = true;
-        }
-
         function startFeed(initialRead: Promise<BufferedRead> = buffer()) {
           if (disposed) return;
           // Upgrade has already opened reading and commenting. The first presentation
@@ -425,7 +407,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           // turn an unanswered read offline.
           const readFirst = async () => {
             try {
-              await readAndApply(initialRead);
+              const answer = await initialRead;
+              if ("error" in answer) throw answer.error;
+              if (answer.state) {
+                await receiveState(answer.state);
+                readAnswered = true;
+              } else await readNothing(answer.fault);
             } catch (error) {
               failed(error);
             } finally {
@@ -740,7 +727,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         }
 
         return {
-          readAndApply,
           startFeed,
           onClockTick: (listener) =>
             registry.subscribe(ticksAtom, () => {

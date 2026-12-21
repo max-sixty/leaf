@@ -442,8 +442,7 @@ export function createMarginProjection({
     );
   }
   // The inventory the card's place was last decided against (`followCard`), which the
-  // card resolves its place in, so the place and the inventory it stands in commit
-  // together.
+  // card resolves its place in.
   const cardInventory = createStateAtom                  ([]);
   const card = createMarginCard({
     inventory,

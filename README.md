@@ -14,7 +14,7 @@ responds by revising the page.
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your private copy in about half a minute. The
-[examples](https://leaf.page/examples/) are pages agents built, and each one is live:
+[examples](https://leaf.page/examples/) are pages agents built, and you can use each one:
 
 <table>
   <tr>
@@ -34,17 +34,18 @@ demo agent revises your private copy in about half a minute. The
 </table>
 
 - **What you do on a page goes to the agent session you already have open.** Comment on
-  a sentence or a line of a diff, pick an option, move a card or rewrite a draft. A busy
-  agent gets it between steps and an idle one wakes, with nothing to copy back to the
-  terminal.
+  a sentence or a line of a diff, pick an option, move a card or rewrite a draft. The
+  agent gets it between steps if it is busy, and wakes if it is idle. You copy nothing
+  back.
 - **The agent revises the page while you read it.** Your choices, open threads,
   half-typed words and reading position stay as they were.
 - **A page is any HTML the agent can write.** Leaf adds widgets such as option cards,
-  charts, diffs, diagrams and sliders, and the agent can write new ones, with no build
+  charts, diffs, diagrams and sliders, and the agent can write new ones with no build
   step.
-- **It all runs on your machine, alongside your agent.** When you quit the agent, a
-  page's link stops loading. The page, your comments and your choices stay on disk for a
-  later session to reopen.
+- **Leaf runs on your machine, alongside your agent.** When you quit the agent, its
+  pages' links stop loading. The pages stay on disk with your comments and choices, for a
+  later session to reopen. To send one to someone, ask the agent to export it as one HTML
+  file.
 
 ## Install
 
@@ -84,43 +85,28 @@ Then ask: “Use Leaf to write up the options for this change.”
 
 - **Runs**: hooks, at each prompt and between the agent's steps. Like any plugin's
   hooks, they have your account's permissions and run outside the agent's sandbox. A
-  session with a page also runs a web server on your computer. Each page's link carries a
-  key that the server asks for, and one key covers every Leaf page on the machine.
+  session with a page also runs a web server on your computer. Every page's link carries
+  the same key, which the server asks for.
 - **Reads**: its own pages, and the agent's session files, to tell whether a comment has
-  reached the agent. Each page's folder keeps a log of what you type, paste and click on
-  the page, except passwords.
+  reached the agent.
+- **Stores**: your pages, in `~/.local/state/leaf`, or in `$XDG_STATE_HOME/leaf` if you
+  set that. Each page's folder keeps a log of what you type, paste and click on it, except
+  in password fields.
 - **Sends**: nothing to Leaf's author. There is no account or telemetry. Your agent's
   model provider sees pages and comments, and dictation uses your browser's speech
   service, which in Chrome is Google's.
-- **Costs**: nothing for Leaf itself. Pages use your agent's plan, and so do Leaf's own
-  model calls: one to name each thread and, in Claude Code, one for a progress message
-  when you comment and one to check the page as each turn ends.
-- **Updates**: an install takes the `main` branch as it stands that day. There are no
+- **Costs**: Leaf is free. Its pages use your agent's plan, and so do
+  [the model calls](https://leaf.page/how-it-works/#tokens-extra) that Leaf and a page's
+  widgets make.
+- **Versions**: an install is the `main` branch as it stood that day. There are no
   numbered releases yet.
-- **Removing it**: `/plugin uninstall leaf@leaf` in Claude Code, `codex plugin remove
-  leaf@leaf`, or `agy plugin uninstall leaf`. Then delete `~/.local/state/leaf`, which
-  holds your pages.
-
-## Similar tools
-
-- [Claude artifacts](https://code.claude.com/docs/en/artifacts) are hosted on claude.ai,
-  where you can share them and send a comment to your Claude Code session. A Leaf page
-  stays on your machine, needs no claude.ai login, and also works in Codex and
-  Antigravity.
-- [Open Artifacts](https://github.com/openartifactsai/open-artifacts) and
-  [Artideck](https://github.com/Innei/artideck) have an editor for each format, such as
-  slides, sheets or design options, and
-  [Plannotator](https://github.com/backnotprop/plannotator) reviews plans and diffs. All
-  three support more agents than Leaf, and Windows. One Leaf page can hold a plan, a
-  diff, a chart and a few decisions, and you can comment on any sentence of it.
-
-A Leaf page has one user. To show it to someone else, ask the agent to export it as a
-single HTML file.
+- **Removing it**: run `/plugin uninstall leaf@leaf` in Claude Code, `codex plugin remove
+  leaf@leaf` or `agy plugin uninstall leaf`, then delete the folder that holds your pages.
 
 ## Documentation
 
-- [Using a page](https://leaf.page/using/): comments, threads, what waits on you, and
-  the keys.
+- [Using a page](https://leaf.page/using/): comments, threads, what needs you, and
+  keyboard shortcuts.
 - [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
   and [what each harness supports](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.

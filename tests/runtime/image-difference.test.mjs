@@ -8,7 +8,6 @@ import {
   changedPixels,
   describeDifference,
   differingRegions,
-  middleOfChange,
 } from "../../packages/default/widgets/image-difference.js";
 
 // A blank opaque image, and a copy with the given rectangles repainted.
@@ -457,24 +456,4 @@ test("the description", () => {
     ),
     "1 changed area, 1 moved",
   );
-});
-
-test("the middle of a change has half of it on each side, however many places it is in", () => {
-  const before = blank(200, 100);
-  const middle = (...rects) =>
-    middleOfChange(changedPixels(before, painted(before, ...rects)));
-  // One change, left of the picture's own middle.
-  assert.equal(middle([20, 10, 40, 10]), 0.2);
-  // Two of one size, far apart: the divider stands between them, at the first's edge.
-  assert.equal(middle([10, 10, 20, 10], [170, 10, 20, 10]), 0.15);
-  // Of two sizes: it cuts the larger, so that one shows on both sides.
-  const cut = middle([10, 10, 10, 10], [120, 10, 60, 10]);
-  assert.ok(cut > 0.6 && cut < 0.9, String(cut));
-  // A faint change, such as a redrawn shadow, barely pulls it off a strong one.
-  const faint = middle([100, 0, 100, 40, undefined, 253], [20, 10, 40, 10]);
-  assert.ok(faint > 0.1 && faint < 0.3, String(faint));
-  // Rows only one capture has change across the whole width, as does a whole new page.
-  assert.equal(middleOfChange(changedPixels(before, blank(200, 140))), 0.5);
-  assert.equal(middle([0, 0, 200, 100]), 0.5);
-  assert.equal(middle(), 0.5);
 });

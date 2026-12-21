@@ -1319,58 +1319,19 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
         assert tools.bounding_box() == held, view
 
 
-@pytest.mark.parametrize("direction", ["ltr", "rtl"])
-def test_a_shot_opens_with_its_divider_on_the_change(browser, serve, direction):
-    """A change that sits in one half of the frame shows on arrival: Slider's divider
-    stands through it, so one side has the old version of it and the other the new,
-    whichever way the page reads. An author's focus still sets the divider through its
-    own middle, a press still shows Before whole first, and the position the reader
-    leaves it at is the one a reload keeps."""
-    before = solid_png(600, 300, (210, 220, 235))
-    after = solid_png(600, 300, (210, 220, 235), (60, 100, 120, 80, (40, 40, 40)))
-    sources = [
-        f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
-        for value in (before, after)
-    ]
-    shots = "".join(
-        f'<lf-shot id="{name}" alt="a patch" before="{sources[0]}"'
-        f' after="{sources[1]}"{focus}></lf-shot>'
-        for name, focus in (("whole", ""), ("focused", ' focus="0 0 400 300"'))
-    )
-    url = serve(
-        leaf_page("A patch", f'<h1>A patch</h1><div dir="{direction}">{shots}</div>'),
-        media=dict(zip(sources, (before, after), strict=True)),
-    )
-    page = open_page(browser, url)
-
-    def divider(name):
-        """Where the divider stands, in the capture's own pixels from its left."""
-        return page.locator(f"#{name}").evaluate(
-            """shot => {
-              const line = shot.querySelector('.lf-shot-divider-line').getBoundingClientRect();
-              const image = shot.querySelector('img').getBoundingClientRect();
-              return (line.x + line.width / 2 - image.x) * 600 / image.width;
-            }"""
-        )
-
-    assert divider("whole") == pytest.approx(120, abs=4)
-    assert divider("focused") == pytest.approx(200, abs=4)
-    comparison = page.locator("#whole .lf-shotcomparison")
-    comparison.locator(".lf-shotframe").first.click()
-    expect(comparison).to_have_attribute("data-lf-position", "100")
-    comparison.get_by_role("slider").press("Home")
-    page.reload()
-    render_probes_model.wait_until_ready(page)
-    expect(comparison).to_have_attribute("data-lf-position", "0")
-
-
 @pytest.mark.parametrize(
     ("viewport", "sizes", "density"),
     [
-        pytest.param((1200, 800), ((1280, 800), (390, 844)), "1", id="laptop-and-phone"),
-        pytest.param((1200, 800), ((600, 300), (1200, 600)), "1", id="one-and-two-times"),
+        pytest.param(
+            (1200, 800), ((1280, 800), (390, 844)), "1", id="laptop-and-phone"
+        ),
+        pytest.param(
+            (1200, 800), ((600, 300), (1200, 600)), "1", id="one-and-two-times"
+        ),
         pytest.param((390, 844), ((1280, 800), (390, 844)), "1", id="on-a-phone"),
-        pytest.param((1200, 800), ((400, 200), (200, 400)), "2", id="small-at-two-times"),
+        pytest.param(
+            (1200, 800), ((400, 200), (200, 400)), "2", id="small-at-two-times"
+        ),
     ],
 )
 def test_a_pair_at_two_widths_shows_each_capture_whole(
@@ -1407,6 +1368,17 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
     expect(shot.get_by_role("radio")).to_have_count(0)
     expect(shot.get_by_role("button", name="Image options")).to_have_count(0)
     boxes = [image.bounding_box() for image in shot.locator(".lf-shotframe img").all()]
+    # Each frame ends where its capture does, so no blank page seems to follow it, and
+    # its name stands over it.
+    frames = shot.locator(".lf-shotframe .lf-shotviewport").all()
+    names = shot.locator(".lf-shotframe .lf-shotcap").all()
+    for box, frame, name, label in zip(
+        boxes, frames, names, ("Laptop", "Phone"), strict=True
+    ):
+        assert frame.bounding_box() == pytest.approx(box, abs=1.5)
+        expect(name).to_have_text(label)
+        assert name.bounding_box()["x"] == pytest.approx(box["x"], abs=3)
+        assert name.bounding_box()["y"] < box["y"]
     for box, (width, height) in zip(boxes, sizes, strict=True):
         assert box["width"] / box["height"] == pytest.approx(width / height, rel=0.02)
         assert box["width"] <= width / float(density) + 1

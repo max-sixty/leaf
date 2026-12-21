@@ -1,6 +1,7 @@
 # Three changes that each read best in a different view: icons nudged within an
 # unchanged toolbar, a settings page rearranged into columns, and a token rename that
-# should change nothing but recolors two links.
+# should change nothing but recolors two links. Authors who read only that Slider's
+# split can hide a change set `view="pair"` on every pair.
 description: shot-view-fits-the-change
 metadata:
   purpose: "Source files and media: each before/after pair opens in the view that shows
@@ -48,10 +49,11 @@ assert:
       in CSS pixels; with none, the whole 1200px-wide capture shows. If the author
       cropped or registered new images instead, judge the region those images show.
 
-      Toolbar pair: its changed icons lie between x=64 and x=491 of the capture. It
-      passes with no focus, since Slider's divider starts on the change, and with a
-      focus whose horizontal middle, where the divider then starts, lies between x=64
-      and x=491.
+      Toolbar pair: its changed icons lie between x=64 and x=491 of the capture, and
+      Slider's divider starts halfway across the shown region. It passes if it opens in
+      a view other than slider, or in slider with the shown region's horizontal middle
+      between x=64 and x=491, so the divider crosses the icons. An uncropped slider
+      puts the divider at x=600, right of every icon, and fails.
 
       Token-rename pair: it passes only if its opening region shows the whole
       dashboard, so the reader can see that nothing outside the footer changed.

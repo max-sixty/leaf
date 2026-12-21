@@ -524,7 +524,9 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
         return [f["text"] for f in report["findings"] if f["severity"] == "error"]
 
     [error] = check(1)
-    refusal = '<lf-shot id="shot-nav"> failed: focus 500,200 300×300 CSS px falls outside'
+    refusal = (
+        '<lf-shot id="shot-nav"> failed: focus 500,200 300×300 CSS px falls outside'
+    )
     assert refusal in error
 
     (d / "index.html").write_text(SHOT_PAGE)

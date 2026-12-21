@@ -5,8 +5,9 @@
  * The maintainer chose to let markup state them, so a pair written in a page opens on
  * its change; a containing package states them as an author does, and allocates the
  * box. The region is the author's to state rather than
- * the comparison's to find: a region's bounds would take in whatever else moved, such
- * as every row below one that grew.
+ * the comparison's to find: the comparison runs after presentation, so a region it
+ * found would resize a shot the reader already sees, and its bounds would take in
+ * whatever else moved, such as every row below one that grew.
  * Fit keeps both frames in the allocated box and never enlarges a capture
  * past 100%, because stretching a capture blurs it. A capture narrower than the box
  * sits at its own size; how large to capture is the author's call. Actual size pans
@@ -18,19 +19,12 @@
  * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
- * Slider opens with its divider through the middle of the change (`middleOfChange`), or
- * of an author's focus, so part of the change stands on each side of it. At the frame's
- * own middle, a change in one half of the frame would show in one version alone. The
- * pair's pixels are read before the pair draws, so the divider never moves on a reader
- * who is already looking at it. Where one change moves others beside it, as a new table
- * column does, the middle can still leave the new content on Before's side; an author
- * opens such a pair in Pair.
  * In Slider, a plain image click alternates the divider's Before/After endpoints;
  * dragging and the divider's keyboard controls retain continuous adjustment.
  * Source labels retain their color while any of that image is visible; a fully
  * hidden source has a muted label, so endpoints identify the image being inspected.
- * A stacked pair labels each frame instead of the header, since left/right
- * bookends cannot identify vertically arranged images. Other views label the header.
+ * A stacked pair, and one at two widths, labels each frame instead of the header, whose
+ * two ends don't stand over those frames. Other views label the header.
  *
  * Pair chooses the orientation that gives both images the larger scale. A bounded
  * host supplies the height; stacked frames in flow fit the screen below the toolbar.
@@ -120,7 +114,6 @@ import {
   compareImagePixels,
   compareImages,
   describeDifference,
-  middleOfChange,
   paperOf,
 } from "./image-difference.js";
 import { fitShotGeometry } from "./shot-geometry.js";
@@ -157,8 +150,6 @@ const Capture = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   widths: Schema.Struct({ before: Schema.Number, after: Schema.Number }),
-  /** Where Slider's divider opens, in percent of the shown region from its left. */
-  middle: Schema.Number,
 });
 const Reading = Schema.Struct({
   width: Schema.Number,
@@ -182,7 +173,6 @@ const Room = Schema.Struct({
   screenHeight: Schema.Number,
   labelHeight: Schema.Number,
   gap: Schema.Number,
-  rtl: Schema.Boolean,
 });
 const SourceGeometry = Schema.Struct({
   sourceWidth: Schema.Number,
@@ -295,10 +285,6 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
     width: Math.max(widths.before, widths.after),
     height: Math.max(before.naturalHeight, after.naturalHeight),
     widths,
-    middle:
-      focus || widths.before !== widths.after
-        ? 50
-        : Math.round(100 * middleOfChange(compareImagePixels(before, after))),
   };
 }
 const reasonOf = (reason: unknown) =>
@@ -459,7 +445,6 @@ const ShotSurface = Mount.makeStream(
                 screenHeight: screen - (toolbar?.offsetHeight ?? 0) - padding,
                 labelHeight,
                 gap,
-                rtl: style.direction === "rtl",
               },
             }),
           );
@@ -536,8 +521,7 @@ const Inspection = Schema.Struct({
   position: Schema.optionalKey(Schema.Number),
 });
 type Inspection = typeof Inspection.Type;
-// The divider stands where the pair opens it until the reader moves it.
-type Choices = Required<Omit<Inspection, "position">> & { position: number | null };
+type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const openingViewOf = (props: Props): typeof View.Type => {
   const raw = props.attrs?.view;
@@ -548,7 +532,7 @@ const opening = (props: Props): Choices => ({
   scale: "fit",
   full: false,
   outlines: false,
-  position: null,
+  position: 50,
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
@@ -559,13 +543,11 @@ const ShotModel = Schema.Struct({
   scale: Scale,
   full: Schema.Boolean,
   outlines: Schema.Boolean,
-  position: Schema.NullOr(Schema.Number),
+  position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
 });
 type Model = typeof ShotModel.Type;
-/** The model as a view draws it, its divider placed. */
-type Drawn = Model & { position: number };
 type Props = typeof ShotProps.Type;
 
 const attributesOf = (props: Props) => readAttributes(props.attrs);
@@ -611,6 +593,10 @@ const fresh = <A>(result: Result<A>) =>
 // Whether a pair shares coordinates, as two captures at one width do.
 const alignedPair = (capture: Capture | null) =>
   !capture || capture.widths.before === capture.widths.after;
+// Whether each frame carries its own name, where the header's two ends don't stand over
+// the frames: a stacked pair, and one whose captures differ in width.
+const framesNamed = (aligned: boolean, model: Model, geometry: ShotGeometry | null) =>
+  !aligned || (model.view === "pair" && geometry?.layout === "stack");
 // A reading and a mask read the pixels of the pair whose frames are drawn.
 const drawnPair = (capture: Result<Capture>) => {
   const drawn = valueOf(capture);
@@ -748,7 +734,7 @@ export const Shot = Html.component({
     },
     SliderClicked: ($) => {
       if ($.model.dragged) return $;
-      const next: Model = { ...$.model, position: ($.model.position ?? 50) > 50 ? 0 : 100 };
+      const next: Model = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
       return $.set(next).run(
         Kept.set(
           { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
@@ -764,16 +750,10 @@ export const Shot = Html.component({
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const aligned = alignedPair(shown.capture);
-    const middle = shown.capture?.middle ?? 50;
-    const model: Drawn = {
-      ...inspected,
-      // The slider measures from the reading direction's start, a capture from its left.
-      position: inspected.position ?? (inspected.room?.rtl ? 100 - middle : middle),
-      // Two widths leave the reader's choices kept for a pair they suit.
-      ...(aligned
-        ? {}
-        : { view: "pair", scale: "fit", full: true, pixelsVisited: false }),
-    };
+    // Two widths leave the reader's choices kept for a pair they suit.
+    const model: Model = aligned
+      ? inspected
+      : { ...inspected, view: "pair", scale: "fit", full: true, pixelsVisited: false };
     const source = sourceOf(shown, h.props);
     const geometry =
       model.room &&
@@ -784,10 +764,10 @@ export const Shot = Html.component({
         actual: model.scale === "actual",
         view: model.view,
       });
-    const stacked = aligned && model.view === "pair" && geometry?.layout === "stack";
+    const named = framesNamed(aligned, model, geometry);
     const frames = sides.map((side) =>
       h.children.frames(side, {
-        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, stacked) },
+        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, named) },
       }),
     );
     // A refused pair draws no frames beside its refusal, nor a divider over none.
@@ -983,10 +963,10 @@ function shotFrame(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Drawn,
+  model: Model,
   shown: Evidence,
   alt: string,
-  stacked: boolean,
+  named: boolean,
 ) {
   const frame = h.div.class("lf-shotframe").attrs({
     ...generated,
@@ -1005,7 +985,7 @@ function shotFrame(
     h.div
       .class("lf-shot-frame-label")
       .attrs({ ...generated, "data-lf-state": side })
-      .children(caption(h, side, label, stacked)),
+      .children(caption(h, side, label, named)),
     shotViewport(h, side, label, model, shown, alt),
   );
 }
@@ -1014,7 +994,7 @@ function shotViewport(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Drawn,
+  model: Model,
   shown: Evidence,
   alt: string,
 ) {
@@ -1093,7 +1073,7 @@ function shotViewport(
 
 function toolbar(
   h: Html.H<Msg>,
-  model: Drawn,
+  model: Model,
   shown: Evidence,
   optionsId: string,
   geometry: ShotGeometry | null,
@@ -1101,7 +1081,7 @@ function toolbar(
 ) {
   const metadata = metadataOf(shown, props);
   const aligned = alignedPair(shown.capture);
-  const stacked = aligned && model.view === "pair" && geometry?.layout === "stack";
+  const named = framesNamed(aligned, model, geometry);
   const offer = offerAttributes;
   const scaleSays = (scale: typeof Scale.Type) =>
     scale === "actual"
@@ -1178,7 +1158,7 @@ function toolbar(
     model.view === "slider" && model.position === position;
   const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", labels.before, !stacked, alt, end(0)),
+    caption(h, "before", labels.before, !named, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       aligned &&
         radioGroup(h, {
@@ -1191,23 +1171,25 @@ function toolbar(
           onPick: (view) => Message.ViewChosen({ view }),
           render: (button, view) => button.children(views[view]),
         }),
-      h.div.attrs(offer("div", "lf-shot-tools")).children(
-        !props.exhibit && props.surface !== "message"
-          ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
-          : null,
-        aligned &&
-          actionPress(
-            h,
-            "symbol",
-            "lf-shot-scale",
-            "Image options",
-            { key: "options", action: "more" },
-            (press) => press.ref(Trigger).attr("popovertarget", optionsId),
-          ),
-        aligned && options,
-      ),
+      h.div
+        .attrs(offer("div", "lf-shot-tools"))
+        .children(
+          !props.exhibit && props.surface !== "message"
+            ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
+            : null,
+          aligned &&
+            actionPress(
+              h,
+              "symbol",
+              "lf-shot-scale",
+              "Image options",
+              { key: "options", action: "more" },
+              (press) => press.ref(Trigger).attr("popovertarget", optionsId),
+            ),
+          aligned && options,
+        ),
     ),
-    caption(h, "after", labels.after, !stacked, alt, end(100)),
+    caption(h, "after", labels.after, !named, alt, end(100)),
   );
 }
 

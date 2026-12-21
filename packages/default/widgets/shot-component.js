@@ -5,8 +5,9 @@
  * The maintainer chose to let markup state them, so a pair written in a page opens on
  * its change; a containing package states them as an author does, and allocates the
  * box. The region is the author's to state rather than
- * the comparison's to find: a region's bounds would take in whatever else moved, such
- * as every row below one that grew.
+ * the comparison's to find: the comparison runs after presentation, so a region it
+ * found would resize a shot the reader already sees, and its bounds would take in
+ * whatever else moved, such as every row below one that grew.
  * Fit keeps both frames in the allocated box and never enlarges a capture
  * past 100%, because stretching a capture blurs it. A capture narrower than the box
  * sits at its own size; how large to capture is the author's call. Actual size pans
@@ -18,11 +19,6 @@
  * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
- * Slider opens with its divider through the middle of the change (`middleOfChange`), or
- * of an author's focus, so part of the change stands on each side: at the frame's own
- * middle, a change in one half of it showed one version alone. The pair is read for it
- * before it draws, since a divider that moved once the pair showed would be news under
- * the reader's eye.
  * In Slider, a plain image click alternates the divider's Before/After endpoints;
  * dragging and the divider's keyboard controls retain continuous adjustment.
  * Source labels retain their color while any of that image is visible; a fully
@@ -118,7 +114,6 @@ import {
   compareImagePixels,
   compareImages,
   describeDifference,
-  middleOfChange,
   paperOf,
 } from "./image-difference.js";
 import { fitShotGeometry } from "./shot-geometry.js";
@@ -155,8 +150,6 @@ const Capture = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   widths: Schema.Struct({ before: Schema.Number, after: Schema.Number }),
-  /** Where Slider's divider opens, in percent of the shown region from its left. */
-  middle: Schema.Number,
 });
 const Reading = Schema.Struct({
   width: Schema.Number,
@@ -180,7 +173,6 @@ const Room = Schema.Struct({
   screenHeight: Schema.Number,
   labelHeight: Schema.Number,
   gap: Schema.Number,
-  rtl: Schema.Boolean,
 });
 const SourceGeometry = Schema.Struct({
   sourceWidth: Schema.Number,
@@ -293,10 +285,6 @@ function inspectCapture(sources         , metadata          , images        )   
     width: Math.max(widths.before, widths.after),
     height: Math.max(before.naturalHeight, after.naturalHeight),
     widths,
-    middle:
-      focus || widths.before !== widths.after
-        ? 50
-        : Math.round(100 * middleOfChange(compareImagePixels(before, after))),
   };
 }
 const reasonOf = (reason         ) =>
@@ -457,7 +445,6 @@ const ShotSurface = Mount.makeStream(
                 screenHeight: screen - (toolbar?.offsetHeight ?? 0) - padding,
                 labelHeight,
                 gap,
-                rtl: style.direction === "rtl",
               },
             }),
           );
@@ -534,7 +521,6 @@ const Inspection = Schema.Struct({
   position: Schema.optionalKey(Schema.Number),
 });
 
-// The divider stands where the pair opens it until the reader moves it.
 
 // Where a pair opens before the reader chooses anything.
 const openingViewOf = (props       )                   => {
@@ -546,7 +532,7 @@ const opening = (props       )          => ({
   scale: "fit",
   full: false,
   outlines: false,
-  position: null,
+  position: 50,
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
@@ -557,12 +543,10 @@ const ShotModel = Schema.Struct({
   scale: Scale,
   full: Schema.Boolean,
   outlines: Schema.Boolean,
-  position: Schema.NullOr(Schema.Number),
+  position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
 });
-
-/** The model as a view draws it, its divider placed. */
 
 
 
@@ -746,7 +730,7 @@ export const Shot = Html.component({
     },
     SliderClicked: ($) => {
       if ($.model.dragged) return $;
-      const next        = { ...$.model, position: ($.model.position ?? 50) > 50 ? 0 : 100 };
+      const next        = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
       return $.set(next).run(
         Kept.set(
           { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
@@ -762,16 +746,10 @@ export const Shot = Html.component({
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const aligned = alignedPair(shown.capture);
-    const middle = shown.capture?.middle ?? 50;
-    const model        = {
-      ...inspected,
-      // The slider measures from the reading direction's start, a capture from its left.
-      position: inspected.position ?? (inspected.room?.rtl ? 100 - middle : middle),
-      // Two widths leave the reader's choices kept for a pair they suit.
-      ...(aligned
-        ? {}
-        : { view: "pair", scale: "fit", full: true, pixelsVisited: false }),
-    };
+    // Two widths leave the reader's choices kept for a pair they suit.
+    const model        = aligned
+      ? inspected
+      : { ...inspected, view: "pair", scale: "fit", full: true, pixelsVisited: false };
     const source = sourceOf(shown, h.props);
     const geometry =
       model.room &&

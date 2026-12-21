@@ -47,7 +47,6 @@ const captureOf = ({ sources, metadata }) => ({
   width: 600,
   height: 300,
   widths: { before: 600, after: 600 },
-  middle: 50,
 });
 const reading = {
   width: 600,

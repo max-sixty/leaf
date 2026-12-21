@@ -434,8 +434,10 @@ def codex() -> None:
 def codex_run(codex_path: str, handshake: int) -> None:
     """Run the detached adapter child."""
     from leaf.base.detached import Handshake
+    from leaf.base.leases import release_on_termination
     from leaf.commands.codex_run import run_adapter
 
+    release_on_termination()
     # Exiting inside the handshake tells a parent still waiting on it the status.
     with Handshake(handshake) as answer:
         sys.exit(run_adapter(codex_path, answer))
@@ -1390,11 +1392,13 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
+    from leaf.base.leases import release_on_termination
     from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
     from leaf.pages.vendoring import renew_for_serve
 
-    # A stop signal is taken as for `_serve`, except that a temporary server, which
-    # holds no lease, unwinds on every stop.
+    # As for `_serve`, except that a temporary server, which holds no lease,
+    # unwinds on every stop.
+    release_on_termination()
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
@@ -1436,12 +1440,13 @@ def _serve(
     """Private child process spawned by server start and Watch revival."""
     from leaf.base.detached import Handshake
     from leaf.base.harness import harness_from_argument
+    from leaf.base.leases import release_on_termination
     from leaf.pages.hosting import cmd_serve
 
-    # Until the server commits its service, a SIGTERM or SIGHUP unwinds, as it does
-    # every command, and retires what preparation holds. From then on a stop signal
-    # ends the process through `exit_serving`
-    # (`server_lifetime.exit_serving_on_signals`).
+    # Until the server commits its service, a SIGTERM or SIGHUP unwinds and
+    # retires what preparation holds. From then on a stop signal ends the process
+    # through `exit_serving` (`server_lifetime.exit_serving_on_signals`).
+    release_on_termination()
     with Handshake(handshake) as answer:
         cmd_serve(
             page_dir,
@@ -1511,8 +1516,10 @@ def page_close(page_dir: Path) -> dict:
 @page_argument(renew=False, required=False)
 def wait(page_dir: Path | None) -> int:
     """Wait for the next batch."""
+    from leaf.base.leases import release_on_termination
     from leaf.commands.session import cmd_wait
 
+    release_on_termination()
     return cmd_wait(page_dir)
 
 

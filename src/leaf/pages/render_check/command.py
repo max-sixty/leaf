@@ -4,8 +4,7 @@ The checks return findings (`findings.py`); this module and `validation/command.
 are where they become the JSON document `page check` and `package check` print."""
 
 import os
-import threading
-from concurrent.futures import Future
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from itertools import groupby
@@ -117,20 +116,9 @@ def run_in_browser(read, engine: str = "chromium"):
 
     Playwright runs on a thread of its own. Its sync API refuses a thread that already
     drives another instance or runs an event loop, and a command runs this from
-    whatever process called it, such as a test harness driving its own browser. It is a
-    daemon, so a stopped command exits rather than waiting for the check to finish:
-    Playwright's driver closes the browser once this process goes, and each temporary
-    directory the check opened goes with its exit handlers."""
-    answer: Future = Future()
-
-    def launch():
-        try:
-            answer.set_result(_launch(read, engine))
-        except BaseException as error:
-            answer.set_exception(error)
-
-    threading.Thread(target=launch, daemon=True).start()
-    found = answer.result()
+    whatever process called it, such as a test harness driving its own browser."""
+    with ThreadPoolExecutor(1) as pool:
+        found = pool.submit(_launch, read, engine).result()
     if isinstance(found, str):
         raise NoBrowser(found)
     return found

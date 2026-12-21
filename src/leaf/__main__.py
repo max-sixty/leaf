@@ -10,12 +10,10 @@ Claude Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`
 which forwards its arguments to Leaf unparsed.
 """
 
-from leaf.base.leases import release_on_termination
 from leaf.commands.cli import cli
 
 
 def main() -> None:
-    release_on_termination()
     cli(prog_name="leaf")
 
 

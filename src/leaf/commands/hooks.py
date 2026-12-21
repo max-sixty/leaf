@@ -89,6 +89,7 @@ from leaf.base.leases import (
     end_if_terminated,
     lane_path,
     release_lease,
+    release_on_termination,
     take_lane,
 )
 from leaf.base.loaded_copy import CopyReplaced
@@ -644,6 +645,7 @@ def main(
 
             ensure(hooked.session, hooked.owner())
     if pages:
+        release_on_termination()
         cmd_pages(payload, harness)
         return
     if fork:
@@ -652,6 +654,7 @@ def main(
             print(json.dumps(answered, ensure_ascii=False), flush=True)
         return
     if watch:
+        release_on_termination()
         try:
             woke = cmd_watch(harness, payload)
         except CopyReplaced:

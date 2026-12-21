@@ -42,8 +42,7 @@ def test_preview_base_follows_shared_source_and_stops_both_arms(
             [
                 sys.executable,
                 "-m",
-                "leaf_dev",
-                "preview",
+                "leaf_dev.commands.preview",
                 "--source",
                 str(source),
                 "--base",

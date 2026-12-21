@@ -1196,6 +1196,10 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
         for line in process.stdout:
             click.echo(f"{name}: {line.rstrip()}")
 
+    def stop(_signal, _frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, stop)
     try:
         for name, arm in arms.items():
             process = subprocess.Popen(
@@ -1236,6 +1240,7 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     except KeyboardInterrupt:
         raise SystemExit(130) from None
     finally:
+        signal.signal(signal.SIGTERM, previous)
         for process in processes:
             if process.poll() is None:
                 process.terminate()

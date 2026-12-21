@@ -19,7 +19,7 @@ import {
 
 
 } from "./page-source.js";
-import { emptied } from "./registry.js";
+import { emptied, registry } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
 
 
@@ -52,19 +52,6 @@ export const widgetKey = (scope             , id        )         =>
 const outputAtom = Atom.family((_key        ) =>
   Atom.make                        (null),
 );
-const outputObservers = new Set                                      ();
-
-/** Observe every `WidgetOutput` publication (used by render probes installed before
- *  entry execution to validate declared output contracts across page and samples). */
-export function observePublishedOutputs(
-  listener                                      ,
-)             {
-  outputObservers.add(listener);
-  return () => {
-    outputObservers.delete(listener);
-  };
-}
-
 /** A producer's `Output` atom, its own from now until the scope closes. What it gives
  *  publishes `outputs` where they differ from the last it published. */
 export const outputProducer = ({
@@ -100,7 +87,9 @@ export const outputProducer = ({
             ? [false, last]
             : [true, published],
         );
-        if (changed) for (const listener of outputObservers) listener(published);
+        // A checking browser defines this before any page code runs, to judge each
+        // published value by its contract (render-probes/outputs.js).
+        if (changed) window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
       },
   );
 

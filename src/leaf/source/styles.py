@@ -169,6 +169,19 @@ def _is_stylesheet_url(url: str) -> bool:
     return reference is None or Path(reference[0]).suffix == ".css"
 
 
+# The nodes of tinycss2's tree that hold others, and where: every other is a leaf, as
+# nearly all of a sheet's tokens are.
+_CSS_HOLDS = {
+    "qualified-rule": ("prelude", "content"),
+    "at-rule": ("prelude", "content"),
+    "declaration": ("value",),
+    "function": ("arguments",),
+    "() block": ("content",),
+    "[] block": ("content",),
+    "{} block": ("content",),
+}
+
+
 def _css_references(tokens, refused: list[Finding], invalid: list):
     """Yield each token in parsed CSS whose value is a URL the stylesheet loads, add
     each finding about one that it doesn't yield to `refused`, whose code says whether
@@ -231,9 +244,8 @@ def _css_references(tokens, refused: list[Finding], invalid: list):
                 continue
             yield from imported
             continue
-        for attribute in ("prelude", "content", "arguments", "value"):
-            nested = getattr(token, attribute, None)
-            if isinstance(nested, list):
+        for attribute in _CSS_HOLDS.get(token.type, ()):
+            if (nested := getattr(token, attribute)) is not None:
                 yield from _css_references(nested, refused, invalid)
 
 
@@ -550,6 +562,11 @@ def css_syntax_errors(
     ]
 
 
+# What a stylesheet writes where it may load a file (`_css_references`). A data URL
+# loads none, and it is the only URL most sheets of Leaf's write.
+_MAY_LOAD = re.compile(r"url\(\s*[\"']?(?!data:|[\s\"'])|image-set\(|@import", re.I)
+
+
 def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
     """Re-address every URL `source` loads through `address`, the rest byte-for-byte.
 
@@ -558,8 +575,11 @@ def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
     declarations, including the enclosing layout rules, remain.
     Delivery and export re-address through this, and capture collects its
     dependencies from the same `_css_references`, so all three agree on which URLs a
-    sheet has.
+    sheet has. A sheet whose text names no file it could load is not parsed, since a
+    page's own was read when it was captured and the layer's when it was composed.
     """
+    if not _MAY_LOAD.search(source):
+        return source
     from tinycss2.serializer import serialize_string_value
 
     reading = _read_css(source, declarations)

@@ -483,12 +483,22 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
 }
 // A walk hands its vertical move to the browser. Keep the requested offset
 // with that scroll, so a second key can finish it before choosing the next
-// stop. After a wheel, leave any remaining motion to the browser.
-export function glideTo(box: Element, top: number, focus: Element | null) {
+// stop. After a wheel, leave any remaining motion to the browser. A new goal
+// for a glide under way keeps the stop it takes focus to.
+export function glideTo(
+  box: Element,
+  top: number,
+  focus = sequences.get(box)?.glide?.focus ?? null,
+) {
   box.scrollTo({ top, behavior: "smooth" });
   placed.delete(box);
   sequenceIn(box).glide = { top, focus };
   inSequence(box);
+}
+// The offset the glide under way in `box` is headed for, or null where none runs.
+export function glideGoal(box: Element) {
+  const glide = sequences.get(box)?.glide;
+  return glide && !placed.has(box) ? glide.top : null;
 }
 export function finishGlides() {
   for (const [box, { glide }] of sequences)

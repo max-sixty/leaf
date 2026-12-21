@@ -220,7 +220,13 @@ import {
 } from "../../dom/geometry.js";
 import { markRoom } from "../../readings/mark-room.js";
 import { clamp, union } from "../../lib/rect.js";
-import { moveScrollerBy, pageScroller, scrollStarts } from "../../dom/scrolling.js";
+import { glideGoal, glideTo } from "../../dom/arrivals.js";
+import {
+  moveScrollerBy,
+  pageScroller,
+  reachable,
+  scrollStarts,
+} from "../../dom/scrolling.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { pointBand } from "../../readings/pointed-place.js";
@@ -651,7 +657,9 @@ function reachableRoom(
 }
 
 // Keep both the subject and the opening card visible if they fit together.
-// A sticky subject travels only until it reaches its sticking point.
+// A sticky subject travels only until it reaches its sticking point. While a walk's
+// glide is still bringing the subject in, the room is measured where the glide will
+// leave the subject, and the move is added to the glide's goal, so the page moves once.
 export function makeRoom(
   side: "top" | "bottom",
   near: Clearance | null,
@@ -664,19 +672,28 @@ export function makeRoom(
   const gap = subjectGap(room, side);
   const projection = scrollAxes(scroller).y.y;
   if (!projection || extent.height + gap + height > boundary.height) return false;
+  // The scroll the glide has still to make, and how far it carries the subject.
+  const goal = glideGoal(scroller);
+  const ahead = goal === null ? 0 : reachable(scroller, goal - scroller.scrollTop);
+  const rides = carried(element, scroller, ahead);
   const overflow = Math.min(
     side === "top"
-      ? boundary.top - (clear.top - gap - height)
-      : clear.bottom + gap + height - boundary.bottom,
+      ? boundary.top - (clear.top - rides * projection - gap - height)
+      : clear.bottom - rides * projection + gap + height - boundary.bottom,
     frameOverhang(side, boundary, scroller),
   );
   if (overflow <= 0.5) return false;
-  const by = carried(
-    element,
-    scroller,
-    ((side === "top" ? -1 : 1) * overflow) / projection,
-  );
+  const by =
+    carried(
+      element,
+      scroller,
+      ahead + ((side === "top" ? -1 : 1) * overflow) / projection,
+    ) - rides;
   if (Math.abs(by * projection) <= 0.5) return false;
+  if (goal !== null) {
+    glideTo(scroller, scroller.scrollTop + ahead + by);
+    return true;
+  }
   const before = scroller.scrollTop;
   moveScrollerBy(scroller, by);
   return scroller.scrollTop !== before;

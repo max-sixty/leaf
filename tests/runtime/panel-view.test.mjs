@@ -14,10 +14,7 @@ import {
   UiAtom,
   Component,
   Effect,
-  Html,
   Layer,
-  PubSub,
-  Schema,
   Stream,
 } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -27,7 +24,6 @@ import {
   ActiveLeaf,
   FloatingPanelView,
   landing,
-  PanelAct,
   PanelActs,
   PageMatchSteps,
   PanelFocus,

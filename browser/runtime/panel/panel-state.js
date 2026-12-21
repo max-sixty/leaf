@@ -24,14 +24,34 @@
      and `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import {                createStateAtom } from "../base/state-atom.js";
-
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import {
+  anchoredCommentBoxOpen,
+  commentSeat,
+} from "../annotations/composing/anchored-comment-box.js";
+import { pageSearchOpen } from "../annotations/composing/select-mode.js";
+import { currentLocationIn } from "../dom/focus.js";
+import { modeSays } from "../dom/keyboard/shown-keys.js";
+import { renderedUnder } from "../lib/shadow-tree.js";
+import { holdsDraft } from "../records/comment-field.js";
+import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
+
+
+
+
+import { dismissReply } from "../records/thread/replies.js";
+import { threadStateAtom } from "../records/thread/state.js";
+import {                  chromeRest } from "../state/storage.js";
+import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
+import {
+  createOpening,
+  ON_VIEW,
   panelRouteKey,
   panelRouteOver,
   pathToRoute,
 
 
+  threadOf,
 } from "./panel-routes.js";
 
 
@@ -500,5 +520,186 @@ export function createPanelStore(
     peek,
     dispatch,
     arrive,
+  };
+}
+
+/** The shell the panel's view draws in its box (panel-view.js), which the panel works on
+ *  while the box stands. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** Where the panel stands, as every part of it reads it: its store, its rest, its search,
+ *  the row, the view's opening and the nodes its box draws. Each reading takes the `get`
+ *  of the atom reading it, or reads now. */
+export function createPanelState(
+  threadOpening                                                                     ,
+) {
+  const { registry } = documentRuntimeFor(document);
+  // The nodes of the panel's box while it stands, null for a box not yet drawn, where
+  // nothing stands to read, press or land in.
+  const box                               = { nodes: null };
+  // Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
+  // `chromeRest` preference untouched while anchored. Pages without a seat never write
+  // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
+  // an open row carries across fallback (and `onCurrentLocation` below carries an active
+  // editor back onto the seat and clears an empty blurred row).
+  const anchoredRest = createStateAtom            ("mark", { registry });
+  const restAtom                            = Atom.writable(
+    (get) =>
+      get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
+        ? get(anchoredRest.atom)
+        : get(chromeRest),
+    (ctx, next) => {
+      if (hasAuthoredLeafIcon()) anchoredRest.set(next);
+      if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
+    },
+  );
+  // Whether CSS Anchor Positioning flipped an open anchored panel below its seat, where
+  // the pointer is over the box, and whether the draft in the field runs past three
+  // lines: what the box reads of its nodes (box-motion-controller.js).
+  const flipped = createStateAtom(false, { registry });
+  const pointer = createStateAtom                         ("out", { registry });
+  const longDraft = createStateAtom(false, { registry });
+  // The panel's view of a thread is the thread the reading of where the open thread is
+  // drawn puts in the primary, while the panel is the primary, or one the reading has
+  // moved to the page until the user has landed there (records/thread/destination.js,
+  // `drawnAtom`, `handedOn`; panel-state.js, `shownOver`). Its trail holds the lists the
+  // view opened over. The panel's own way back, Close and doors taking the view away
+  // from a thread let go of it: the editing session of its reply ends, keeping the
+  // draft, since the field no longer draws that reply, and the thread closes unless the
+  // reading has moved it to the page, where it stays (`leave`).
+  const store = createPanelStore(document, {
+    reading: (get) => {
+      const owner = threadOpening.primaryOwner(get);
+      return {
+        drawn: threadOpening.drawn(get),
+        handedOn: threadOpening.handedOn(get),
+        primary: owner !== null && owner === box.nodes?.host,
+      };
+    },
+    letGo: (key) => {
+      dismissReply(key);
+      threadOpening.leave(key);
+    },
+  });
+  const trail = (get           = readAtom) => get(store.atom).trail;
+  const top = (get           = readAtom) => trail(get).at(-1);
+  // Whether `view` stands over the row.
+  const showing = (view                    , get           = readAtom) =>
+    top(get)?.view === view;
+  // Whether the On view stands on any of its tabs, itself or under a view it leads to,
+  // such as a thread opened from Threads or a list from the menu, so the Leaf icon that
+  // opened it closes it.
+  const onViewStands = (get           = readAtom) =>
+    trail(get).some(({ view }) => ON_VIEW.has(view));
+  // The thread the view stands for.
+  const thread = (get           = readAtom) => threadOf(top(get), get(threadStateAtom));
+  // While the menu stands the field is its search, so the Leaf icon opens a list the user
+  // narrows by typing; Threads' search opens on `/` or its press; and the page's is
+  // select mode's, which takes the field from either. The user chose the menu's search,
+  // with the menu as the On view's first tab.
+  const search = (get           = readAtom)             =>
+    pageSearchOpen(get)
+      ? "page"
+      : showing("menu", get)
+        ? "menu"
+        : get(store.atom).searching && showing("threads", get)
+          ? "threads"
+          : "";
+  const row = (get           = readAtom) => {
+    const anchored = get(panelAnchoredAtom);
+    const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
+    const inMode = modeSays(get) !== null;
+    const bare = !top(get) && !search(get);
+    const canClose = !search(get) && !inMode && !response;
+    const folded = get(restAtom) === "mark" && bare && !(anchored && inMode);
+    const bareAnchored =
+      anchored && get(anchoredRest.atom) === "row" && !top(get) && canClose;
+    const leafCloses = anchored
+      ? !folded && (Boolean(top(get)) || bareAnchored || response)
+      : onViewStands(get);
+    return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  };
+  // Where the words in the field go: the page's draft, or the open thread's reply, none
+  // where its thread is gone.
+  const standingDraft = (get           = readAtom) => {
+    const key = top(get)?.thread;
+    return !key ? PAGE_DRAFT : thread(get) ? replyContext(key) : null;
+  };
+  const hasFieldDraft = (get           = readAtom) => {
+    const draft = standingDraft(get);
+    return draft !== null && holdsDraft(get, draft);
+  };
+  // Whether the panel stands widened: a thread view widens on its head's Expand press
+  // (and stays wide across replies and thread switches until the panel closes), and a
+  // long draft widens on the box's More room mark while it holds words.
+  const expanded = (get           = readAtom) => {
+    const { threadExpanded, fieldExpanded } = get(store.atom);
+    const view = top(get)?.view;
+    return (
+      !search(get) &&
+      (view ? view === "thread" && threadExpanded : fieldExpanded && hasFieldDraft(get))
+    );
+  };
+  // The record of the view's opening (panel-routes.js, `Opening`), a fresh one each time
+  // the store opens another.
+  let standing = createOpening(store.peek().opening);
+  const opening = () => {
+    const id = store.peek().opening;
+    if (standing.id === id) return standing;
+    standing.markShown();
+    return (standing = createOpening(id));
+  };
+  // The view standing open, and the thread's where it is one.
+  const shownView = () =>
+    box.nodes?.stage.querySelector             (".lf-fp-view") ?? null;
+  const openView = () =>
+    box.nodes?.stage.querySelector             (".lf-fp-view[data-lf-thread-view]") ??
+    null;
+  // Whether `node`, or the user, stands in the panel's box or on its Leaf icon, which may
+  // stand in a page's `<lf-leaf-icon>`.
+  const parts = () => [box.nodes?.host, drawnPanelLeaf()].filter((part) => part != null);
+  const underPanel = (node             ) =>
+    node !== null && parts().some((part) => renderedUnder(node, part));
+  const inPanel = (get           = readAtom) =>
+    parts().some((part) => currentLocationIn(get, part));
+  return {
+    atom: store.atom,
+    peek: store.peek,
+    dispatch: store.dispatch,
+    arriveThread: store.arrive,
+    registry,
+    box,
+    anchoredRest,
+    restAtom,
+    flipped,
+    pointer,
+    longDraft,
+    trail,
+    top,
+    showing,
+    onViewStands,
+    thread,
+    search,
+    row,
+    standingDraft,
+    hasFieldDraft,
+    expanded,
+    opening,
+    shownView,
+    openView,
+    underPanel,
+    inPanel,
   };
 }

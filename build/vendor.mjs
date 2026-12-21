@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { applyPatch, parsePatch } from "diff";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
+import { mathFont } from "./math-font.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = "browser";
@@ -813,24 +814,24 @@ const bundles = {
 
   // Temml typesets the LaTeX in a page's `<code class="language-math">` as MathML the
   // browser draws itself (`runtime/lib/formulas.js`). Its sheet travels in the module as
-  // text, as PhotoSwipe's does, so only a page that shows a formula loads it, and the
-  // font that sheet names for primes and script capitals travels inside the sheet, so
-  // an export needs no file beside the module.
-  temml: () => ({
+  // text, as PhotoSwipe's does, so only a page that shows a formula loads it. The font
+  // that sheet names for primes and script capitals travels inside the sheet, so an
+  // export needs no file beside the module, and is one this build makes, since the file
+  // Temml ships can't go to everyone (`math-font.mjs`).
+  temml: ({ ttf, notice } = mathFont()) => ({
     out: `${assets}/vendor/temml.esm.js`,
+    notice,
     entryPoints: [input("entries/temml/entry.mjs")],
     loader: { ".css": "text" },
     banner: { js: `/*! Temml ${version("temml")} — MIT — temml.org */` },
     adapt: [
       {
         file: /temml\/dist\/Temml-Local\.css$/,
-        edit: (source, at) =>
+        edit: (source) =>
           seam(
             source,
-            "url('Temml.woff2')",
-            `url(data:font/woff2;base64,${readFileSync(
-              path.join(path.dirname(at), "Temml.woff2"),
-            ).toString("base64")})`,
+            "url('Temml.woff2') format('woff2')",
+            `url(data:font/ttf;base64,${ttf.toString("base64")}) format('truetype')`,
             "Temml font",
           ),
       },
@@ -1178,6 +1179,7 @@ async function bundle(spec) {
     finish = (source) => source,
     adapt: adaptations = [],
     inlined = [],
+    notice,
     place = {},
     plugins = [],
     ...options
@@ -1231,7 +1233,8 @@ async function bundle(spec) {
   outputs.set(
     notices,
     Buffer.from(
-      licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages),
+      licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages) +
+        (notice ? `\n${notice}\n` : ""),
     ),
   );
   return outputs;

@@ -10,9 +10,9 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 ## Launch requests
 
-Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
+Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Fleet shows the request as a row in its sidebar until the thread that answers it is resolved. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
 
-1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask in a thread rather than launching.
+1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
 2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON:
 
    ```bash
@@ -22,21 +22,30 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
      | leaf package run fleet launch.py <page>
    ```
 
-3. Open a thread with the result: `leaf thread create <page> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.
+3. Answer with the result, which opens a thread with your message and puts a few words on the request's row:
+
+   ```bash
+   leaf package run fleet answer.py <page> <action id> "Started · Claude Code in leaf" \
+     --title "<the task in a few words>" --text "…"
+   ```
+
+   On `ok`, say which harness started the session, where (`cwd`) and its `session_id`. Otherwise add `--failed`, with words such as "Couldn't start: folder untrusted", and give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app, with `--question` where that is the user's to do. The row's words are at most 32 characters.
+
+The row reads "Requested" until you answer this way, whatever you have said in Threads. When the request later stands differently, as once you launch it again after the user fixes what stopped it, reply in its thread and run the script again with the new words alone: `leaf package run fleet answer.py <page> <action id> "<words>"`.
 
 A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`claude agents`, or the Codex or Antigravity app).
 
 ## End requests
 
-End session, in each row's `···`, sends an `end` action on `lf-fleet` asking you to end that row's agent session in its harness. Its `detail` names the row's page by `page_key`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
+End session, in each row's `···`, sends an `end` action on `lf-fleet` asking you to end that row's agent session in its harness. Its `detail` names the row's page by `page_key` and `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
 
-Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user in a thread what ending it would leave behind, and end it once they confirm.
+Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user what ending it would leave behind, and end it once they confirm.
 
 ```bash
 leaf package run fleet end.py <page_key>
 ```
 
-The script ends the session the way its harness does and prints its result as JSON. Answer in a thread as for a launch, with what it did (`ended`), or with its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app.
+The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
 
 ## Ordering the sidebar
 

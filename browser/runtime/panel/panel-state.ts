@@ -609,7 +609,7 @@ export const panelShows = (view: PanelRoute["view"], get: AtomRead = readAtom) =
 // Whether the On view stands on any of its tabs, itself or under a view it leads to,
 // such as a thread opened from Threads or a list from the menu, so the Leaf icon that
 // opened it closes it.
-export const onViewStands = (get: AtomRead = readAtom) =>
+const onViewStands = (get: AtomRead = readAtom) =>
   panelTrail(get).some(({ view }) => ON_VIEW.has(view));
 // The thread the view stands for.
 export const panelThread = (get: AtomRead = readAtom) =>

@@ -22,8 +22,9 @@ def setup_process(tmp_path, spawn):
     unless a caller names another `revision`, whose download enters the `git` stand-in.
 
     Installers acknowledge entry before reading the worker-owned stdin pipe, which
-    `completed` or worker death closes to let a held one finish. The CLI wrapper observes actual lock contention before the native wait,
-    using the same nonblocking acquisition as `lock_contention` does in-process.
+    `completed` or worker death closes to let a held one finish. The CLI wrapper
+    observes actual lock contention before the native wait, using the same nonblocking
+    acquisition as `lock_contention` does in-process.
     """
     tools = tmp_path / "tools"
     tools.mkdir()

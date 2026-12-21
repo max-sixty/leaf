@@ -166,6 +166,20 @@ def loopback_only(page_dir: Path) -> bool:
         return False
 
 
+def _ssh_address() -> str | None:
+    """The address the SSH session reached this machine at, or None without one the
+    client's side could also browse to: no session, one over a pipe, whose ends sshd
+    calls UNKNOWN, or one whose addresses show NAT between them."""
+    ssh = os.environ.get("SSH_CONNECTION", "").split()
+    if len(ssh) != 4:
+        return None
+    try:
+        client, here = ipaddress.ip_address(ssh[0]), ipaddress.ip_address(ssh[2])
+    except ValueError:
+        return None
+    return None if client.is_global and here.is_private else ssh[2]
+
+
 def page_access(
     page_dir: Path, host: str | None = None, port: int | None = None
 ) -> ServiceRecord | PageAddress:
@@ -181,9 +195,12 @@ def page_access(
     faces only the network the session crossed.
 
     But a route the session demonstrated is not one the user's browser
-    shares: a jump host or NAT between them and this machine leaves it
-    unroutable from where they sit, and no derivation from this end can know the
-    name they do route to. `--host` states it. A stated name goes in the URL and
+    shares. Where the client's address is public and this machine's private, as on
+    most cloud machines, NAT stands between them and the address can't load. Loopback
+    serves that user instead: the same URL opens on their machine through
+    `ssh -L`, or an editor's remote window, which forwards loopback ports itself. A
+    jump host shows as neither, and no derivation from this end can know the name
+    the user does route to. `--host` states it. A stated name goes in the URL and
     the bind widens to every interface of both families (`::`, V6ONLY off),
     because the name need not resolve to an address this machine could bind (a
     NAT'd public IP), let alone say which family the user reaches it by. An
@@ -227,8 +244,7 @@ def page_access(
         # the recovery this flag exists for demotes the dashboard it recovers.
         access = {**(access or {}), "host": stated, "bind": "::"}
     else:
-        ssh = os.environ.get("SSH_CONNECTION", "").split()
-        addr = ssh[2] if len(ssh) == 4 else "127.0.0.1"
+        addr = _ssh_address() or "127.0.0.1"
         access = {"host": addr, "bind": addr}
     if port is not None:
         access = {**access, "port": port}

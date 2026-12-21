@@ -2531,9 +2531,10 @@ _TEXT = {
     ),
     # A server just started (`hosting.started_server`).
     "loopback-only": lambda at, v: (
-        "the URL reaches only this machine; re-serve with --host NAME for a user"
-        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
-        " new page"
+        "the URL reaches only this machine; for a user elsewhere, have them run"
+        f" `ssh -N -L {v['port']}:127.0.0.1:{v['port']}` with the host they connect to"
+        " here, which opens the same URL there, or re-serve with --host NAME, or set"
+        ' `host = "NAME"` in ~/.config/leaf/config.toml for every new page'
     ),
     "sidecar-handoff": lambda at, v: (
         f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"

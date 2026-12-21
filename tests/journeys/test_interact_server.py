@@ -1632,9 +1632,12 @@ def test_a_loopback_serve_says_the_url_opens_only_on_this_machine(
     )
     try:
         assert started.exit_code == 0, started.output
-        noted = said(started.stdout)["findings"]
+        serving = said(started.stdout)
+        noted = serving["findings"]
         assert [note["code"] for note in noted] == ["loopback-only"]
         assert "--host NAME" in noted[0]["text"]
+        port = urlsplit(serving["url"]).port
+        assert f"ssh -N -L {port}:127.0.0.1:{port}" in noted[0]["text"]
     finally:
         stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
         assert stopped.exit_code == 0, stopped.output

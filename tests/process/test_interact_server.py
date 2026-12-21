@@ -4452,6 +4452,30 @@ def test_a_page_is_reached_where_the_ssh_session_reached_this_machine(
     assert (access["host"], access["bind"]) == ("10.20.30.40", "10.20.30.40")
 
 
+@pytest.mark.parametrize(
+    "client,here,served",
+    [
+        # A cloud machine: its public address is the provider's, and it knows only its
+        # private one, which the user's browser has no route to.
+        ("81.2.69.142", "172.31.5.6", "127.0.0.1"),
+        ("2001:4860:4860::8888", "fd00::5", "127.0.0.1"),
+        # Both ends on one network, a VPN's included, or both public.
+        ("192.168.1.20", "192.168.1.4", "192.168.1.4"),
+        ("100.101.102.103", "100.64.0.7", "100.64.0.7"),
+        ("81.2.69.142", "5.9.10.11", "5.9.10.11"),
+        # An sshd run over a pipe, as container tools run one.
+        ("UNKNOWN", "UNKNOWN", "127.0.0.1"),
+    ],
+)
+def test_an_ssh_address_no_browser_reaches_is_never_the_one_a_page_is_served_at(
+    page_dir, monkeypatch, client, here, served
+):
+    """Loopback opens for that user through a forwarded port, at the same URL."""
+    monkeypatch.setenv("SSH_CONNECTION", f"{client} 51234 {here} 22")
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == (served, served)
+
+
 def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
     access = server_model.page_access(page_dir)

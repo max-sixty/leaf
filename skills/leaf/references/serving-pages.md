@@ -27,8 +27,10 @@ be shared.
 ## Address and authentication
 
 For a new page with no service record yet, Leaf serves on `host` from
-`~/.config/leaf/config.toml` (binding every interface as `--host` does), else the SSH
-destination in an SSH session, else loopback. The URL's key (kept in a browser cookie)
+`~/.config/leaf/config.toml` (binding every interface as `--host` does), else the
+address an SSH session reached this machine at, else loopback. It takes loopback too where
+that address is private and the user's public, as on most cloud machines, since their
+browser can't reach it. The URL's key (kept in a browser cookie)
 covers every page on the machine, so sharing one page's URL gives access to all of them.
 Leaf opens no public tunnel; binding beyond loopback exposes the port to that network.
 
@@ -46,9 +48,10 @@ it to with `X-Accel-Buffering: no`.
 
 ## Unreachable URLs and `--host`
 
-When a server binds only loopback, `server start` notes that it does (`loopback-only`,
-the default for non-SSH or background sessions without `host` configured). If you see it and
-the user is not at this machine, ask for a reachable hostname or export the page.
+When a server binds only loopback, `server start` notes that it does (`loopback-only`).
+If you see it and the user is not at this machine, give them the `ssh` command it names
+with the URL, or ask for a reachable hostname, or export the page. An editor's remote
+window, such as VS Code's, forwards the port itself.
 
 Otherwise only the user can report an unreachable URL. Restart in place on a hostname
 their browser can reach (binds every interface; overlay-network hostnames work without

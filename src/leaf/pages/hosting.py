@@ -470,7 +470,7 @@ def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) 
     an address that stays on this machine (`server.loopback_only`), and adding the
     harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
     if loopback_only(page_dir):
-        note(Finding("loopback-only"))
+        note(Finding("loopback-only", values={"port": urlsplit(url).port}))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:

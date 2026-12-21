@@ -206,7 +206,9 @@
         An agent can write an HTML file without Leaf. Leaf adds the way back: your
         comments reach the agent with the exact words they are about, and the page
         changes in place while you read it. Leaf stores your input apart from the HTML,
-        so the agent can rewrite the page without losing it.
+        so the agent can rewrite the page without losing it. It also brings widgets that
+        take long to build by hand, such as options, boards, charts and diffs, and the
+        agent can write new ones.
       </p>
 
       <figure class="parts" id="parts" data-width="wide">
@@ -407,7 +409,8 @@
           <li id="keeps-choices">
             <strong
               >Your picks, and your edits to anything the page lets you edit</strong
-            >, stay until you change them. Leaf tells the agent to mark an option it
+            >, stay until you change them, and <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a
+            Mac) takes the last one back. Leaf tells the agent to mark an option it
             gives a new meaning, which clears your pick and asks you again. If the agent
             forgets, your old pick stands on the new meaning.
           </li>
@@ -505,7 +508,8 @@
           <li id="tokens-html">
             <strong>The page itself.</strong> HTML is longer than Markdown, so a page
             takes more tokens and more time to write than a chat reply. A later change
-            is an edit to part of the file.
+            is an edit to part of the file. The agent may write a page without being
+            asked, so tell it when you would rather have the answer in chat.
           </li>
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> In a session that uses Leaf, the agent

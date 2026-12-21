@@ -341,10 +341,10 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         # than the one `_answer` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json_body(endpoint.sent(state))
-        # What the answer holds turns on the reading, data and revision the tab
-        # names (`CACHE_CONTROL`).
+        # What the answer holds turns on the page, reading, data and revision the
+        # tab names (`CACHE_CONTROL`).
         answer.headers["Vary"] = (
-            "Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
+            "Leaf-Page, Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
         )
         return answer
     if path == "/api/view":

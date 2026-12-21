@@ -38,7 +38,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.refusals import Refused
-from leaf.base.schema import NO_KEY
+from leaf.base.schema import ANOTHER_PAGE, NO_KEY
 from leaf.base.server import preview_metadata
 from leaf.log.observation_log import append_observations
 from leaf.serving.event_endpoint import event_fault, event_rejection
@@ -49,6 +49,7 @@ from leaf.serving.http_assets import (
     execution_for_revision,
     revision_resource_response,
     scope_page_urls,
+    served_page,
 )
 from leaf.serving.http_routes import (
     POST_ROUTES,
@@ -487,6 +488,13 @@ class PageEndpoint:
         carries. So it is never an event rejection, whose `final` would have the
         browser drop the gesture; the runtime keeps the gesture pending and
         names the link (`transport/server-client.js`).
+
+        A tab of another page answers 421 with `{"error": ANOTHER_PAGE}`: a local
+        server's port passes to another page's server once it stops, while a tab of
+        the first page stays open, and what the user writes there belongs in that
+        page's log, not this one's (`http_assets.served_page`). Like a refused key it
+        judges nothing that was sent, so the tab keeps its gestures and sends them once
+        its own page is served there again.
         """
         prepared = False
         try:
@@ -506,6 +514,11 @@ class PageEndpoint:
                 ):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
+            named = self.headers.get("Leaf-Page")
+            if named is not None and named != served_page(self.page_dir):
+                if prepare:
+                    self.body_unread = True
+                return self.json({"error": ANOTHER_PAGE}, 421)
             self.response_layer = self._named_layer()
             if prepare:
                 self.posted, self.posted_error = prepare()

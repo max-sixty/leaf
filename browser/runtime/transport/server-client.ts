@@ -330,6 +330,7 @@ function createServerClient({
     release,
     probe,
     runtime: runtimeIdentity,
+    page,
   } = config.delivery;
   const urlFor = (path: string) =>
     config.pageRoot !== null ? new URL(path, config.pageRoot).href : path;
@@ -417,6 +418,7 @@ function createServerClient({
         "Leaf-View-Revision": String(runtime.currentRevision),
       }),
       ...(release && { "Leaf-Release": release }),
+      ...(page && { "Leaf-Page": page }),
     });
     new Headers(headers).forEach((value, name) => result.set(name, value));
     return result;

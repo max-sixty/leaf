@@ -831,6 +831,39 @@ def cmd_release(page_dir: Path) -> dict:
     return {"session": claim["id"] if claim else None}
 
 
+def _hold_install() -> None:
+    """Load what this server's requests need of its install and nothing has read yet:
+    the modules only functions import, which spares the hooks and commands that never
+    call those functions, and the files the runtime's identity names.
+
+    A server outlives its install. Claude Code deletes a copy it has replaced, once no
+    session runs it, while a persistent page's server still does, and has been seen to
+    delete part of one a session was running. A server that read these at a request
+    then answered it with an error, for the rest of its life. It holds its layer the
+    same way (`layer._held`). `cmd_serve` calls this once the start is confirmed, so a
+    start takes no longer for it, and before anything else runs."""
+    import anyio._backends._asyncio  # noqa: F401
+    import anyio.from_thread  # noqa: F401
+    import jmespath  # noqa: F401
+    import markdown_it  # noqa: F401
+    import mdit_py_plugins.tasklists  # noqa: F401
+    import psutil  # noqa: F401
+    import regress  # noqa: F401
+    import tree_sitter  # noqa: F401
+    import tree_sitter_javascript  # noqa: F401
+    import watchdog.observers  # noqa: F401
+    import watchdog.observers.polling  # noqa: F401
+
+    import leaf.agents.llm  # noqa: F401
+    import leaf.records.authored_checks.declarations  # noqa: F401
+    import leaf.serving.http_connections  # noqa: F401
+    import leaf.serving.page_inspection  # noqa: F401
+    import leaf.source.registry.validation  # noqa: F401
+    from leaf.source.runtime_selection import serving_runtime
+
+    _ = serving_runtime().identity
+
+
 def cmd_serve(
     page_dir: Path,
     host: str | None = None,
@@ -970,6 +1003,7 @@ def cmd_serve(
         held.close()
         if httpd is None or not announced:
             return
+        _hold_install()
         threading.Thread(target=publisher.run, daemon=True).start()
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()

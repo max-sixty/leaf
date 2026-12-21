@@ -50,6 +50,7 @@ function livePage(overrides = {}) {
     page_key: "p1",
     url: "http://127.0.0.1:41001/?t=secret",
     title: "Page one",
+    claim_session: "session-one",
     session_cwd: "/Users/max/workspace/leaf.feature",
     agent: "Claude",
     on_user_items: [],

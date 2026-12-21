@@ -47,18 +47,14 @@ from launch import (
     HarnessError,
     antigravity_call,
     antigravity_endpoint,
+    claude_agents,
     failure,
     launch_environment,
+    leaf_pages,
+    own_sessions,
     run,
 )
 
-# Where each harness names the session a command runs in.
-OWN_SESSION = (
-    "LEAF_SESSION_ID",
-    "CLAUDE_CODE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "ANTIGRAVITY_CONVERSATION_ID",
-)
 # How long to wait for a terminal session to run its SessionEnd hooks and exit before
 # reporting that it is still exiting.
 EXIT_DEADLINE = 60
@@ -66,10 +62,7 @@ EXIT_DEADLINE = 60
 
 def listed_page(page_key: str) -> dict:
     """The page `leaf page list` lists under `page_key`."""
-    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
-    if listed.returncode:
-        raise failure("leaf page list", listed)
-    for page in json.loads(listed.stdout)["pages"]:
+    for page in leaf_pages():
         if page.get("page_key") == page_key:
             return page
     raise HarnessError(f"Leaf lists no page with the key {page_key}")
@@ -84,13 +77,10 @@ def process_runs(pid: int) -> bool:
 
 
 def end_claude_code(session: str, env: dict[str, str]) -> str:
-    listed = run(["claude", "agents", "--json", "--all"], env)
-    if listed.returncode:
-        raise failure("claude agents", listed)
     entry = next(
         (
             item
-            for item in json.loads(listed.stdout)
+            for item in claude_agents(env, "--all")
             if item.get("sessionId") == session
         ),
         None,
@@ -152,7 +142,7 @@ def end_session(page: dict) -> str:
     harness, session = page.get("harness"), page.get("claim_session")
     if not session or not page.get("session_alive"):
         return "Nothing to end: no live session holds the page."
-    if session in {os.environ.get(name) for name in OWN_SESSION}:
+    if session in own_sessions():
         raise HarnessError(
             "this is the session running end.py, which holds Fleet; ending it would "
             "leave Fleet with no agent"

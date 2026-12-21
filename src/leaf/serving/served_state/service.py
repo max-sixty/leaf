@@ -335,6 +335,7 @@ class PageStateService:
             on_me = view if self.preview is None else None
             listing = {
                 "title": title or self.page_dir.name,
+                "claim_session": context.presence["claim_session"],
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),

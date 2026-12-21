@@ -1,7 +1,9 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; the rail's keys go on working from a row
 the user picked; a Sweep steps through what waits on the user across pages, opening
-each at its question; and a row's End session asks Fleet's agent to end its session.
+each at its question; a row's End session asks Fleet's agent to end its session; and
+Sessions without a page lists the running sessions holding no page Fleet lists, each
+of which Ask for a page asks Fleet's agent to get one.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a blank document, as one `pages` event (`serving/news.py`)."""
@@ -15,6 +17,7 @@ from playwright.sync_api import expect
 from render_harness import sending
 
 from leaf.log import event_log as events_model
+from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
 
 FLEET = (
@@ -29,6 +32,7 @@ def _listed(origin, key, title, *, questions=(), **activity):
         "page_key": key,
         "url": f"{origin}/fleet-fixture/{key}/",
         "title": title,
+        "claim_session": f"session-{key[:4]}",
         "session_cwd": f"/Users/max/workspace/aviary.{key[:4]}",
         "agent": "Claude",
         "activity": {
@@ -177,5 +181,73 @@ def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve)
     assert (detail["page_key"], detail["title"]) == (baffles, "Fit the baffles")
     assert attention
     request = page.locator(".lf-fleet-row", has_text="End Fit the baffles")
+    expect(request).to_be_visible()
+    expect(request).to_contain_text("Requested")
+
+
+def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
+    fleet_url = serve(
+        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
+        packages=["ui", "fleet"],
+        reading=False,
+    )
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    importer = "a" * 32
+
+    def running(session, name, harness, cwd):
+        return {
+            "harness": harness,
+            "session": session,
+            "name": name,
+            "cwd": f"/Users/max/workspace/{cwd}",
+        }
+
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "fleet-sessions",
+        {
+            "sessions": [
+                running("cc-1", "restart-nudge-sessions", "claude-code", "aviary"),
+                running("chat-1", "Count the visitors", "codex", "aviary.census"),
+                # The importer's row names this session as its page's.
+                running(f"session-{importer[:4]}", "Importer", "claude-code", "imp"),
+            ]
+        },
+    )
+    page = _listing(browser, [_listed(origin, importer, "Cut the importer over")])
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    # The group stands folded at the foot of the sidebar, counting the sessions that
+    # hold no page Fleet lists, and opens on each, named with its harness and place.
+    group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
+    expect(group).to_have_attribute("aria-expanded", "false")
+    expect(group.locator(".lf-fleet-band-count")).to_have_text("2")
+    group.click()
+    sessions = page.locator("lf-fleet .lf-fleet-session")
+    expect(sessions).to_have_count(2)
+    census = sessions.filter(has_text="Count the visitors")
+    expect(census).to_contain_text("Codex · aviary · census")
+    # The filter matches a session by what its entry says.
+    page.get_by_role("searchbox", name="Filter pages").fill("Claude Code")
+    expect(sessions).to_have_count(1)
+    expect(sessions).to_contain_text("restart-nudge-sessions")
+    page.get_by_role("searchbox", name="Filter pages").fill("")
+
+    with sending(page, "the ask"):
+        census.get_by_role("button", name="Ask for a page").click()
+
+    # The press records one request naming the session, which asks for the agent's
+    # attention, and stands in the sidebar as a row until the agent answers.
+    [(detail, attention)] = [
+        (event["detail"], event["attention"])
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "ask"
+    ]
+    assert (detail["harness"], detail["session"]) == ("codex", "chat-1")
+    assert attention
+    request = page.locator(
+        ".lf-fleet-row", has_text="Ask Count the visitors for a page"
+    )
     expect(request).to_be_visible()
     expect(request).to_contain_text("Requested")

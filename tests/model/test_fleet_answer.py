@@ -1,6 +1,6 @@
-"""`packages/fleet/scripts/answer.py`: the agent holding Fleet answers a launch or End
-session request in a thread it opens, and says how the request stands, as the page's
-`fleet-answers` data."""
+"""`packages/fleet/scripts/answer.py`: the agent holding Fleet answers a launch, End
+session or Ask for a page request in a thread it opens, and says how the request
+stands, as the page's `fleet-answers` data."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
             answer(*arguments)
         return capsys.readouterr().err
 
-    assert "no launch or end action a3" in refused("a3", "Started", *message)
+    assert "no launch, end or ask action a3" in refused("a3", "Started", *message)
     assert "needs --title and --text" in refused("a1", "Started")
     answer("a1", "Started", *message)
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)

@@ -3919,6 +3919,7 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
+        "claim_session": f"session-{key}",
         "session_cwd": f"/Users/max/workspace/aviary.{key}",
         "agent": agent,
         "activity": {
@@ -4113,6 +4114,19 @@ def fleet_agent_order(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_sessions(page: Page) -> None:
+    """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
+    sessions `fleet.data.json` lists that no row names as its page's session, each with
+    its Ask for a page."""
+    fleet_agent_order(page)
+    group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
+    if not group.is_visible():
+        # A phone folds the sidebar behind the shown page's title.
+        page.locator(".lf-fleet-ribbon-trigger").click()
+    group.click()
+    settle(page)
+
+
 @dataclass(frozen=True)
 class State:
     """The page `source` names, brought to this state by `drive` once it has loaded,
@@ -4139,6 +4153,7 @@ STATES = (
         region=".lf-fleet-popover:visible",
     ),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(
         "fleet-composer-picture",
         "fleet",

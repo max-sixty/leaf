@@ -132,6 +132,20 @@ class HarnessError(Exception):
     """A step a harness didn't take, in words for the user."""
 
 
+# Where each harness names the session a command runs in.
+OWN_SESSION = (
+    "LEAF_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+)
+
+
+def own_sessions() -> set[str]:
+    """The session running this script, by each name its harness gives it."""
+    return {os.environ[name] for name in OWN_SESSION if os.environ.get(name)}
+
+
 def launch_environment(environ: dict[str, str]) -> dict[str, str]:
     """`environ` less the caller session's identity, runtime and plugin directories."""
     env = {
@@ -227,6 +241,23 @@ def start_claude_code(
     # It prints the commands that reach the job, each naming the job's id.
     found = re.search(r"\bclaude attach (\S+)", result.stdout)
     return found[1] if found else None
+
+
+def leaf_pages() -> list[dict]:
+    """The pages `leaf page list` lists, as the Leaf running this script reads them."""
+    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
+    if listed.returncode:
+        raise failure("leaf page list", listed)
+    return json.loads(listed.stdout)["pages"]
+
+
+def claude_agents(env: dict[str, str], *flags: str) -> list[dict]:
+    """The sessions `claude agents --json` lists: each running interactive or background
+    session, and with `--all` each background one that completed too."""
+    listed = run(["claude", "agents", "--json", *flags], env)
+    if listed.returncode:
+        raise failure("claude agents", listed)
+    return json.loads(listed.stdout)
 
 
 class CodexAppServer:
@@ -384,28 +415,37 @@ def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> d
         return json.loads(response.read())
 
 
-def antigravity_project(main: Path) -> str | None:
-    """The Antigravity project whose git folder is the repository's main worktree."""
+def antigravity_folders() -> dict[str, list[Path]]:
+    """The folders the Antigravity app's conversations open in, by the id of what they
+    open in: each project's folders, git folders or plain ones, and each of its
+    environments' worktree. Project and environment ids are UUIDs alike."""
+    folders: dict[str, list[Path]] = {}
     for path in sorted(ANTIGRAVITY_PROJECTS.glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            resources = data["projectResources"]["resources"]
-        except (OSError, ValueError, KeyError, TypeError):
+            places = [
+                (data["id"], resource.get("gitFolder", resource)["folderUri"])
+                for resource in data["projectResources"]["resources"]
+            ] + [
+                (item["id"], item["resources"]["resources"][0]["folderUri"])
+                for item in (data.get("environments") or {}).get("environments", [])
+            ]
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
             continue
-        for resource in resources:
-            uri = (
-                (resource.get("gitFolder") or {}).get("folderUri", "")
-                if isinstance(resource, dict)
-                else ""
-            )
+        for place, uri in places:
             parsed = urllib.parse.urlparse(uri)
-            if (
-                parsed.scheme == "file"
-                and Path(urllib.parse.unquote(parsed.path)).resolve() == main
-                and data.get("id")
-            ):
-                return data["id"]
-    return None
+            if parsed.scheme == "file":
+                folder = Path(urllib.parse.unquote(parsed.path)).resolve()
+                folders.setdefault(place, []).append(folder)
+    return folders
+
+
+def antigravity_project(main: Path) -> str | None:
+    """The Antigravity project one of whose folders is the repository's main worktree."""
+    return next(
+        (place for place, folders in antigravity_folders().items() if main in folders),
+        None,
+    )
 
 
 def start_antigravity(

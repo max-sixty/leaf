@@ -39,17 +39,18 @@
  * figure, with a new meaning, after the user answered the page's last question. Unread
  * threads also put a row in the Needs attention band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent, a new session or the end of one, stands in the
- * rail as a row of its own from the press until the thread that answers it is resolved
- * (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a notice, which is gone
- * before an answer that takes the agent a minute). Requests lead the rail in a band of
- * their own, and one that failed or waits on the user leads Needs attention instead
- * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
- * the sidebar, those in Needs attention are the ones that stood there as they entered,
- * so a request they make then stays where it was drawn. */
+ * What the user asks of Fleet's agent, a new session, the end of one or a page from
+ * one, stands in the rail as a row of its own from the press until the thread that
+ * answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a
+ * notice, which is gone before an answer that takes the agent a minute). Requests lead
+ * the rail in a band of their own, and one that failed or waits on the user leads Needs
+ * attention instead (`requestNeedsUser`), moving by the same rule as a page's row:
+ * while the reader is in the sidebar, those in Needs attention are the ones that stood
+ * there as they entered, so a request they make then stays where it was drawn. */
 import type {
   DataFleetAnswers,
   DataFleetOrder,
+  DataFleetSessions,
   ServedLivePage,
 } from "../../../browser/types/contract.js";
 import type { WidgetState } from "../../../browser/types/domain.js";
@@ -115,6 +116,15 @@ export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
 export type ParkedMap = Readonly<Record<string, string>>;
+
+export type FleetSession = DataFleetSessions["sessions"][number];
+
+/** Each harness Fleet starts, lists and messages sessions of, by its name. */
+export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
 
 export type CollapsibleBand = "quiet" | "stranded" | "parked";
 
@@ -210,11 +220,11 @@ export function parseRepoWorktree(cwd: string | null): {
   return { repo: last, worktree: "" };
 }
 
-function pageLocation(
-  page: Pick<FleetPage, "session_cwd" | "repo" | "worktree">,
-): string | null {
-  if (!page.session_cwd) return null;
-  return page.worktree ? `${page.repo} · ${page.worktree}` : page.repo;
+/** Where a session works, as its repository and worktree, or null where nothing says. */
+function repoLocation(cwd: string | null): string | null {
+  if (!cwd) return null;
+  const { repo, worktree } = parseRepoWorktree(cwd);
+  return worktree ? `${repo} · ${worktree}` : repo;
 }
 
 /** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
@@ -629,6 +639,36 @@ export function buildRailSections(
   return sections;
 }
 
+/** Where a session runs: its harness, and its repository and worktree. */
+export function sessionPlace(session: FleetSession): string {
+  const where = repoLocation(session.cwd);
+  return where
+    ? `${HARNESS_NAMES[session.harness]} · ${where}`
+    : HARNESS_NAMES[session.harness];
+}
+
+/** The running sessions that hold none of the pages Fleet lists, as each page's
+ *  listing names the session holding it (`claim_session`), in the order
+ *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
+ *  the session's name, where it runs or its directory. Each harness lists its sessions
+ *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
+ *  beside one that never opened a page. */
+export function sessionsWithoutPage(
+  sessions: readonly FleetSession[],
+  pages: readonly FleetPage[],
+  search: string,
+): readonly FleetSession[] {
+  const holding = new Set(pages.map((page) => page.claim_session));
+  const needle = search.trim().toLowerCase();
+  return sessions.filter(
+    (session) =>
+      !holding.has(session.session) &&
+      [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
+        text.toLowerCase().includes(needle),
+      ),
+  );
+}
+
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each page by its key. */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
@@ -667,6 +707,15 @@ const promptTitle = (prompt: string) =>
     .map((line) => line.trim())
     .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
 
+/** What each verb that asks for something of Fleet's agent calls its request. */
+const REQUEST_TITLES: Readonly<
+  Record<string, (detail: Readonly<Record<string, unknown>>) => string>
+> = {
+  launch: ({ prompt }) => promptTitle(String(prompt)),
+  end: ({ title }) => `End ${title}`,
+  ask: ({ name }) => `Ask ${name} for a page`,
+};
+
 /** The user's requests whose answer stands unresolved or is still to come, newest
  *  first. */
 export function fleetRequests(
@@ -674,30 +723,29 @@ export function fleetRequests(
   data: DataFleetAnswers | null | undefined,
   threads: ThreadStandings,
 ): readonly FleetRequest[] {
-  const requests = ["launch", "end"].flatMap((verb): readonly FleetRequest[] => {
-    const reading = state?.[verb];
-    if (!reading || !("units" in reading)) return [];
-    return Object.entries(reading.units).flatMap(([id, { detail }]) => {
-      const answer = data?.answers[id];
-      const thread = answer && threads[answer.thread];
-      if (thread?.resolved) return [];
-      return [
-        {
-          id,
-          title:
-            verb === "launch"
-              ? promptTitle(String(detail.prompt))
-              : `End ${detail.title}`,
-          asked: String(detail.asked),
-          line: answer?.line ?? null,
-          failed: answer?.failed ?? false,
-          thread: thread ? answer.thread : null,
-          onUser: thread?.onUser ?? false,
-          unread: thread?.unread ?? false,
-        },
-      ];
-    });
-  });
+  const requests = Object.entries(REQUEST_TITLES).flatMap(
+    ([verb, title]): readonly FleetRequest[] => {
+      const reading = state?.[verb];
+      if (!reading || !("units" in reading)) return [];
+      return Object.entries(reading.units).flatMap(([id, { detail }]) => {
+        const answer = data?.answers[id];
+        const thread = answer && threads[answer.thread];
+        if (thread?.resolved) return [];
+        return [
+          {
+            id,
+            title: title(detail),
+            asked: String(detail.asked),
+            line: answer?.line ?? null,
+            failed: answer?.failed ?? false,
+            thread: thread ? answer.thread : null,
+            onUser: thread?.onUser ?? false,
+            unread: thread?.unread ?? false,
+          },
+        ];
+      });
+    },
+  );
   return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
 }
 
@@ -762,7 +810,7 @@ export function rowSubtitle(
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text
-      : (pageLocation(page) ?? (page.agent || standing.text));
+      : (repoLocation(page.session_cwd) ?? (page.agent || standing.text));
   const standingWords = label === standing.text;
   return {
     text: label,
@@ -774,7 +822,7 @@ export function rowSubtitle(
 
 export function pageMetaParts(page: FleetPage): readonly string[] {
   const parts: string[] = [];
-  const loc = pageLocation(page);
+  const loc = repoLocation(page.session_cwd);
   if (loc) parts.push(loc);
   if (page.agent) parts.push(page.agent);
   return parts;

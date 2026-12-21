@@ -323,7 +323,8 @@ Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have n
 
 For other live pages on this machine, read `readLivePages(get)` from
 `/runtime/widget-api.js`: `null` until read, empty if none are live. Each entry
-holds `page_key`, `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items`
+holds `page_key`, `title`, `url`, `agent`, `claim_session` (the id of the session
+holding the page in its harness), `session_cwd`, `activity`, `on_user_items`
 (`id`, `kind`, `title`, `target`, `thread`), `threads` (`open`, `unread`), and
 `unread_threads` (`id`, `title`, `last_unread`: the newest unread message). Append
 `#<target>` or `?thread=<id>` to `url`.

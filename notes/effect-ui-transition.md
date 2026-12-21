@@ -133,7 +133,7 @@ have landed. "Completed items" below lists the PRs.
 - About's Show on page carries the element to show and the press's intent through a
   message, an event, a message of the root's and a Command's args (`elementRef`,
   `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
-  `document-root.ts`, `ShowRequested`, `ShowOnPage`). Gate 2 weighs keeping both in a
+  `document-root.ts`, `ShowRequested`, `ShowOnPage`). 3a weighs keeping both in a
   host record of the opening, as a `Leaving` is kept, so the messages name only the
   opening and `ShowOnPage` reads the record.
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need

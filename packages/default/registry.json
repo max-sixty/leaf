@@ -25,10 +25,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "value",
-                  "label"
-                ],
+                "required": ["value", "label"],
                 "additionalProperties": false
               }
             },
@@ -36,11 +33,7 @@
               "type": "boolean"
             }
           },
-          "required": [
-            "value",
-            "options",
-            "disabled"
-          ],
+          "required": ["value", "options", "disabled"],
           "additionalProperties": false
         }
       },
@@ -63,17 +56,10 @@
                     "minLength": 1
                   },
                   "status": {
-                    "enum": [
-                      "added",
-                      "modified",
-                      "deleted",
-                      "renamed"
-                    ]
+                    "enum": ["added", "modified", "deleted", "renamed"]
                   }
                 },
-                "required": [
-                  "path"
-                ],
+                "required": ["path"],
                 "additionalProperties": false
               }
             },
@@ -82,9 +68,7 @@
               "minLength": 1
             }
           },
-          "required": [
-            "files"
-          ],
+          "required": ["files"],
           "additionalProperties": false
         },
         "records": {
@@ -95,10 +79,7 @@
       "measured-scalar": {
         "description": "The latest scalar emitted by a repeatable measurement source. Authored lf-num text freezes the value a revision states; the source snapshot records whether that measurement ran again.",
         "schema": {
-          "type": [
-            "number",
-            "string"
-          ]
+          "type": ["number", "string"]
         }
       },
       "text-document": {
@@ -107,10 +88,7 @@
           "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `Navigate` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Set the output and say `change` once their typing has paused for about half a second, never at each key, since a reader draws from the whole text; say it at once for any other change."
         },
         "schema": {
-          "type": [
-            "string",
-            "object"
-          ],
+          "type": ["string", "object"],
           "properties": {
             "key": {
               "type": "string",
@@ -128,10 +106,7 @@
               "minLength": 1
             }
           },
-          "required": [
-            "name",
-            "text"
-          ],
+          "required": ["name", "text"],
           "additionalProperties": false
         }
       },
@@ -167,10 +142,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "source",
-        "run"
-      ]
+      "required": ["source", "run"]
     },
     "inputs": {
       "measurement": {
@@ -193,35 +165,24 @@
         },
         "preview": {
           "type": "string",
-          "enum": [
-            "markdown",
-            "html"
-          ]
+          "enum": ["markdown", "html"]
         }
       },
-      "required": [
-        "id"
-      ],
+      "required": ["id"],
       "if": {
         "not": {
           "anyOf": [
             {
-              "required": [
-                "source"
-              ]
+              "required": ["source"]
             },
             {
-              "required": [
-                "for"
-              ]
+              "required": ["for"]
             }
           ]
         }
       },
       "then": {
-        "required": [
-          "label"
-        ]
+        "required": ["label"]
       }
     },
     "content": "data",
@@ -250,9 +211,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "content": "empty",
     "instructions": "Give a long scrolling document one, empty, right after its title, where it stands in the start margin; skip it on a page short enough to scan at a glance.\n\nIt outlines the nearest tab or part containing it, or the whole main outside those views. Right after the title of a `layout-column` document or part, it rests as a fixed reading map in the start margin on desktop under a mouse, revealing labels on hover, and becomes a disclosure on narrow screens or touch. In a sticky `aside` a page's own CSS keeps beside its body, it stands as that disclosure. `open` shows the disclosure's links on arrival, which the reader can still fold; add it in such an aside. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
@@ -261,9 +220,7 @@
   "lf-activity": {
     "description": "A newest-first feed of the page’s comments, actions, reports, and stamped versions.",
     "attributes": {
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "content": "empty",
     "bound": "start",
@@ -279,9 +236,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "flow": true,
     "instructions": "Write each row as a child element (such as `<p>` or `<details>`), inside a `<section>` where rows are grouped. List in `by` the fields to filter on, each set on the rows as `data-<field>`; without `by` it searches alone.\n\nA `<section>` can open with a heading. Place an `<lf-options>` group directly inside `<lf-filter>` for selectable rows (adding Selected and Unselected toggles and a selected count while leaving sibling headers untouched). Search matches words across the row, its group heading, and its field values. Separate the names in `by` with spaces. A field can be set on an option or a section too, and a row’s own value wins. Custom filter hosts coordinate with `<lf-options>` via `FilterShare` exported from `/widgets/lf-filter.js`.",
@@ -325,9 +280,7 @@
     "awaits": {
       "value": "choose",
       "when": {
-        "settled": [
-          false
-        ]
+        "settled": [false]
       }
     },
     "verbs": {
@@ -348,10 +301,7 @@
               "minLength": 1
             }
           },
-          "required": [
-            "option",
-            "text"
-          ]
+          "required": ["option", "text"]
         },
         "unit": "option",
         "creates": {
@@ -396,13 +346,9 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
-    "owners": [
-      "lf-options"
-    ],
+    "owners": ["lf-options"],
     "refers": {
       "for": {}
     },
@@ -421,9 +367,7 @@
           "pattern": "^[1-9][0-9]*(-[1-9][0-9]*)?(,[1-9][0-9]*(-[1-9][0-9]*)?)*$"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "content": "data",
     "inputs": {
@@ -445,13 +389,9 @@
           "pattern": "^[0-9]+$"
         }
       },
-      "required": [
-        "at"
-      ]
+      "required": ["at"]
     },
-    "owners": [
-      "lf-code"
-    ],
+    "owners": ["lf-code"],
     "instructions": "Set at to the line number as the parent numbers it: 1-based by default, or the source number declared in lines. The note stands under that line, so a note about a key, field or definition names the line it starts on."
   },
   "lf-chart": {
@@ -466,12 +406,7 @@
     },
     "content": "data",
     "visual": {
-      "prefixes": [
-        "point:",
-        "axis:",
-        "legend:",
-        "text:"
-      ]
+      "prefixes": ["point:", "axis:", "legend:", "text:"]
     },
     "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. `ariaLabel` is required. Leave out `width`, `height` and `title`: the chart fills its place, `data-height` sets another height, and the heading or prose names it. Pointing at a mark already shows its values. Write dates as ISO strings on a `utc` scale. Categories take the theme's series colours; for one colour use `var(--lf-series-1)` to `var(--lf-series-5)`.\n\nRead `width` to fit the ticks to the room. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. The reader sees each point's value by pointing at it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. When `page check --render` reports overlapping labels, use fewer category ticks, choose them by `width`, or give the axis label more margin. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
     "example": "<lf-chart id=\"review-latency\"><pre>\n{\n  ariaLabel: \"Hours to first review by week: backend fell from 31 to 12, frontend from 18 to 11\",\n  x: {type: \"utc\", ticks: \"monday\", label: null},\n  y: {grid: true, label: \"hours to first review\"},\n  color: {legend: true},\n  marks: [\n    Plot.lineY(\n      [\n        {week: \"2026-05-04\", team: \"backend\", hours: 31},\n        {week: \"2026-05-18\", team: \"backend\", hours: 12},\n        {week: \"2026-05-04\", team: \"frontend\", hours: 18},\n        {week: \"2026-05-18\", team: \"frontend\", hours: 11},\n      ],\n      {x: \"week\", y: \"hours\", stroke: \"team\", marker: true},\n    ),\n  ],\n}\n</pre></lf-chart>"
@@ -500,11 +435,7 @@
           "pattern": "\\S"
         },
         "view": {
-          "enum": [
-            "slider",
-            "pair",
-            "pixels"
-          ]
+          "enum": ["slider", "pair", "pixels"]
         },
         "focus": {
           "type": "string",
@@ -515,11 +446,7 @@
           "pattern": "^(0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]*(\\.[0-9]+)?)$"
         }
       },
-      "required": [
-        "before",
-        "after",
-        "alt"
-      ]
+      "required": ["before", "after", "alt"]
     },
     "content": "empty",
     "visual": "whole",
@@ -557,15 +484,10 @@
           "pattern": "^[a-z0-9][a-z0-9-]*$"
         }
       },
-      "required": [
-        "id",
-        "label"
-      ]
+      "required": ["id", "label"]
     },
     "content": "members",
-    "owners": [
-      "lf-board"
-    ],
+    "owners": ["lf-board"],
     "instructions": "Write a label that names the column on its own. Use tone when landing here carries a status judgment, such as blocked, needing review, or done; otherwise leave it neutral. On a board whose cards show answers, `value` names the answer the column holds, an option's `value` or, for an option without one, its id; a column without a `value` holds the answers no column names."
   },
   "lf-card": {
@@ -580,13 +502,9 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
-    "owners": [
-      "lf-column"
-    ],
+    "owners": ["lf-column"],
     "verbatim": true,
     "inputs": {
       "choice": {
@@ -603,15 +521,11 @@
       "properties": {
         "list": {
           "type": "string",
-          "enum": [
-            "side"
-          ]
+          "enum": ["side"]
         },
         "flow": {
           "type": "string",
-          "enum": [
-            "page"
-          ]
+          "enum": ["page"]
         }
       }
     },
@@ -621,9 +535,7 @@
     },
     "flow": {
       "when": {
-        "flow": [
-          "page"
-        ]
+        "flow": ["page"]
       }
     },
     "instructions": "Page views go directly in a `<main>` with no Layout class, after its `<header>`, each tab holding one child with a Layout class of its own. Inside a column, `flow=\"page\"` drops the box around them. `list=\"side\"` puts the tabs beside the open view, each with its `summary`, for a queue or for more labels than fit one row.\n\nThe first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give one `flow=\"page\"` to share the document's space without a frame (`page-layout.md`, \"Page views\"), or omit it for a boxed view holder; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. The default top bar keeps the open view at full width under one row of tab labels (omitting `summary` and `group`), scrolling sideways when they don't fit; use it when labels fit on one row or a view needs full width (boards, a region beside the view's body, sidenotes). `list=\"side\"` puts the tab list beside the open view (collapsing to a drawer bar when narrow); use it when labels don't fit on one row, when tabs need `summary` subtitles, `group` headings, or a question's answer under the label, or when grouped entries replace nested tabs (on a split window it takes wide-block margin room, and with two or three views most of the list stays empty). Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab.",
@@ -640,10 +552,7 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "id",
-        "for"
-      ]
+      "required": ["id", "for"]
     },
     "content": "empty",
     "refers": {
@@ -667,14 +576,9 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "label"
-      ]
+      "required": ["id", "label"]
     },
-    "owners": [
-      "lf-tabs"
-    ],
+    "owners": ["lf-tabs"],
     "flow": true,
     "instructions": "In a `list=\"side\"` set, each tab's `summary` shows under its label so the user can choose without opening it: lead with what the item is about (unless the label already says so), then what sets it apart (such as age or suggested outcome), omitting its `group`. When items fall into kinds worked through in turn (such as merge, close, FYI), set `group` and place each kind's tabs contiguously so adjacent items share one heading. Where text can't say what a list entry should show (such as a filename in code type over a coloured diffstat), open the tab with a `<template>` holding that markup; the list draws it in place of the label and summary, which remain the name and description everything else reads (keep links and controls out of it, since the entry is itself a control). In page-level views (an `lf-tabs` directly under a Layout-less `main`), place each tab's Layout (`layout-column` or `layout-workspace`) on a child element inside `lf-tab`. Keep ids distinct across tabs, which share the page's id space."
   },
@@ -697,9 +601,7 @@
     "awaits": {
       "value": "edit",
       "when": {
-        "required": [
-          true
-        ]
+        "required": [true]
       }
     },
     "verbs": {
@@ -729,15 +631,11 @@
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "exhibit": {
       "when": {
-        "interactive": [
-          false
-        ]
+        "interactive": [false]
       }
     },
     "instructions": "`interactive` lets the user operate the controls inside, which ask nothing. The page doesn't show the `label`. For a live Leaf page inside this one, read `live-samples.md`.\n\nIts `label` names it wherever Leaf names it, such as a thread on it; the page doesn’t show it. Use interactive for inline controls that share this page’s state and Undo; they ask nothing, so none goes on On Me. For an isolated live child page, put its main content in one direct template[data-sample] with a stable id. Use window for a whole Leaf window including its chrome. Read live-samples.md for child-page interaction, reset, and isolation.",
@@ -752,22 +650,13 @@
           "minLength": 1
         }
       },
-      "required": [
-        "label"
-      ]
+      "required": ["label"]
     },
     "reading-role": "pane",
     "instructions": "Place it as a workspace's body or a cell of the body's grid, where it scrolls on its own. `label` names it; its `<header>` shows a heading, and its `<footer>` keeps an action in reach as the body scrolls.\n\nOutside a full-height workspace the page scrolls instead. Wrap multiple body blocks in one div or section.",
     "example": "<lf-pane id=\"detail\" label=\"Selected record\"><p>Read the selected record.</p></lf-pane>"
   },
   "$reactions": {
-    "emoji": [
-      "👍",
-      "❌",
-      "🤔",
-      "✂️",
-      "🔎",
-      "🎯"
-    ]
+    "emoji": ["👍", "❌", "🤔", "✂️", "🔎", "🎯"]
   }
 }

@@ -1,7 +1,8 @@
-Show a Playwright recording of a browser journey in `lf-trace`, where each comment names
-the action, image or saved element the user pointed at. Bind it to an imported
-`playwright-trace` source; the contract's `producer` instructions give the import
-command.
+A Playwright recording of a browser journey, where each comment names the action or element
+the user pointed at (`lf-trace`).
+
+Bind it to an imported `playwright-trace` source; the contract's `producer` instructions
+(`leaf page reference <page> '$data'`) give the import command.
 
 Write a caption saying what the recording shows, which outcomes the reader should judge,
 and what the captures establish. Make each of those outcomes reachable with a named

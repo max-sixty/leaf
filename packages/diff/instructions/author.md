@@ -1,5 +1,5 @@
-Select this package to show a patch with commentable lines, a rendered Markdown prose
-diff, the call-tree diff of a change, or a set of worktree snapshots.
+A patch with commentable lines (`lf-diff`), a rendered Markdown diff, the call-tree diff of
+a change, or a set of worktree snapshots.
 
 Bind a patch to a source through this package's script. It keeps the whole Git patch, a
 record for each file, so one file `lf-diff` can't draw doesn't hold back the rest, and

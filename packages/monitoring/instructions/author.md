@@ -1,7 +1,5 @@
-Select this package for a page an operator watches: a release, with its current state,
-checks, run log and rollback decision, or a running system's live latencies, rates and
-saturation. Its `lf-metric` draws a reading from a source a poller keeps current, as a
-number coloured past the page's thresholds, a bar or a sparkline.
+Readings that change while the page is open (`lf-metric`), for a release or a running system
+the user watches.
 
 For readings that change while the page is open, such as latencies and rates, start a
 poller that keeps a `metrics` source current and draw the readings with `lf-metric`; its

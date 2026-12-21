@@ -1,8 +1,9 @@
-Use `lf-motion` for several previews compared at the same instant: recorded videos,
-authored animations, or both. Put the previews in its body and give each a caption;
-choose layout and frame
-size for what the reader needs to compare. The shared toolbar stays visible while
-the previews scroll beneath it.
+Several recordings or animations played in step, to compare them at the same instant
+(`lf-motion`).
+
+Put the previews in its body and give each a caption; choose layout and frame size for what
+the reader needs to compare. The shared toolbar stays visible while the previews scroll
+beneath it.
 
 The reader can play or pause with one icon button. Play at the end starts again from
 the beginning; to restart mid-study, seek to the beginning and play. Use these controls

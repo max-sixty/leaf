@@ -2,39 +2,29 @@
 
 Keep the user informed on the page and answer their updates there, following each event's
 `handling`. Chat replies do not change the page. [SOUL.md](../SOUL.md) says what the user
-can count on. Say what you are doing before you do it ("When to write").
+can count on.
 
-## A page that stays current
-
-Whenever the user returns, the page should be the one you would write today for the work
-as it now stands. Each time the work moves on, as when the user redirects it, work lands, a
-decision is acted on or your understanding changes, reread the whole page and bring all of
-it up to date in that revision, rather than amending the sentences that mention the change.
-`authoring-revisions.md` says how to revise a page the user has seen, and what of it to
-keep. A revision answering a user's message goes straight to the reply, which checks the
-saved source and refuses errors. Stamp checkpoints and end the page as
-`page-checkpoints.md` says.
-
-For substantial new material, such as a new section or a full rewrite of a document the
-page shows, start an author subagent, without this session's history where a brief can give
-it what it needs, so that it works from the material rather than from earlier drafts. Hand
-it the reader's question, the material behind each claim, the page's vocabulary, `SKILL.md`,
-any `user_instructions` and a fresh output directory (`mktemp -d`). Keep the live page with
-you and integrate the files it returns.
-
-## Staying responsive
+## Work beside the conversation
 
 The parent session owns the Leaf conversation: answer the user, keep the page current, and
 direct workers doing substantive research, editing and testing. Keep direct answers, small
-edits, and review and integration of worker results with you. Having more work to do is a
-reason to delegate it while you remain available for the user's next move.
+edits, and review and integration of worker results with you.
 
-New input from the page reaches you only between your steps, so while you hold a page, keep
-each step you wait on to about a minute. Run a longer command, or a wait on CI or on your
-own background work, in the background. While it runs, end your turn if your harness wakes
-you when it finishes, and otherwise check on it a minute at a time. A fork you give a thread
-message to keeps each step it waits on to a minute too, since the thread's later messages
-that you send it reach it only between its own steps.
+While a longer command, a wait on CI or your own background work runs, end your turn if your
+harness wakes you when it finishes, and otherwise check on it a minute at a time. A fork you
+give a thread message to keeps each step it waits on to a minute too, since the thread's
+later messages that you send it reach it only between its own steps.
+
+For substantial new material, such as a new section or a full rewrite of a document the page
+shows, start an author subagent, without this session's history where a brief can give it
+what it needs, so that it works from the material rather than from earlier drafts. Hand it
+the reader's question, the material behind each claim, the page's vocabulary, `SKILL.md`,
+any `user_instructions` and a fresh output directory (`mktemp -d`). Keep the live page with
+you and integrate the files it returns.
+
+A revision answering a user's message goes straight to the reply, which checks the saved
+source and refuses errors. `authoring-revisions.md` says how to revise a page the user has
+seen, and `page-checkpoints.md` when to stamp it and how to end it.
 
 ## Preferences and problems
 
@@ -153,7 +143,7 @@ When input arrives:
 
 ## Long-running work
 
-Follow "Staying responsive" while workers run; review, integrate, update the
+Follow "Work beside the conversation" while workers run; review, integrate, update the
 page (`authoring-revisions.md`, "Keep the current page current"), and reply in the asking
 thread with links. Work needing its own user conversation belongs in its own session and
 page.

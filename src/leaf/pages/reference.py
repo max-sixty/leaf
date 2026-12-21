@@ -57,7 +57,7 @@ def _element(name: str, entry: dict) -> str:
         [
             f"## `{name}`" + (f" ({', '.join(taken)})" if taken else ""),
             entry["description"],
-            *(["```html", entry["example"], "```"] if entry.get("example") else ()),
+            *(["```", entry["example"], "```"] if entry.get("example") else ()),
         ]
     )
 

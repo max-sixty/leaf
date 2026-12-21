@@ -69,8 +69,19 @@ open the URL there too. In Claude Code, make the last line
 
 ## When the user responds
 
-Read `references/conversation-loop.md`, then `references/threads.md` for a message and
-`references/harnesses.md` for how your harness delivers input.
+Answer on the page, since a chat reply doesn't change it. Before your first answer, read
+`references/conversation-loop.md` and `references/harnesses.md`, and
+`references/threads.md` for a message.
+
+Whenever the user returns, the page should be the one you would write today for the work as
+it now stands. Each time the work moves on, reread the whole page and bring all of it up to
+date in that revision, rather than amending the sentences that mention the change: open
+work and open questions fill it, a decision you have acted on becomes a settled record, and
+finished work shrinks to its outcome.
+
+The user's input reaches you only between your steps, and it comes before the work in hand.
+While you hold a page, keep each step you wait on to about a minute: run anything longer in
+the background, and give substantial work to a subagent while you stay free for the user.
 
 ## Other work
 

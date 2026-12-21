@@ -139,7 +139,6 @@ import type { Change, ComparisonWords } from "./version-comparison.js";
 import { createVersionContinuity } from "./version-continuity.js";
 import {
   bindComparisonSelection,
-  bindVersionsShown,
   holdFailedSave,
   revisionBase,
   stamped,
@@ -738,8 +737,6 @@ export function createVersionController({
   patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
-  // Whether the chrome's Versions stands open (panel/panel.js, `versionsShown`).
-  versionsShown,
 }: {
   initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;
   openThread: Parameters<typeof replyDestination>[1];
@@ -753,9 +750,7 @@ export function createVersionController({
   patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
-  versionsShown: (get: AtomRead) => boolean;
 }) {
-  bindVersionsShown(versionsShown);
   // `authoredSource` is the showing revision's `<body>` as authored, in a document of
   // its own whose `<html>` holds that revision's attributes too.
   let { authoredHeadNodes, source: authoredSource } = initialDocument;

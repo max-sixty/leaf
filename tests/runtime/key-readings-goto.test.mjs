@@ -9,6 +9,7 @@ import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
+  PageSearchAsks,
   PickerKeys,
   SelectMode,
   createSelectMode,
@@ -17,6 +18,8 @@ import {
 import { handKey } from "/runtime/base/field-keys.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { Layer } from "/vendor/effect-ui.js";
+import { viewChannel } from "/runtime/panel/panel-events.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 
@@ -31,6 +34,8 @@ test("Select mode's way out says where it goes as search opens over the hints", 
     armChanged: () => {},
     searchPanel: { previous: control(), next: control(), present: () => {} },
   });
+  // The channel search's asks go by, which the application provides (application.js).
+  t.after(provideDocumentLayer(document, viewChannel(PageSearchAsks)));
   // The keyboard as the document's root hosts it, with the picker's keys as the chrome
   // draws them.
   const keys = await hostKeyboard(

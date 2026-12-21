@@ -592,7 +592,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Compare base and head")).toExist();
 
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "TurnedTab", tab: "user", fromStrip: true });
+      s.emitted({ _tag: "TurnedTab", tab: "user" });
       s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
       s.emitted({ _tag: "ToggledItem", key: "task-1" });
     },

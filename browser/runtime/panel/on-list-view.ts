@@ -127,7 +127,7 @@ const planStepView = <Msg>(
             { key: `plan:${step.title}` },
             (press) =>
               press
-                .on("click", PanelEvents.TurnedTab({ tab: "user", fromStrip: true }))
+                .on("click", PanelEvents.TurnedTab({ tab: "user" }))
                 .children("On Me"),
           )
         : step.runningAge

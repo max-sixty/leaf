@@ -4,7 +4,6 @@
    service, which the panel provides from those parts (panel.js, `commands`). */
 import { Atom, Command, Component, Effect, Schema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { pageControls } from "../base/page-controls.js";
 import { readAtom } from "../base/state-atom.js";
 import { versionPicker } from "../features/version-picker.js";
@@ -18,8 +17,8 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { boxMotion } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { agentLayout } from "./on-lists.js";
-import { chosenGrouping, ON_ME_GROUPINGS } from "./on-list-walk.js";
+import { layOutAgentList } from "./on-lists.js";
+import { chooseGrouping } from "./on-list-walk.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -31,7 +30,6 @@ import {
   goBack,
   openPanel,
   putAwayThen,
-  turnPanelTab,
 } from "./panel-nav.js";
 import { panelNodes, threadView } from "./panel-nodes.js";
 import { FOLD, GROUPS } from "./panel-routes.js";
@@ -44,7 +42,6 @@ import {
   refuseCopy,
   setOpenItem,
   setQuery,
-  showFromTop,
   toggleExpand,
   toggleOpenItem,
 } from "./panel-state.js";
@@ -114,18 +111,12 @@ export const ToggleFind = Command.make(
   {},
   runs(() => (panelNow().searching ? closeThreadSearch() : findThreads())),
 );
-// An arrow from the list enters the list turned to, as a key opening it does
-// (panel-view.js, `entered`); one on the strip stays on the strip, where the view
-// focuses the tab itself.
-export const TurnTab = Command.make(
-  "FloatingPanel.turnTab",
-  { args: { tab: TabId, fromStrip: Schema.Boolean } },
-  runs(({ tab, fromStrip }) => turnPanelTab(tab, { enters: !fromStrip })),
-);
-/** A press on one of the On view's tabs, which settles Threads' list as it goes
- *  (threads.js, `settle`). */
-export class PressTab extends Command.Service<PressTab>()("FloatingPanel.tab", {
-  args: { tab: TabId },
+/** A turn to one of the On view's tabs, which settles Threads' list as it goes
+ *  (threads.js, `settle`). An arrow from the list enters the list turned to, as a key
+ *  opening it does (`enters`, panel-view.js, `entered`); a press, or an arrow on the
+ *  strip, stays on the strip, where the view focuses the tab itself. */
+export class TurnTab extends Command.Service<TurnTab>()("FloatingPanel.turnTab", {
+  args: { tab: TabId, enters: Schema.Boolean },
 }) {}
 /** The Leaf icon's press (leaf-press.js). */
 export class PressLeaf extends Command.Service<PressLeaf>()("FloatingPanel.leaf") {}
@@ -293,22 +284,16 @@ export const ToggleItem = Command.make(
   { args: { key: Schema.String } },
   runs(({ key }) => toggleOpenItem(key)),
 );
-// The list's arrangement: On Me's grouping, or On <agent>'s layout. A Summary has no
-// card to stand open, and either arrangement draws the list from its top.
+// The list's arrangement: On Me's grouping, or On <agent>'s layout, which draws the list
+// afresh from its top (panel.js, `viewKey`). A Summary has no card to stand open.
 export const Arrange = Command.make(
   "FloatingPanel.arrange",
   { args: { value: Schema.String } },
   runs(({ value }) => {
-    const { registry } = documentRuntime;
-    const mine = panelNow().onListTab === "user";
     Atom.batch(() => {
-      if (mine) {
-        const grouping = ON_ME_GROUPINGS.find((one) => one === value);
-        if (grouping) registry.set(chosenGrouping, grouping);
-      } else if (value === "list" || value === "summary")
-        registry.set(agentLayout, value);
+      if (panelNow().onListTab === "user") chooseGrouping(value);
+      else layOutAgentList(value);
       if (value === "summary") setOpenItem(null);
-      showFromTop();
     });
     boxMotion()?.refit();
   }),

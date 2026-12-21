@@ -16,7 +16,7 @@ import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js
 import { boxMotion, heldHeight } from "./box-motion.js";
 import type { PlanStep } from "./on-list-view.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
-import { PanelAct } from "./panel-events.js";
+import { PanelAct, tellView } from "./panel-events.js";
 import type { ServedPlanStep } from "../../types/contract.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf, type WordPart } from "../base/voice.js";
@@ -89,6 +89,11 @@ export const agentLayout = preference({
   schema: Schema.Literals(AGENT_LAYOUTS),
   defaultValue: () => "list" as const,
 });
+/** The layout the user chooses for On <agent>, one of `AGENT_LAYOUTS` by its name. */
+export function layOutAgentList(name: string) {
+  const layout = AGENT_LAYOUTS.find((one) => one === name);
+  if (layout) documentRuntime.registry.set(agentLayout, layout);
+}
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -267,7 +272,6 @@ export function createOnLists({
   onMe,
   commentOnTarget,
   hasPrimaryReader,
-  tellView,
 }: {
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
@@ -275,8 +279,6 @@ export function createOnLists({
   commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
   hasPrimaryReader: () => boolean;
-  // Tells the panel's view what happened outside it (panel.js).
-  tellView: (act: PanelAct) => void;
 }) {
   const tab = (get: AtomRead) => get(panelAtom).onListTab;
   const unfolded = (get: AtomRead) => get(panelAtom).unfolded;
@@ -808,7 +810,7 @@ export function createOnLists({
   // Summary to it, as its chooser would, and the chooser turns it back.
   function showTask(task: string) {
     Atom.batch(() => {
-      documentRuntime.registry.set(agentLayout, "list");
+      layOutAgentList("list");
       if (!turnList("agent")) boxMotion()?.refit();
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
       setOpenItem(task);

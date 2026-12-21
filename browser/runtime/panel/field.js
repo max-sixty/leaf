@@ -64,7 +64,7 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { PanelAct } from "./panel-events.js";
+import { PanelAct, tellView } from "./panel-events.js";
 import {
   clearFieldExpanded,
   hasFieldDraft,
@@ -243,10 +243,7 @@ export function createField({
   resumeDraft,
   onMeLeads,
   showThread,
-  tellView,
 }
-
-
 
 
 

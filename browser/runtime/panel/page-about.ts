@@ -23,6 +23,7 @@ import {
   type PageControlFactKind,
 } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { focusDestination } from "../dom/focus.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -34,12 +35,10 @@ export type AboutOpening = {
   readonly intent: ReturnType<typeof retainUserIntent>;
 };
 
-let openings = 0;
-
-/** About this page's opening while About stands open, null while it doesn't: each
- *  opening increments `key` and retains the click's intent until `PageInspection`
- *  finishes measuring. The document's root draws `AboutView` from it
- *  (document-root.js). */
+/** About this page's opening while About stands open, null while it doesn't: a press
+ *  while it stands opens it anew under the next `key`, and each opening retains the
+ *  click's intent until `PageInspection` finishes measuring. The document's root draws
+ *  `AboutView` from it (document-root.js). */
 export const aboutOpening = Atom.make<AboutOpening | null>(null).pipe(Atom.keepAlive);
 
 /** What a press on About's Show on page asks the page to show once About has closed:
@@ -48,23 +47,23 @@ export const aboutOpening = Atom.make<AboutOpening | null>(null).pipe(Atom.keepA
  *  where it hands the user on (records/dialog-opening.js, `Leaving`), so About's
  *  messages and the root's carry no live node or function. */
 type ShowAsked = { target: Element; revision: number | null; intent: UserIntent };
-let showAsked: ShowAsked | null = null;
+const showAsked = createStateAtom<ShowAsked | null>(null);
 
 /** Records what a press on Show on page asks to show (page-inspection.js,
- *  `CheckShowTarget`), which `ShowOnPage` reads. */
-export const askToShow = (asked: ShowAsked) => {
-  showAsked = asked;
-};
+ *  `CheckShowTarget`), which `ShowOnPage` takes. */
+export const askToShow = (asked: ShowAsked) => showAsked.set(asked);
 
 /** Shows what Show on page asked to show (`askToShow`), while the element still stands
  *  at the revision About captured and the press stays the user's latest intent: reveals
  *  it, lands the user on it and scrolls it to the window's center. The root issues it as
  *  About closes, so it outlives About's view (document-root.js). Only a press that
- *  recorded what to show leads to it, so it reads the latest record. */
+ *  recorded what to show leads to it, and it takes the record, so no element outlives it. */
 export const ShowOnPage = Command.make("About.showOnPage", {}, () =>
   Effect.promise(async () => {
-    if (!showAsked) return Component.noop;
-    const { target, revision, intent } = showAsked;
+    const asked = showAsked.peek();
+    if (!asked) return Component.noop;
+    showAsked.set(null);
+    const { target, revision, intent } = asked;
     const stands = () => target.isConnected && runtime.currentRevision === revision;
     if (!intent() || !stands()) return Component.noop;
     const exposure = reveal(target, intent);
@@ -87,10 +86,11 @@ registerPageControl({
   label: "About this page",
   group: "page",
   press: () => {
-    documentRuntime.registry.set(aboutOpening, {
-      key: ++openings,
-      intent: retainUserIntent(),
-    });
+    const intent = retainUserIntent();
+    documentRuntime.registry.update(aboutOpening, (standing) => ({
+      key: (standing?.key ?? 0) + 1,
+      intent,
+    }));
   },
 });
 

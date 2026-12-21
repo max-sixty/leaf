@@ -397,13 +397,6 @@ export const versionsAtom                             = Atom.make((get) => {
 export const latestOffered = ({ latest }                 ) =>
   latest.shown !== null && !latest.disabled;
 
-// Whether Versions stands open, as the floating panel says (`createVersionController`).
-let versionsStand = (_get          ) => false;
-export const bindVersionsShown = (shows                            ) => {
-  versionsStand = shows;
-};
-export const versionsShown = (get          ) => versionsStand(get);
-
 // Versions, a list of the floating panel's own, and a newer page to open, as rows of the
 // page's controls.
 registerPageControl({

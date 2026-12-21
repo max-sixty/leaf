@@ -29,11 +29,3 @@ export const EMPTY_PAGE_SEARCH: PageSearchState = Object.freeze({
   active: -1,
   matches: EMPTY_SEARCH_MATCHES,
 });
-
-/** Freeze a match list so shared reads stay immutable across steps. */
-export function freezeSearchMatches(
-  ranges: readonly StaticRange[],
-): readonly StaticRange[] {
-  if (!ranges.length) return EMPTY_SEARCH_MATCHES;
-  return Object.freeze(ranges.slice());
-}

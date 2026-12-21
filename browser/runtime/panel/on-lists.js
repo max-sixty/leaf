@@ -16,7 +16,7 @@ import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js
 import { boxMotion, heldHeight } from "./box-motion.js";
 
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
-import { PanelAct } from "./panel-events.js";
+import { PanelAct, tellView } from "./panel-events.js";
 
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
@@ -89,6 +89,11 @@ export const agentLayout = preference({
   schema: Schema.Literals(AGENT_LAYOUTS),
   defaultValue: () => "list"         ,
 });
+/** The layout the user chooses for On <agent>, one of `AGENT_LAYOUTS` by its name. */
+export function layOutAgentList(name        ) {
+  const layout = AGENT_LAYOUTS.find((one) => one === name);
+  if (layout) documentRuntime.registry.set(agentLayout, layout);
+}
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -267,10 +272,7 @@ export function createOnLists({
   onMe,
   commentOnTarget,
   hasPrimaryReader,
-  tellView,
 }
-
-
 
 
 
@@ -808,7 +810,7 @@ export function createOnLists({
   // Summary to it, as its chooser would, and the chooser turns it back.
   function showTask(task        ) {
     Atom.batch(() => {
-      documentRuntime.registry.set(agentLayout, "list");
+      layOutAgentList("list");
       if (!turnList("agent")) boxMotion()?.refit();
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
       setOpenItem(task);

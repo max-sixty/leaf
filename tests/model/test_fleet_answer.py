@@ -20,14 +20,19 @@ LOG = [
 
 
 @pytest.fixture
-def answer(monkeypatch, tmp_path):
-    """Runs the script over a page holding `LOG`, and gives the data it left and the
-    threads it opened."""
+def script(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     spec = importlib.util.spec_from_file_location("fleet_answer", SCRIPTS / "answer.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def answer(monkeypatch, tmp_path, script):
+    """Runs the script over a page holding `LOG`, and gives the data it left and the
+    threads it opened."""
     sources: dict = {}
     opened: list = []
 
@@ -41,15 +46,14 @@ def answer(monkeypatch, tmp_path):
         sources["fleet-answers"] = {"value": json.loads(stdin)}
         return ""
 
-    monkeypatch.setattr(module, "leaf", leaf)
-    monkeypatch.setattr(module, "fleet_listing", lambda _page: ({"url": "u"}, []))
-    monkeypatch.setattr(module, "fetch", lambda _u, _p: {"data": {"sources": sources}})
+    monkeypatch.setattr(script, "leaf", leaf)
+    monkeypatch.setattr(script, "fleet_listing", lambda _page: ({"url": "u"}, []))
+    monkeypatch.setattr(script, "fetch", lambda _u, _p: {"data": {"sources": sources}})
 
     def run(*arguments):
-        module.main([str(tmp_path), *arguments])
+        script.main([str(tmp_path), *arguments])
         return sources["fleet-answers"]["value"]["answers"], opened
 
-    run.module = module
     return run
 
 
@@ -88,11 +92,11 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)
 
 
-def test_answers_given_at_once_each_stand(answer, monkeypatch):
+def test_answers_given_at_once_each_stand(answer, script, monkeypatch):
     """The second starts while the first is opening its thread, and waits its turn."""
     message = ("--title", "Survey", "--text", "Ended it.")
     second = threading.Thread(target=answer, args=("a2", "Ended", *message))
-    create = answer.module.leaf
+    create = script.leaf
 
     def leaf(*arguments, **options):
         if arguments[0] == "thread" and second.ident is None:
@@ -100,7 +104,7 @@ def test_answers_given_at_once_each_stand(answer, monkeypatch):
             second.join(timeout=0.5)
         return create(*arguments, **options)
 
-    monkeypatch.setattr(answer.module, "leaf", leaf)
+    monkeypatch.setattr(script, "leaf", leaf)
     answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
     second.join()
     answers, _ = answer("a1", "Started")

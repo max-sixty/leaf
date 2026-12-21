@@ -8,8 +8,8 @@ surface. Exact strings, clause lengths, and envelope byte budgets live in one
 reviewable snapshot rather than here (`tests/model/test_agent_context.py`).
 
 For claim ownership, watcher mechanics, and turn lifecycles, see
-`src/leaf/session-lifetime.md`. For the delivery envelope schema and thread
-digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
+`src/leaf/session-lifetime.md`. `src/leaf/agents/delivery.py` declares the delivery
+envelope, and `src/leaf/log/thread_context.py` holds the rules for pruning a thread digest.
 
 ## Delivery paths
 
@@ -25,9 +25,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   for already-acknowledged updates still owed an answer.
 - **Bounds and unbounded edges**: When a delivery batch is present,
   `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
-  (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
-  owns digest pruning, `SHOWN`, `SECTION_EXCERPT_CHARS`, and stripping internal
-  `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
+  (see `## Harness hook limits` and `## Bounds`). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`

@@ -1,8 +1,7 @@
 # Harness delivery and sandboxes
 
 How each harness brings a page's updates to you, and what lets `leaf` run in its sandbox.
-Serving, claiming, and handing over a page, including the final chat reply and the
-`claude agents` last line, live in `handoff.md`.
+`handoff.md` covers serving, claiming and handing over a page.
 
 ## Claude Code
 
@@ -14,8 +13,9 @@ through session messaging naming the page.
 ### Subagents
 
 Subagents share this session's id, so a page a subagent claims belongs to this session, and
-its input still comes to you. Run `leaf wait` only from the parent, since a subagent's would
-take the input of every page you hold.
+its input still comes to you. The Stop hook already
+watches, so neither of you runs `leaf wait`; a subagent's would take the input of every
+page you hold.
 
 Every thread message comes to you. Give one to a fork of yourself in the background (the
 Agent tool's `fork` type) when its work can run beside yours, so that the user hears back
@@ -24,20 +24,21 @@ files. Keep one yourself when it takes a step or two, or when it touches what yo
 working on: your files and branch, the page's source, your pull requests, a question you are
 weighing, or a command or change you have under way.
 
-The fork answers in the thread itself, with the message's `answer.ref`. Start the message
-before you move on, since the progress line that Leaf posts in the thread doesn't:
+The fork answers in the thread itself, with the message's `answer.ref`. Before you
+move on, mark the message as started, which the progress line that Leaf posts in the thread
+doesn't do:
 
 ```bash
 leaf task status <page> <message> running --text "<what the fork is doing>"
 ```
 
-A later message in that thread goes to the same fork by `SendMessage`, or to a new one,
-with its own `answer.ref`.
+When a later message arrives in that thread, pass it on to the same fork with `SendMessage`,
+or to a new one, with that message's `answer.ref`.
 
 ## Codex
 
-A retried delivery's `leaf delivery read` or `leaf delivery ack` says if an earlier turn
-picked it up and what it still owes — do not redo that work. Codex without `codex queue`
+When a delivery is retried, `leaf delivery read` and `leaf delivery ack` say whether an
+earlier turn picked it up and what is still owed. Do only what is still owed. Codex without `codex queue`
 refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool

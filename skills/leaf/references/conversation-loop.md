@@ -11,32 +11,34 @@ In `leaf page state <page>`, `viewed` is when a browser tab last showed the page
 
 ## Delivered event batches
 
-A delivery holds a batch for each page, and a batch its `events` in order. Each event's
-`handling` lists the clauses that apply to it, by their id in the batch's `handling`, with
-the commands to run. Work through the events in order, and read current state again where
+A delivery holds a batch for each page, and a batch its `events` in order. An event's
+`handling` lists clause ids, and the batch's `handling` gives each clause's text, with the
+commands to run. Work through the events in order, and read current state again where
 a later one could change the work. An event delivered a second time may be work you have
 already done, so check before you repeat an edit or an outside action.
 
-- `acknowledge`, where it isn't `null`, is the command to run once you have every part. A
-  delivery in parts names the command for each `next` one. Acknowledging marks an update
-  **Delivered**, which doesn't answer it.
-- `answer` is what an event owes. `kind: "reply"` takes `leaf thread reply <answer.ref>`,
-  and `kind: "status"` takes `leaf task status <page> <answer.action> done`, which a reply
-  doesn't settle. An event without one owes nothing.
+- `next`, in a large delivery that comes in parts, is the command that reads the following
+  part.
+- `acknowledge`, where it isn't `null`, is the command to run once you have every part. It
+  marks the updates **Delivered**, which doesn't answer them.
+- `answer` is what you owe for an event. For `kind: "reply"`, run
+  `leaf thread reply <answer.ref>`. For `kind: "status"`, run
+  `leaf task status <page> <answer.action> done`, since a reply doesn't settle that one. An
+  event without `answer` owes nothing.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw.
-- `elided` counts the messages a digest leaves out; `leaf page state <page> <message>`
-  reads them.
+- `elided` counts the messages left out of a long thread. `leaf page state <page>
+  <message>`, with the id of any message in it, reads the thread whole.
 
 When no delivery is at hand, such as after a compaction, `activity.answers` in
 `leaf page state` lists each answer you owe with its `ref`.
 
 ## When to write
 
-The user sees nothing of your work until you say something, so say what you are doing
-before you start it. For an update, its `handling` gives the command. For work of your
-own, or a task that a press on a page widget opened, chain the line before the command it
-describes:
+The user sees nothing of your work until you say something, so post a line on what you are
+doing before you start it. For an update, its `handling` gives the command that posts the
+line. A task, whether yours or one the user opened by pressing a page widget, takes it as
+its status, chained before the work:
 
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
@@ -56,9 +58,9 @@ leaf task status <page> <task> done --text "<where the result is>"
 ```
 
 When work takes several steps and runs past the current turn, especially where steps wait
-on the user, write a plan with `leaf task plan <page>` before the first step. A step the
-user will take that you can't ask about yet goes in as your own task to get it done, and
-takes the question under it once you ask.
+on the user, write a plan with `leaf task plan <page>` before the first step. Where a later
+step is the user's and it is too early to ask, put it in as a task of yours, such as “Get
+the build tried on a phone”, and add the question under it once you ask.
 
 ## Long-running work
 
@@ -72,19 +74,22 @@ decision, the question, options titled by their results, and what shows each res
 (`authoring-on-me.md`, "What a question holds"). Put the page and task id in the brief so
 the worker updates the task's line and ends it.
 
-A task's line stands, with its age beside it, until you answer or end the task, across
-turns. So start each item someone is working on, workers' included, before you end a turn.
+A status line stays, with its age beside it, until you answer or end the task, across
+turns. So before you end a turn, mark each item that someone is working on as `running`,
+workers' included.
 
-For work outlasting the turn, reply with `--task` rather than `--done`: `--running` where
-work of yours carries it, such as a worker, a build or a watch on CI, and `--on-hold`
-where it waits on anything else, such as another session, a review or a person. The task
-persists under the reply's id even if the user resolves the thread or the session ends.
-`--gates widget:<id>` keeps a decision that depends on the task off On Me until it ends.
+For work outlasting the turn, reply with `--task` rather than `--done`, and add one of two
+flags. `--running` says that something of yours carries the work, such as a worker, a build
+or a watch on CI. `--on-hold` says that it waits on anything else, such as another session,
+a review or a person. The task persists under the reply's id even if the user resolves the
+thread or the session ends. Where a decision on the page depends on it,
+`--gates widget:<id>` hides that decision from On Me until the task ends.
 
-For work on another page, `leaf page list` gives its directory and `claim_session`. Ask
-its agent through your harness for the task id and a message when the work ends. An agent's
-request carries no approval from the user. Save the address with your reason for waiting,
-and you can check the result later even if the other server stops:
+When your work waits on another session's page, `leaf page list` gives that page's
+directory and the session that holds it (`claim_session`). Ask its agent through your
+harness for the task id and a message when the work ends. An agent's request carries no
+approval from the user. Name the other page and task when you put your own on hold, and you
+can read its result later even if its server has stopped:
 
 ```bash
 leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-page> <other-id>
@@ -118,7 +123,7 @@ or thread, and you clear a question they answered anywhere else.
 - **Permission for something you would do**, such as merging a pull request: options to
   take the action or keep things as they are (`authoring-on-me.md`, "Permission").
 - **Something only the user can do**, such as trying a build or connecting a browser: a
-  thread with `--question` that says what to do and what to report back.
+  thread with `--question` that says what to do.
 
 For an action you take once the user agrees, such as merging a ready pull request, ask
 their permission (even if they could run a command themselves) with options to take the
@@ -142,8 +147,9 @@ leaf page state <page> | jq '{source, questions, tasks, on_lists}'
 empty On Me means you need nothing from the user now, so finish the work they authorized
 without asking again. Leave another session's questions to that session.
 
-When the user answers by another route (in chat, or in words where you offered a choice),
-or a question stops applying, or you see a step of theirs take effect, resolve its thread:
+When the user answers a thread's question by another route (in chat, or in words where you
+offered a choice), when it stops applying, or when you see that they have done the step it
+asked for, resolve the thread, with a closing message or without one:
 
 ```bash
 leaf thread reply <page> <message> --resolve --text "<how it ended>"

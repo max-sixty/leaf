@@ -1,22 +1,23 @@
 # Threads
 
-A delivery's `handling` says how to answer the update it brings, and each command's
-`--help` gives its flags. This file covers the rest: opening a thread, writing a message,
-and what to do with a thread as its subject moves on.
+An update from the user arrives as a delivery. Its `handling` says how to answer, and its
+`answer.ref` is what `leaf thread reply` takes. Each command's `--help` gives its flags.
+This file covers the rest: opening a thread, writing a message, and what to do with a
+thread as its subject moves on.
 
 ## Open a thread
 
-Open a thread when the answer depends on the user, with `--question` to put it on their On
-Me list until they answer. Anchor it to a quoted passage, an element id, a visual part, or
-nothing, for a comment on the page as a whole:
+Open a thread to ask the user something or to tell them something about one place on the
+page. `--question` keeps it on their On Me list until they answer. Anchor it to a quoted
+passage, an element id or a visual part, or to nothing for a comment on the whole page:
 
 ```bash
 leaf thread create <page> --quote "<passage in the current page>" --title "…" --question --text "…?"
 leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
 ```
 
-Quote exact words that occur once in the active revision, inside one widget part. A visual
-is a widget whose `leaf page reference <page>` entry declares `visual`, and
+Quote exact words that occur once in the active revision, and keep a quote inside a widget
+to one of its parts. A visual is a widget whose `leaf page reference <page>` entry declares `visual`, and
 `leaf page state <page> <visual-id>` lists its part ids under `widget.parts`. To name a
 thread in a later command, give the id of any message in it.
 
@@ -99,24 +100,24 @@ I'd keep the account store, which already expires them.
 EOF
 ```
 
-Other asking widgets, such as `<lf-draft required>`, work the same way. A decision the page
-should record, or one whose evidence needs the column's width, goes on the page, and the
-message links it (`authoring-on-me.md`).
+Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
+instead, and link the question from the message, when the page should record the decision
+or its evidence needs the column's width (`authoring-on-me.md`).
 
 ## Preserve revised anchors
 
-When a revision rewrites or cuts words a thread quotes, the reply that reports the change
-moves the thread onto the words that replaced them, or that now carry its point.
-`leaf page check` names each thread a change may have dropped, and a reply there is refused
-until it says where the thread stands:
+When a revision rewrites or cuts words a thread quotes, move the thread in the reply that
+reports the change, onto the words that replaced them or that now carry its point.
+`leaf page check` names each thread whose anchor a change may have broken, and Leaf refuses
+a reply there without a new anchor or `--detach`:
 
 ```bash
 leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
-Check every open thread the revision affects, including those you answer nothing in this
-turn. Where nothing on the page carries its subject any more, `--detach` leaves the thread
-open in Threads. Resolving it to clear a broken anchor would hide it from the user, and it
+Check every open thread the revision affects, even one you aren't replying to this turn.
+Where nothing on the page carries its subject any more, `--detach` leaves the thread open
+in the panel. Resolving it to clear a broken anchor would hide it from the user, and it
 keeps the old anchor if they reopen it.
 
 ## Keeping a thread current
@@ -138,10 +139,10 @@ leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 An edit can change a message's HTML too: the user's answers stay on the widget ids it keeps.
 
 The user closes a thread, so leave it open when you have answered it. Finishing the work
-doesn't show that they have nothing to add. Resolve one yourself when they asked you to,
-when its `handling` says to, when it was settled elsewhere (`conversation-loop.md`, "The On
-lists"), or when no follow-up could change the outcome, once their messages there are
-answered:
+doesn't show that they have nothing to add. Once every message of theirs in a thread is
+answered, you may resolve it where they asked you to, its `handling` says to, it was settled
+elsewhere (`conversation-loop.md`, "The On lists"), or no follow-up could change the
+outcome:
 
 ```bash
 leaf thread reply <answer.ref> --done --resolve --text "Applied."
@@ -156,9 +157,9 @@ questions in it, so ask again any that still stands.
 ## What the user has read
 
 `leaf page state` lists under each thread's `unread` your messages the user hasn't read as
-they now stand. A message is read once it, or a summary over it, was shown whole, or the
-user marked it read or acted in the thread afterwards. Unread needs no nudge, and read is
-not an answer.
+they now stand. Showing a message or its summary in full marks it read, as does the user
+marking it read or acting in the thread after it. Unread needs no nudge, and read is not an
+answer.
 
 ## Summarize a long discussion
 

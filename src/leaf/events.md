@@ -333,8 +333,8 @@ files.
 ## Threads
 
 A thread is keyed by the id of the comment that opened it (`events.build_threads`).
-`../../skills/leaf/references/threads.md` documents what each thread command does for the
-user and when an agent uses it.
+`leaf thread --help` documents each thread command, and
+`../../skills/leaf/references/threads.md` says when an agent uses one.
 
 ### Reactions
 

@@ -15,7 +15,7 @@ output continues the turn (`Harness.hook_context`). Leaf's Pi extension
 (`hooks/pi.ts`) calls both hooks and commits their output to the session.
 
 The Stop hook continues the turn for a page with no running watcher that has
-input pending or a status other than idle, and, where no watch follows the turn
+input pending or isn't a developer preview, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
 (`activity.turn_answers`) and for the running check: the first time a turn
 closes on an item the agent marked running, it asks what carries the item past the

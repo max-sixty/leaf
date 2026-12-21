@@ -45,9 +45,8 @@
 # say, or a shell command's environment's (`harness.py`), never this launcher's.
 #
 # uv is the one program Leaf needs installed. A harness keeps the PATH it started
-# with, which a desktop app takes from no shell and which predates a uv installed
-# since, so this also looks where uv's own installer and Homebrew put it; without
-# that, retrying after installing uv would fail until the harness itself restarted.
+# with, so this also looks where uv's installer, which the refusal names, puts uv:
+# retrying after installing it then works without restarting the harness.
 #
 # The first run of each installed version downloads what it lacks, some 60 MB and a
 # Python of its own where the host's is too old. A hook that acts only for a session
@@ -80,7 +79,7 @@ fi
 case "$*" in
 "hook --harness "*" --if-claimed") [ -x "$root/.venv/bin/leaf" ] || exit 0 ;;
 esac
-uv=$(PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" command -v uv)
+uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
     echo "leaf: Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
     exit 127

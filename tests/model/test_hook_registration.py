@@ -96,6 +96,17 @@ def _registrations(harness):
     return raw["hooks"]
 
 
+def built_environment(project):
+    """Give a plugin copy the environment its first run would have built: the
+    interpreter it runs on, and the `leaf` script uv writes last."""
+    environment = project / ".venv" / "bin"
+    environment.mkdir(parents=True)
+    (environment / "python").symlink_to(sys.executable)
+    script = environment / "leaf"
+    script.write_text("#!/bin/sh\nexit 99\n")
+    script.chmod(0o755)
+
+
 def _registered_hook_command(harness, event):
     """The synchronous command the installed harness runs for this event."""
     [hook] = [
@@ -243,6 +254,7 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     )
     (broken / "bin").mkdir()
     shutil.copy(PLUGIN_ROOT / "bin/leaf", broken / "bin/leaf")
+    built_environment(broken)
     failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
     assert (failed.returncode, failed.stdout) == (1, "")
     assert failed.stderr.startswith("Leaf watch failed"), failed.stderr
@@ -316,13 +328,101 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
     crashed = run("not a hook payload")
     assert (crashed.returncode, crashed.stdout) == (1, "")
     assert "hook expects" in crashed.stderr
-    # The launcher finds its root with `dirname`; only uv is missing.
-    tools = tmp_path / "no-uv"
-    tools.mkdir()
-    (tools / "dirname").symlink_to(shutil.which("dirname"))
-    unresolvable = run("{}", env=os.environ | {"PATH": str(tools)})
+    unresolvable = run("{}", env=os.environ | without_uv(tmp_path))
     assert (unresolvable.returncode, unresolvable.stdout) == (1, "")
-    assert "uv" in unresolvable.stderr
+    assert INSTALL_UV in unresolvable.stderr
+
+
+INSTALL_UV = "curl -LsSf https://astral.sh/uv/install.sh | sh"
+
+
+def without_uv(tmp_path):
+    """The environment of a host without uv: a PATH that finds only the launcher's
+    `dirname`, and a home nothing was installed into."""
+    tools, home = tmp_path / "no-uv", tmp_path / "home"
+    tools.mkdir()
+    home.mkdir()
+    (tools / "dirname").symlink_to(shutil.which("dirname"))
+    return {"PATH": str(tools), "HOME": str(home)}
+
+
+def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(tmp_path):
+    """The refusal names uv and its installer's command, and the same process's next
+    launch finds what that installer puts in `~/.local/bin`, which no PATH set before
+    the install names. So a retry works without restarting the harness."""
+    env = os.environ | without_uv(tmp_path)
+
+    def leaf():
+        return subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+
+    refused = leaf()
+    assert (refused.returncode, refused.stdout) == (127, "")
+    assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
+    uv = tmp_path / "home/.local/bin/uv"
+    uv.parent.mkdir(parents=True)
+    uv.write_text("#!/bin/sh\necho started\n")
+    uv.chmod(0o755)
+    started = leaf()
+    assert (started.returncode, started.stdout) == (0, "started\n"), started.stderr
+
+
+@pytest.mark.parametrize(
+    "arguments,waits",
+    [
+        # What holds the user's turn, and acts only for a session holding a page.
+        (["hook", "--harness", "claude-code", "--if-claimed"], False),
+        (["hook", "--harness", "antigravity", "--if-claimed"], False),
+        # What nothing waits on, which builds the environment for the rest.
+        (["hook", "--harness", "claude-code", "--if-claimed", "--pages"], True),
+        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], True),
+        (["mcp"], True),
+        # What the agent asked for, and the hook before it.
+        (["hook", "--harness", "claude-code"], True),
+        (["page", "list"], True),
+    ],
+)
+def test_no_turn_waits_for_a_copys_first_download(tmp_path, arguments, waits):
+    """A copy's first run downloads its environment, which on an ordinary line takes
+    longer than a hook has. A hook that holds the turn to act for a page held leaves
+    that to the other launches, and runs as they do once the environment stands."""
+    project = tmp_path / "plugin"
+    (project / "bin").mkdir(parents=True)
+    shutil.copy(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
+    (project / "pyproject.toml").touch()
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    uv = tools / "uv"
+    uv.write_text("#!/bin/sh\necho launched\n")
+    uv.chmod(0o755)
+
+    def launch():
+        ran = subprocess.run(
+            [str(project / "bin/leaf"), *arguments],
+            input="{}",
+            env=os.environ | {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (ran.returncode, ran.stderr) == (0, "")
+        return ran.stdout == "launched\n"
+
+    assert launch() is waits
+    # uv makes the environment before it downloads anything into it.
+    (project / ".venv/bin").mkdir(parents=True)
+    (project / ".venv/bin/python").symlink_to(sys.executable)
+    assert launch() is waits
+    shutil.rmtree(project / ".venv")
+    built_environment(project)
+    assert launch() is True
 
 
 @pytest.mark.parametrize(
@@ -351,6 +451,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
     (project / "pyproject.toml").touch()
+    built_environment(project)
     tools = tmp_path / "tools"
     tools.mkdir()
     uv = tools / "uv"

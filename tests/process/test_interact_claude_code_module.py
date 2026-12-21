@@ -545,11 +545,14 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
 ):
     """The native host runs an unavailable or failing external launcher. A follower
     that cannot spawn, cannot start, or exits with an error says so in the
-    transcript, with its stderr, and the band offers a retry."""
+    transcript, with its stderr as written, which uv opens with the error and closes
+    with a hint, and the band offers a retry."""
     launcher = tmp_path / "bin" / "leaf"
     if failure == "exit":
         launcher.parent.mkdir()
-        launcher.write_text('#!/bin/sh\necho "launcher failed" >&2\nexit 255\n')
+        launcher.write_text(
+            "#!/bin/sh\nprintf 'error: launcher failed\\nhint: try\\n' >&2\nexit 255\n"
+        )
         launcher.chmod(0o755)
     driven = ClaudeCode(
         spawn,
@@ -567,7 +570,8 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
         assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
-            "Leaf: the pages follower exited with code 255: launcher failed"
+            "Leaf: the pages follower exited with code 255: "
+            "error: launcher failed\nhint: try"
         )
     wait_for_pause(driven)
     driven.quit()

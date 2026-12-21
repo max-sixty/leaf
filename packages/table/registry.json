@@ -1,0 +1,68 @@
+{
+  "lf-table": {
+    "description": "A table whose rows each get an answer: the author's own `<table>`, with a mark on every row for each answer it can take, starting from the one the agent proposes. Use it wherever a table would hold a status, verdict or recommendation column the user might disagree with, at 5 rows or 50, such as findings to act on, branches to delete or invoices to query.",
+    "attributes": {
+      "properties": {
+        "answers": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "answers"]
+    },
+    "flow": true,
+    "verbatim": true,
+    "awaits": {
+      "value": "done"
+    },
+    "verbs": {
+      "answer": {
+        "detail": {
+          "properties": {
+            "row": {
+              "type": "string",
+              "minLength": 1
+            },
+            "answer": {
+              "type": "string"
+            }
+          },
+          "required": ["row", "answer"]
+        },
+        "unit": "row",
+        "unsent": true
+      },
+      "done": {
+        "detail": {
+          "properties": {
+            "answered": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "changed": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "as_proposed": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "unanswered": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": ["answered", "changed", "as_proposed", "unanswered"]
+        }
+      }
+    },
+    "instructions": "`answers` names what a row can be told, two or more separated by commas, such as `answers=\"Delete, Keep\"`; each becomes a column of marks after yours, so write no status or recommendation column. Give each `<tr>` in a `<tbody>` an `id`, and put the answer you propose in its `data-answer`. Leave `data-answer` off a row you can't call, which asks the user for it rather than passing a guess. A row of one cell, such as `<th colspan=\"4\" scope=\"rowgroup\">`, names the rows under it. The user presses your answer to confirm it or another to change it, comments on a row to say why, and presses Done once. Done delivers row ids by answer: `answered` (the user's own word), `changed` (those of them that go against your proposal), `as_proposed` (rows they left, where your proposal stands but nobody vouched for it) and `unanswered`. `restated` on a `<tr>` asks about that row again.",
+    "example": "<lf-group id=\"old-branches\">\n  <h2>Which of these branches should I delete?</h2>\n  <lf-table id=\"branches\" answers=\"Delete, Keep\">\n    <table>\n      <thead><tr><th>Branch</th><th>Last commit</th><th>Unmerged commits</th></tr></thead>\n      <tbody>\n        <tr id=\"branch-csv\" data-answer=\"Delete\"><td>csv-import</td><td>9 months ago</td><td>0</td></tr>\n        <tr id=\"branch-nav\" data-answer=\"Keep\"><td>new-nav</td><td>2 days ago</td><td>14</td></tr>\n        <tr id=\"branch-tax\"><td>tax-spike</td><td>5 months ago</td><td>3</td></tr>\n      </tbody>\n    </table>\n  </lf-table>\n</lf-group>"
+  }
+}

@@ -1,0 +1,236 @@
+/* lf-table: the author's table with a column of marks for each answer a row can take.
+ *
+ * The table keeps the theme's own face and hairlines; this sheet draws the marks, holds
+ * the header and Done in view while a long table passes, and stacks each row where the
+ * columns no longer fit.
+ *
+ * A mark's face says whose word it is. The agent's proposal is a grey dot in its ring,
+ * and the user's own answer a filled green disc with a check, as a chosen option's is, so
+ * the rows nobody has ruled on read apart from the confirmed ones across the whole
+ * column. A changed row keeps the grey dot where the agent put it and wears the wash. */
+lf-table {
+  display: block;
+  container-type: inline-size;
+  /* The headers stuck above the table, which its own head stands under. */
+  --lf-table-top: var(--lf-top, 0px);
+  --lf-table-ring: color-mix(in srgb, var(--lf-muted) 55%, var(--lf-ground));
+}
+
+/* A theme's table scrolls sideways in a box of its own, which would hold a sticky header
+ * inside it. This one wraps its cells and then stacks its rows instead. */
+lf-table > table {
+  display: table;
+  overflow: visible;
+  padding-block-end: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+@media screen {
+  lf-table > table > thead > tr > th {
+    position: sticky;
+    inset-block-start: var(--lf-table-top);
+    z-index: 2;
+    background: var(--lf-ground);
+  }
+}
+
+/* ---------- The marks ---------- */
+
+.lf-table-answer {
+  position: relative;
+  padding-inline: var(--lf-sp-1);
+  text-align: center;
+  white-space: nowrap;
+}
+th.lf-table-answer {
+  min-inline-size: 3rem;
+}
+.lf-table-answer > .lf-key-badge {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 50%;
+  translate: -50% 4px;
+}
+.lf-table-mark {
+  display: inline-grid;
+  place-items: center;
+  block-size: 1lh;
+  inline-size: var(--lf-aim-floor);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lf-muted);
+  font: inherit;
+  cursor: pointer;
+}
+/* The whole cell takes the press. */
+.lf-table-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.lf-table-mark::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1.5px solid var(--lf-table-ring);
+  border-radius: 50%;
+}
+.lf-table-mark[data-lf-proposed]::before {
+  background: radial-gradient(circle, var(--lf-muted) 0 3.5px, transparent 4px);
+}
+.lf-table-mark[data-lf-here]::before {
+  border-color: var(--lf-muted);
+}
+:is([data-lf-standing="confirmed"], [data-lf-standing="changed"])
+  > .lf-table-mark::before {
+  border-color: var(--lf-ok);
+  background: var(--lf-ok);
+}
+.lf-table-check {
+  grid-area: 1 / 1;
+  inline-size: 14px;
+  block-size: 14px;
+  color: light-dark(var(--lf-card), var(--lf-paper));
+}
+/* A row the agent couldn't call waits on the user. */
+tr[data-lf-standing="open"] > .lf-table-answer > .lf-table-mark::before {
+  border-color: var(--lf-accent);
+}
+tr[data-lf-standing="changed"] > .lf-table-answer {
+  background: var(--lf-ok-wash);
+}
+/* The word a mark says for itself where no header stands over it. */
+.lf-table-word {
+  display: none;
+}
+
+@media (hover: hover) {
+  lf-table > table > tbody > tr[data-lf-standing]:hover {
+    background: var(--lf-field);
+  }
+  .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
+    border-color: var(--lf-ok);
+  }
+}
+
+/* ---------- Done ---------- */
+
+.lf-table-foot > td {
+  border-block-end: 0;
+  padding: 0;
+}
+.lf-table-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--lf-sp-1) var(--lf-sp-3);
+  padding-block: var(--lf-sp-2);
+  background: var(--lf-ground);
+  font: var(--lf-font-ui);
+}
+.lf-table-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--lf-sp-3);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media screen {
+  .lf-table-foot > td {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+  }
+}
+
+/* ---------- Narrow: each row stacks ---------- */
+
+/* A row's name leads, its facts run on after it as words, each behind its column's name,
+ * and its answers stand under them, each saying its own word since no header does. */
+@container (width < 38rem) {
+  lf-table > table,
+  lf-table > table > :is(tbody, tfoot),
+  lf-table > table > tfoot > tr,
+  lf-table > table > tfoot > tr > td,
+  lf-table > table > tbody > tr,
+  lf-table > table > tbody > tr > :is(th[scope="rowgroup"], :first-child) {
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+  }
+  lf-table > table > thead {
+    display: none;
+  }
+  lf-table > table > tbody > tr {
+    padding-block: var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-rule);
+  }
+  lf-table > table > tbody > tr > :is(td, th) {
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+  lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
+    display: inline;
+    white-space: normal;
+    &:empty {
+      display: none;
+    }
+    &::before {
+      content: attr(data-lf-column) " ";
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+    }
+    &::after {
+      content: " \00b7  ";
+      color: var(--lf-muted);
+    }
+  }
+  lf-table > table > tbody > tr > .lf-table-answer {
+    display: inline-block;
+    padding: 0;
+    margin-block-start: var(--lf-sp-1);
+    margin-inline-end: var(--lf-sp-3);
+  }
+  /* The answers start a line of their own after the facts. */
+  lf-table > table > tbody > tr > :not(.lf-table-answer) + .lf-table-answer::before {
+    content: "\a";
+    white-space: pre;
+  }
+  .lf-table-mark {
+    display: inline-flex;
+    gap: var(--lf-sp-2);
+    inline-size: auto;
+    block-size: auto;
+    min-block-size: var(--lf-aim-floor);
+    color: var(--lf-ink);
+  }
+  .lf-table-word {
+    display: inline;
+  }
+  .lf-table-end {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- Before the marks draw, and on paper ---------- */
+
+/* The proposal stands as a last cell, so the page reads whole before its code runs, with
+ * scripts off, and in print. */
+lf-table:not([data-lf-rendered]) > table > tbody > tr[data-answer]::after {
+  content: attr(data-answer);
+  display: table-cell;
+  padding: 8px var(--lf-sp-2);
+  border-block-end: 1px solid var(--lf-rule);
+  color: var(--lf-muted);
+}
+@media print {
+  tr[data-lf-standing] > .lf-table-answer[data-lf-standing]::after {
+    content: "✓";
+  }
+}

@@ -162,10 +162,18 @@ def close_render_page(page) -> None:
 
 def output_values(page) -> list[dict]:
     """Wait for live realms' reports, then read all publications retained by the check."""
+    from playwright.sync_api import Error as PlaywrightError
+
     for frame in page.frames:
-        _wait_for_driver(
-            frame, _OUTPUTS_REPORTED, None, "a published output never reached the check"
-        )
+        try:
+            _wait_for_driver(
+                frame, _OUTPUTS_REPORTED, None, "a published output never reached Leaf"
+            )
+        except PlaywrightError:
+            # A page may take one of its frames away meanwhile, and the binding keeps
+            # what the frame had reported.
+            if not frame.is_detached():
+                raise
     return page._leaf_output_values
 
 

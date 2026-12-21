@@ -742,6 +742,31 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
 
 
+def test_a_frame_taken_away_while_its_outputs_are_awaited_leaves_the_check_running():
+    """A page can swap one of its frames out at any time, such as a rotating embed, so
+    a frame that goes while the check waits for its outputs costs the check nothing
+    already reported, and a frame still on the page that fails the wait stops it."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    page = SimpleNamespace(_leaf_output_values=["kept"])
+
+    def frame(detached):
+        def wait_for_function(*args, **kwargs):
+            raise PlaywrightError("Frame was detached")
+
+        return SimpleNamespace(
+            page=page,
+            wait_for_function=wait_for_function,
+            is_detached=lambda: detached,
+        )
+
+    page.frames = [frame(detached=True)]
+    assert render_probes.output_values(page) == ["kept"]
+    page.frames = [frame(detached=False)]
+    with pytest.raises(PlaywrightError):
+        render_probes.output_values(page)
+
+
 @pytest.mark.parametrize(
     ("presented", "expected"),
     [

@@ -52,6 +52,7 @@ export type PublishedOutput = Readonly<{
 const outputAtom = Atom.family((_key: string) =>
   Atom.make<PublishedOutput | null>(null),
 );
+
 /** A producer's `Output` atom, its own from now until the scope closes. What it gives
  *  publishes `outputs` where they differ from the last it published. */
 export const outputProducer = ({

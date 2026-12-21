@@ -18,8 +18,9 @@ caller directly. Only output that cannot wait for the command to end prints wher
 arises, carrying what the command noted before it (`findings.with_held`): the URL a
 foreground server prints before serving, and a wait's delivery, printed while the
 wait still holds its watch. A command whose stdout carries something else, such as
-a stream like `page events`, a hook's answer or a package script's output, prints
-itself (`PrintsItself`), and what it notes goes to stderr.
+a stream like `page events`, a hook's answer, a package script's output or the
+Markdown an author reads (`page reference`), prints itself (`PrintsItself`), and what
+it notes goes to stderr.
 """
 
 import json

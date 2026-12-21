@@ -617,12 +617,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(Locator.attr("data-lf-key", "t-1"));
-      s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
+      s.emitted({ _tag: "PressedThread", key: "t-1" });
       s.click(Locator.attr("data-lf-band", ""));
-      s.emitted({
-        _tag: "ThreadsEvent",
-        event: { _tag: "ToggledGroup", key: "resolved" },
-      });
+      s.emitted({ _tag: "ToggledGroup", key: "resolved" });
     },
   );
   // Mounted root renders an open view and the notice of joining threads, whose press

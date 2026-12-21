@@ -1,10 +1,12 @@
-/* Threads and Drafts list controller for the floating panel (`panel.js`):
-   builds declarative props for `threads-list.ts` and `panel-view.ts` (`joinedNoticeProps`),
-   tracks standing rows so arriving news holds still behind the notice until a press
-   releases them (`settle`), and handles emitted thread/draft/fold events. */
-import { Atom, Option } from "/vendor/effect-ui.js";
+/* Threads and its drafts, as the floating panel lists them (threads-list.ts): the rows it
+   draws, the rows it holds still while news arrives, behind a notice that says what
+   joined, until a press releases them (`settle`), and what a press of a draft does. */
+import { threadByKey } from "./panel-routes.js";
+import type { Panel } from "./panel-nav.js";
+import type { Acts } from "./panel-events.js";
+import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -36,19 +38,9 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import type { PanelUiState } from "./panel-state.js";
-import type { JoinedNoticeProps } from "./panel-view.js";
-import type { ThreadsListEvents } from "./threads-list.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
 
-export interface ThreadsControllerOptions {
-  stateAtom: Atom.Atom<PanelUiState>;
-  toggleFoldGroup: (key: string) => void;
-  resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  openRow: (key: string) => unknown;
-  putAwayThen: (run: () => unknown) => void;
-}
 
 type ThreadsBaseline = Readonly<{
   key: string;
@@ -56,24 +48,19 @@ type ThreadsBaseline = Readonly<{
   drafts: ReadonlySet<string>;
 }>;
 
-export function createThreadsController({
-  stateAtom,
-  toggleFoldGroup,
-  resumeDraft,
-  openRow,
-  putAwayThen,
-}: ThreadsControllerOptions) {
-  const getState = (get: AtomRead = readAtom) => get(stateAtom);
-  const showingThreads = (get: AtomRead = readAtom) =>
-    get(stateAtom).trail.at(-1)?.view === "threads";
+export function createThreads(
+  panel: Panel,
+  resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"],
+) {
+  // The words Threads' search holds, and what of its list a hold lasts for: the opening,
+  // its search and its fold.
+  const words = (get: AtomRead) => get(panel.atom).query.trim().toLowerCase();
   const settleKeyAtom = Atom.make((get) => {
-    const state = get(stateAtom);
-    return state.trail.at(-1)?.view === "threads"
-      ? `${state.openingId}\0${state.searching}\0${state.query}\0${state.unfolded.has("resolved")}`
+    const { openingId, searching, query, unfolded } = get(panel.atom);
+    return panel.showing("threads", get)
+      ? [openingId, searching, query, unfolded.has("resolved")].join("\0")
       : null;
   });
-  const threads = (get: AtomRead = readAtom) => get(threadStateAtom).collection.threads;
-
   // The open threads, then the resolved ones folded under Resolved (`settledHeading`),
   // as what left On Me stands under Done, each unread row marked. The user chose this,
   // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
@@ -82,9 +69,9 @@ export function createThreadsController({
   // as they read, and the words it is about, as its head quotes them (`threadPassage`),
   // and lists matches as one list. The threads come in the log's order.
   function shownThreads(get: AtomRead) {
-    const words = getState(get).query.trim().toLowerCase();
-    const list = threads(get);
-    return words
+    const sought = words(get);
+    const list = get(threadStateAtom).collection.threads;
+    return sought
       ? list.filter((thread) =>
           [
             inlineText(threadName(thread)),
@@ -94,7 +81,7 @@ export function createThreadsController({
           ]
             .join(" ")
             .toLowerCase()
-            .includes(words),
+            .includes(sought),
         )
       : list;
   }
@@ -132,8 +119,8 @@ export function createThreadsController({
   const threadSection = (thread: ThreadRecord, searched: boolean) =>
     searched ? "found" : thread.resolved ? "resolved" : "open";
 
-  function threadsListing(get: AtomRead = readAtom) {
-    const searched = Boolean(getState(get).query.trim());
+  function threadsListing(get: AtomRead) {
+    const searched = Boolean(words(get));
     const drawn = get(baselineAtom)?.rows ?? null;
     const gestured = get(threadStateAtom).gestured;
     const rows: { thread: ThreadRecord; section: string; at: number }[] = [];
@@ -172,7 +159,7 @@ export function createThreadsController({
   // a filter was rejected with the other filters, which a second row of tabs would have
   // to hold.
   function listedDrafts(get: AtomRead) {
-    const words = getState(get).query.trim().toLowerCase();
+    const sought = words(get);
     const saved = get(draftsAtom);
     const state = saved.length ? get(threadStateAtom) : null;
     const rows = saved.map((draft) => {
@@ -204,11 +191,11 @@ export function createThreadsController({
     // id, as each place does, comes or goes (passages.js, `followFiling`).
     followFiling(get);
     return byRenderedOrder(
-      words
+      sought
         ? rows.filter((row) =>
             `${inlineText(row.about)} ${inlineText(row.said)}`
               .toLowerCase()
-              .includes(words),
+              .includes(sought),
           )
         : rows,
       (row) =>
@@ -216,7 +203,7 @@ export function createThreadsController({
     );
   }
 
-  function draftsListing(get: AtomRead = readAtom) {
+  function draftsListing(get: AtomRead) {
     const listed = listedDrafts(get);
     const drawn = get(baselineAtom)?.drafts ?? null;
     return {
@@ -227,7 +214,7 @@ export function createThreadsController({
 
   // The rows and drafts the list draws as they stand when the list is drawn whole.
   const captured = (key: string, read: AtomRead): ThreadsBaseline => {
-    const searched = Boolean(read(stateAtom).query.trim());
+    const searched = Boolean(words(read));
     return {
       key,
       rows: new Map(
@@ -254,7 +241,7 @@ export function createThreadsController({
       const prev = Option.getOrUndefined(get.self<ThreadsBaseline | null>());
       const readOnce: AtomRead = (atom) => get.once(atom);
       if (!prev || prev.key !== key) return captured(key, readOnce);
-      const searched = Boolean(readOnce(stateAtom).query.trim());
+      const searched = Boolean(words(readOnce));
       let nextRows: Map<string, { section: string; at: number }> | null = null;
       if (gestured.length) {
         for (const thread of shownThreads(readOnce)) {
@@ -308,16 +295,17 @@ export function createThreadsController({
   // written while nothing reads it would keep the written rows and stop following the
   // threads.
   const settle = (inResolved: boolean) => {
-    if (!showingThreads()) return;
-    if (inResolved && !getState().unfolded.has("resolved")) toggleFoldGroup("resolved");
+    if (!panel.showing("threads")) return;
+    if (inResolved && !panel.peek().unfolded.has("resolved"))
+      panel.toggleFoldGroup("resolved");
     else documentRuntime.registry.set(baselineAtom, undefined);
   };
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts):
   // what it says, the rows it holds (`keys`), and whether every one of them joined
   // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
-  function joinedNoticeProps(get: AtomRead = readAtom): JoinedNoticeProps | null {
-    if (!showingThreads(get)) return null;
+  function notice(get: AtomRead) {
+    if (!panel.showing("threads", get)) return null;
     const { joined } = threadsListing(get);
     const drafts = draftsListing(get).joined;
     const facts = [
@@ -336,73 +324,55 @@ export function createThreadsController({
     };
   }
 
-  function threadsProps(get: AtomRead = readAtom) {
-    const { rows, searched } = threadsListing(get);
-    const drafts = draftsListing(get).rows.map((draft) => ({
-      key: draft.key,
-      context: draft.context,
-      said: draft.said,
-      about: draft.about,
-      gone: draft.gone,
-      kind: draft.kind,
-    }));
-    const agent = get(agentAtom);
-    const threadRow = (thread: ThreadRecord) => {
+  // A thread's row as Threads reads it, the same value until what it says changes, so a
+  // draw of the panel draws again only the rows that changed.
+  const rowAtom = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const thread = threadByKey(key, get(threadStateAtom));
+      if (!thread) return null;
+      const agent = get(agentAtom);
       const leading = threadLeading(thread, agent);
-      const word = threadWord(thread, agent);
       const dated = thread.resolved?.ts ?? leading?.since ?? null;
       return {
-        key: thread.key,
+        key,
         heading: threadHeadingWords(get, thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
         userTurn: leading?.turn === "user",
-        status: word,
+        status: threadWord(thread, agent),
         age: dated ? { datetime: dated, text: shortAgo(get, dated) } : null,
       };
-    };
-    const open = rows
-      .filter(({ section }) => section !== "resolved")
-      .map(({ thread }) => threadRow(thread));
-    const resolvedOpen = getState(get).unfolded.has("resolved");
-    const resolvedRows = rows.filter(({ section }) => section === "resolved");
-    const resolved = resolvedOpen
-      ? resolvedRows.map(({ thread }) => threadRow(thread))
-      : [];
-    const collection = get(threadStateAtom).collection;
-    const phase = collection.phase;
+    }).pipe(Atom.withEquality(Equal.equals)),
+  );
+  function list(get: AtomRead) {
+    const { rows, searched } = threadsListing(get);
+    const { threads, phase } = get(threadStateAtom).collection;
+    const inSection = (resolved: boolean) =>
+      rows
+        .filter(({ section }) => (section === "resolved") === resolved)
+        .flatMap(({ thread }) => get(rowAtom(thread.key)) ?? []);
+    const open = inSection(false);
+    const resolved = inSection(true);
+    const resolvedOpen = get(panel.atom).unfolded.has("resolved");
     return {
-      drafts,
+      drafts: draftsListing(get).rows,
       open,
-      openCount: searched ? open.length : threadCounts(collection.threads).open,
-      resolved,
-      hasResolved: resolvedRows.length > 0,
-      resolvedCount: collection.threads.filter((thread) => thread.resolved).length,
+      openCount: searched ? open.length : threadCounts(threads).open,
+      resolved: resolvedOpen ? resolved : [],
+      hasResolved: resolved.length > 0,
+      resolvedCount: threads.filter((thread) => thread.resolved).length,
       resolvedOpen,
       searched,
-      phase: phase === "ready" ? "ready" : phase === "offline" ? "offline" : "loading",
-    } as const;
+      phase,
+    };
   }
 
-  function heardThreads(event: ThreadsListEvents) {
-    if (event._tag === "PressedDraft") {
-      putAwayThen(() => {
+  const acts = {
+    PressedDraft: ({ context }) =>
+      panel.putAwayThen(() => {
         leavePageModes();
-        void resumeDraft(event.context);
-      });
-      return;
-    }
-    if (event._tag === "PressedThread") {
-      openRow(event.key);
-      return;
-    }
-    toggleFoldGroup(event.key);
-  }
-
-  return {
-    joinedNoticeProps,
-    settle,
-    threadsProps,
-    heardThreads,
-  };
+        void resumeDraft(context);
+      }),
+  } satisfies Partial<Acts>;
+  return { list, notice, settle, acts };
 }

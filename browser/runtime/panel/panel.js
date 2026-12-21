@@ -230,6 +230,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
+import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
   Atom,
@@ -298,7 +299,6 @@ import { createMenu, } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import {            hear, PanelEvents } from "./panel-events.js";
-import { createThreadsController } from "./threads-controller.js";
 import {
   createOnListController,
 
@@ -439,6 +439,7 @@ function panelCore({
 }              ) {
   const panel = createPanelNav(createPanelState(threadOpening));
   const menu = createMenu(panel);
+  const threads = createThreads(panel, resumeDraft);
   const thread = createPanelThread(panel, {
     threadActions,
     registerChromeThreadPresentation,
@@ -502,6 +503,7 @@ function panelCore({
     ...menu.acts,
     ...field.acts,
     ...thread.acts,
+    ...threads.acts,
     PressedBack: () => panel.back(),
     PressedClose: panel.close,
     ToggledExpand: () => {
@@ -525,7 +527,7 @@ function panelCore({
         ?.press?.(null),
     PressedTab: ({ tab }) => {
       panel.motion()?.refit();
-      settleThreads(false);
+      threads.settle(false);
       onTab(tab);
     },
     // An arrow from the list enters the list turned to, as a key opening it does
@@ -536,7 +538,7 @@ function panelCore({
     SelectedArrangement: ({ value }) => selectArrangement(value),
     ToggledFind: () =>
       panel.peek().searching ? panel.closeThreadSearch() : panel.findThreads(),
-    ThreadsEvent: ({ event }) => heardThreads(event),
+    ToggledGroup: ({ key }) => panel.toggleFoldGroup(key),
     OnListEvent: ({ event }) => heardOnList(event),
   };
   // The panel's props, which the document's root draws from its first draw
@@ -600,7 +602,7 @@ function panelCore({
           }
         : null,
       thread: thread.head(get),
-      joinedNotice: joinedNoticeProps(get),
+      joinedNotice: threads.notice(get),
       stage: top ? stageProps(top, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, get) : null,
       expanded,
@@ -696,16 +698,10 @@ function panelCore({
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
-  // ---------- readings ----------
-  // The threads the page draws, this tab's sends among them while the saved ones are
-  // still on their way, so a thread the user just started opens and lists at once. A
-  // count is a reading of the saved inventory, so the Leaf icon and tabs say one only once
-  // it has arrived (`inventoried`).
-  const threads = (get           = readAtom) => get(threadStateAtom).collection.threads;
   const inventoried = (get           = readAtom) =>
     get(threadStateAtom).collection.phase === "ready";
   const openCount = (get           = readAtom) =>
-    inventoried(get) ? threadCounts(threads(get)).open : null;
+    inventoried(get) ? threadCounts(get(threadStateAtom).collection.threads).open : null;
   function stageBody(route            , get          ) {
     switch (route.view) {
       case "errors":
@@ -717,7 +713,7 @@ function panelCore({
       case "group":
         return { kind: "menu"         , props: menu.group(route.group.name, get) };
       case "threads":
-        return { kind: "threads"         , props: threadsProps(get) };
+        return { kind: "threads"         , props: threads.list(get) };
       case "on-list":
         return { kind: "on-list"         , props: onListProps(get) };
       case "thread":
@@ -753,18 +749,6 @@ function panelCore({
       isFolded: () => panel.row().folded,
       getLeaf: drawnPanelLeaf,
     });
-  const {
-    joinedNoticeProps,
-    settle: settleThreads,
-    threadsProps,
-    heardThreads,
-  } = createThreadsController({
-    stateAtom: panel.atom,
-    toggleFoldGroup: panel.toggleFoldGroup,
-    resumeDraft,
-    openRow: (key        ) => thread.acts.PressedThread({ _tag: "PressedThread", key }),
-    putAwayThen: panel.putAwayThen,
-  });
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
   // or On's card, whose question it draws as a part of the thread (on-list-view.js,
   // `askedMessage`).
@@ -1187,7 +1171,7 @@ function panelCore({
         panel.motion()?.judgePress();
       },
       heard,
-      settleThreads,
+      settleThreads: threads.settle,
       thread: thread.card,
       acts: panel.acts,
     },

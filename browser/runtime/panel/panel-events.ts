@@ -2,7 +2,6 @@
    (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
 import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { OnListViewEvents } from "./on-list-view.js";
-import { ThreadsListEvents } from "./threads-list.js";
 
 export const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
 export type TabId = typeof TabId.Type;
@@ -37,8 +36,10 @@ export const PanelEvents = UiSchema.TaggedEnum({
   Copied: {},
   CopyRefused: {},
   PressedFindCommands: { query: Schema.String },
-  // A row naming a thread, in the menu's search.
+  // A row naming a thread, or a draft; and a fold's band.
   PressedThread: { key: Schema.String },
+  PressedDraft: { context: Schema.String },
+  ToggledGroup: { key: Schema.String },
   // A version to show; the live latest revision, from an older one, as Open latest does;
   // and one to compare with.
   PressedVersion: {
@@ -51,7 +52,6 @@ export const PanelEvents = UiSchema.TaggedEnum({
   // An error's press, and one error dismissed, or all of them (`id` null).
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },
-  ThreadsEvent: { event: ThreadsListEvents },
   OnListEvent: { event: OnListViewEvents },
   // The page's box: its words changed, a send, and its save key; the press at the
   // field's end; and the open thread's reply box: a send, which the panel lands, and ↑

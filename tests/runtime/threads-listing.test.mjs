@@ -6,11 +6,11 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { INITIAL_PANEL_STATE } from "/runtime/panel/panel-state.js";
-import { createThreadsController } from "/runtime/panel/threads-controller.js";
+import { createThreads } from "/runtime/panel/threads.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
+import { standingPanel } from "./panel-fixtures.mjs";
 
 const comment = (/** @type {string} */ id) => ({
   id,
@@ -25,11 +25,11 @@ const comment = (/** @type {string} */ id) => ({
 });
 
 /** Threads' view of the list, as the panel reads it, searching for `query`. */
-function threadsView(/** @type {string} */ query) {
-  const controller = createThreadsController({
-    stateAtom: Atom.make({ ...INITIAL_PANEL_STATE, query }),
-  });
-  const view = Atom.make((get) => controller.threadsProps(get));
+async function threadsView(/** @type {string} */ query) {
+  const panel = await standingPanel();
+  panel.dispatch({ _tag: "SetQuery", query });
+  const threads = createThreads(panel, () => {});
+  const view = Atom.make((get) => threads.list(get));
   let latest;
   let heard = () => {};
   const stop = documentRuntime.registry.subscribe(
@@ -72,8 +72,8 @@ test("Threads names and orders what it lists by the page as a script redraws it"
   drafts.forEach((context, at) =>
     saveDraft(context, "Unsent words", { anchor: { element: `s${at + 1}` } }),
   );
-  const listing = threadsView("");
-  const search = threadsView("renamed");
+  const listing = await threadsView("");
+  const search = await threadsView("renamed");
   const drafted = () =>
     listing.read().drafts.map(({ context, about }) => [context, about]);
   try {

@@ -138,7 +138,6 @@ import {
   } from "./panel-helpers.js";
 import { OnListViewEvents, onListView, onListWalkStops } from "./on-list-view.js";
 import {
-  ThreadsListEvents,
   threadsListView,
   threadsSearchStops,
   threadsWalkStops,
@@ -154,16 +153,6 @@ import {
 const SearchRef = Html.ref("FloatingPanel.search", "input");
 const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
-
-// Threads' notice of the rows its list holds back (panel/threads-controller.js,
-// `joinedNoticeProps`): what it says, the rows it holds (`keys`), and whether every one
-// of them joined Resolved (`inResolved`).
-const JoinedNoticeProps = Schema.Struct({
-  text: Schema.String,
-  label: Schema.String,
-  keys: Schema.Array(Schema.String),
-  inResolved: Schema.Boolean,
-});
 
 
 const PanelTabProps = Schema.Struct({
@@ -376,8 +365,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 const emit = (event             ) => FloatingPanelMessage.Emit({ event });
 
 // Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
-const onThreadsEvent = (event                   ) =>
-  emit(PanelEvents.ThreadsEvent({ event }));
 const onOnListEvent = (event                  ) =>
   emit(PanelEvents.OnListEvent({ event }));
 
@@ -1180,7 +1167,7 @@ const stageView = (
     );
   if (body.kind === "threads")
     return base.children(
-      threadsListView(h, body.props, onThreadsEvent, {
+      threadsListView(h, body.props, emit, {
         combobox: selection.mode === "threads",
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),

@@ -19,7 +19,7 @@ import {
   OnListViewProps,
   onListView,
 } from "/runtime/panel/on-list-view.js";
-import { ThreadsListEvents, threadsListView } from "/runtime/panel/threads-list.js";
+import { threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { findCommands, menuControl, menuOf, menuRule } from "./panel-fixtures.mjs";
@@ -43,7 +43,7 @@ const MenuView = wrapView("MenuViewTestHost", anyProps, PanelEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
   anyProps,
-  ThreadsListEvents,
+  PanelEvents,
   threadsListView,
 );
 const OnListView = wrapView(

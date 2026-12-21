@@ -25,7 +25,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   media references, and the layer selection its manifest names. The serving Leaf
   supplies the runtime and the layer (`runtime_selection.py`). Identical artifacts
   reuse a revision, and a bundle hard-links the resources whose bytes the previous
-  revision captured, so no file is written in place (`revision_artifact.py`).
+  revision captured, where the filesystem has hard links, so no file is written in place
+  (`revision_artifact.py`).
 
 - `/versions/v1.html…` — virtual addresses. Each `version` event maps a stamped
   version to its immutable revision, which the server renders at the version's URL, so a pinned

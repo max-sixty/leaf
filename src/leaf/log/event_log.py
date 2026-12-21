@@ -5,7 +5,6 @@ append and is stripped from application readings, returned records and attempt
 comparisons.
 """
 
-import fcntl
 import json
 import os
 import secrets
@@ -152,22 +151,6 @@ def mend_last_line(f) -> None:
         f.flush()
 
 
-def flush_to_disk(descriptor: int) -> None:
-    """Return once the file's writes would survive the machine losing power.
-
-    macOS's `fsync` returns with them in the drive's own cache, which power loss
-    empties (fsync(2)); `F_FULLFSYNC` empties that cache onto the disk first, with
-    whatever else was synced into it before. A filesystem that has no such flush, as
-    some network and external volumes don't, gets what `fsync` gives."""
-    if hasattr(fcntl, "F_FULLFSYNC"):
-        try:
-            fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
-            return
-        except OSError:
-            pass
-    os.fsync(descriptor)
-
-
 def append_event_unlocked(
     f, event: dict, events: list[dict], *, context: dict | None = None
 ) -> dict:
@@ -187,11 +170,12 @@ def append_event_unlocked(
     seq = f.read().count(b"\n") + 1
     stored = event if context is None else {**event, "context": context}
     f.write((jsonl_line(stored) + "\n").encode())
-    # On the disk before the caller is told it landed: an event is a decision, the
+    # Synced before the caller is told it landed: an event is a decision, the
     # sender's 200 (or a CLI exit 0) is the claim it is kept, and events are rare
-    # enough to pay a flush each.
+    # enough that a sync per append costs nothing. On macOS the sync ends in the
+    # drive's cache, so a power cut can still lose the last events (fsync(2)).
     f.flush()
-    flush_to_disk(f.fileno())
+    os.fsync(f.fileno())
     # The record as every reader reads it back: seq is its line number, which the
     # stored line does not carry.
     return {**event, "seq": seq}

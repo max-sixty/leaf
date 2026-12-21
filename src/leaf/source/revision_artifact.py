@@ -65,7 +65,7 @@ from leaf.base.schema import (
     PACKAGES_DIR,
     SERVED_PATH,
 )
-from leaf.base.state import fsync_parents
+from leaf.base.state import fsync_parents, replace_bytes
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
 from leaf.source.layer import (
     LayerVocabulary,
@@ -704,10 +704,8 @@ def stage_artifact(page_dir: Path, revision: int, artifact: RevisionArtifact) ->
                 target = staged / ("resources" + path)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 earlier = captured.get(resource.digest)
-                if earlier is None:
+                if earlier is None or not _linked(earlier, target):
                     _write(target, resource.data, durable)
-                else:
-                    os.link(earlier, target)
                 written.append(target)
             if durable:
                 fsync_parents(written + list(staged.rglob("*")))
@@ -727,6 +725,16 @@ def _write(target: Path, data: bytes, durable: bool) -> Path:
             stream.flush()
             os.fsync(stream.fileno())
     return target
+
+
+def _linked(earlier: Path, target: Path) -> bool:
+    """Give `target` the file `earlier` names, or say the filesystem has no hard
+    links, as exFAT and some network shares don't."""
+    try:
+        os.link(earlier, target)
+    except OSError:
+        return False
+    return True
 
 
 def _captured_files(page_dir: Path) -> dict[str, Path]:
@@ -761,9 +769,11 @@ def activate_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path
     """Commit a staged bundle only after its dependent log transitions are durable."""
     destination = page_dir / "revisions" / name
     marker = destination.with_name(f"{name}.html")
-    os.link(destination / "index.html", marker)
-    if not memo(page_dir, Disposable).held:
-        fsync_parents([marker])
+    html = (destination / "index.html").read_bytes()
+    if memo(page_dir, Disposable).held:
+        marker.write_bytes(html)
+    else:
+        replace_bytes([(marker, html, False)])
     marker = marker.absolute()
     stamp = file_stamp(marker)
     memo(page_dir, _Readings).hold(

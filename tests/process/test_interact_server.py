@@ -3608,9 +3608,7 @@ def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
             return [event["text"] for event in page.events]
 
     unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
-    resource.setrlimit(
-        resource.RLIMIT_FSIZE, (log.stat().st_size + 50, unlimited[1])
-    )
+    resource.setrlimit(resource.RLIMIT_FSIZE, (log.stat().st_size + 50, unlimited[1]))
     try:
         with pytest.raises(OSError):
             send()
@@ -3648,16 +3646,16 @@ def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
     page_dir, monkeypatch
 ):
     """A writer can fail after durable bytes land; the transaction must read them."""
-    real_flush = event_model.flush_to_disk
+    real_fsync = event_model.os.fsync
 
     def sync_then_fail(fd):
-        real_flush(fd)
+        real_fsync(fd)
         raise OSError("failed after syncing")
 
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.events == []
         with monkeypatch.context() as patch:
-            patch.setattr(event_model, "flush_to_disk", sync_then_fail)
+            patch.setattr(event_model.os, "fsync", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
                 page._append_record(
                     {"kind": "comment", "author": "user", "text": "landed"}

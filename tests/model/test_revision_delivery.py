@@ -1,13 +1,15 @@
 """Captured dependency addresses are independent of the document's public URL."""
 
+import errno
 import json
+import os
 from urllib.parse import urljoin, urlsplit
 
 import pytest
 import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
-from leaf.base.files import revision_path
+from leaf.base.files import list_revisions, revision_path
 from leaf.base.schema import ASSETS
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
@@ -371,6 +373,28 @@ def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
     assert shared == set(first) - changed
     assert second["/page/style.css"].read_text() == "main { color: blue; }"
     assert first["/page/style.css"].read_text() == "main { color: red; }"
+
+
+def test_a_page_makes_versions_on_a_disk_without_hard_links(page_dir, monkeypatch):
+    """An exFAT disk or a network share may have no hard links. A page kept there
+    still goes live and is revised, each version holding its own files."""
+
+    def refuse(source, target):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", refuse)
+    kept = page_dir / "page" / "kept.css"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text("main { margin: 0; }")
+    for text in ("Ship dark.", "Ship it dark."):
+        (page_dir / "index.html").write_text(PAGE.replace("Ship dark.", text))
+        activated = revisioning_model.activate_source(page_dir)
+        assert activated.error is None, activated.error
+        assert activated.revision is not None
+        artifact = read_artifact(page_dir, activated.revision)
+        assert text.encode() in artifact.html
+        assert artifact.resources["/page/kept.css"].data == b"main { margin: 0; }"
+    assert list_revisions(page_dir) == [1, 2]
 
 
 def test_page_widget_alias_uses_its_captured_path_for_import_resolution():

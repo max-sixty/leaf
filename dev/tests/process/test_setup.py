@@ -160,16 +160,16 @@ def test_an_install_holds_no_other_checkouts_setup(tmp_path, setup_process, held
     assert installing.poll() is None
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="setup runs apt only on Linux")
-def test_setups_take_turns_at_apt_across_checkouts(tmp_path, setup_process):
-    installing, first = setup_process("installing", hold="fonts")
-    entered(first, "fonts")
+def test_a_setup_waits_out_another_checkouts_browser_install(tmp_path, setup_process):
+    installing, first = setup_process("installing", hold="browsers")
+    entered(first, "browsers")
     waiting, second = setup_process("waiting", checkout=tmp_path / "other")
     waits_for_turn(waiting, second)
-    assert not (second / "fonts.started").exists()
+    assert not list(second.glob("*.started"))
 
     completed(installing)
     completed(waiting)
+    assert {path.stem for path in second.glob("*.finished")} == INSTALLERS
 
 
 @pytest.mark.parametrize("installer", sorted(INSTALLERS))

@@ -5,18 +5,18 @@ pipeline and its success. Each run asks every installer to bring its part up to 
 and one that finds nothing to do returns quickly, so no readiness record exists to
 invalidate.
 
-Setups in different checkouts run side by side. Playwright locks its browser
-directory, pnpm its store and `pinned_assets` its cache, so setup locks only what no
-installer does:
+pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
+each of the other things two setups can both write:
 
-- **One checkout's `node_modules`.** pnpm lets two installs write it at once. The lock
-  makes a foreground setup wait for the hook's install, so nothing is still writing
-  the directory when the foreground one returns.
-- **apt, on Linux.** apt exits when another run holds its lock rather than waiting, so
-  setups across the machine take turns through the steps that may call it.
+- **The machine's browsers and system packages.** Playwright and apt each keep a second
+  run out, but Playwright's fails after waiting several minutes, which a download can
+  outlast, and apt's fails at once. Behind this lock a setup waits until the one before
+  it has finished with them.
+- **One checkout's `node_modules`.** pnpm lets two installs write it at once. Behind this
+  lock a foreground setup waits for the hook's install, so nothing is still writing the
+  directory when the foreground one returns. Other checkouts' installs run beside it.
 """
 
-import contextlib
 import os
 import shlex
 import subprocess
@@ -56,28 +56,14 @@ def setup() -> None:
     Worktrunk's post-start hook runs this in the background. Invoke `wt setup`
     before testing to wait for that install and verify the checkout.
     """
-    linux = sys.platform == "linux"
     try:
-        with flocked(state_home() / "apt.lock") if linux else contextlib.nullcontext():
-            if linux:
+        with flocked(state_home() / "browsers.lock"):
+            if sys.platform == "linux":
                 install_system_packages()
-            # Unless told `--no-remove`, Playwright first reads every checkout's
-            # Playwright on the machine to remove the browsers none of them uses,
-            # and keeps every other setup out of its directory meanwhile. A plain
-            # `playwright install` reclaims that space.
-            #
             # Where CI is set, Playwright reinstalls Chrome on every run, on Linux
             # through apt. Otherwise it installs Chrome only where the host has none,
             # and ends the whole install at a Chrome it finds, so Chrome comes last.
-            run(
-                "env",
-                "CI=",
-                *PLAYWRIGHT,
-                "install",
-                "--no-remove",
-                *BROWSERS,
-                "chrome",
-            )
+            run("env", "CI=", *PLAYWRIGHT, "install", *BROWSERS, "chrome")
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with flocked(ROOT / ".tmp" / "node_modules.lock"):
             run("pnpm", "install", "--frozen-lockfile")

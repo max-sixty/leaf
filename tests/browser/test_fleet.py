@@ -1,9 +1,10 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; the rail's keys go on working from a row
 the user picked; a Sweep steps through what waits on the user across pages, opening
-each at its question; a row's End session asks Fleet's agent to end its session; and
+each at its question; a row's End session asks Fleet's agent to end its session;
 Sessions without a page lists the running sessions holding no page Fleet lists, each
-of which Ask for a page asks Fleet's agent to get one.
+of which Ask for a page asks Fleet's agent to get one; and either request leaves the
+list where the user pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a blank document, as one `pages` event (`serving/news.py`)."""
@@ -13,6 +14,7 @@ import re
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import pytest
 from playwright.sync_api import expect
 from render_harness import sending
 
@@ -86,6 +88,10 @@ def _listing(browser, pages):
         ),
     )
     return page
+
+
+def _leave_sidebar(page):
+    page.mouse.click(900, 400)
 
 
 def _with_page(url, page_id):
@@ -170,7 +176,8 @@ def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve)
         popover.get_by_role("button", name="End session").click()
 
     # The press records one request naming the row's page, which asks for the agent's
-    # attention, and stands in the list as a row of its own.
+    # attention. The page's row says so, and the request stands in the list as a row of
+    # its own once the user leaves the sidebar.
     expect(popover).to_be_hidden()
     ends = [
         (event["detail"], event["attention"])
@@ -180,6 +187,8 @@ def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve)
     [(detail, attention)] = ends
     assert (detail["page_key"], detail["title"]) == (baffles, "Fit the baffles")
     assert attention
+    expect(page.locator(".lf-fleet-row", has_text="End requested")).to_be_visible()
+    _leave_sidebar(page)
     request = page.locator(".lf-fleet-row", has_text="End Fit the baffles")
     expect(request).to_be_visible()
     expect(request).to_contain_text("Requested")
@@ -238,7 +247,8 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
         census.get_by_role("button", name="Ask for a page").click()
 
     # The press records one request naming the session, which asks for the agent's
-    # attention, and stands in the sidebar as a row until the agent answers.
+    # attention. The session says so, and the request stands in the sidebar as a row
+    # once the user leaves it, until the agent answers.
     [(detail, attention)] = [
         (event["detail"], event["attention"])
         for event in events_model.read_events(serve.page_dir)
@@ -246,8 +256,73 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     ]
     assert (detail["harness"], detail["session"]) == ("codex", "chat-1")
     assert attention
+    expect(census.get_by_role("button", name="Requested")).to_be_visible()
+    _leave_sidebar(page)
     request = page.locator(
         ".lf-fleet-row", has_text="Ask Count the visitors for a page"
     )
     expect(request).to_be_visible()
     expect(request).to_contain_text("Requested")
+
+
+def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, serve):
+    """End session at the head of the list and Ask for a page far down it each say there
+    that the request was made, and leave the list and its filter as they stood; the
+    requests' own rows join once the user leaves the sidebar."""
+    fleet_url = serve(
+        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"').replace(
+            "layout-full", "layout-workspace"
+        ),
+        packages=["ui", "fleet"],
+        reading=False,
+    )
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "fleet-sessions",
+        {
+            "sessions": [
+                {
+                    "harness": "codex",
+                    "session": f"chat-{n}",
+                    "name": f"Survey {n}",
+                    "cwd": "/Users/max/workspace/aviary",
+                }
+                for n in range(30)
+            ]
+        },
+    )
+    page = _listing(
+        browser, [_listed(origin, f"{n:032x}", f"Feeder {n:02}") for n in range(30)]
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    page.get_by_role("searchbox", name="Filter pages").fill("e")
+    rows = page.locator("lf-fleet .lf-fleet-row-shell:not(.lf-fleet-request)")
+    requests = page.locator("lf-fleet .lf-fleet-request")
+
+    def holds_still(entry, press, what, says):
+        before = entry.bounding_box()["y"]
+        with sending(page, what):
+            press()
+        expect(entry).to_contain_text(says)
+        assert entry.bounding_box()["y"] == pytest.approx(before, abs=1)
+        expect(page.get_by_role("searchbox", name="Filter pages")).to_have_value("e")
+
+    feeder = rows.filter(has_text="Feeder 02")
+    feeder.hover()
+    feeder.get_by_role("button", name="Details and actions").click()
+    end = page.get_by_role("button", name="End session")
+    holds_still(feeder, end.click, "the end request", "End requested")
+
+    # The press keeps focus, and asks once however often it is pressed.
+    survey = page.locator("lf-fleet .lf-fleet-session").filter(has_text="Survey 20")
+    ask = survey.get_by_role("button")
+    ask.scroll_into_view_if_needed()
+    ask.focus()
+    holds_still(survey, lambda: page.keyboard.press("Enter"), "the ask", "Requested")
+    expect(ask).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(requests).to_have_count(0)
+    _leave_sidebar(page)
+    expect(requests).to_have_count(2)

@@ -20,6 +20,7 @@ from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
 from leaf.base.sessions import (
     advance_turn,
+    hooks_ran,
     session_live,
     session_lock_path,
     session_record,
@@ -232,6 +233,14 @@ class ClaudeCodeHarness(EnvironmentHarness):
         hook runs, and the hook outlives it (measured at 2.1.286: retired at 61
         minutes, the hook still running)."""
         return pid_alive(int(os.environ["CLAUDE_PID"]))
+
+    def hooks_silent(self) -> bool:
+        """The user's settings or their organization's can turn off every hook of a
+        plugin a person installed while its skill and `bin/leaf` still load
+        (`disableAllHooks`, `allowManagedHooksOnly`), as `claude --safe-mode` does.
+        Otherwise the PreToolUse hook (`hooks/hooks.json`) has run before this command,
+        unless a script ran it, which Claude Code can't see."""
+        return not hooks_ran(self.session)
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's hook puts them in your context at your next turn."

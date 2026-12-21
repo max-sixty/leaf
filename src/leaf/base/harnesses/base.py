@@ -144,6 +144,13 @@ class Harness:
             self.session
         )
 
+    def hooks_silent(self) -> bool:
+        """Whether this command shows that the harness runs none of Leaf's hooks in the
+        session: it runs one before each `leaf` command, and none has run. Nothing then
+        carries the page's input to the agent but a `leaf wait` it runs itself, which
+        taking a page says (`hosting.handoff_page`)."""
+        return False
+
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
         hooks hand pending input into the turn between steps and as it would end.

@@ -15,6 +15,7 @@ from interact_support import (
     inlined,
     record_claim,
 )
+from model.test_hook_registration import registered_hook_command
 
 from leaf.base import claims as claims_model
 from leaf.base import files as files_model
@@ -22,45 +23,37 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 
-# The launcher Claude Code's hooks module runs (`hooks/claude-code.ts`).
-LAUNCHER = str(PLUGIN_ROOT / "bin" / "leaf")
+
+def run_hook(event, payload):
+    """Claude Code's registration for `event` (`hooks/hooks.json`), run as Claude Code
+    runs it: through a shell, with the payload on stdin."""
+    return subprocess.run(
+        ["/bin/sh", "-c", registered_hook_command("claude-code", event)],
+        input=json.dumps(payload),
+        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
+        capture_output=True,
+        text=True,
+        timeout=COMPOSITE_TIMEOUT,
+        check=False,
+    )
 
 
 @pytest.mark.parametrize("event", ["PostToolBatch", "UserPromptSubmit"])
 def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
-    """Claude Code's module runs Leaf's launcher, and Leaf answers under uv.
-
-    Exercise the launcher with the module's arguments, stdin and returned context;
-    an unowned session has nothing to hand over.
-    """
-
-    def run(payload, env=None):
-        return subprocess.run(
-            [LAUNCHER, "hook", "--harness", "claude-code", "--if-claimed"],
-            input=payload,
-            env=env or os.environ,
-            capture_output=True,
-            text=True,
-            timeout=COMPOSITE_TIMEOUT,
-            check=False,
-        )
-
+    """Claude Code's registration runs Leaf's launcher, and Leaf answers under uv with
+    the context the turn reads; an unowned session has nothing to hand over."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
-    payload = json.dumps({"hook_event_name": event, "session_id": "s1"})
+    payload = {"hook_event_name": event, "session_id": "s1"}
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
     turn = claim_record["turn"]
     if event == "PostToolBatch":
-        worker = run(
-            json.dumps(
-                {"hook_event_name": event, "session_id": "s1", "agent_id": "worker"}
-            )
-        )
+        worker = run_hook(event, payload | {"agent_id": "worker"})
         assert (worker.returncode, worker.stdout, worker.stderr) == (0, "", "")
         assert acknowledged_through(claimed) == 0
-    answered = run(payload)
+    answered = run_hook(event, payload)
     assert answered.returncode == 0, answered.stderr
     assert answered.stdout, "nothing came back: the CLI never answered under uv"
     output = json.loads(answered.stdout)
@@ -76,16 +69,16 @@ def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
         assert claim_record_3 is not None
         assert claim_record_3["turn_closed"] is None
         # The next tool boundary adds no repeated response-debt reminders.
-        again = run(payload)
+        again = run_hook(event, payload)
         assert (again.returncode, again.stdout, again.stderr) == (0, "", "")
 
     # The library answers an unowned session silently under uv as well.
-    stranger = run(json.dumps({"hook_event_name": event, "session_id": "s2"}))
+    stranger = run_hook(event, payload | {"session_id": "s2"})
     assert (stranger.returncode, stranger.stdout, stranger.stderr) == (0, "", "")
 
 
 def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
-    """Claude Code's module ends a session through `bin/leaf session-end`,
+    """Claude Code's registration ends a session through `bin/leaf session-end`,
     releasing this session's claims and markers while leaving malformed claims,
     missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
@@ -105,15 +98,8 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     record_claim(foreign, id="another-session")
     foreign_claim = service_model.page_claim(foreign)
 
-    done = subprocess.run(
-        [LAUNCHER, "session-end"],
-        input=json.dumps(
-            {"hook_event_name": "SessionEnd", "session_id": "ended-session"}
-        ),
-        capture_output=True,
-        text=True,
-        timeout=COMPOSITE_TIMEOUT,
-        check=False,
+    done = run_hook(
+        "SessionEnd", {"hook_event_name": "SessionEnd", "session_id": "ended-session"}
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
@@ -123,13 +109,8 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     assert not missing_page.exists()
 
     # An empty shutdown succeeds quietly without writing session files.
-    done = subprocess.run(
-        [LAUNCHER, "session-end"],
-        input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "empty"}),
-        capture_output=True,
-        text=True,
-        timeout=COMPOSITE_TIMEOUT,
-        check=False,
+    done = run_hook(
+        "SessionEnd", {"hook_event_name": "SessionEnd", "session_id": "empty"}
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 

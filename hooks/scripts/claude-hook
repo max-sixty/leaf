@@ -1,23 +1,42 @@
 #!/bin/sh
-# Runs `leaf` with the arguments after the first, for the Claude Code command hook the
-# first names, and says once that Leaf's hooks are failing.
+# Runs `leaf` for a Claude Code command hook (`hooks.json`): the event's name, then
+# Leaf's own arguments. `watch` in the event's place runs the background watch.
 #
-#     claude-hook EVENT hook --harness claude-code --if-claimed
+#     claude-hook Stop hook --harness claude-code --if-claimed
+#
+# Claude Code runs these in every session with the plugin installed, and most hold no
+# page, so an `--if-claimed` hook ends here, before uv starts, where the session has no
+# claims directory (`claims.session_claims`, whose path this repeats; a test runs both).
+# Where no `sha256sum` names that directory, Leaf looks for itself.
 #
 # A hook that fails costs Leaf that one event: Claude Code shows its stderr in the
 # conversation and goes on, and the next event's hook tries again. A launcher that
-# can't start fails at every prompt, tool batch and Stop, which filled sessions with
-# its error (#8229). So a failure is shown only where none of the session's hooks was
-# already failing. `$failing` is a directory holding a file for each event whose last
-# hook failed, which that event's next working hook removes, so a traceback in the
-# prompt hook alone shows once too, however well the hooks between prompts run.
+# can't start fails at every prompt, tool batch and Stop, so a failure is shown only
+# where none of the session's hooks was already failing. `$failing` is a directory
+# holding a file for each event whose last hook failed, which that event's next working
+# hook removes, so a traceback in the prompt hook alone shows once too, however well the
+# hooks between prompts run.
 event=$1
 shift
-failing=${TMPDIR:-/tmp}/leaf-failing-$CLAUDE_CODE_SESSION_ID
 
+# The agent can remove the directory the session runs in, as merging a worktree from
+# inside it does, and uv refuses to start in a directory that is gone. Leaf reads the
+# session's directory from the payload (`hooks.py`).
+cd "$CLAUDE_PLUGIN_ROOT" || exit 0
+
+case " $* " in
+    *" --if-claimed "*)
+        digest=$(printf %s "$CLAUDE_CODE_SESSION_ID" | sha256sum 2>/dev/null)
+        claims=${XDG_STATE_HOME:-$HOME/.local/state}/leaf/claims
+        [ -z "$digest" ] || [ -d "$claims/$(printf %.32s "$digest")" ] || exit 0 ;;
+esac
+
+[ "$event" != watch ] || exec python3 hooks/scripts/background-watch.py "$@"
+
+failing=${TMPDIR:-/tmp}/leaf-failing-$CLAUDE_CODE_SESSION_ID
 # The hook's stdout, its output to the turn, goes straight to Claude Code.
 exec 3>&1
-if error=$("$CLAUDE_PLUGIN_ROOT/bin/leaf" "$@" 2>&1 >&3 3>&-); then
+if error=$(bin/leaf "$@" 2>&1 >&3 3>&-); then
     if [ -e "$failing/$event" ]; then
         rm "$failing/$event"
         rmdir "$failing" 2>/dev/null
@@ -27,8 +46,8 @@ fi
 
 # Where no directory can be kept, each failure shows.
 if mkdir "$failing" 2>/dev/null || [ ! -d "$failing" ]; then
-    # A traceback ends with its error, and Claude Code cuts a long one from its end.
-    printf 'Leaf could not run, so comments on its pages may wait. It tries again at the next step: %s\n%s\n' \
+    # A traceback ends with its error.
+    printf 'Leaf could not run, so a comment on its page may wait. It tries again at the next step. %s\n%s\n' \
         "$(printf '%s\n' "$error" | tail -n 1)" "$error" >&2
     code=1
 fi

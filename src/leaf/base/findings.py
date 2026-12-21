@@ -2446,6 +2446,17 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
+    # `server start` or `page claim` in a session whose harness runs none of Leaf's
+    # hooks (`Harness.hooks_silent`):
+    "hooks-silent": lambda at, v: (
+        "none of Leaf's hooks has run in this session, so the user's comments on"
+        f" {v['page']} won't reach you by themselves. Claude Code settings such as"
+        " `disableAllHooks`, or `allowManagedHooksOnly` where an organization manages"
+        " it, turn them off. Run `leaf wait` as a background task before you end your"
+        " turn, and again after each batch it brings: it ends, and wakes you, when the"
+        " user comments. In your reply, tell the user that hooks are off, so a comment"
+        " may need a word from them here"
+    ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (

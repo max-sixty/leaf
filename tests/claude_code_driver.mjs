@@ -14,10 +14,7 @@
 // `env`, Claude Code's environment, all that `$.env` reads and what the module's
 // processes inherit over the driver's own, which each `$.env.set` changes and prints
 // as `{"environ": {<name>: <value or null>}}`; `mode`, the permission mode the
-// engine's state holds, `default` where it isn't given; and `promptId`, the prompt
-// `$.session.info` says the session is on, none where it isn't given; and
-// `clockRate`, how many times as fast as the wall's the clock `$.clock.now` reads
-// runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given;
+// engine's state holds, `default` where it isn't given;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
 // `register` takes, none where it isn't given; and `cwd`, the session's directory,
 // where each `$.process.run` and `$.process.spawn` starts unless it names its own,
@@ -27,10 +24,7 @@
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
-// it does without waiting on anything outside. A line `{"cancel": true}`, read even
-// while an event runs, cancels the events running, as Escape cancels a prompt's
-// hooks: each `next.signal` aborts, and each `$.process.run` still running stops its
-// child and rejects, as Claude Code's does. Each `$.agent.spawn` prints its
+// it does without waiting on anything outside. Each `$.agent.spawn` prints its
 // request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
 // counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
 // registered with a `.catch` handler answers, where it throws, with that handler's
@@ -46,6 +40,11 @@
 // their parent. A line `{"press": <key>}` presses the Button of that key in the
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
+//
+// The driver is the Claude Code of a managed machine or a Team or Enterprise login,
+// where a hook on an event the built-in guard keeps from a person's plugins never runs
+// (`GUARDED`). The module registering one fails here, since it would work for its
+// author and for no such user.
 import { spawn } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -63,12 +62,6 @@ let refused = 0;
 let conversation = [];
 // Claude Code's environment as the module has set it.
 const environ = { ...options.env };
-// What cancels the events running (`{"cancel": true}`).
-let cancelling = new AbortController();
-// The driver's clock, which `$.clock.now` reads and each `$.process.run`'s timeout
-// runs on, `clockRate` times as fast as the wall's.
-const BEGAN = Date.now();
-const CLOCK_RATE = options.clockRate ?? 1;
 // How many agents the module has spawned.
 let agents = 0;
 
@@ -161,10 +154,6 @@ const $ = {
   plugin: { name: "leaf", root: options.pluginRoot ?? ROOT },
   session: {
     id: async () => session,
-    info: async () => ({
-      transcriptPath: "",
-      ...(options.promptId === undefined ? {} : { promptId: options.promptId }),
-    }),
     messages: async ({ last, after }) => {
       const rows = conversation.map((uuid) => ({
         role: "user",
@@ -195,7 +184,7 @@ const $ = {
     },
   },
   clock: {
-    now: async () => BEGAN + (Date.now() - BEGAN) * CLOCK_RATE,
+    now: async () => Date.now(),
   },
   ui: {
     // A line for Claude Code's debug log prints as `{"debug": <text>}`.
@@ -309,17 +298,10 @@ const $ = {
         child.stdout.on("data", (text) => (stdout += text));
         child.stderr.on("data", (text) => (stderr += text));
         child.on("error", reject);
-        cancelling.signal.addEventListener("abort", () => {
+        const timer = setTimeout(() => {
           child.kill("SIGTERM");
-          reject(new Error(`$.process.run(${argv[0]}) aborted`));
-        });
-        const timer = setTimeout(
-          () => {
-            child.kill("SIGTERM");
-            reject(new Error(`$.process.run(${argv[0]}) timed out`));
-          },
-          (init.timeoutMs ?? 30_000) / CLOCK_RATE,
-        );
+          reject(new Error(`$.process.run(${argv[0]}) timed out`));
+        }, init.timeoutMs ?? 30_000);
         child.on("close", () => clearTimeout(timer));
         child.on("close", (code) => {
           resolve({ exitCode: code ?? 1, stdout, stderr });
@@ -366,7 +348,18 @@ const matches = (matcher, e) =>
   Object.entries(matcher).every(([field, value]) =>
     value instanceof RegExp ? value.test(e[field] ?? "") : e[field] === value,
   );
+// The events Claude Code's `cc-plugin-sec-default` sends past the plugins a person
+// installed (https://code.claude.com/docs/en/plugins/mods/admin, "Know which hooks of
+// a user's mod don't run"), `session.append` by the doors it holds.
+const GUARDED =
+  /^(classic\..*|prompt\.(compose|section|context|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.compact|settings\.read)$/;
+const HELD_DOORS = ["attachment", "hook-context", "compaction"];
 await register((event, ...rest) => {
+  const doors = event === "session.append" && rest.length > 1 ? [rest[0].door] : [];
+  if (GUARDED.test(event) || doors.flat().some((door) => HELD_DOORS.includes(door)))
+    throw new Error(
+      `the module hooks ${event}, which never runs where an organization manages Claude Code`,
+    );
   const key = event === "ui.render" ? `${event}:${rest[0].component}` : event;
   const hook = rest.at(-1);
   const matcher = event !== "ui.render" && rest.length > 1 ? rest[0] : undefined;
@@ -388,14 +381,8 @@ await register((event, ...rest) => {
 print({ pid: process.pid });
 
 const lines = readline.createInterface({ input: process.stdin });
-lines.on("line", (line) => {
-  if (!JSON.parse(line).cancel) return;
-  cancelling.abort();
-  cancelling = new AbortController();
-});
 for await (const line of lines) {
-  const { emit, e, flush, press, conversation: rows, cancel } = JSON.parse(line);
-  if (cancel) continue;
+  const { emit, e, flush, press, conversation: rows } = JSON.parse(line);
   if (rows) {
     conversation = rows;
     continue;
@@ -413,8 +400,7 @@ for await (const line of lines) {
   // one that yields nothing and returns the input it reached.
   const streams = STREAMING.has(emit);
   const chain = (hooks.get(emit) ?? []).reduceRight(
-    (next, hook) => (input) =>
-      hook($, input, Object.assign(next, { signal: cancelling.signal })),
+    (next, hook) => (input) => hook($, input, next),
     streams
       ? async function* (input) {
           yield* [];

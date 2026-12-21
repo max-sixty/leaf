@@ -55,7 +55,7 @@
           },
           {
             "type": "command",
-            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
+            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" watch hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",
@@ -74,7 +74,7 @@
           },
           {
             "type": "command",
-            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; [ ! -r \"$watch\" ] || exec python3 \"$watch\" hook --harness claude-code --if-claimed --watch",
+            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" watch hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",

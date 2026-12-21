@@ -413,8 +413,7 @@
           <a href="#package-interface">Package interface</a> says what a package leans
           on Leaf for and walks through a whole widget.
           <a href="/how-it-works/">How it works</a> follows what a user does on a page
-          to the agent and back.
-          <a href="/using/">Using</a> covers working on a page.
+          to the agent and back. <a href="/using/">Using</a> covers working on a page.
         </p>
       </header>
 
@@ -2259,12 +2258,11 @@ flowchart TD
                     replaces an earlier one. <code>record</code> names the attribute
                     that holds the answer: the server checks an action’s value against
                     the <code>verdict</code> attribute’s schema before it appends the
-                    action to the <a href="/data-structures/">event log</a>. The
-                    log keeps the answer across revisions, so the agent leaves it out of the
-                    markup. A
-                    verb that keeps an answer for each part of a widget, or records
-                    something other than one attribute, says so with keys this widget
-                    leaves out (<a href="#keys">Registry keys</a>).</lf-note
+                    action to the <a href="/data-structures/">event log</a>. The log
+                    keeps the answer across revisions, so the agent leaves it out of the
+                    markup. A verb that keeps an answer for each part of a widget, or
+                    records something other than one attribute, says so with keys this
+                    widget leaves out (<a href="#keys">Registry keys</a>).</lf-note
                   >
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
@@ -2624,8 +2622,9 @@ lf-verdict {
                   <tr id="principle-server">
                     <th scope="row">The server runs no widget module</th>
                     <td>
-                      Bad markup <a href="/how-it-works/#step-revise">never goes live</a>, actions validate
-                      against declared schemas, and agents learn widgets from
+                      Bad markup
+                      <a href="/how-it-works/#step-revise">never goes live</a>, actions
+                      validate against declared schemas, and agents learn widgets from
                       <code>registry.json</code> alone.
                     </td>
                   </tr>
@@ -2820,8 +2819,7 @@ $ leaf page check PAGE --render</code></pre>
                 <code>inputs</code> and <code>verbs</code>.
               </dd>
               <dt>
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
                   >Events and threads</a
                 >
               </dt>

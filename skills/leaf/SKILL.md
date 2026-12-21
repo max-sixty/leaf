@@ -18,8 +18,11 @@ $ARGUMENTS
 ## Write a page
 
 ```bash
-leaf page init --package ui <page> && leaf page reference <page>
+leaf page init --package ui <page> && leaf server start <page> && leaf page reference <page>
 ```
+
+Tell the user the `url` it prints before you go on: the page appears there when you first
+save it, and each later save replaces what they are looking at.
 
 `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds a
 theme or widgets, and a page takes as many as it needs, each with its own `--package`.
@@ -28,14 +31,13 @@ prose; with neither, the page's look is all yours. Others add widgets, such as `
 patch, `diagram` for boxes and arrows, `playground` for settings the user tries on a live
 preview, and `monitoring` for readings that change.
 
-What it prints is all you need to write the page: the Layouts, colours and elements it
-can use, each with an example, and the packages that would add more. A package the user
+The reference is all you need to write the page: the Layouts, colours and elements it can
+use, each with an example, and the packages that would add more. A package the user
 installed shows how they want their pages, so it comes before one of Leaf's that does the
-same job. To add one, run the command again naming every package the page should have.
-`user_instructions`, where it prints any, is what the user asks of every page: follow it
-over this file, and load a skill it names.
-`leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
-you name.
+same job. To add one, run `page init` and `page reference` again, naming every package the
+page should have. `leaf page reference <page> lf-options lf-chart` prints the finer points
+of the elements you name. `user_instructions`, where a command prints any, is what the user
+asks of every page: follow it over this file, and load a skill it names.
 
 Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
 characters, which a browser tab shows whole. Your own HTML, CSS and scripts work as on any
@@ -48,17 +50,11 @@ passage and the user's answers, and asks two things for them:
 - Take an answer you need through a widget that records it, such as `lf-options`. Nothing
   else on the page reaches you.
 
-As soon as the page is written, serve it and tell the user its URL, so they can read while
-you look it over. Each later save shows on the page they have open.
-
-```bash
-leaf server start <page>
-```
-
-Then run `leaf page check <page> --render`, which draws the page at a desktop, a phone and
-the widths between, in light and dark. Fix each `error`, look at the screens it saves, and
-weigh its `advice` at the sizes your user has. A save that breaks the page stays off it, so
-once the page holds together, a small fix needs no second check.
+Save the page as soon as it reads well from top to bottom, since the user may be waiting at
+its URL. Then run `leaf page check <page> --render`, which draws it at a desktop, a phone
+and the widths between, in light and dark. Fix each `error`, look at the screens it saves,
+and weigh its `advice` at the sizes your user has. A save that breaks the page stays off
+it, so once the page holds together, a small fix needs no second check.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Input on the page wakes you, so there is nothing to wait for. Where your harness shows

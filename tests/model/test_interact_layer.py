@@ -4482,12 +4482,13 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
 
 
 @pytest.mark.parametrize(
-    "added", sorted(set(layer_model.selectable_packages()) - {"default", "ui"})
+    "added", sorted(set(layer_model.selectable_packages()) - {"default", "ui", "fleet"})
 )
 def test_an_author_reads_a_pages_reference_in_one_command(added, tmp_path):
     """An author reads the reference as one Bash result, which Claude Code cuts to a
     2 KB preview past 30,000 characters, so it stays under that for the `ui` theme with
-    any other bundled package, and with the two a review takes together."""
+    any other bundled package, and with the two a review takes together. A Fleet page is
+    its own script's to make rather than an author's."""
     page = tmp_path / "page"
     packages = ("ui", added, *(("playground",) if added == "diff" else ()))
     selected = [option for name in packages for option in ("--package", name)]

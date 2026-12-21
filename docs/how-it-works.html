@@ -13,7 +13,7 @@
     <title>How Leaf works</title>
     <meta
       name="description"
-      content="How a comment on a Leaf page reaches your coding agent and comes back as a revision, what Leaf runs and stores on your machine, who can open a page, what it costs in tokens, and where it falls short."
+      content="How a comment on a Leaf page reaches your coding agent and comes back as a revision, what Leaf runs and stores on your machine, what it costs in tokens, and where it falls short."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -353,8 +353,8 @@
         <h3 id="here">Try it on this page</h3>
         <p id="here-how">
           This page is a Leaf page too. If you are reading it on leaf.page, comment on
-          any sentence, and a small hosted agent answers in a copy that no other visitor
-          sees. Show activity lists what you and it have done.
+          any sentence, and a small hosted agent answers on your own copy. Show activity
+          lists what you and it have done.
         </p>
         <lf-activity id="here-activity"></lf-activity>
       </section>
@@ -467,43 +467,30 @@
       </section>
 
       <section id="access">
-        <h2>Who can open a page, and what its code can do</h2>
+        <h2>Access and page code</h2>
         <ul id="access-list">
           <li id="access-key">
-            <strong>The link your agent gives you contains a secret key.</strong> The
-            page moves the key into a cookie, so the address left in the tab opens only
-            in that browser. One key covers every Leaf page on the machine, so anyone
-            you forward the agent’s link to can open all of them.
+            <strong>The link your agent gives you carries a key</strong>, and the server
+            asks for it. One key covers every Leaf page on the machine, so anyone who
+            has one link and can reach the machine can read all your pages and act on
+            them as you. To show somebody a page, send an exported file rather than a
+            link.
           </li>
           <li id="access-network">
-            <strong>By default a page opens only on your computer.</strong> In an SSH
-            session it opens at the address you connected to, and you can set a hostname
-            in Leaf’s config file to read pages on your phone. Other devices on that
-            network can then reach the port, and need the key to open a page. The link
-            travels over plain HTTP unless you put an HTTPS proxy in front.
-          </li>
-          <li id="access-sites">
-            <strong>Other websites can’t read a page or post to it</strong>, because the
-            browser withholds the cookie from their requests. Browsers do send it to
-            every port on the same host, so if you visit another server running on your
-            computer, that server receives the key.
+            <strong>By default a page is served at <code>127.0.0.1</code></strong
+            >, your own computer’s address. In an SSH session it is served at the
+            address you connected to. You can set a hostname in Leaf’s config file, for
+            example to read pages on your phone, and the server then listens on every
+            network the machine is on. Leaf serves plain HTTP and opens no public
+            tunnel. Keep it to networks you trust.
           </li>
           <li id="access-code">
             <strong>A page runs whatever JavaScript the agent wrote or loaded.</strong>
-            The script can’t read your files or run commands. It can send the page’s
-            contents to other sites and do anything on the page that you can, such as
-            post a comment in your name. The agent would take that comment as yours, and
-            the agent can run commands. Trust a page as much as any other code the agent
-            writes for you.
+            The script can send the page’s contents elsewhere and act on the page as you
+            can, for example by posting a comment in your name, which the agent takes as
+            yours. Trust a page as much as any other code the agent writes for you.
           </li>
         </ul>
-        <p id="access-source">
-          The source states these rules exactly, under
-          <a
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/validation.md#delivery-policy"
-            >Delivery policy</a
-          >.
-        </p>
       </section>
 
       <section id="tokens">

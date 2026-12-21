@@ -92,7 +92,7 @@ Then ask: “Use Leaf to write up the options for this change.”
 - [Using a page](https://leaf.page/using/): the floating panel, threads, On Me, and
   the keyboard and touch routes.
 - [How it works](https://leaf.page/how-it-works/): how a comment reaches your agent and
-  comes back as a revision, what runs on your machine, who can open a page, and
+  comes back as a revision, what runs on your machine, what it costs in tokens, and
   [supported agents](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, layouts, packages, and widgets
   your agent builds for a task and reuses in later pages.

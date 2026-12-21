@@ -85,9 +85,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
   });
   const keys = () =>
     Object.fromEntries(
-      rows.flatMap((row) =>
-        row.key.startsWith("test:") ? [[row.key, row.keys]] : [],
-      ),
+      rows.flatMap((row) => (row.key.startsWith("test:") ? [[row.key, row.keys]] : [])),
     );
 
   // The menu opens once the keyboard's reading stands, so its seats hold the keys then.

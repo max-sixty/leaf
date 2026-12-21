@@ -37,7 +37,6 @@ import { PanelEvents } from "./panel-events.js";
 
 
 
-
 const DraftRowView =      (
   h             ,
   { key, context, said, about, gone, kind }          ,
@@ -113,10 +112,7 @@ const ThreadRowView =      (
           .children(threadHeadingNodes(h, { ...heading, titled: false })),
         h.span
           .class("lf-row-end")
-          .children(
-            status && voicedNodes(h, status),
-            age && [" ", PanelAge(h, age)],
-          ),
+          .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),
       ),
     {
       key,
@@ -192,7 +188,13 @@ export const threadsListView =      (
       ]
     : [];
   const draftRow = (draft          ) =>
-    h.lazy(DraftRowView, draft, onEvent, combobox, combobox && draft.key === selectedKey);
+    h.lazy(
+      DraftRowView,
+      draft,
+      onEvent,
+      combobox,
+      combobox && draft.key === selectedKey,
+    );
   const threadRow = (row           , asOption = combobox) =>
     h.lazy(ThreadRowView, row, onEvent, asOption, asOption && row.key === selectedKey);
   const emptyEl =

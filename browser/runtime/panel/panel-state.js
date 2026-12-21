@@ -689,7 +689,8 @@ export function createPanelState(
     ) ?? null;
   // Whether `node`, or the user, stands in the panel's box or on its Leaf icon, which may
   // stand in a page's `<lf-leaf-icon>`.
-  const parts = () => [box.nodes?.host, drawnPanelLeaf()].filter((part) => part != null);
+  const parts = () =>
+    [box.nodes?.host, drawnPanelLeaf()].filter((part) => part != null);
   const underPanel = (node             ) =>
     node !== null && parts().some((part) => renderedUnder(node, part));
   const inPanel = (get           = now) =>

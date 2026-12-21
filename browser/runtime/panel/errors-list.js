@@ -23,7 +23,6 @@ import { PanelEvents } from "./panel-events.js";
 
 
 
-
 // What a copied error says, for whoever the user hands it to, a person or an agent:
 // the error, when, on which revision and from which stack it was raised, then the
 // page's details. The page's link stays out, since it grants access to every page on

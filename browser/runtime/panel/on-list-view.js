@@ -38,11 +38,11 @@
    - The latest outcome is visible until history opens. The plan can be inspected
      across owners without taking the place of the list. */
 import { standsAt } from "../readings/user-place.js";
-import {  seenRect, whenChanges } from "../dom/geometry.js";
+import { seenRect, whenChanges } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { readAtom } from "../base/state-atom.js";
 import { paintProxyRing } from "../readings/target-paint.js";
-import {  focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
 
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -57,11 +57,7 @@ import {            Component, Effect,            Mount } from "/vendor/effect-u
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import {
-  capitalizeInline,
-  drawInline,
-  inlineText,
-} from "../lib/inline.js";
+import { capitalizeInline, drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -133,7 +129,10 @@ const planStepView =      (
             { key: `plan:${step.title}` },
             (press) =>
               press
-                .on("click", onEvent(PanelEvents.TurnedTab({ tab: "user", fromStrip: true })))
+                .on(
+                  "click",
+                  onEvent(PanelEvents.TurnedTab({ tab: "user", fromStrip: true })),
+                )
                 .children("On Me"),
           )
         : step.runningAge
@@ -281,7 +280,10 @@ const choiceView =      (
       press
         .attr("data-lf-told", told ? "" : undefined)
         .attr("aria-pressed", choice.chosen ? "true" : "false")
-        .on("click", onEvent(PanelEvents.PressedChoice({ key: question, choiceKey: key })))
+        .on(
+          "click",
+          onEvent(PanelEvents.PressedChoice({ key: question, choiceKey: key })),
+        )
         .children(
           told
             ? [
@@ -337,7 +339,6 @@ const answersNodes =      (h             , item            , onEvent           )
   ].filter((node) => node !== null && node !== false && node !== "");
 };
 
-
 // Each open card holds the height it first stood at, its asked messages drawn, so
 // answering an option keeps everything below it still without feeding heights back into
 // panel props. Queued cards are measured together before any write so seating N cards
@@ -382,32 +383,36 @@ let walkedCard                 = null;
 const hidesStop = (node         ) =>
   node === focused(readAtom) && !seenRect(node, new Map());
 standsAt("*", (node) => (walkedCard && hidesStop(node) ? walkedCard : null));
-export const WalkedCard = Mount.make("FloatingPanel.walkedCard", {}, (part             ) =>
-  Effect.suspend(() => {
-    const card = part.closest(".lf-fp-on-item");
-    walkedCard = card;
-    if (card)
-      scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
-    let unwatch                      = null;
-    const follow = (node                ) => {
-      const ring = () => paintProxyRing("on-list", node && hidesStop(node) ? card : null);
-      unwatch?.();
-      unwatch = node && whenChanges((clips) => !seenRect(node, clips), ring, [node]);
-      ring();
-    };
-    follow(focused(readAtom));
-    const stop = onCurrentLocation((node) => follow(node));
-    return Effect.never.pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          stop();
-          unwatch?.();
-          if (walkedCard === card) walkedCard = null;
-          paintProxyRing("on-list", null);
-        }),
-      ),
-    );
-  }),
+export const WalkedCard = Mount.make(
+  "FloatingPanel.walkedCard",
+  {},
+  (part             ) =>
+    Effect.suspend(() => {
+      const card = part.closest(".lf-fp-on-item");
+      walkedCard = card;
+      if (card)
+        scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
+      let unwatch                      = null;
+      const follow = (node                ) => {
+        const ring = () =>
+          paintProxyRing("on-list", node && hidesStop(node) ? card : null);
+        unwatch?.();
+        unwatch = node && whenChanges((clips) => !seenRect(node, clips), ring, [node]);
+        ring();
+      };
+      follow(focused(readAtom));
+      const stop = onCurrentLocation((node) => follow(node));
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            stop();
+            unwatch?.();
+            if (walkedCard === card) walkedCard = null;
+            paintProxyRing("on-list", null);
+          }),
+        ),
+      );
+    }),
 );
 
 // The message parts the list draws, as it draws them: what they act by, and each
@@ -478,13 +483,16 @@ const onListItemView =      (
     item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
   const asked = () =>
     message && askedMessage(h, message.threadKey, message.messageKey, drawn);
-  const place = h.section.key(key).class("lf-fp-on-item").attrs({
-    [KEY_SCOPE]: askedHere(item),
-    "data-lf-list": item.list,
-    "data-lf-key": key,
-    "data-lf-question-id": item.questionId ?? undefined,
-    "data-lf-walked": item.walked ? "" : undefined,
-  });
+  const place = h.section
+    .key(key)
+    .class("lf-fp-on-item")
+    .attrs({
+      [KEY_SCOPE]: askedHere(item),
+      "data-lf-list": item.list,
+      "data-lf-key": key,
+      "data-lf-question-id": item.questionId ?? undefined,
+      "data-lf-walked": item.walked ? "" : undefined,
+    });
   if (item.card) {
     // Its head holds what leads the card, its title or, with none over a message, the
     // message itself, beside the item's place and presses.
@@ -543,8 +551,7 @@ const onListItemView =      (
   }
   const { end, previewAt } = item;
   const carded =
-    item.opened &&
-    Boolean(message || item.prompt || answers.length || discuss || show);
+    item.opened && Boolean(message || item.prompt || answers.length || discuss || show);
   // The line's tooltip says its name whole, and when its status began or ended, which the
   // line gives only as an age.
   const lineWords = previewAt &&
@@ -552,15 +559,20 @@ const onListItemView =      (
       name: h.span.children(threadHeadingNodes(h, item.name)),
       detail: [h.span.children(voicedNodes(h, [...end.words, ` ${previewAt}`]))],
     };
-  const says = h.span.class("lf-fp-on-says lf-row-main").children(
-    h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
-    end &&
-      h.span
-        .class("lf-fp-value")
-        .children(voicedNodes(h, end.words), end.age && [" ", PanelAge(h, end.age)]),
-  );
+  const says = h.span
+    .class("lf-fp-on-says lf-row-main")
+    .children(
+      h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
+      end &&
+        h.span
+          .class("lf-fp-value")
+          .children(voicedNodes(h, end.words), end.age && [" ", PanelAge(h, end.age)]),
+    );
   const section = place
-    .attrs({ "data-lf-state": item.state, "data-lf-open": item.opened ? "" : undefined })
+    .attrs({
+      "data-lf-state": item.state,
+      "data-lf-open": item.opened ? "" : undefined,
+    })
     .children(
       tooltip(
         h,

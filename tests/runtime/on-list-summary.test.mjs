@@ -16,7 +16,11 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
   panel.dispatch({ _tag: "Open", route: { view: "on-list" } });
   panel.dispatch({ _tag: "SelectOnListTab", tab });
   const onLists = createOnLists(panel, {
-    onMe: { groupingWith: () => "type", arrivesAtWith: () => null, placeWith: () => "" },
+    onMe: {
+      groupingWith: () => "type",
+      arrivesAtWith: () => null,
+      placeWith: () => "",
+    },
     hasPrimaryReader: () => false,
   });
   return { panel, onLists };
@@ -139,7 +143,8 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   applicationState.adopt(state);
   const { panel, onLists } = await listsOver("agent");
   panel.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
-  const fold = () => onLists.acts.ToggledGroup({ _tag: "ToggledGroup", key: "done:agent" });
+  const fold = () =>
+    onLists.acts.ToggledGroup({ _tag: "ToggledGroup", key: "done:agent" });
   try {
     // Open a Running item, then fold Done: the Running item stays open.
     panel.dispatch({ _tag: "SetOpenItem", key: "run-1" });

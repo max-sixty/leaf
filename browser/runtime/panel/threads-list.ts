@@ -37,7 +37,6 @@ type DraftRow = Pick<
 >;
 type ThreadRow = ThreadsListProps["open"][number];
 
-
 const DraftRowView = <Msg>(
   h: Html.H<Msg>,
   { key, context, said, about, gone, kind }: DraftRow,
@@ -113,10 +112,7 @@ const ThreadRowView = <Msg>(
           .children(threadHeadingNodes(h, { ...heading, titled: false })),
         h.span
           .class("lf-row-end")
-          .children(
-            status && voicedNodes(h, status),
-            age && [" ", PanelAge(h, age)],
-          ),
+          .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),
       ),
     {
       key,
@@ -192,7 +188,13 @@ export const threadsListView = <Msg>(
       ]
     : [];
   const draftRow = (draft: DraftRow) =>
-    h.lazy(DraftRowView, draft, onEvent, combobox, combobox && draft.key === selectedKey);
+    h.lazy(
+      DraftRowView,
+      draft,
+      onEvent,
+      combobox,
+      combobox && draft.key === selectedKey,
+    );
   const threadRow = (row: ThreadRow, asOption = combobox) =>
     h.lazy(ThreadRowView, row, onEvent, asOption, asOption && row.key === selectedKey);
   const emptyEl =

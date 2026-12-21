@@ -285,12 +285,12 @@ import {
   tabLabel,
   threadByKey,
   threadOf,
-  } from "./panel-routes.js";
+} from "./panel-routes.js";
 import { createPanelNav } from "./panel-nav.js";
 import { createPanelState, type PanelNodes } from "./panel-state.js";
 import { standBox } from "./box-motion.js";
 import { clearedAtom, followGestures } from "./leaf-gestures.js";
-import { createMenu, } from "./menu.js";
+import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { type Acts, hear, PanelAct, PanelActs, PanelEvents } from "./panel-events.js";
@@ -320,7 +320,7 @@ import { wordsText } from "../base/voice.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
-import { retainUserIntent, } from "../dom/user-intent.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { noticeWords } from "../transport/notifications.js";
@@ -588,7 +588,10 @@ function panelCore({
           : null,
       exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
       leaf: leaf.face(get),
-      badges: { ...get(leaf.marks), cleared: get(clearedAtom) && !get(onUserCountAtom) },
+      badges: {
+        ...get(leaf.marks),
+        cleared: get(clearedAtom) && !get(onUserCountAtom),
+      },
       peek: peekProps(folded, get),
       keys: get(keys.scopes),
       callbacks: panelCallbacks,
@@ -617,7 +620,9 @@ function panelCore({
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
   const openCount = (get: AtomRead = readAtom) =>
-    panel.listed("threads", get) ? threadCounts(get(threadStateAtom).collection.threads).open : null;
+    panel.listed("threads", get)
+      ? threadCounts(get(threadStateAtom).collection.threads).open
+      : null;
   function stageBody(route: PanelRoute, get: AtomRead) {
     switch (route.view) {
       case "errors":
@@ -690,11 +695,7 @@ function panelCore({
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside ON_VIEW has no foot.
-  function controlsProps(
-    top: PanelRoute,
-    search: SearchMode,
-    get: AtomRead,
-  ) {
+  function controlsProps(top: PanelRoute, search: SearchMode, get: AtomRead) {
     const state = get(panel.atom);
     const current =
       top.view === "on-list"
@@ -906,7 +907,9 @@ function panelCore({
       // (box-motion.js, `judgePress`).
       before: (fresh: boolean) => {
         drawingProps = fresh;
-        keeping = panel.box.nodes ? holdFocus(panel.box.nodes.host, { key: "data-lf-key" }) : null;
+        keeping = panel.box.nodes
+          ? holdFocus(panel.box.nodes.host, { key: "data-lf-key" })
+          : null;
       },
       after: () => {
         const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
@@ -974,7 +977,10 @@ function panelCore({
       )
         return panel.back(list);
       if (threadOf(top, readAtom(threadStateAtom))) panel.close();
-      const opened = route && !panel.showing(route.view) ? panel.open(route, { focus: false }) : null;
+      const opened =
+        route && !panel.showing(route.view)
+          ? panel.open(route, { focus: false })
+          : null;
       // With no list to return to, nothing the panel draws is waited on.
       if (!list) return Promise.resolve();
       // The view returns the user to the list as they left it (panel-view.js,
@@ -1013,9 +1019,7 @@ function panelCore({
     // passage both ways (annotations/comment-marks.js, `row`). Each asks the rows' own markup, so
     // a pointer move costs the same however many threads Threads lists.
     hoveredThread: (under: Element | null) => {
-      const row = panel.showing("threads")
-        ? closestAcross(under, THREAD_ROW)
-        : null;
+      const row = panel.showing("threads") ? closestAcross(under, THREAD_ROW) : null;
       return row instanceof HTMLElement
         ? (threadByKey(row.dataset.lfKey, readAtom(threadStateAtom))?.id ?? null)
         : null;
@@ -1023,9 +1027,9 @@ function panelCore({
     threadRow: (id: string) => {
       const key = threadByKey(id, readAtom(threadStateAtom))?.key;
       return key && panel.showing("threads")
-        ? (panel.shownView()?.querySelector(
-            `${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`,
-          ) ?? null)
+        ? (panel
+            .shownView()
+            ?.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`) ?? null)
         : null;
     },
   };

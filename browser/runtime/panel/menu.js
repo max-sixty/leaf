@@ -75,7 +75,9 @@ export function createMenu(panel       ) {
       press: PanelEvents.PressedControl({ key, binding: null }),
     };
   }
-  const controlsAtom = Atom.make((get) => readPageControls(get, { includeGroup: true }));
+  const controlsAtom = Atom.make((get) =>
+    readPageControls(get, { includeGroup: true }),
+  );
   const inGroup = (group        , get          ) =>
     get(controlsAtom).filter((entry) => entry.group === group && listed(entry, get));
   const groupRows = (get          )             =>
@@ -263,7 +265,8 @@ export function createMenu(panel       ) {
       ),
     // A version's row and its digit show it pinned; `l` opens the live latest revision
     // from an older one, as Open latest does; Compare and `v` compare with it.
-    PressedVersion: (version) => panel.putAwayThen(() => versionPicker.activate(version)),
+    PressedVersion: (version) =>
+      panel.putAwayThen(() => versionPicker.activate(version)),
     PressedLatest: () => panel.putAwayThen(() => versionPicker.latest()),
     PressedCompare: ({ version }) =>
       panel.putAwayThen(() => versionPicker.compare(version)),

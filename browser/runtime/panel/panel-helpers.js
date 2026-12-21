@@ -14,14 +14,7 @@
    - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
      disclosure heading (`.lf-fp-settled`), followed by its rows. */
 
-import {
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Renderer,
-  Schema,
-  } from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Option, Renderer, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import {
   KeySequence,

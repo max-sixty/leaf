@@ -44,7 +44,10 @@ const row = (id, { press = null, ...facts } = {}) => ({
 test("each error says what failed and when, with its presses named by it", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ErrorsList, {
-      rows: [row(3, { press: { action: "retry" }, stands: true }), row(2, { live: false })],
+      rows: [
+        row(3, { press: { action: "retry" }, stands: true }),
+        row(2, { live: false }),
+      ],
       details: "Page version",
     });
     for (const id of [3, 2]) {

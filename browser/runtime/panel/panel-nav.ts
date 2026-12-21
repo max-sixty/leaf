@@ -26,7 +26,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import type { ChromeRest } from "../state/storage.js";
 import { contentTop, type standBox } from "./box-motion.js";
 import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
-import {   
+import {
   type Opening,
   panelRouteKey,
   type PanelRoute,
@@ -34,7 +34,11 @@ import {
   type PanelViews,
   type RouteFor,
   tabLabel,
-  threadTitle, type OnListTab, type PanelDoor, type PanelTabId } from "./panel-routes.js";
+  threadTitle,
+  type OnListTab,
+  type PanelDoor,
+  type PanelTabId,
+} from "./panel-routes.js";
 import type { PanelEntering, PanelState } from "./panel-state.js";
 import { PanelAct } from "./panel-events.js";
 

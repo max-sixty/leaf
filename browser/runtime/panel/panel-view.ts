@@ -39,7 +39,7 @@ import {
   Resolution,
   nextUnreadView,
   headNewsView,
-  } from "../records/thread/thread-head.js";
+} from "../records/thread/thread-head.js";
 import {
   Command,
   Component,
@@ -99,11 +99,7 @@ import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
-import {
-  landOn,
-  walkKeys,
-  walkTarget,
-} from "../records/walk-position.js";
+import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
@@ -124,7 +120,7 @@ import {
   CommentSeat,
 } from "../annotations/composing/anchored-comment-box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField, } from "../records/comment-field.js";
+import { CommentField } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 import type { PartCommands } from "../records/thread/message-part.js";
@@ -134,7 +130,7 @@ import {
   PanelRowAnyRef,
   statusNodes,
   StatusWord,
-  } from "./panel-helpers.js";
+} from "./panel-helpers.js";
 import { onListView, onListWalkStops } from "./on-list-view.js";
 import {
   threadsListView,
@@ -152,7 +148,6 @@ import {
 const SearchRef = Html.ref("FloatingPanel.search", "input");
 const ViewRef = Html.ref("FloatingPanel.view", "div");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
-
 
 type PanelStageProps = NonNullable<FloatingPanelProps["stage"]>;
 // What the Leaf icon's tooltip says.
@@ -178,13 +173,10 @@ const MountViewSchema = strictRef<(view: HTMLElement) => () => void>(
   (value): value is (view: HTMLElement) => () => void => typeof value === "function",
 );
 
-
 type FieldFace = FloatingPanelProps["field"];
 type PanelHeadProps = NonNullable<FloatingPanelProps["head"]>;
 type OpenThread = FloatingPanelProps["thread"];
-type FloatingPanelProps = ReturnType<
-  import("./panel.js").PanelDrawing["read"]
->;
+type FloatingPanelProps = ReturnType<import("./panel.js").PanelDrawing["read"]>;
 
 export const SEARCH_PROMPTS = Object.freeze({
   menu: "Find a row, thread or version…",
@@ -198,7 +190,6 @@ export class FloatingPanel extends Feature.Service<FloatingPanel>()(
   "leaf/FloatingPanel",
   { props: Schema.Struct({}) },
 ) {}
-
 
 // Where the user is in the panel, as `update` reads it for the panel's keys and Threads'
 // notice: the walk key of the row they are on, the tab they are on, whether they are on
@@ -971,9 +962,7 @@ const headView = (
         h.h2
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
-          .children(
-            thread ? viewHeadingNodes(h, thread.heading) : [head.title],
-          ),
+          .children(thread ? viewHeadingNodes(h, thread.heading) : [head.title]),
         thread
           ? h.span
               .key("facts")
@@ -1077,8 +1066,7 @@ const stageView = (
         mountView: callbacks?.mountView ?? null,
       }),
     );
-  if (body.kind === "errors")
-    return base.children(errorsListView(h, body.props, emit));
+  if (body.kind === "errors") return base.children(errorsListView(h, body.props, emit));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, emit));
   if (body.kind === "menu")
@@ -1317,10 +1305,7 @@ const LeafSays = Html.component({
     contents(
       h,
       tooltipFace(h, {
-        detail: [
-          counts,
-          status && h.span.children(statusNodes(h, status)),
-        ],
+        detail: [counts, status && h.span.children(statusNodes(h, status))],
       }),
     ),
 });
@@ -1495,7 +1480,12 @@ const entered = (
 const resolutionPress = (thread: OpenThread, reopen: boolean) =>
   !thread
     ? null
-    : ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface: PANEL }).pipe(
+    : ResolutionPress.make({
+        key: thread.key,
+        id: thread.id,
+        reopen,
+        surface: PANEL,
+      }).pipe(
         Command.map((attempt) =>
           attempt === null
             ? Component.noop
@@ -2131,7 +2121,10 @@ export const FloatingPanelView = (
                   h.div
                     .key("opened")
                     .class("lf-fp-opened")
-                    .attr("data-lf-resolved", props.thread?.controls?.resolved ? "" : undefined)
+                    .attr(
+                      "data-lf-resolved",
+                      props.thread?.controls?.resolved ? "" : undefined,
+                    )
                     .children(
                       ((headEl, controlsEl) =>
                         invert
@@ -2142,7 +2135,15 @@ export const FloatingPanelView = (
                           .class("lf-fp-head")
                           .attrs(standsForThread(props.thread) ?? {})
                           .children(
-                            head ? headView(h, head, props.thread, expanded, controls === null) : [],
+                            head
+                              ? headView(
+                                  h,
+                                  head,
+                                  props.thread,
+                                  expanded,
+                                  controls === null,
+                                )
+                              : [],
                             props.joinedNotice
                               ? h.span
                                   .key("joined")
@@ -2322,7 +2323,4 @@ export const FloatingPanelView = (
     },
   });
 
-export type {
-  FloatingPanelProps,
-  PanelStageProps,
-};
+export type { FloatingPanelProps, PanelStageProps };

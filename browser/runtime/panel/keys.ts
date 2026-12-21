@@ -128,7 +128,12 @@ export function createPanelKeys(
     door === "user" || door === "agent"
       ? panel.showing("on-list", get) && get(panel.atom).onListTab === door
       : panel.showing(door, get);
-  function door(get: AtomRead, opens: PanelDoor, command: string, binding: string): Key {
+  function door(
+    get: AtomRead,
+    opens: PanelDoor,
+    command: string,
+    binding: string,
+  ): Key {
     const shows = doorShows(opens, get);
     const name =
       opens === "user" || opens === "agent"
@@ -158,7 +163,12 @@ export function createPanelKeys(
   function versionKeys(get: AtomRead): Key[] {
     if (doorShows("versions", get)) return [];
     const offered = offeredVersion(get);
-    const key = (command: string, title: string, binding: string, live: boolean): Key => [
+    const key = (
+      command: string,
+      title: string,
+      binding: string,
+      live: boolean,
+    ): Key => [
       {
         command,
         title,
@@ -169,7 +179,12 @@ export function createPanelKeys(
       },
     ];
     return [
-      key(LATEST_VERSION_COMMAND, "latest version", "l", latestOffered(get(versionsAtom))),
+      key(
+        LATEST_VERSION_COMMAND,
+        "latest version",
+        "l",
+        latestOffered(get(versionsAtom)),
+      ),
       key(
         VERSIONS_COMPARE_COMMAND,
         "compare",
@@ -229,15 +244,22 @@ export function createPanelKeys(
   const scopes = Atom.make((get): readonly KeyScope[] => {
     if (offlineInteractive) return [];
     const step = escape(get);
-        return [
-      { scope: "page", stands: "page", title: null, rows: page(get).map(([row]) => row) },
+    return [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: page(get).map(([row]) => row),
+      },
       ...(step
         ? [{ scope: "panel", stands: "open", title: null, rows: [step[0]] } as const]
         : []),
     ];
   }).pipe(Atom.withEquality(Equal.equals));
   const press = (command: string) =>
-    [escape(readAtom), ...page(readAtom)].find((key) => key?.[0].command === command)?.[1]?.();
+    [escape(readAtom), ...page(readAtom)].find(
+      (key) => key?.[0].command === command,
+    )?.[1]?.();
 
   // Travel to a place on the page (features/anchor-travel.js, `arrive`) shows it, so the view
   // open above the row gives way where it would stand over any of that place once
@@ -275,8 +297,7 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const onMeHolds = (node: Element | null) =>
-    doorShows("user") && onMe.lists(node);
+  const onMeHolds = (node: Element | null) => doorShows("user") && onMe.lists(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,

@@ -16,10 +16,7 @@ import { panelStatus } from "./page-status.js";
 import type { Panel } from "./panel-nav.js";
 import { LEAF_PRESSES } from "./panel-routes.js";
 
-export function createLeaf(
-  panel: Panel,
-  field: ReturnType<typeof createField>,
-) {
+export function createLeaf(panel: Panel, field: ReturnType<typeof createField>) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the Leaf icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the

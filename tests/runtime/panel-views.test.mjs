@@ -17,7 +17,13 @@ import { HoldCardSeat, onListView, WalkedCard } from "/runtime/panel/on-list-vie
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { findCommands, menuControl, menuOf, menuRule, onListItem } from "./panel-fixtures.mjs";
+import {
+  findCommands,
+  menuControl,
+  menuOf,
+  menuRule,
+  onListItem,
+} from "./panel-fixtures.mjs";
 
 const identity = (event) => event;
 const wrapView = (name, props, events, render) =>
@@ -41,12 +47,7 @@ const ThreadsList = wrapView(
   PanelEvents,
   threadsListView,
 );
-const OnListView = wrapView(
-  "OnListViewTestHost",
-  anyProps,
-  PanelEvents,
-  onListView,
-);
+const OnListView = wrapView("OnListViewTestHost", anyProps, PanelEvents, onListView);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
@@ -131,15 +132,11 @@ test("MenuView renders seated controls, copy row, and groups", () =>
   ));
 
 test("MenuView says where its search matches nothing", () =>
-  scene(
-    MenuView,
-    menuOf([menuRule, findCommands("zzz")], { empty: true }),
-    (s) => {
-      s.expect(Locator.text("No row, thread or version matches.")).toExist();
-      s.click(HtmlLocator.role("button", { name: "Search commands for “zzz”" }));
-      s.emitted({ _tag: "PressedFindCommands", query: "zzz" });
-    },
-  ));
+  scene(MenuView, menuOf([menuRule, findCommands("zzz")], { empty: true }), (s) => {
+    s.expect(Locator.text("No row, thread or version matches.")).toExist();
+    s.click(HtmlLocator.role("button", { name: "Search commands for “zzz”" }));
+    s.emitted({ _tag: "PressedFindCommands", query: "zzz" });
+  }));
 
 test("The menu's head keeps the lines its first real status took while it stands, and a head drawn anew measures again", async (t) => {
   const box = document.createElement("div");
@@ -365,25 +362,48 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
 // ---------- OnListView ----------
 
 test("OnListView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
-  const choiceCard = onListItem("ob-1", { list: "user", card: true, questionId: "ob-1", walked: true, where: "Design", name: "Pick a caching strategy", prompt: "Which layer should own invalidation?", carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }], canShow: true, commentTarget: "cache-q", choices: [
-        {
-          key: "answer:1",
-          label: "edge",
-          chosen: false,
-          commits: false,
-          recommended: true,
-          description: "Fastest reads",
-        },
-        {
-          key: "commit:2",
-          label: "done",
-          chosen: false,
-          commits: true,
-          recommended: false,
-          description: "Record picks",
-        },
-      ], discussThread: "t-1" });
-  const answeredCard = onListItem("ob-2", { list: "done", card: true, questionId: "ob-2", name: "API shape", message: { threadKey: "t-2", messageKey: "m-1" }, answered: true, said: [{ text: "Picked REST", voice: "leaf" }], canUndo: true, waitingThread: "t-wait" });
+  const choiceCard = onListItem("ob-1", {
+    list: "user",
+    card: true,
+    questionId: "ob-1",
+    walked: true,
+    where: "Design",
+    name: "Pick a caching strategy",
+    prompt: "Which layer should own invalidation?",
+    carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
+    canShow: true,
+    commentTarget: "cache-q",
+    choices: [
+      {
+        key: "answer:1",
+        label: "edge",
+        chosen: false,
+        commits: false,
+        recommended: true,
+        description: "Fastest reads",
+      },
+      {
+        key: "commit:2",
+        label: "done",
+        chosen: false,
+        commits: true,
+        recommended: false,
+        description: "Record picks",
+      },
+    ],
+    discussThread: "t-1",
+  });
+  const answeredCard = onListItem("ob-2", {
+    list: "done",
+    card: true,
+    questionId: "ob-2",
+    name: "API shape",
+    message: { threadKey: "t-2", messageKey: "m-1" },
+    answered: true,
+    said: [{ text: "Picked REST", voice: "leaf" }],
+    canUndo: true,
+    waitingThread: "t-wait",
+  });
   scene(
     OnListView,
     {
@@ -446,7 +466,18 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
 
   // On a message question card, Reply stands as a symbol button beside Show in the
   // card header, leaving no empty `.lf-fp-answers` footer below the message.
-  const messageCard = { ...answeredCard, key: "ob-3", list: "user", questionId: "ob-3", canShow: true, answered: false, replyTo: "t-msg", said: null, canUndo: false, waitingThread: null };
+  const messageCard = {
+    ...answeredCard,
+    key: "ob-3",
+    list: "user",
+    questionId: "ob-3",
+    canShow: true,
+    answered: false,
+    replyTo: "t-msg",
+    said: null,
+    canUndo: false,
+    waitingThread: null,
+  };
   scene(
     OnListView,
     {
@@ -532,10 +563,22 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           folds: false,
           open: true,
           items: [
-            onListItem("task-1", { list: "agent", opened: true, questionId: "task-1", where: "Intro", kind: "Task", name: "Check benchmarks", prompt: "Compare base and head", canShow: true, end: {
+            onListItem("task-1", {
+              list: "agent",
+              opened: true,
+              questionId: "task-1",
+              where: "Intro",
+              kind: "Task",
+              name: "Check benchmarks",
+              prompt: "Compare base and head",
+              canShow: true,
+              end: {
                 words: [{ text: "Working", voice: "leaf" }],
                 age: { datetime: "2026-11-30T17:01:00.000Z", text: "1m" },
-              }, runningLine: { text: "Measuring threads 256", voice: "agent" }, previewAt: "Mon, Nov 30, 9:01 AM PT" }),
+              },
+              runningLine: { text: "Measuring threads 256", voice: "agent" },
+              previewAt: "Mon, Nov 30, 9:01 AM PT",
+            }),
           ],
         },
       ],
@@ -634,7 +677,14 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
-  const makeCard = (choices) => (onListItem("ob-1", { list: "user", card: true, questionId: "ob-1", name: "Pick options", choices }));
+  const makeCard = (choices) =>
+    onListItem("ob-1", {
+      list: "user",
+      card: true,
+      questionId: "ob-1",
+      name: "Pick options",
+      choices,
+    });
 
   props.set({
     kind: "list",

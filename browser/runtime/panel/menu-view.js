@@ -127,7 +127,6 @@ export const MenuStatus = Html.component({
   },
 });
 
-
 const itemView =      (
   h             ,
   item          ,

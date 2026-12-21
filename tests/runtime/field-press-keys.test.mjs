@@ -84,7 +84,9 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
     builds += 1;
     return get(field.reading).end?.word ?? null;
   });
-  const stop = documentRuntime.registry.subscribe(reading, () => {}, { immediate: true });
+  const stop = documentRuntime.registry.subscribe(reading, () => {}, {
+    immediate: true,
+  });
   try {
     assert.equal(builds, 1);
     document.body.dispatchEvent(

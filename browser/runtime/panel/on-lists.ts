@@ -14,7 +14,7 @@ import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
-import {  inlineText, type Inline } from "../lib/inline.js";
+import { inlineText, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -41,15 +41,12 @@ import {
   itemEnding,
   itemNoun,
   itemOutcome,
-  } from "../state/on-lists.js";
+} from "../state/on-lists.js";
 import type { Question, Task } from "../state/semantic-application.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
 import type { AgeProps, VoiceWord } from "./panel-helpers.js";
-import {
-  type PanelRoute,
-  threadByKey,
-} from "./panel-routes.js";
+import { type PanelRoute, threadByKey } from "./panel-routes.js";
 import { onListTitleWith } from "./on-list-title.js";
 import {
   workStatus,
@@ -141,11 +138,7 @@ function planProgress(goals: readonly ServedPlanStep[]) {
   return { done, total };
 }
 
-function planStepProps(
-  step: ServedPlanStep,
-  path: string,
-  get: AtomRead,
-): PlanStep {
+function planStepProps(step: ServedPlanStep, path: string, get: AtomRead): PlanStep {
   const face = planFace(step);
   return {
     key: path,
@@ -172,10 +165,7 @@ function planStepProps(
 
 // Each goal of the plan: a heading over its steps, with how many are done, or a
 // task or question at the top, drawn as a step is, its own steps under it.
-const planCards = (
-  goals: readonly ServedPlanStep[],
-  get: AtomRead,
-) =>
+const planCards = (goals: readonly ServedPlanStep[], get: AtomRead) =>
   goals.map((goal, i) => ({
     key: `goal:${i}`,
     item: Boolean(goal.item),
@@ -257,9 +247,6 @@ export function createOnLists(
   const tab = (get: AtomRead) => get(panel.atom).onListTab;
   const unfolded = (get: AtomRead) => get(panel.atom).unfolded;
 
-
-
-
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
   // <agent>'s strongest workflow first, and Done newest first.
   const panelLists = (get: AtomRead) => {
@@ -276,12 +263,6 @@ export function createOnLists(
       done: reading.done.filter((item) => item.owner === tab(get)),
     };
   };
-
-
-
-
-
-
 
   // A card opening or folding changes the view's height only by what the list makes
   // it: opened, by what the card lacks below the view's foot, and folded, by the room
@@ -322,7 +303,6 @@ export function createOnLists(
     // that brings the card into sight.
     view.style.height = layoutPx(height);
   }
-
 
   // One item's props for `onListView` (`panel/on-list-view.ts`): On Me's card standing open
   // (`card`), else a line opened into its card while it is the open item. `says` names
@@ -532,7 +512,10 @@ export function createOnLists(
   type Group = {
     key: string;
     title: Inline;
-    items: readonly (ReturnType<typeof itemOf> | ReturnType<typeof planCards>[number])[];
+    items: readonly (
+      | ReturnType<typeof itemOf>
+      | ReturnType<typeof planCards>[number]
+    )[];
     count: number | string;
     folds: boolean;
     open: boolean;
@@ -560,7 +543,9 @@ export function createOnLists(
     );
     const carrying = new Map(prev?.carrying);
     for (const { id: key, also } of lists.user) {
-      const elsewhere = [...carrying].flatMap(([other, ids]) => (other === key ? [] : ids));
+      const elsewhere = [...carrying].flatMap(([other, ids]) =>
+        other === key ? [] : ids,
+      );
       const joined = also.filter((id) => !elsewhere.includes(id));
       carrying.set(key, [...new Set([...(carrying.get(key) ?? []), ...joined])]);
     }
@@ -568,7 +553,10 @@ export function createOnLists(
       ...kept.map(({ id }) => id),
       ...(prev?.items ?? []).flatMap(({ id }) => carrying.get(id) ?? []),
     ]);
-    return { items: [...kept, ...lists.user.filter(({ id }) => !held.has(id))], carrying };
+    return {
+      items: [...kept, ...lists.user.filter(({ id }) => !held.has(id))],
+      carrying,
+    };
   }
   // The seats stand while On Me does, and under a view opened over it, which takes it as
   // it opens: On Me then seats afresh what still waits on the user, so going back to it
@@ -752,12 +740,6 @@ export function createOnLists(
     };
   }
 
-
-
-
-
-
-
   const listAtom = Atom.make((get) =>
     (tab(get) === "agent" ? agentList : onMeList)(panelLists(get), get),
   );
@@ -768,7 +750,9 @@ export function createOnLists(
     const list = get(listAtom);
     const shown =
       list.kind === "list" &&
-      list.groups.some(({ items }) => items.some((item) => "opened" in item && item.opened));
+      list.groups.some(({ items }) =>
+        items.some((item) => "opened" in item && item.opened),
+      );
     return shown ? openItem : null;
   });
 
@@ -812,8 +796,7 @@ export function createOnLists(
     Atom.batch(() => {
       panel.registry.set(agentLayout, "list");
       if (!panel.turn("agent")) panel.motion()?.refit();
-      if (!panel.showing("on-list"))
-        panel.open({ view: "on-list" }, { focus: false });
+      if (!panel.showing("on-list")) panel.open({ view: "on-list" }, { focus: false });
       panel.dispatch({ _tag: "SetOpenItem", key: task });
     });
     panel.tell(PanelAct.TaskShown({ key: task, press: pressLed() }));
@@ -833,12 +816,14 @@ export function createOnLists(
     ToggledGroup: ({ key }) => {
       const open = readAtom(openAtom);
       panel.toggleFoldGroup(key);
-      if (open && !readAtom(openAtom)) panel.dispatch({ _tag: "SetOpenItem", key: null });
+      if (open && !readAtom(openAtom))
+        panel.dispatch({ _tag: "SetOpenItem", key: null });
     },
     SelectedArrangement: ({ value }) => {
       const mine = tab(readAtom) === "user";
       Atom.batch(() => {
-        if (mine) panel.registry.set(chosenGrouping, value as (typeof ON_ME_GROUPINGS)[number]);
+        if (mine)
+          panel.registry.set(chosenGrouping, value as (typeof ON_ME_GROUPINGS)[number]);
         else panel.registry.set(agentLayout, value as (typeof AGENT_LAYOUTS)[number]);
         if (value === "summary") panel.dispatch({ _tag: "SetOpenItem", key: null });
       });

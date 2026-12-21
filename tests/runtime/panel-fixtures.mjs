@@ -20,10 +20,20 @@ export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) 
 }
 
 /** `panel`'s box standing around the view `view` (box-motion.js), until the test ends. */
-export async function standingBox(/** @type {any} */ t, panel, /** @type {Element} */ view) {
+export async function standingBox(
+  /** @type {any} */ t,
+  panel,
+  /** @type {Element} */ view,
+) {
   const { standBox } = await import("/runtime/panel/box-motion.js");
   const part = () => document.createElement("div");
-  const [host, card, stage, field, editorSeat] = [part(), part(), part(), part(), part()];
+  const [host, card, stage, field, editorSeat] = [
+    part(),
+    part(),
+    part(),
+    part(),
+    part(),
+  ];
   view.classList.add("lf-fp-view");
   stage.append(view);
   card.append(stage, field);
@@ -55,7 +65,14 @@ export const versionsReading = (
     ...row,
   })),
   picker: { token, offered: true },
-  latest: { failed: false, label: null, error: null, shown: null, disabled: true, ...latest },
+  latest: {
+    failed: false,
+    label: null,
+    error: null,
+    shown: null,
+    disabled: true,
+    ...latest,
+  },
   selection: { offered, base, on: base !== null },
 });
 

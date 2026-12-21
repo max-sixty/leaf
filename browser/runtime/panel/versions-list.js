@@ -25,7 +25,6 @@ import { PanelEvents } from "./panel-events.js";
 import { PanelRowRef } from "./panel-helpers.js";
 
 
-
 // Each row is named by the revision it is (`rowKey`), so the row the user stood on comes
 // back as they left it (records/history.js), whichever versions the list has gained.
 export const versionKey = (entry                                              ) =>
@@ -43,7 +42,7 @@ const VersionView =      (
 ) => {
   const { version, name, note, current, comparable } = entry;
   const key = versionKey(entry);
-  return   h.div
+  return h.div
     .key(key)
     .class("lf-fp-version")
     .attr("data-lf-current", current ? "" : undefined)
@@ -56,10 +55,7 @@ const VersionView =      (
           .attr("data-lf-walk-key", key)
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
-          .on(
-            "click",
-            onEvent(pressedVersion(entry)),
-          ),
+          .on("click", onEvent(pressedVersion(entry))),
         { key, side: "inline-end" },
       ),
       current

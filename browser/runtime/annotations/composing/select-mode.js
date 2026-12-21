@@ -548,8 +548,11 @@ export const pickerLayer = Layer.mergeAll(
     }),
   ),
   SearchPage.toLayer(
-    Effect.map(SelectMode, (picker) => ({ value }                   ) =>
-      Effect.sync(() => picker.search(value)),
+    Effect.map(
+      SelectMode,
+      (picker) =>
+        ({ value }                   ) =>
+          Effect.sync(() => picker.search(value)),
     ),
   ),
 );

@@ -167,22 +167,18 @@
                           ><input
                             type="radio"
                             name="a-density"
-                            value="compact" checked
+                            value="compact"
+                            checked
                           />
                           Compact</label
                         >
                         <label
-                          ><input
-                            type="radio"
-                            name="a-density"
-                            value="comfortable"
-                          />
+                          ><input type="radio" name="a-density" value="comfortable" />
                           Comfortable</label
                         >
                       </fieldset>
                       <label id="a-wrap"
-                        ><input type="checkbox" name="a-wrap" /> Wrap
-                        long lines</label
+                        ><input type="checkbox" name="a-wrap" /> Wrap long lines</label
                       >
                     </div>
                     <section
@@ -213,25 +209,22 @@ export function releaseLabels(releases) {
                       <fieldset class="lf-radio-group" id="b-density">
                         <legend>Line spacing</legend>
                         <label
-                          ><input
-                            type="radio"
-                            name="b-density"
-                            value="compact"
-                          />
+                          ><input type="radio" name="b-density" value="compact" />
                           Compact</label
                         >
                         <label
                           ><input
                             type="radio"
                             name="b-density"
-                            value="comfortable" checked
+                            value="comfortable"
+                            checked
                           />
                           Comfortable</label
                         >
                       </fieldset>
                       <label id="b-wrap"
-                        ><input type="checkbox" name="b-wrap" checked /> Wrap
-                        long lines</label
+                        ><input type="checkbox" name="b-wrap" checked /> Wrap long
+                        lines</label
                       >
                     </div>
                     <section
@@ -317,7 +310,9 @@ export const summarize = checks =>
     <script type="module">
       // Each candidate's caption gives the size its reader draws at.
       const sizes = new ResizeObserver(() => {
-        for (const candidate of document.querySelectorAll(".treatment .code-candidate")) {
+        for (const candidate of document.querySelectorAll(
+          ".treatment .code-candidate",
+        )) {
           const reader = candidate.querySelector(".lf-code-source");
           const caption = candidate.querySelector(".code-measurement");
           if (!reader) continue;

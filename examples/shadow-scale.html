@@ -563,10 +563,9 @@
           const value = layers[layer][part];
           const { min, max } = input;
           input.value = value;
-          input.closest("label").style.setProperty(
-            "--fill",
-            `${((value - min) / (max - min)) * 100}%`,
-          );
+          input
+            .closest("label")
+            .style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
           input.closest("label").querySelector(".ws-slider-value").textContent = value;
         });
         byId("colour").value = scale.colour;

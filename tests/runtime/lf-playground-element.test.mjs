@@ -22,7 +22,9 @@ const valuesOf = (host) =>
   );
 /** Set a field as a page script records an edit. */
 const set = async (host, name, value) => {
-  const field = /** @type {HTMLInputElement} */ (host.querySelector(`[name="${name}"]`));
+  const field = /** @type {HTMLInputElement} */ (
+    host.querySelector(`[name="${name}"]`)
+  );
   field.value = value;
   field.dispatchEvent(new Event("input", { bubbles: true }));
   await drawSettled();
@@ -349,7 +351,10 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
     assert.equal(preset.getAttribute("aria-pressed"), "false");
     preset.click();
     await drawSettled();
-    assert.deepEqual(valuesOf(pg.host), { tone: "urgent", filters: '{"level":"error"}' });
+    assert.deepEqual(valuesOf(pg.host), {
+      tone: "urgent",
+      filters: '{"level":"error"}',
+    });
     assert.equal(preset.getAttribute("aria-pressed"), "true");
     await set(pg.host, "filters", '{"level":"warn"}');
     assert.equal(preset.getAttribute("aria-pressed"), "false");
@@ -368,7 +373,10 @@ test("a playground its author got wrong says what to change", async () => {
       `<input type="radio" name="pick" value="a" checked><input type="radio" name="pick" value="a">${output}`,
       "field pick repeats radio value a",
     ],
-    [`${field}${preset("cutoff", "10")}${output}`, "preset Strict names no field cutoff"],
+    [
+      `${field}${preset("cutoff", "10")}${output}`,
+      "preset Strict names no field cutoff",
+    ],
     [
       `${field}${preset("gap", "7")}${output}`,
       "preset Strict sets gap to 7, which it can't hold; its min, max and step make that 5",

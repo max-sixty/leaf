@@ -9,7 +9,10 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { Message, Playground } from "../../packages/playground/widgets/lf-playground.js";
+import {
+  Message,
+  Playground,
+} from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
   const tpl = document.createElement("template");

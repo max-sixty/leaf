@@ -184,7 +184,11 @@
             <lf-playground-setting for="limit" value="6"></lf-playground-setting>
           </lf-playground-preset>
           <div id="query-preview">
-            <p class="query-result-count" id="query-result-count" aria-live="polite"></p>
+            <p
+              class="query-result-count"
+              id="query-result-count"
+              aria-live="polite"
+            ></p>
             <div class="query-table-frame">
               <table class="query-results">
                 <thead>
@@ -202,8 +206,8 @@
           <lf-playground-output id="release-query-instruction">
             Implement the release query in <code>release-report.sql</code>.
             <span id="query-task"></span>. Return at most
-            <output for="limit"></output> matching releases in source order, and show the
-            query plus its result-table test.
+            <output for="limit"></output> matching releases in source order, and show
+            the query plus its result-table test.
           </lf-playground-output>
         </lf-playground>
       </lf-group>

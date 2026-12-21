@@ -715,8 +715,7 @@ const canSubmit = (
   choose: ReturnType<typeof verbOf>,
   fields: readonly Field[],
   model: Pick<Model, "values" | "blank" | "instruction">,
-) =>
-  Boolean(choose?.available && model.instruction && !missingRequired(fields, model));
+) => Boolean(choose?.available && model.instruction && !missingRequired(fields, model));
 
 const keptUnsent = (kept: Props["kept"]): Configuration =>
   isRecord(kept?.unsent) ? (kept.unsent as Configuration) : {};
@@ -859,8 +858,7 @@ function commit(props: Props, model: Model) {
 const matchesChoice = (
   recorded: NonNullable<ReturnType<typeof recordedChoice>>,
   model: Model,
-) =>
-  recorded.instruction === model.instruction && same(recorded.values, model.values);
+) => recorded.instruction === model.instruction && same(recorded.values, model.values);
 
 const without = (names: readonly string[], dropped: Iterable<string>) => {
   const drop = new Set(dropped);
@@ -989,11 +987,7 @@ function previewLocation(
 ) {
   let at: Element | null = document.activeElement;
   const focused = at;
-  if (
-    !focused ||
-    !inStage(host, focused) ||
-    fieldOfControl(host, fields, focused)
-  )
+  if (!focused || !inStage(host, focused) || fieldOfControl(host, fields, focused))
     return null;
   while (at instanceof HTMLIFrameElement) {
     const sample = at.closest("lf-sample");
@@ -1606,8 +1600,7 @@ export const Playground = Html.component({
       if (!entries.length) return $;
       const retained = Object.fromEntries(
         entries.filter(
-          ([name, needsSend]) =>
-            needsSend || !same($.model.values[name], values[name]),
+          ([name, needsSend]) => needsSend || !same($.model.values[name], values[name]),
         ),
       );
       if (Object.keys(retained).length === entries.length) return $;
@@ -1671,8 +1664,7 @@ export const Playground = Html.component({
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!canSubmit(choose, parseFormFromSource(props).fields, model))
-        return $;
+      if (!canSubmit(choose, parseFormFromSource(props).fields, model)) return $;
       const { retained, commands } = commit(props, model);
       return $.evolve({ retained }).run(
         ...commands,
@@ -1859,121 +1851,119 @@ export const Playground = Html.component({
             const instructionId = `${id}-instruction`;
             const unavailable = choose?.unavailable ?? null;
             const actionsFooter = explore
-                ? null
-                : h.footer
-                    .class("lf-playground-actions")
-                    .attrs({
-                      "data-lf-gen": "1",
-                      role: "region",
-                      "aria-label": "Instruction to agent",
-                    })
-                    .pipe(asReadingRegion({ name: "instruction" }))
-                    .children(
-                      actionPress(
-                        h,
-                        "symbol",
-                        "lf-playground-reset",
-                        undefined,
-                        { key: "reset", action: "reset" },
-                        (press) => press.on("click", Message.Reset()),
-                      ),
-                      actionPress(
-                        h,
-                        "symbol",
-                        "lf-playground-reveal",
-                        "Show instruction",
-                        { key: "reveal", action: "more" },
-                        (press) =>
-                          press.attrs({
-                            popovertarget: instructionId,
-                            "aria-controls": instructionId,
-                            "aria-expanded": "false",
-                          }),
-                      ),
-                      revertible
-                        ? actionPress(
-                            h,
-                            "word",
-                            "lf-playground-revert",
-                            undefined,
-                            { key: "revert", detail: ["Revert to recorded choice"] },
-                            (press) =>
-                              press.on("click", Message.Revert()).children("Revert"),
-                          )
-                        : null,
-                      actionPress(
-                        h,
-                        "commit",
-                        "lf-playground-submit",
-                        undefined,
-                        { key: "lf-playground-submit" },
-                        (press) =>
-                          press
-                            .ref(SubmitButton)
-                            .attr("data-lf-room", submitRoom)
-                            .attr("aria-disabled", choosable ? undefined : "true")
-                            .on("click", () =>
-                              choosable ? Message.Choose() : undefined,
-                            )
-                            .children(
-                              h.span.children(submitWords),
-                              keys.badge(h.span, "playground.choose"),
-                            ),
-                      ),
-                      h.div
-                        .class("lf-playground-instruction lf-popover")
-                        .attrs({
-                          id: instructionId,
-                          popover: "auto",
-                          role: "dialog",
-                          "aria-labelledby": `${instructionId}-title`,
-                        })
-                        .onMount(Popover())
-                        .children(
-                          h.div.class("lf-playground-instruction-head").children(
-                            h.p
-                              .class("lf-playground-instruction-title lf-label")
-                              .attr("id", `${instructionId}-title`)
-                              .children("Instruction to agent"),
-                            actionPress(
-                              h,
-                              "symbol",
-                              undefined,
-                              "Copy instruction",
-                              { key: "copy", action: "copy" },
-                              (press) =>
-                                press.onMount(
-                                  PresentCopy({
-                                    value: instruction,
-                                    success: "Instruction copied",
-                                    error: "Unable to copy instruction",
-                                  }),
-                                ),
-                            ),
-                            actionPress(
-                              h,
-                              "symbol",
-                              undefined,
-                              "Close instruction",
-                              { key: "close", action: "close" },
-                              (press) =>
-                                press.attrs({
-                                  popovertarget: instructionId,
-                                  popovertargetaction: "hide",
-                                }),
-                            ),
+              ? null
+              : h.footer
+                  .class("lf-playground-actions")
+                  .attrs({
+                    "data-lf-gen": "1",
+                    role: "region",
+                    "aria-label": "Instruction to agent",
+                  })
+                  .pipe(asReadingRegion({ name: "instruction" }))
+                  .children(
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-playground-reset",
+                      undefined,
+                      { key: "reset", action: "reset" },
+                      (press) => press.on("click", Message.Reset()),
+                    ),
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-playground-reveal",
+                      "Show instruction",
+                      { key: "reveal", action: "more" },
+                      (press) =>
+                        press.attrs({
+                          popovertarget: instructionId,
+                          "aria-controls": instructionId,
+                          "aria-expanded": "false",
+                        }),
+                    ),
+                    revertible
+                      ? actionPress(
+                          h,
+                          "word",
+                          "lf-playground-revert",
+                          undefined,
+                          { key: "revert", detail: ["Revert to recorded choice"] },
+                          (press) =>
+                            press.on("click", Message.Revert()).children("Revert"),
+                        )
+                      : null,
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-playground-submit",
+                      undefined,
+                      { key: "lf-playground-submit" },
+                      (press) =>
+                        press
+                          .ref(SubmitButton)
+                          .attr("data-lf-room", submitRoom)
+                          .attr("aria-disabled", choosable ? undefined : "true")
+                          .on("click", () => (choosable ? Message.Choose() : undefined))
+                          .children(
+                            h.span.children(submitWords),
+                            keys.badge(h.span, "playground.choose"),
                           ),
-                          h.div
-                            .class("lf-playground-instruction-body")
-                            .attr("data-lf-authored", "")
-                            .children(output && drawSource(h, output)),
+                    ),
+                    h.div
+                      .class("lf-playground-instruction lf-popover")
+                      .attrs({
+                        id: instructionId,
+                        popover: "auto",
+                        role: "dialog",
+                        "aria-labelledby": `${instructionId}-title`,
+                      })
+                      .onMount(Popover())
+                      .children(
+                        h.div.class("lf-playground-instruction-head").children(
+                          h.p
+                            .class("lf-playground-instruction-title lf-label")
+                            .attr("id", `${instructionId}-title`)
+                            .children("Instruction to agent"),
+                          actionPress(
+                            h,
+                            "symbol",
+                            undefined,
+                            "Copy instruction",
+                            { key: "copy", action: "copy" },
+                            (press) =>
+                              press.onMount(
+                                PresentCopy({
+                                  value: instruction,
+                                  success: "Instruction copied",
+                                  error: "Unable to copy instruction",
+                                }),
+                              ),
+                          ),
+                          actionPress(
+                            h,
+                            "symbol",
+                            undefined,
+                            "Close instruction",
+                            { key: "close", action: "close" },
+                            (press) =>
+                              press.attrs({
+                                popovertarget: instructionId,
+                                popovertargetaction: "hide",
+                              }),
+                          ),
                         ),
-                      unavailable
-                        ? h.span
-                            .class("lf-playground-unavailable")
-                            .children(`Submission unavailable: ${unavailable}.`)
-                        : null,
-                    );
+                        h.div
+                          .class("lf-playground-instruction-body")
+                          .attr("data-lf-authored", "")
+                          .children(output && drawSource(h, output)),
+                      ),
+                    unavailable
+                      ? h.span
+                          .class("lf-playground-unavailable")
+                          .children(`Submission unavailable: ${unavailable}.`)
+                      : null,
+                  );
 
             const tipHost = id ? `#${CSS.escape(id)}` : null;
             const tipSel = model.tip ? radioSelector(model.tip) : null;
@@ -2040,20 +2030,20 @@ export const Playground = Html.component({
             if (!actionsInDeck && actionsFooter) renderedChildren.push(actionsFooter);
 
             return wrapSampleHost(h, sampleHost, () =>
-                contents(h, [
-                  // Empty hidden sibling form scopes owned radios across playgrounds and
-                  // keeps Enter's implicit submission inside the playground without
-                  // wrapping authored `<form method="dialog">` lenses inside an outer
-                  // `<form>`.
-                  h.form
-                    .class("lf-playground-form")
-                    .attr("id", form)
-                    .attr("hidden", "")
-                    .attr("data-lf-gen", "1")
-                    .on("submit", () => undefined, { preventDefault: "always" }),
-                  ...renderedChildren,
-                  optionTip,
-                ]),
+              contents(h, [
+                // Empty hidden sibling form scopes owned radios across playgrounds and
+                // keeps Enter's implicit submission inside the playground without
+                // wrapping authored `<form method="dialog">` lenses inside an outer
+                // `<form>`.
+                h.form
+                  .class("lf-playground-form")
+                  .attr("id", form)
+                  .attr("hidden", "")
+                  .attr("data-lf-gen", "1")
+                  .on("submit", () => undefined, { preventDefault: "always" }),
+                ...renderedChildren,
+                optionTip,
+              ]),
             );
           }),
         ),

@@ -484,19 +484,15 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     # A captured page widget's import of a public runtime module is bound to the
     # page's release address, as every module it loads from the layer is.
-    explorer_root = assets / "examples" / "data-explorer"
-    explorer = manifest["pages"]["/examples/data-explorer"]
-    explorer_revision = active_revision_directory(site / "examples" / "data-explorer")
-    explorer_widget = (
-        explorer_root
-        / explorer_revision
-        / "page"
-        / "widgets"
-        / "lf-release-query-explorer.js"
+    film_root = assets / "examples" / "wt-merge"
+    film = manifest["pages"]["/examples/wt-merge"]
+    film_revision = active_revision_directory(site / "examples" / "wt-merge")
+    film_widget = (
+        film_root / film_revision / "page" / "widgets" / "lf-merge-steps.js"
     ).read_text()
     assert (
-        f'from "{explorer["assets"]}/{explorer_revision}/runtime/effect-widget.js"'
-        in explorer_widget
+        f'from "{film["assets"]}/{film_revision}/runtime/effect-widget.js"'
+        in film_widget
     )
 
     # Public paths remain page-scoped, but repeated immutable payload bytes occupy one

@@ -925,13 +925,15 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
-    """Candidate measurements follow rendered readers through sizing and edits."""
+    """Each treatment's card holds its own settings, its reader follows them in CSS, and
+    the size the page reads off each follows the reader through sizing and edits."""
     source = named_source("code-comparison")
     context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#code-comparison-playground")
     candidate_a = page.locator('[data-candidate="A"]')
     candidate_b = page.locator('[data-candidate="B"]')
+    spacing = {letter: page.locator(f"#{letter}-density") for letter in ("a", "b")}
 
     expect(page.locator("lf-code .lf-code-source")).to_have_count(3)
 
@@ -946,6 +948,12 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         assert len(expected) == 2
         expect(candidates.locator(".code-measurement")).to_have_text(expected)
 
+    def line_height(candidate):
+        return candidate.locator(".lf-code-source").evaluate(
+            """pre => { const s = getComputedStyle(pre);
+              return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100; }"""
+        )
+
     measurements_match_readers()
     initial_viewport = page.viewport_size
     resized(page, 390, 844)
@@ -953,15 +961,9 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
-    assert _field_values(playground)["width"] == 420
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
-    expect(candidate_a).to_have_attribute("style", re.compile(r"width: 420px"))
-    expect(candidate_b).to_have_attribute("style", re.compile(r"width: 420px"))
+    expect(spacing["a"].get_by_role("radio", name="Compact")).to_be_checked()
+    expect(spacing["b"].get_by_role("radio", name="Comfortable")).to_be_checked()
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
     before_a = candidate_a.locator(".code-measurement").inner_text()
     before_b = candidate_b.locator(".code-measurement").inner_text()
     assert before_a != before_b
@@ -969,52 +971,33 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     width = playground.locator('input[name="width"]')
     for _ in range(5):
         width.press("ArrowLeft")
-    expect(candidate_a).to_have_attribute("style", re.compile(r"width: 320px"))
-    expect(candidate_b).to_have_attribute("style", re.compile(r"width: 320px"))
-    assert _field_values(playground)["width"] == 320
+    expect(candidate_a).to_have_css("width", "320px")
+    expect(candidate_b).to_have_css("width", "320px")
+    measurements_match_readers()
 
-    page.get_by_role("button", name="Toggle A density").click()
+    # A setting in one card changes that card's reader alone, and leaves the pick.
+    spacing["b"].get_by_role("radio", name="Compact").click()
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.25)
     measurements_match_readers()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
+    playground.locator("#a-wrap").click()
+    expect(candidate_a.locator(".lf-code-line").first).to_have_css(
+        "white-space", "pre-wrap"
     )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
-    page.get_by_role("button", name="Toggle B density").click()
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text("compact · wrap")
-    page.get_by_role("button", name="Copy A to B").click()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
-    )
-    page.get_by_role("button", name="Toggle B density").click()
-    page.get_by_role("button", name="Copy B to A").click()
-    measurements_match_readers()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
+    expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
     playground.get_by_role("button", name="Reset").click()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    # The viewport is a scene, which Reset and the choice leave alone.
+    expect(candidate_a).to_have_css("width", "320px")
 
     playground.get_by_role("radio", name="B", exact=True).click()
     instruction = page.locator("#code-comparison-instruction")
-    expect(instruction).to_contain_text("comfortable reading density")
-    expect(instruction).to_contain_text("wrap long lines")
+    expect(instruction).to_contain_text("treatment B")
+    expect(instruction).to_contain_text("B: comfortable line spacing")
     playground.get_by_role("button", name="Show instruction").click()
     copy = playground.get_by_role("button", name="Copy instruction")
-    assert copied_text(copy) == instruction.inner_text()
+    copied = copied_text(copy)
+    assert "treatment B" in copied
     with sending(page, "the code reader treatment"):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
@@ -1023,14 +1006,13 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": instruction.inner_text(),
+        "instruction": copied,
         "values": {
             "chosen": "B",
-            "comparison": {
-                "candidateA": {"density": "compact", "wrap": False},
-                "candidateB": {"density": "comfortable", "wrap": True},
-            },
-            "width": 420,
+            "a-density": "compact",
+            "a-wrap": False,
+            "b-density": "comfortable",
+            "b-wrap": True,
         },
     }
 
@@ -1577,11 +1559,11 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     # The stage is taller than the explorer's parts, which stand together at its top
     # rather than share out its spare height, and the filters stand apart rather than
     # share a border.
-    parts = page.locator("lf-release-query-explorer").evaluate(
+    parts = page.locator("#query-preview").evaluate(
         """explorer => {
           const style = getComputedStyle(explorer);
           const tracks = style.gridTemplateRows.split(" ").map(parseFloat);
-          const [first, second] = explorer.querySelectorAll(".query-row");
+          const [first, second] = document.querySelectorAll(".query-row");
           return {
             used: tracks.reduce((sum, track) => sum + track, 0)
               + parseFloat(style.rowGap) * (tracks.length - 1),
@@ -1598,7 +1580,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     rows.nth(1).get_by_label("Value").fill("80")
     expect(page.locator(".query-result-count")).to_have_text("1 release shown")
     # Moving a sibling row must retain the native field, caret and edit history.
-    editor = page.locator('input[name="filter-1-value"]')
+    editor = page.locator('[data-filter-id="filter-1"] [data-part=value]')
     editor.focus()
     editor.press("End")
     editor.press_sequentially("x")
@@ -1689,23 +1671,13 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
         "values": {
-            "filters": {
-                "order": ["filter-1", "filter-2"],
-                "rows": [
-                    {
-                        "field": "region",
-                        "id": "filter-1",
-                        "operator": "is",
-                        "value": "asia",
-                    },
-                    {
-                        "field": "risk",
-                        "id": "filter-2",
-                        "operator": "above",
-                        "value": "40",
-                    },
+            "filters": json.dumps(
+                [
+                    {"id": 1, "field": "region", "operator": "is", "value": "asia"},
+                    {"id": 2, "field": "risk", "operator": "above", "value": "40"},
                 ],
-            },
+                separators=(",", ":"),
+            ),
             "limit": 4,
         },
     }

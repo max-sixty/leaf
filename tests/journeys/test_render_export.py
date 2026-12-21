@@ -3,7 +3,6 @@
 import base64
 import gzip
 import json
-import re
 import urllib.error
 import urllib.request
 
@@ -292,12 +291,8 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         width.press("Home")
         for _ in range(7):
             width.press("ArrowRight")
-        expect(offline.locator('[data-candidate="A"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
-        expect(offline.locator('[data-candidate="B"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
+        field = "data-lf-playground-field-width"
+        expect(offline.locator("lf-playground")).to_have_attribute(field, "420")
     assert external == []
 
 

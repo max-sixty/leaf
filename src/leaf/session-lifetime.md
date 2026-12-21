@@ -61,7 +61,7 @@ whether anyone would take input (`here`, `away` between turns, or `gone` when no
 holds the page), and `intervention` names what only the user can do: answer a dialog in
 the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
 claim the page (`reclaim`). The module's header defines each. Another page learns this
-page's activity only from the listing its server publishes
+page's activity only from the listing that this page's own server publishes
 (`page_listing_publisher.py`).
 
 ### Workflows and tasks
@@ -82,17 +82,18 @@ A `start` is the agent's word that it has an item in hand. It ends when:
 
 The end of a turn doesn't end a start, and neither does a harness's report that
 background work finished: such a report doesn't say which item the work was for, and
-some never arrive (`skills/leaf/SOUL.md`, "Let the agent decide"). Another session's
-start counts only for 15 minutes after it was last renewed, since Leaf can't ask what
-became of that session.
+some never arrive (`skills/leaf/SOUL.md`, "Let the agent decide"). A start by a session
+other than the one holding the page counts only for 15 minutes, unless a newer start on
+the item renews it, since nothing tells the page what became of that session.
 
 So that a forgotten start doesn't show as "On it" for ever, each prompt lists the items
 the agent has marked running, with their ages. The first time a turn closes on such an
 item, the **running check** also asks the agent what is still working on it, or to
 settle it. Restating the item doesn't bring a second question, so the check can't loop.
 
-`leaf page close` refuses while the page holds input nobody acknowledged, an update owed
-an answer, even one in hand, or an open own task, because closing settles none of them.
+`leaf page close` refuses while the page holds input nobody acknowledged, an update
+still owed an answer (even one the agent has in hand), or an open task of the agent's
+own, because closing settles none of them.
 
 An update with no pickup after 2 minutes is `undelivered`. One whose turn was seen to
 end without an answer is `stopped`, and one Leaf merely lost sight of is `quiet`. These
@@ -101,58 +102,63 @@ hands an update back to the user.
 
 ## Watchers
 
-Between turns, something has to notice the user's input and open a turn for it. Each
-session has one watcher for all its pages, apart from their servers, and every watcher
-hands over the same envelope (`../../skills/leaf/references/conversation-loop.md`,
-"Delivered event batches"). What it hands over is `delivery.deliverable`, which includes
-updates that the page's previous owner took and left unanswered.
+Between turns, something has to notice the user's input and open a turn for it. A
+session has at most one watcher, which covers all its pages and runs apart from their
+servers. Whatever carries the input hands over the same envelope
+(`../../skills/leaf/references/conversation-loop.md`, "Delivered event batches"),
+holding what `delivery.deliverable` says the session may take. That includes updates
+that the page's previous owner took and left unanswered.
 
 - **Claude Code**: a background hook (`hooks/scripts/background-watch.py`) that each
-  prompt and each Stop starts, which wakes the session by exiting 2. It is a hook
-  because Claude Code stops a background command after two hours and a hook only at its
-  own `timeout`. A plain `claude --print` run has no watch.
+  prompt and each Stop starts, which wakes the session by exiting 2. The one a prompt
+  starts waits while that turn runs, and wakes the session for what an interrupt leaves.
+  It is a hook because Claude Code stops a background command after two hours and a hook
+  only at its own `timeout`. A plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
   starts and as each run settles.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step.
-- **Codex**: the adapter, a detached process for each Codex session, which Codex calls a
-  task (`codex_run.py`). It starts the turn through the desktop app where the app allows
-  that, and otherwise queues a pointer to the delivery as the session's next message. It
-  lasts as long as the session holds a page, whatever the pages' status, because Codex's
-  desktop app unloads an idle chat without ending it.
+- **Codex**: the adapter (`codex_run.py`), a detached process, one for each Codex
+  session. It starts the turn through the desktop app where the app allows that, and
+  otherwise queues a pointer to the delivery as the session's next message. It lasts as
+  long as the session holds a page, whatever the pages' status, because Codex's desktop
+  app unloads an idle chat without ending it.
 - **A host that drives App Server**, as the website's container does, starts each turn
   itself (`worker/leaf_website`).
 - **`leaf wait`**, run by the model on any harness. It prints each delivery, and
   `leaf delivery ack` confirms it.
 
-The claim records the harness by name. Code turns the name back into a `Harness`
-(`harness.claim_harness`) and asks that how the harness behaves, rather than comparing
-names.
+The claim records the harness by name. Code turns the name back into a `Harness` object
+(`harness.claim_harness`) and asks the object how the harness behaves, rather than
+comparing names.
 
 ### The hook
 
 Each harness registers its own hooks: `hooks/claude-code.ts` with `hooks/hooks.json`,
 `hooks/codex.json`, `hooks/pi.ts`, and `hooks.json` for Antigravity. The registration
-names the harness and the payload names the session, because a hook's environment may
-belong to a harness further up. `commands/hooks.py` owns what a hook does before it
-reads a page, and `commands/hook_transport.py` what it adds to a turn.
+names the harness and the payload names the session, because a hook may inherit the
+environment of another harness, as when one was started from inside the other.
+`commands/hooks.py` owns what a hook does before it reads a page, and
+`commands/hook_transport.py` what it adds to a turn.
 
 **When Stop keeps a turn going.** On any harness, it does so for a page whose layer
-record could not be renewed, and for a page that no watcher is running for, unless that
-page is a developer preview with no input waiting. Where no watch follows the turn, it
-also does so for new input that needs an answer, for each update still owed one that
-nothing has in hand, for each of the agent's own tasks that is waiting or stalled, and
-for the running check. A repeated Stop keeps the turn going only for new input that
+record could not be renewed (`layer-registry.md`). It also does so for a page that no
+watcher is running for, unless that page is a developer preview (`service.is_preview`)
+with no input waiting. Where no watch follows the turn, it does so as well for new input
+that needs an answer, for each unanswered update that the agent doesn't have in hand,
+for each of the agent's own tasks that is waiting or stalled, and for the running check.
+Once Stop has kept a turn going, it does so again in that turn only for new input that
 needs an answer. Where a watch does follow, the turn ends on the answer it wrote, and
 the watch opens another turn for what it left. Claude Code's focus view shows only a
 turn's last message, so continuing would put a remark about bookkeeping in the answer's
 place.
 
-**A reminder comes once.** It names the item and what the agent can do about it, and is
-given once since the item last moved (`delivery.reminded`). Whatever gives a reminder
-records it as a pickup, and Stop, the watch and a nudge all read that one record, so
-they can't wake the session for the same thing in turn.
+**A reminder comes once.** It names the item and what the agent can do about it, and
+isn't given again until the item moves: a new delivery of it, a change of its status, or
+a start on it where none stood (`delivery.reminded`). Whatever gives a reminder records
+it as a pickup, and Stop, the watch and a nudge all read that one record, so they can't
+wake the session one after another for the same thing.
 
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement
@@ -166,8 +172,8 @@ and reading it to the end with `leaf delivery read` acknowledges it
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary
-(`agents/agent_queue.py`). A line that leaves the agent work, which only
-`vendoring.follow_copy` queues, also wakes an idle session.
+(`agents/agent_queue.py`). A line that gives the agent something to do also wakes an
+idle session. Only `vendoring.follow_copy` queues such a line.
 
 ### Serving again at the next prompt
 
@@ -187,8 +193,10 @@ a turn ends owing something. A nudge that fails after it was sent is retried wit
 growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
-out, or where the user interrupted the turn that first claimed a page, whose watch had
-found no page to watch. The adapter and the host open turns themselves and take none.
+out. It also needs one where the user interrupted the turn in which the session claimed
+its first page: the watch that started with that turn found no page and exited, and an
+interrupt runs no Stop hook to start another. The adapter and the host open turns
+themselves and take none.
 
 ## Lifetime
 
@@ -199,11 +207,12 @@ is first served (`../../skills/leaf/references/serving-pages.md`, "Page lifetime
 the record, so a session that takes the page after its server retired can revive it.
 
 If a server dies while `service.json` still says to serve the page, the watch revives
-it. A page whose revival is refused, or whose server dies again, is **lost**. A lost
-page ends the wait that names it, and ends a session's wait once no other live page is
-left. A watch between turns then ends without waking the session, and leaves the page to
-the next prompt. A stopped server isn't lost: stopping is the agent's choice, and
-`page init` stops a server for a moment too, so a wait goes on watching the page.
+it. A page whose revival is refused, or whose server dies again, is **lost**. A
+`leaf wait` that names one page ends when that page is lost. One that covers all the
+session's pages ends once none of them is left to watch. A watch between turns then ends
+without waking the session, and leaves the page to the next prompt. A stopped server
+isn't lost: stopping is the agent's choice, and `page init` stops a server for a moment
+too, so a wait goes on watching the page.
 
 A session that ends has neither finished its work nor stopped its pages, so its tasks
 and its services stay as they were.
@@ -217,27 +226,28 @@ runs that checkout, still for the session its environment names.
 **How an update arrives.** Claude Code installs it at a new path and moves a running
 session to it at `/reload-plugins`, or when a new process of the session starts. Codex,
 Pi and Antigravity replace their one copy in place, so the next hook runs it. A process
-that outlives hooks would then import new modules beside its old ones. So a page server,
-the Codex adapter and a watch check on each pass whether another copy stands at their
-path (`loaded_copy.LoadedCopy.replaced`) and hand over to it. When the new copy is at
-another path, the session's hooks move the session's servers to it (`reconnect`). They
-leave alone a server that some other git checkout started, and a developer preview's. A
-moved server keeps its address.
+that outlives hooks would then import new modules beside its old ones. So page servers,
+watches and the Codex adapter each check, on every pass, whether another copy now stands
+at their path (`loaded_copy.LoadedCopy.replaced`), and hand over to it. When the new
+copy is at another path, the session's hooks move the session's servers to it
+(`reconnect`). They leave alone a server that some other git checkout started, and a
+developer preview's. A moved server keeps its address.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its
 layer record, whether its server is up or down (`service.refuse_held`). Another session
-claims the page first. Whether a claim holds is read from the session's record alone,
-whatever harness it names.
+claims the page first. Whether the session that a claim names still holds the page is
+read from that session's own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it, or as its server moves to the new
 copy (`layer-registry.md`, "Page protocol"). Until then its input waits.
 
-**When a record's shape moved.** A Leaf reads a session's lifecycle and its claims only
-at its own shapes. It treats a page as held while a claim of another shape stands. It
-also does so while the claim's session has a lifecycle of another shape and this Leaf
-has no record of its own for the claim's generation (`service.page_holder`). So an
-update never frees a page by accident:
+**When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
+at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held
+while a claim of another shape stands. Where it can read the claim, it still treats the
+page as held if the claim's session has a lifecycle of another shape and none of this
+Leaf's for the claim's generation (`service.page_holder`). So an update never frees a
+page by accident:
 
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
@@ -248,29 +258,29 @@ update never frees a page by accident:
   pages stay held until an agent's session takes each over.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the others
-for the session until `/reload-plugins`, so that a broken launcher is reported once, and
-so does the follower that lists the session's pages above the prompt
-(`hooks/claude-code.ts`). A page whose log this Leaf can't read pauses nothing: the
-hooks and watch skip it, and the prompt hook names it to the agent
+for the session until `/reload-plugins`, so that a broken launcher is reported once. A
+failure of the follower, the process that lists the session's pages above the prompt,
+does the same (`hooks/claude-code.ts`). A page whose log this Leaf can't read pauses
+nothing: the hooks and watch skip it, and the prompt hook names it to the agent
 (`refusals.PageUnreadable`).
 
 ### A session's files
 
 Everything a session keeps in the state home's `sessions/` carries its key
 (`state.session_file`), so its end can remove all of it, at every shape
-(`sessions.end_session`). It leaves a file some process holds a lock on. While a claim
-on a page that still exists names the session, its files stay, because the page shows
-that session's last turn. Only what its hooks observed (`sessions.SESSION_RUNTIME`)
-goes. A session that never used Leaf leaves no file. A page server also removes, as it
-starts, the files of sessions that no claim names and whose owner died without a
-SessionEnd (`service.retire_dead_sessions`).
+(`sessions.end_session`). It doesn't remove a file that some process holds a lock on.
+While a claim on a page that still exists names the session, its files stay, because the
+page shows that session's last turn. Only what its hooks observed
+(`sessions.SESSION_RUNTIME`) goes. A session that never used Leaf leaves no file. A page
+server also removes, as it starts, the files of sessions that no claim names and whose
+owner died without a SessionEnd (`service.retire_dead_sessions`).
 
 ### Starting a server
 
 Starting a server first sets up what carries input to the session, such as Codex's
 adapter, then starts the server, and publishes the claim last. So a start that is
-refused or cancelled takes the page from nobody, and `service.json` still says to serve
-it. Every claim publication has an id of its own (`acquisition`), and a rollback
+refused or cancelled takes the page from nobody, and `service.json` says what it said
+before. Every claim publication has an id of its own (`acquisition`), and a rollback
 compares those ids rather than times or lifecycle fields.
 
 Locks are taken in this order, and nothing is taken under the last:

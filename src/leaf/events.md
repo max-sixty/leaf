@@ -21,8 +21,8 @@ Said in threads:
 
 - <a id="kind-comment"></a>**`comment`**, by the user or the agent, opens a thread,
   which is keyed by the comment's id. `about: "design"` marks a comment on how the page
-  looks, made in Design mode. `holds` names a widget the comment puts on hold while the
-  thread is open, where that widget's comment box offers it.
+  looks, made in Design mode. `holds` names the widget it was sent from, where that
+  widget's comment box offers to put the widget on hold until the thread closes.
 - <a id="kind-reply"></a>**`reply`**, by the user or the agent, is a message in the
   thread of its `parent`. An agent's answer names the input it answers in `responds`
   ("Turns"). It may also open a task (`task`) or move the thread (`anchor`).
@@ -46,8 +46,8 @@ Done by the user on the page:
 Done by the agent:
 
 - <a id="kind-report"></a>**`report`** sets widget state under a verb that declares
-  `writer: "agent"`. It applies at once, provisionally, until a `version` lists it in
-  `settles`.
+  `writer: "agent"`. It applies until a `version` lists it in `settles`, and then that
+  version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. `gates` lists the widget questions to keep off On
@@ -59,9 +59,10 @@ Done by the agent:
 - <a id="kind-start"></a>**`start`** says the agent has a task in hand, with the line
   the page's status shows. A progress message carrying `start` says the same
   ("Messages"). `session-lifetime.md`, "Workflows and tasks", says when a start ends.
-- <a id="kind-handover"></a>**`handover`** hands over the source saved so far and ends
-  every earlier start. `leaf wait` writes it as a session starts to wait, and the
-  website's host as a turn ends.
+- <a id="kind-handover"></a>**`handover`** says that the agent has finished with the
+  source it saved so far, so that Leaf may check it and show the user what is wrong with
+  it. It also ends every earlier start. `leaf wait` writes it as a session starts to
+  wait, and the website's host as a turn ends.
 - <a id="kind-plan"></a>**`plan`** replaces the outline that arranges the page's tasks
   and questions under headings. It owns none of them, so leaving a task out ends nothing
   (`plans.py`).
@@ -80,8 +81,8 @@ Recorded by Leaf itself, as author `page`:
   (`answer.ref`), under which the agent answers it. An `opened` pickup that names owed
   work without a ref for it is a reminder of that work, which may be a task of the
   agent's own (`delivery.reminded`). A pickup never means that work has begun.
-- <a id="kind-ack"></a>**`ack`** confirms that the delivery of the log through seq
-  `through` reached its consumer. The greatest `through` is the acknowledgement cursor.
+- <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
+  log through seq `through`. The greatest `through` is the acknowledgement cursor.
 - <a id="kind-error"></a>**`error`** is a failure the page's runtime reported in front
   of the user.
 - <a id="kind-render"></a>**`render`** holds what the server's render check newly found
@@ -109,7 +110,7 @@ An anchor on something other than authored words uses other fields:
   - any other anchor on a source holds `value`, a digest of the data the item showed,
     and the page marks the comment as being on earlier data once the item at that key
     shows another value;
-  - an anchor with neither follows its key.
+  - an anchor on an item that came from no source has neither, and follows its key.
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
@@ -127,9 +128,10 @@ since the source may have moved on while the user wrote.
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 of the latest `reanchor`, whichever came last (`events.build_threads`). Admission also
-writes `element` on each message anchored to an element and no datum: the element's tag,
-name and words, cut to fit, as the revision it was made on read them. So a thread can
-still name an element that a later revision removed.
+writes an `element` field beside the anchor of each message anchored to an element and
+no datum. It holds the element's tag, name and words, cut to fit, as they stood in the
+revision the message was made on, so a thread can still name an element that a later
+revision removed.
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
 `viewing`, the ids of the elements around the words and pictures on the user's screen in
@@ -143,11 +145,12 @@ drawing rather than moving it to another (`annotations/composing/drawing-record.
 
 ## Revisions
 
-The first event of a revision names the revision's immutable bundle in its `activation`
-field, and that event's seq is the revision's place in the log. It is the `version` or
-reply that activated the revision, or else an `activation` event, which Leaf writes when
-a read activates a saved source over an earlier revision. When a read activates a page's
-first revision, no event records it. Only `revision_activation.py` writes the field.
+The event that activates a revision names the revision's immutable bundle in its
+`activation` field, and that event's seq is the revision's place in the log. It is the
+`version` or reply that activated the revision, or else an `activation` event, which
+Leaf writes when it activates a saved source because someone opened or read the page. A
+page's first revision, activated that way, has no event. Only `revision_activation.py`
+writes the field.
 
 When the revision replaces another, the same event carries:
 
@@ -180,9 +183,9 @@ task stands on the thread it opened. Then it keeps its place with no words, and 
 longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
 answer the agent already gave it still settles the inputs before it.
 
-The undo shortcut withdraws the user's newest undoable event or nothing. It doesn't
-reach past a newer event that can't be withdrawn on this page, such as a pick that a
-later revision restated. The server serves the list it walks
+The undo shortcut withdraws the user's newest event or does nothing. Where that event no
+longer sets anything on the page, as a pick that a later revision restated, the shortcut
+doesn't reach past it to an older one. The server serves the list it walks
 (`served_state/document.py`), and the browser applies no rule of its own.
 
 ## Authorship and attention
@@ -220,7 +223,8 @@ attempt with another payload is refused. A refusal carries one finding and `fina
 (400, or 409 for a reused attempt). An unexpected fault answers 500 without `final`,
 since the append may have happened, and the browser sends the same attempt again.
 
-An event is checked against the vocabulary its own revision captured, so changing the
+An event is checked against the vocabulary of the revision it was made on, which is the
+widgets and verbs that revision's layer declares (`layer-registry.md`). So changing the
 page's layer can't reinterpret a document the user already acted on. What a later reader
 couldn't recover without that vocabulary, admission records in the `meaning` of each
 `action` and `report`:
@@ -230,11 +234,11 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   the event's key. The newest event in force at a key wins, and different keys don't
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
-  document holds it inside the widget, so moving an element can change what applies
-  without changing the log.
+  document holds it inside the widget, so restating an element that has moved out of the
+  widget doesn't affect the event.
 - **`state`** is the verb's declaration as the event's revision captured it. When a
-  later layer no longer declares that operation, or no longer accepts the event's value,
-  the event stays in the log but sets nothing (`layer-registry.md`).
+  later layer declares the verb otherwise, or no longer accepts the event's value, the
+  event stays in the log but sets nothing (`layer-registry.md`).
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. A declined
   proposal closes none.
@@ -245,10 +249,10 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 
 A move places its unit by a rank between the container's authored units rather than by
 an index, so withdrawing one unit's move never shifts another. A revision that authors
-the container in another order translates every move in force into its own ranks, those
-a newer move hides included, so an undo still finds the unit where the user left it
-(`projection.translated_ranks`). Python and the browser both place a move at its latest
-translated rank.
+the container in another order gives every move in force a new rank among the revision's
+own units (`projection.translated_ranks`). That includes a move overridden by a newer
+move of the same unit, so that undoing the newer one puts the unit back where the user
+had left it. Python and the browser both place a move at its latest translated rank.
 
 A move made on an older revision carries a rank read among that revision's units. It is
 refused if the newest revision orders the container differently, or if a revision since
@@ -271,9 +275,9 @@ the user's decisions:
    user had already replaced comes back. An action from a tab still showing the old
    revision is read the same way when it arrives.
 3. **A restating revision asks again.** The question of a widget that is restated, or
-   that holds a restated element, is open until the user acts on the widget in that
-   revision or a later one. An action from an earlier revision that arrives late doesn't
-   answer it. Editing the markup without `restated` asks nothing again.
+   that holds a restated element, is open until an action made on that revision or a
+   later one says it is answered. An action made on an earlier revision that arrives
+   late doesn't answer it. Editing the markup without `restated` asks nothing again.
 
 ## Following the log
 
@@ -314,9 +318,10 @@ A thread closes and opens again by these rules:
 - A `reopen`, a reply in words or by the agent's emoji, and the user's edit of a message
   reopen it. The user's reactions, progress messages, failure answers and `no_reply`
   don't.
-- Into a thread the user resolved, an agent's message goes as `unannounced: true` and
-  leaves it closed, unless the message asks the user something. Whether to bring the
-  thread back is the agent's call, which it makes with `leaf thread reopen`.
+- When an agent posts into a thread the user resolved, Leaf marks the message
+  `unannounced: true` and the thread stays closed, unless the message asks the user
+  something. Whether to bring the thread back is the agent's call, which it makes with
+  `leaf thread reopen`.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
 or, for an answer on a page widget, on a `failed` pickup (`thread.fail_answer`). The
@@ -325,9 +330,9 @@ input then waits on the user. Only the harness writes `failure`.
 An agent's message waits on the user only where it asks a question:
 
 - **In words** (`question: true`). The question's id is `message:<id>`, and the user's
-  next message in the thread answers it, whatever it says. An agent that finds the
-  question still open lists that id in a later message's `question`, which asks it again
-  under the same id and words.
+  next message in the thread answers it, whatever it says. Where those words didn't
+  settle it, the agent asks it again under the same id and words by giving a later
+  message's `question` a list holding that id.
 - **With a widget** in its markup that declares `awaits`. The question is open until an
   action on the widget answers it ("Widget answers"). In a message holding such a
   widget, `question: true` is left off and the widget's question stands alone.
@@ -385,9 +390,9 @@ account, and a hosted copy, whose viewer isn't that user, serves no `seen`.
 - **Progress.** An agent's reply with `ephemeral: true` says how the work is going. It
   takes no part in turns. Where it is addressed to work the agent owes, it also carries
   `start`, so the message and the status line stay one fact. The agent's next message in
-  the thread replaces it, or, if the user wrote in between, the next that isn't progress
-  (`events.progress_completions`). It also stops showing once its start or its session's
-  generation has ended, provided no earlier message of the user's still waits for an
+  the thread replaces it. If the user has written since, only a message that isn't
+  progress does (`events.progress_completions`). It also stops showing once its start or
+  its session has ended, provided no earlier message of the user's still waits for an
   answer.
 - **Moves.** An agent's reply may move its thread with an `anchor`, or detach it with a
   null one, so the move and the words explaining it are one event. A thread whose

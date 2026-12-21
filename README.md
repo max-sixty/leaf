@@ -84,8 +84,8 @@ Then ask: “Use Leaf to write up the options for this change.”
 
 - **Runs**: hooks, at each prompt and between the agent's steps. Like any plugin's
   hooks, they have your account's permissions and run outside the agent's sandbox. A
-  session with a page also runs a local web server, whose address opens only on your
-  machine unless you work over SSH or serve the page on another host.
+  session with a page also runs a web server on your computer. Each page's link carries a
+  key that the server asks for, and one key covers every Leaf page on the machine.
 - **Reads**: its own pages, and the agent's session files, to tell whether a comment has
   reached the agent. Each page's folder keeps a log of what you type, paste and click on
   the page, except passwords.

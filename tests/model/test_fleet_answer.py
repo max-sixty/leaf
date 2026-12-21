@@ -9,6 +9,7 @@ import json
 import threading
 
 import pytest
+from interact_support import STATED_TIMEOUT, lock_contention
 
 from leaf.base.state import PLUGIN_ROOT
 
@@ -92,21 +93,24 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)
 
 
-def test_answers_given_at_once_each_stand(answer, script, monkeypatch):
+def test_answers_given_at_once_each_stand(answer, script, monkeypatch, tmp_path):
     """The second starts while the first is opening its thread, and waits its turn."""
     message = ("--title", "Survey", "--text", "Ended it.")
     second = threading.Thread(target=answer, args=("a2", "Ended", *message))
+    waiting = lock_contention(
+        monkeypatch, script.state_file(tmp_path).with_suffix(".answers-lock")
+    )
     create = script.leaf
 
     def leaf(*arguments, **options):
         if arguments[0] == "thread" and second.ident is None:
             second.start()
-            second.join(timeout=0.5)
+            assert waiting.wait(STATED_TIMEOUT), "the second never waited its turn"
         return create(*arguments, **options)
 
     monkeypatch.setattr(script, "leaf", leaf)
     answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
-    second.join()
+    second.join(STATED_TIMEOUT)
     answers, _ = answer("a1", "Started")
     assert {request: held["line"] for request, held in answers.items()} == {
         "r1": "Started",

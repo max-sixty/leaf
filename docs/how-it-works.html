@@ -265,22 +265,21 @@
         </lf-sample>
         <p id="comment-log">
           With an agent, a comment goes through five steps. Leaf records each one in the
-          page’s event log, a text file with one line of JSON per event. The lines below
-          come from a real exchange on the webhook page above, with some fields left
-          out.
+          page’s event log, a text file with one line of JSON per event. The line under
+          each step comes from a real exchange on the webhook page above, with some
+          fields left out.
         </p>
         <ol class="exchange" id="exchange">
           <li id="step-send">
             <h3>You send it</h3>
-            <pre><code class="language-json">{"kind": "comment", "id": "3d3051cc", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
             <p>
               Leaf keeps the words you selected, the words around them and the
               paragraph’s id, so it can find the place again after the text moves.
             </p>
+            <pre><code class="language-json">{"kind": "comment", "id": "3d3051cc", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
           </li>
           <li id="step-deliver">
             <h3>The agent gets it</h3>
-            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
             <p>
               It goes to the session you have been talking to, which already knows the
               work. An idle agent is woken, and a busy one gets the comment
@@ -288,34 +287,35 @@
               the passage they are about, any earlier replies and a note on how to
               answer.
             </p>
+            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
           </li>
           <li id="step-progress">
             <h3>It says what it is doing</h3>
-            <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
             <p>
-              Its words appear under your comment. The comment also has a label, which
-              reads “Queued for Claude”, then “Delivered”, then “On it”, so you can tell
-              whether it arrived.
+              The agent’s line appears under your comment. The comment also has a label
+              naming your agent, such as “Queued for Codex”. It then reads “Delivered”
+              and “On it”, so you can tell whether it arrived.
             </p>
+            <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
           </li>
           <li id="step-revise">
             <h3>It edits the page</h3>
-            <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-1693a2cab067e019", …}</code></pre>
             <p>
               The agent edits <code>index.html</code> as it would any file. Leaf checks
               the markup, keeps a copy as revision 2 and updates the open tab in place.
               If the check fails, the tab keeps the last good revision and the agent
               gets the error.
             </p>
+            <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-1693a2cab067e019", …}</code></pre>
           </li>
           <li id="step-answer">
             <h3>It replies</h3>
-            <pre><code class="language-json">{"kind": "reply", "author": "agent", "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.", "anchor": {"element": "policy", "quote": "moved to a dead-letter queue", …}}</code></pre>
             <p>
               The edit removed the words you commented on, so Leaf rejects a reply that
-              doesn’t quote the new words that answer you. This reply quotes “moved to a
-              dead-letter queue”, and your comment moves there.
+              doesn’t quote the new words that answer you. The reply below quotes “moved
+              to a dead-letter queue”, and your comment moves there.
             </p>
+            <pre><code class="language-json">{"kind": "reply", "author": "agent", "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.", "anchor": {"element": "policy", "quote": "moved to a dead-letter queue", …}}</code></pre>
           </li>
         </ol>
         <p id="comment-after">
@@ -578,7 +578,9 @@
         </div>
         <p id="harness-sandbox">
           If your agent sandboxes commands, it asks your permission before running
-          Leaf’s commands outside the sandbox.
+          Leaf’s commands outside the sandbox. Claude Code asks once a session.
+          Antigravity asks for every command. In Codex and Antigravity, one setting
+          approves <code>leaf</code> for good.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
@@ -622,6 +624,7 @@
       <section id="more">
         <h2>More detail</h2>
         <ul id="more-list">
+          <li><a href="/#install">Install Leaf</a>: the command for each agent.</li>
           <li><a href="/using/">Using a page</a>: the panel, threads and keys.</li>
           <li>
             <a href="/extending/">Extending</a>: themes, layouts and your own widgets.

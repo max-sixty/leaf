@@ -385,10 +385,11 @@
                 <th scope="row">Closed</th>
                 <td>
                   Waits. The page’s server stops when its session closes. A tab left
-                  open still shows the page, and sends what you write there once the
-                  server is back. Resume the session and send it any prompt: Leaf serves
-                  the page at the same address and hands over whatever is still
-                  unanswered. Another session can also take the page over.
+                  open still shows the page. What you do there waits in that tab until
+                  the server is back, so keep the tab open until then, or you may lose
+                  it. Resume the session and send it any prompt: Leaf serves the page at
+                  the same address and hands over whatever is still unanswered. Another
+                  session can also take the page over.
                 </td>
               </tr>
             </tbody>
@@ -437,12 +438,15 @@
         <ul id="machine-parts">
           <li id="machine-server">
             <strong>A web server for each open page</strong>, written in Python. It
-            stops when the session holding the page closes.
+            stops when the session holding the page closes, unless it was started to
+            outlive the session.
           </li>
           <li id="machine-hooks">
             <strong>Hooks</strong>, small commands your agent runs at each prompt, after
             tool calls and as a turn ends. They hand over what you did on the page. In a
-            session with no page they exit at once.
+            session with no page they exit at once. In Claude Code they run from a
+            module loaded into Claude Code itself, and Codex keeps one Leaf process
+            running for the whole session.
           </li>
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
@@ -453,8 +457,10 @@
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
             <code>observations.jsonl</code>. It records how you used the page, including
-            the words you type and select there, except in password fields. The log
-            stays on your machine. There is no setting to turn it off.
+            the words you type and select there, except in password fields. Leaf doesn’t
+            send it anywhere or hand it to the agent, though the agent can read it like
+            any other file. There is no setting to turn it off, and you can delete the
+            file.
           </li>
         </ul>
         <p id="machine-network">
@@ -513,7 +519,10 @@
             again. One writes the line saying what the agent is doing, one summarizes a
             long exchange, and one checks the page after each turn. Most of the
             conversation is billed at the cached rate, so each call costs roughly what
-            one more step in the session does. There is no setting to turn them off.
+            one more step in the session does. The check also sends the page’s text at
+            the full rate, so it costs more on a long page. There is no setting to turn
+            them off. They stop when the agent closes the page, which you can ask it to
+            do. A widget or script on a page can ask a model through the same login too.
             <a href="/model-calls/">Model calls</a> shows the exact prompts.
           </li>
         </ul>
@@ -534,8 +543,7 @@
                 <th scope="row">Claude Code</th>
                 <td>
                   A line above the prompt lists your pages and the questions waiting on
-                  you. Needs version 2.1.275 or later, with hooks modules, which Claude
-                  Code offers as early access.
+                  you. Needs version 2.1.287 or later.
                 </td>
               </tr>
               <tr id="harness-codex" data-harness="codex">
@@ -569,7 +577,9 @@
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
-          says how to stop it asking, and what each setting allows.
+          says how to stop it asking, and what each setting allows. In Claude Code,
+          Leaf’s skill also lets the agent run <code>leaf</code>, <code>jq</code> and
+          <code>mktemp</code> without a permission prompt.
         </p>
       </section>
 

@@ -332,11 +332,11 @@ def test_product_pages_select_the_sources_packages(site):
         ], page.name
 
 
-@pytest.mark.parametrize("name", ["index", "how-it-works", "model-calls"])
+@pytest.mark.parametrize("name", ["index", "how-it-works", "extending"])
 def test_published_product_page_renders(site, browser, name):
     """The render check passes the published product pages: the landing page, a
-    guide of prose, tables and live samples, and the page of diagrams, a timeline and
-    source documents. The other routes share their sheet and parts, and
+    guide of prose, tables and live samples, and the page that holds every widget
+    the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
@@ -1227,10 +1227,10 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
-        if name == "model-calls.html":
+        if name == "website.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
-            diagram = page.locator("#forks-map-diagram")
+            diagram = page.locator("#request-path")
             expect(diagram).to_be_visible()
             width = diagram.evaluate(
                 "element => ({client: element.clientWidth, scroll: element.scrollWidth})"

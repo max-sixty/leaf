@@ -1870,9 +1870,8 @@ flowchart TD
             <h2>Data between packages</h2>
             <p id="package-interface-link">
               A package meets Leaf through the package interface:
-              <a href="#package-interface">the next tab</a> draws it, walks through a
-              whole widget that records a choice, and gives the form each kind of need
-              takes with the reasons for that design.
+              <a href="#package-interface">the next tab</a> draws it and walks through a
+              whole widget that records a choice.
             </p>
             <p id="package-data-flow">
               Packages meet each other through declared inputs and outputs. A release
@@ -1950,8 +1949,6 @@ flowchart TD
               <ul>
                 <li><a href="#interface-widgets">Widgets</a></li>
                 <li><a href="#example-widget">Example widget</a></li>
-                <li><a href="#interface-forms">Needs and their forms</a></li>
-                <li><a href="#interface-principles">Design principles</a></li>
               </ul>
             </nav>
           </details>
@@ -2476,188 +2473,6 @@ lf-verdict {
                   >
                 </lf-code>
               </details>
-            </section>
-            <section id="interface-forms">
-              <h2>Needs and their forms</h2>
-              <p id="interface-forms-lede" class="gist">
-                Every capability a package gets from Leaf falls into one of nine forms
-                below. Standard HTML, CSS, browser APIs, and Leaf’s stateless web
-                library sit outside the interface.
-              </p>
-              <table id="interface-forms-table" class="site-compact gist">
-                <thead>
-                  <tr>
-                    <th scope="col">Need</th>
-                    <th scope="col">Form</th>
-                    <th scope="col">Example</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr id="form-declaration">
-                    <th scope="row">Server-known schema &amp; questions</th>
-                    <td>Registry declaration key</td>
-                    <td><code class="nowrap">awaits</code></td>
-                  </tr>
-                  <tr id="form-protocol">
-                    <th scope="row">Runtime state, actions, keys &amp; parts</th>
-                    <td>Widget protocol (props, Commands, DOM attrs)</td>
-                    <td>
-                      <code class="nowrap">state</code>,
-                      <code class="nowrap">RecordAction</code>
-                      <lf-gloss class="note-cue"
-                        >More<span popover
-                          >Views also declare shortcuts via <code>Keys</code> and
-                          commentable sub-parts via <code>data-lf-part</code>.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="form-element">
-                    <th scope="row">Shared author &amp; widget element</th>
-                    <td>Built-in Leaf element</td>
-                    <td>
-                      <code class="nowrap">&lt;lf-age&gt;</code>
-                      <lf-gloss class="note-cue"
-                        >Role<span popover
-                          >Defined on every page so authors and widget views write it
-                          with no import.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="form-function">
-                    <th scope="row">Leaf-only queries &amp; navigation</th>
-                    <td>Imported function or service Command</td>
-                    <td>
-                      <code class="nowrap">readWork(get)</code>,
-                      <code class="nowrap">Navigate</code>
-                    </td>
-                  </tr>
-                  <tr id="form-theme">
-                    <th scope="row">Theme color or spacing</th>
-                    <td>Read custom property</td>
-                    <td><code class="nowrap">var(--lf-accent)</code></td>
-                  </tr>
-                  <tr id="form-fact">
-                    <th scope="row">Layout context around the widget</th>
-                    <td>Read layout custom property</td>
-                    <td>
-                      <code class="nowrap">--lf-full-height</code>
-                      <lf-gloss class="note-cue"
-                        >Role<span popover
-                          >Set by full-height layouts on boxes that fill their share of
-                          the window.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="form-box-declaration">
-                    <th scope="row">Widget’s box metadata for Leaf</th>
-                    <td>Written custom property</td>
-                    <td>
-                      <code class="nowrap">--lf-ring-at</code>
-                      <lf-gloss class="note-cue"
-                        >Role<span popover
-                          >Tells Leaf where the widget’s focus ring belongs.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="form-look">
-                    <th scope="row">Leaf styling for a drawn part</th>
-                    <td>Class written by the module</td>
-                    <td>
-                      <code class="nowrap">.lf-rows</code>
-                      <lf-gloss class="note-cue"
-                        >Controls<span popover
-                          >Native controls like <code>&lt;button&gt;</code> take the
-                          theme automatically; Leaf’s shared library builds Leaf-styled
-                          controls.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="form-part">
-                    <th scope="row">Sub-part Leaf builds inside a widget</th>
-                    <td>Class selected by the stylesheet</td>
-                    <td><code class="nowrap">.lf-compose-field</code></td>
-                  </tr>
-                </tbody>
-              </table>
-              <p id="interface-forms-reference">
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
-                  >Module authoring</a
-                >
-                lists every name by form, and
-                <a href="#keys">Registry keys</a>
-                defines every declaration key.
-              </p>
-            </section>
-            <section id="interface-principles">
-              <h2>Design principles</h2>
-              <table id="interface-principles-table" class="site-compact gist">
-                <thead>
-                  <tr>
-                    <th scope="col">Principle</th>
-                    <th scope="col">What it buys</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr id="principle-outside">
-                    <th scope="row">Leaf drives widgets from outside</th>
-                    <td>
-                      Components test without a page and can wrap third-party custom
-                      elements
-                      <lf-gloss class="note-cue"
-                        >How<span popover
-                          >Leaf's seat passes the element's attributes, children and
-                          state to the component as props. Third-party elements render
-                          inside <code>Html.customElement</code> so pages still write
-                          only the widget’s tag.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="principle-server">
-                    <th scope="row">The server runs no widget module</th>
-                    <td>
-                      Bad markup
-                      <a href="/how-it-works/#step-revise">never goes live</a>, actions
-                      validate against declared schemas, and agents learn widgets from
-                      <code>registry.json</code> alone.
-                    </td>
-                  </tr>
-                  <tr id="principle-platform">
-                    <th scope="row">HTML, CSS, and browser APIs stay native</th>
-                    <td>
-                      Native focus, activation, and accessibility with zero wrapper
-                      names to learn
-                      <lf-gloss class="note-cue"
-                        >Elements<span popover
-                          >Capabilities both authors and widgets need (like
-                          <code>&lt;lf-age&gt;</code>) ship as elements rather than JS
-                          imports.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
-                  <tr id="principle-form">
-                    <th scope="row">Each kind of need has one form</th>
-                    <td>
-                      Authors know where to look for a name, and new needs follow the
-                      established form.
-                    </td>
-                  </tr>
-                  <tr id="principle-same">
-                    <th scope="row">Bundled widgets use the public interface</th>
-                    <td>
-                      No private hooks into Leaf: external packages can do anything a
-                      bundled widget does, and every bundled widget is a worked example.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </section></lf-dial
           ></lf-tab
         >

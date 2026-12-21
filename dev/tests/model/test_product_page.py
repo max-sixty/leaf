@@ -87,8 +87,8 @@ def test_a_composed_part_refuses_an_authored_copy(slot, copy):
         docs.compose(source, authored.replace(slot, copy))
 
 
-def test_model_calls_shows_each_prompt_as_leaf_writes_it():
-    """Model calls shows every prompt `prompts.PROMPTS` renders, each in its own slot,
+def test_the_model_calls_page_shows_each_prompt_as_leaf_writes_it():
+    """The page shows every prompt `prompts.PROMPTS` renders, each in its own slot,
     with the text Leaf's function writes, escaped so it reads back exactly. The
     deliveries the prompts are written around, the recorded journey's included, take
     the shape a real one is stored under, so the page shows a fork what Leaf would

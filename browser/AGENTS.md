@@ -546,6 +546,13 @@ Leaf's browser code takes one of two forms:
   `RcMap` for keyed lifetimes and normal mutable state inside the service scope) or a
   single cohesive `Mount` on a widget's box.
 
+Every fact lives in one of these forms: a view's Model, a hosted provider, an Atom, or a
+host service's scope. A fact kept in a module-level variable, counter or Map, in a
+function one module hands another to capture state and restore it later, or in a DOM
+attribute another module reads is state no Effect primitive tracks, so every later
+change has to find it and reason about it. Browser-owned state (geometry, focus, caret, scroll) is read where it is needed, inside
+the Mount or host service that needs it.
+
 If expressing a module as an `Html.component` forces an empty view (`contents(h, [])`),
 live DOM handles in `Model` or `Props` (`strictRef`/`elementRef`), a `Mount` that
 ignores its element parameter, or splitting one working widget `Mount` into extra

@@ -269,7 +269,10 @@ Every landing keeps these rules:
   lifetime. No landing settles construction order with a controller kept in an atom (the
   panel trial's `readThreadsFrom`), a module-level mutable slot (`annotations/overlay.ts`,
   `standOverlay`; `records/thread/thread-keys.ts`, `threadAtPlace`) or a late
-  `getService`.
+  `getService`. A fact lives in no other form (`browser/AGENTS.md`, "Renderers"): the
+  maintainer holds this strictly, and each landing's PR names every module variable,
+  handed-on restorer (`application.ts`, `patchLocations`) or DOM-attribute fact left in
+  its area, and why.
 - **A request is state or an act.** A view asks by changing state its target reads, or
   by calling the target's act. A request that must arrive again while the state stands
   still, such as a second press of the search key, goes through `PubSub.unbounded` and

@@ -1076,11 +1076,11 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
     page = open_page(browser, live_url(serve(source)))
     expect(page.locator("#col-later > #card-rail")).to_have_count(1)
 
-    # A revision rebinding `shows` from `rail` to `other` moves the card to `other`'s
+    # A revision pointing `for` from `rail` to `other` moves the card to `other`'s
     # undecided column and routes a drop to `other`.
     stamp_page(
         serve.page_dir,
-        source.replace('shows="rail"', 'shows="other"'),
+        source.replace('for="rail"', 'for="other"'),
         "rebind card shows",
     )
     told(page)
@@ -1235,7 +1235,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
             "<strong>Page the on-call</strong></lf-card></lf-column>",
         )
     )
-    assert source.count(' value="next"') == 5 and 'shows="pager"' in source
+    assert source.count(' value="next"') == 5 and 'for="pager"' in source
     page = open_page(browser, live_url(serve(source)))
 
     def picks():

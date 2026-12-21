@@ -2,12 +2,12 @@
  * The outbound handler between a website container and the OpenAI Responses API.
  *
  * The container holds a dummy OpenAI credential and no internet route except this
- * host, so the Worker's key never enters a model-visible process. The handler admits
- * only the Responses HTTP request, applies the per-container model rate limit, and
- * logs request, header, first-byte, first-output and completion or cancellation
- * timings. Of the streamed response it records only the type of the first output
- * event and its item, never content. `worker/README.md`, "Sandbox and rate limits" and "Hosted turns",
- * describe both.
+ * host, so the Worker's key never enters a model-visible process. The handler forwards
+ * only the hosted model's Responses requests, at the model's standard rate, applies the
+ * per-container model rate limit, and logs request, header, first-byte, first-output
+ * and completion or cancellation timings. Of the streamed response it records only the
+ * type of the first output event and its item, never content. `worker/README.md`,
+ * "Sandbox and rate limits" and "Hosted turns", describe both.
  */
 
 import * as Effect from "effect/Effect";
@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
 import { createParser } from "eventsource-parser";
-import type { Env } from "./index";
+import { readBoundedText, type Env } from "./index";
 
 interface ModelRequestFields {
   containerId: string;
@@ -45,6 +45,40 @@ const decodeResponseEvent = Schema.decodeUnknownSync(
     ),
   }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
 );
+
+// The model the site pays for: `HOSTED_MODEL` in `worker/leaf_website/server.py`, which
+// thread titles run on too (`CODEX_MODEL` in `src/leaf/agents/inference/codex.py`).
+export const HOSTED_MODEL = "gpt-6-luna";
+// A request that costs its tokens at the hosted model's standard rate and nothing else:
+// it leaves unset each field that changes the rate or outlives the connection, and its
+// tools are ones Codex runs, since OpenAI bills the tools it runs itself.
+const unset = Schema.optionalKey(Schema.Null);
+const codexTools = Schema.optionalKey(
+  Schema.Array(
+    Schema.Struct({
+      type: Schema.Literals(["function", "custom", "namespace"]),
+      tools: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ type: Schema.Literals(["function", "custom"]) })),
+      ),
+    }),
+  ),
+);
+const isHostedRequest = Schema.is(
+  Schema.Struct({
+    model: Schema.Literal(HOSTED_MODEL),
+    service_tier: unset,
+    background: unset,
+    prompt_cache_options: unset,
+    prompt_cache_retention: unset,
+    reasoning: Schema.optionalKey(Schema.NullOr(Schema.Struct({ mode: unset }))),
+    tools: codexTools,
+    input: Schema.Array(Schema.Struct({ tools: codexTools })),
+  }),
+);
+
+// The handler holds a request whole to check it, in memory that requests from other
+// visitors share. A full context window is a few megabytes.
+const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
 function jsonValue(text: string | null): unknown {
   if (text === null) return undefined;
@@ -167,7 +201,8 @@ function observeModelBody(
 
 // The container's only route out: Codex's Responses API request, with the dummy
 // credential the container holds replaced by the Worker's key. Every other request to
-// the host is refused before it leaves.
+// the host is refused before it leaves. The body forwarded is the reading that was
+// checked, written out again.
 export async function proxyModelRequest(
   request: Request,
   env: Env,
@@ -176,6 +211,12 @@ export async function proxyModelRequest(
   const url = new URL(request.url);
   if (request.method !== "POST" || url.pathname !== "/v1/responses") {
     return new Response("blocked website agent request", { status: 403 });
+  }
+  const asked = jsonValue(await readBoundedText(request, MAX_REQUEST_BYTES));
+  if (!isHostedRequest(asked)) {
+    return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
+      status: 403,
+    });
   }
   const capacity = await env.SOURCE_AGENT_RATE_LIMITER.limit({
     key: `model:${containerId}`,
@@ -188,9 +229,12 @@ export async function proxyModelRequest(
   modelLog("model_request_started", modelRequest);
   const headers = new Headers(request.headers);
   headers.set("Authorization", `Bearer ${env.OPENAI_API_KEY}`);
+  headers.delete("Content-Length");
   let response: Response;
   try {
-    response = await fetch(new Request(request, { headers }));
+    response = await fetch(
+      new Request(request, { headers, body: JSON.stringify(asked) }),
+    );
   } catch (error) {
     modelLog("model_request_failed", modelRequest, {
       durationMs: Date.now() - started,

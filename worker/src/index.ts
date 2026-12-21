@@ -640,7 +640,7 @@ function containerId(sessionId: string, scope: string): string {
 
 // The body as text, or null once it passes maxBytes, whether the client declared that
 // length or streamed it without one. A request with no body reads as "".
-async function readBoundedText(
+export async function readBoundedText(
   request: Request | Response,
   maxBytes: number,
 ): Promise<string | null> {

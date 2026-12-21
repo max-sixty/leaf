@@ -1,5 +1,7 @@
 import type { ServedState } from "../../browser/types/contract.js";
+import { readFileSync } from "node:fs";
 import { ReadableStream } from "node:stream/web";
+import { URL as FileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
@@ -26,6 +28,7 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
+import { HOSTED_MODEL } from "../src/model-proxy";
 import { activeCookie } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
@@ -2048,6 +2051,39 @@ function outbound(
   );
 }
 
+// A model request with the fields the container's Codex sends, and its tools where it
+// puts them.
+function modelRequest(
+  fields: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+) {
+  const tools = [
+    {
+      type: "namespace",
+      name: "functions",
+      tools: [
+        { type: "custom", name: "exec" },
+        { type: "function", name: "wait" },
+      ],
+    },
+  ];
+  return new Request("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: HOSTED_MODEL,
+      stream: true,
+      reasoning: { effort: "low", context: "all_turns" },
+      store: false,
+      input: [
+        { type: "additional_tools", role: "developer", tools },
+        { type: "message", role: "user", content: [] },
+      ],
+      ...fields,
+    }),
+  });
+}
+
 describe("website page agent", () => {
   it("starts the container on this release's image, sealed but for its own routes", async () => {
     const { storage, close } = sqliteStorage();
@@ -2805,11 +2841,7 @@ describe("website page agent", () => {
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const response = await outbound(
-      new Request("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: { Authorization: "Bearer leaf-outbound-proxy" },
-        body: "{}",
-      }),
+      modelRequest({}, { Authorization: "Bearer leaf-outbound-proxy" }),
       env,
       { containerId: "user-container" },
     );
@@ -2821,6 +2853,50 @@ describe("website page agent", () => {
     const forwarded = upstream.mock.calls[0][0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");
     vi.unstubAllGlobals();
+  });
+
+  it("forwards only the hosted model's requests, at its standard rate", async () => {
+    // The model the container runs, for turns and for titles.
+    for (const [path, name] of [
+      ["../leaf_website/server.py", "HOSTED_MODEL"],
+      ["../../src/leaf/agents/inference/codex.py", "CODEX_MODEL"],
+    ]) {
+      const source = readFileSync(new FileURL(path, import.meta.url), "utf8");
+      expect(source).toContain(`\n${name} = "${HOSTED_MODEL}"\n`);
+    }
+    const upstream = vi.fn(async (_request: Request) => new Response("ok"));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const status = async (fields: Record<string, unknown>) =>
+        (
+          await outbound(modelRequest(fields), environment(), {
+            containerId: "user-container",
+          })
+        ).status;
+      expect(await status({ service_tier: null })).toBe(200);
+      expect(await upstream.mock.calls[0][0].json()).toMatchObject({
+        model: HOSTED_MODEL,
+        input: [{ type: "additional_tools" }, { type: "message" }],
+      });
+      upstream.mockClear();
+      const billedTool = [{ type: "image_generation" }];
+      for (const fields of [
+        { model: "gpt-6.3-astra" },
+        { service_tier: "fast" },
+        { background: true },
+        { prompt_cache_options: { ttl: "12h" } },
+        { prompt_cache_retention: "24h" },
+        { reasoning: { effort: "low", mode: "pro" } },
+        { tools: billedTool },
+        { input: [{ type: "additional_tools", tools: billedTool }] },
+        { input: [{ type: "configuration_update", tools: { add: billedTool } }] },
+        { tools: [{ type: "namespace", name: "functions", tools: billedTool }] },
+      ])
+        expect([fields, await status(fields)]).toEqual([fields, 403]);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("logs content-free model timings with the Codex turn", async () => {
@@ -2854,9 +2930,9 @@ describe("website page agent", () => {
 
     try {
       const response = await handler(
-        new Request("https://api.openai.com/v1/responses", {
-          method: "POST",
-          headers: {
+        modelRequest(
+          { instructions: "private prompt" },
+          {
             "x-codex-turn-metadata": JSON.stringify({
               request_kind: "turn",
               thread_id: "app-thread",
@@ -2864,8 +2940,7 @@ describe("website page agent", () => {
               workspace: "private workspace",
             }),
           },
-          body: "private prompt",
-        }),
+        ),
         env,
         { containerId: "user-container" },
       );
@@ -2925,14 +3000,9 @@ describe("website page agent", () => {
     const handler = outbound;
 
     try {
-      const response = await handler(
-        new Request("https://api.openai.com/v1/responses", {
-          method: "POST",
-          body: "{}",
-        }),
-        environment(),
-        { containerId: "user-container" },
-      );
+      const response = await handler(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
       const reader = response.body!.getReader();
       expect((await reader.read()).value).toEqual(keepalive);
       // Codex waits on a silent stream with a read pending when it cancels.
@@ -2985,14 +3055,9 @@ describe("website page agent", () => {
     vi.stubGlobal("fetch", upstream);
     const handler = outbound;
 
-    const response = await handler(
-      new Request("https://api.openai.com/v1/responses", {
-        method: "POST",
-        body: "{}",
-      }),
-      env,
-      { containerId: "user-container" },
-    );
+    const response = await handler(modelRequest(), env, {
+      containerId: "user-container",
+    });
 
     expect(response.status).toBe(429);
     expect(upstream).not.toHaveBeenCalled();

@@ -40,6 +40,13 @@ page should have. `leaf page reference <page> lf-options lf-chart` prints the fi
 of the elements you name. `user_instructions`, where a command prints any, is what the user
 asks of every page: follow it over this file, and load a skill it names.
 
+Make the page you would want if you had come to it for what this user has to see, decide or
+do. Open on that, with the title and introduction short enough to leave it the first
+screen. Let them check each claim where it stands: beside it, all the readings, cases or
+lines it rests on, in a `<details>` when they are long. Where the material disagrees with
+itself, or a figure is your own estimate, say so there, since a choice you make in silence
+reads as a fact.
+
 Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
 characters, which a browser tab shows whole. Your own HTML, CSS and scripts work as on any
 page. Files it loads go in `<page>/page/`, which the page names as `/page/…`; put long CSS

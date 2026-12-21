@@ -133,7 +133,7 @@ have landed. "Completed items" below lists the PRs.
 - About's Show on page carries the element to show and the press's intent through a
   message, an event, a message of the root's and a Command's args (`elementRef`,
   `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
-  `document-root.ts`, `ShowRequested`, `ShowOnPage`). Gate 2 weighs keeping both in a
+  `document-root.ts`, `ShowRequested`, `ShowOnPage`). 3a weighs keeping both in a
   host record of the opening, as a `Leaving` is kept, so the messages name only the
   opening and `ShowOnPage` reads the record.
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
@@ -535,35 +535,16 @@ have landed. "Completed items" below lists the PRs.
     `dom/root-headers.ts` coalesces a batch's arrivals. A page script's header
     still needs the watch even if each view gains its own Mount.
 
-_Gate 2:_ Can designing whole interactions around Effect UI remove thousands of
-lines? The evidence supports hundreds so far. Replacing entire controllers from
-scratch remains untested. A trial on `94f711806c` removed 335 browser code lines
-and added ten test code lines (excluding comments and blanks). It shared the
-view Scheduler, read panel state directly, consolidated scroll registration and
-tracked unfinished draws. The census fell from 635 to 631. Tracking draws still
-depended on microtask order and grew three classes, so the trial cannot land.
+_Gate 2: closed 21 Dec._ Rebuilding a whole area removes thousands of lines where
+porting each piece removed hundreds. Two trials rebuilt an area each on `6d061e5bff`:
+the floating panel removed 1,930 browser code lines and the comment box 1,278
+(excluding comments and blanks), against 134 for replacing the panel's main
+controller alone. They removed what the individual ports kept: the options a factory
+was handed because each module was built by whoever needed it (the panel's
+factories took 137, the comment box's 101), the second copies of state those
+hand-offs forced, and events relayed view by view. Page search and the views' sync
+Scheduler move with 3a and 3b. The individual cuts landed:
 
-Before closing Gate 2, the overview session verifies 2d and 2e, reviews the five
-operations below and runs the full panel replacement trial.
-Reuse trials that answer the question on the current base. Prototype the
-remaining uncertainties in isolation.
-
-- **Open page search, type, pick a passage and return.** Start here. Give the
-  opening and words one owner across the panel, Select mode and the field.
-  Try removing both directions of the cycle in `application.ts`. Check reopening,
-  Escape with a draft and focus moving elsewhere before the draw. Try
-  `HtmlCommand.focus` on the surviving view when focus needs the new DOM. Check About's
-  Show on page the same way. Follow the box anchor and Select mode back to
-  their owners, including the `syncResponseOptions` export in `surface.ts`.
-  Account for focus on a card control when a revision hides its
-  passage. Moving focus to the thread needs a maintainer decision.
-- **Draw the panel, margin and widget seats.** Try supplying the sync Scheduler
-  once for the view Layers, keeping the document's background work asynchronous.
-  Keep the seat available to both the document and a package reader's own root.
-  Check a widget in a thread message there (`test_package_answer_summary_waits_for_widget_completion`),
-  caret and undo after Escape in the panel, and the age element.
-  Follow a panel action back to its own view. Try deleting the controller round
-  trip and the second description of the same state in props together.
 - **Measure a scroll box: done (#10459).** Reach keeps one record for each box that
   scrolls, and one function reads and writes what the boxes wear, as the script that
   asked for it ends (`dom/reach.ts`, header). A hold or its end, Leaf's scroll or the
@@ -604,29 +585,70 @@ remaining uncertainties in isolation.
   `findPath`, the `kept` family) and the walk of the revision's document at every
   admission.
 
-**Full panel replacement trial.** In an isolated copy, start with
-`createFloatingPanel` (`panel/floating-panel.ts`) removed. Rebuild the panel
-around Effect UI state and commands, starting with page search over a half-written
-reply. Include the controllers it builds. For each one retained, show what
-behavior still needs it and count it as retained. Move all callers together,
-including `application.ts`, `page-startup.ts` and `browser/leaf.ts`. Check the
-same behavior on both versions, including keyboard navigation, draft recovery
-and undo, opening a thread from the margin, moving between threads, returning
-to the list, Back and Forward, and focus on return. If the full replacement
-is blocked, report the missing behavior and the obstacle to the maintainer
-before closing Gate 2. Leave it open for that decision. Give no credit for
-code removed by leaving behavior out.
+### Milestone 3 — Rebuild each remaining chrome area whole
 
-Compare each trial with the current implementation across all its callers.
-Report which owners and handoffs disappear, what user action needs each one
-left, the census change and net lines of runtime and test code separately.
-Count all replacement code wherever it moves, including schemas, Layers and
-wiring. Propose another milestone only if a trial removes a mechanism the
-individual ports kept and the same change would remove it across other
-interactions. Name those cases in `application.ts`
-and show what would disappear in each. If the gains are local, close the
-transition after reporting the individual cuts. The maintainer approves any
-new milestone and its items or individual cuts before any builder starts.
+The maintainer chose on 21 Dec to rebuild every remaining area, one landing after
+another, with no decision between them; the escalation triggers and zoomed-out reviews
+below still stop dispatch. Each landing rebuilds its area around Effect UI state and
+commands, moves every caller with it and deletes the owners it replaces, and replaces
+its entry here with what now holds. Give no credit for code removed by leaving
+behavior out.
+
+Every landing keeps these rules:
+
+- **One writer for each piece of state.** A module owns the state it writes. Others
+  read it as an atom or a read-only reading, and change it only by calling the owner's
+  act. A mounted, optional or replaceable capability, such as a thread destination or
+  the overlay, may still be passed or registered with a lifetime; permission to write
+  another owner's state may not.
+- **A view is keyed by the lifetime of the record it edits or shows.** An update to
+  the same record keeps the reader's place and unsent words. A key never holds a value
+  an arriving event changes for the same record, such as a list's grouping.
+- **After a write, read by what needs the result.** `Atom.batch` rebuilds stale nodes
+  only once the outermost batch commits, so a two-hop derived reading read right after
+  a nested batch returns can still hold the old value (Effect 4.2.1,
+  `AtomRegistry.ts` 1072–1084 and 1442–1481). An act that needs its own transition's
+  result uses that value directly. A view or DOM effect that needs several owners'
+  settled state tracks the committed reading.
+
+The landings, in order:
+
+- **3a. Floating panel** (`panel/`), from the trial `bf2d4ae1e9`. Each panel module
+  exports the facts and acts it owns, in place of the controller every factory was
+  handed. Before landing, cut the `Emit → Heard → HearPanel` forwarding layer, and
+  settle the representation of a search request that 3b also uses. Calls the
+  maintainer may reverse: `?` lists the panel's commands in a new order and Fold
+  moves in menu search; the list box keeps growing and shrinking with its content (a
+  fixed viewport would remove 58 lines); comments and list search keep sharing one
+  field (a field of its own would remove a net 28–48). Its checks include page search
+  over a half-written reply, caret and undo after Escape in the panel, and a widget in
+  a thread message (`test_package_answer_summary_waits_for_widget_completion`).
+- **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
+  onto 3a. Each piece of the box's state is private to the module that writes it,
+  readers get a read-only `StateReading`, and the box's second copy of the draft
+  store's record goes.
+- **3c. Thread opening, end to end** (`records/thread/`). The thread destination owns
+  which thread was asked for and which reader shows it. The margin supplies which
+  cards stand and where, presentation supplies the registered readers, and anchor
+  travel keeps revealing, clearing a covering panel, focus and history as ordered
+  effects that a later navigation supersedes. It removes the wiring that runs both
+  ways between them in `application.ts` (`threadFocusTarget`, `scrollToThread`,
+  `revealThread`, `arrive`, `primaryPresentation`, `primaryChanged`, `openInPanel`,
+  `clearFor`, `arriveEditor`). Proof: open a margin card, move the thread into the
+  panel, select words in a reply and choose Show on page, then Undo, Back, a resize
+  that changes which reader is available, and a second navigation started during the
+  first. It precedes 3d so that the margin's rebuild reads the destination 3c leaves
+  rather than its present interface, a call the maintainer may reverse.
+- **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
+  reading 3c's destination. `syncOpener`, `refreshHighlight` and `followCard` each
+  make a decision the user needs (carrying the opener across a replaced node; choosing
+  among hover, focus and the current trace; whether a reader stays, advances, yields
+  or closes), so they move rather than go.
+- **3e. Versions and travel** (`features/version.ts`'s controller,
+  `features/anchor-travel.ts`) and the hand-offs 3c and 3d leave in `application.ts`.
+
+Not rebuilt: `readings/`, CodeMirror's editor internals, floating placement, the
+selection gesture and search slicing, whose forms a rebuild wouldn't change.
 
 ## Out of scope
 

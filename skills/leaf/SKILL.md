@@ -51,10 +51,14 @@ passage and the user's answers, and asks two things for them:
   else on the page reaches you.
 
 Save the page as soon as it reads well from top to bottom, since the user may be waiting at
-its URL. Then run `leaf page check <page> --render`, which draws it at a desktop, a phone
-and the widths between, in light and dark. Fix each `error`, look at the screens it saves,
-and weigh its `advice` at the sizes your user has. A save that breaks the page stays off
-it, so once the page holds together, a small fix needs no second check.
+its URL. Then run `leaf page check <page> --render` once. It draws the page at a desktop, a
+phone and the widths between, in light and dark, so it is slow. Fix each `error`, look at
+the screens it saves, and weigh its `advice` at the sizes your user has. A save that breaks
+the page stays off it, so a fix needs no second check. To see one, or to try the page, open
+its URL with Playwright, which `"$(leaf --root)/.venv/bin/python"` has, and wait for an
+element, since a served page never reaches `networkidle`. An answer you press there is
+recorded as the user's, so try those on a copy: the same packages and files in another
+directory, started with `--lifetime persistent`.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Input on the page wakes you, so there is nothing to wait for. Where your harness shows

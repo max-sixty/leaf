@@ -707,8 +707,8 @@ def test_a_widget_that_fills_a_height_fills_a_question_below_its_heading(
         f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
         "document": '<lf-text-document id="document" label="Notes"><pre>One line.</pre>'
         "</lf-text-document>",
-        "editor": '<lf-file-editor id="editor" binding="notes"></lf-file-editor>',
-        "tree": '<lf-file-tree id="tree" for="editor" aria-label="Files"></lf-file-tree>',
+        "editor": '<lf-file-editor id="editor" source="notes"></lf-file-editor>',
+        "tree": '<lf-file-tree id="tree" for="editor" label="Files"></lf-file-tree>',
     }
     tabs = "".join(
         f'<lf-tab id="tab-{name}" label="{name}"><lf-group id="ask-{name}"'
@@ -1703,12 +1703,12 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
             ),
         ),
         (
-            '<dl id="lp-k-traffic" class="lf-metric"><dt>Candidate traffic</dt><dd><strong>25%</strong> <small>paused canary</small></dd></dl>',
-            '<dl id="lp-k-traffic" class="lf-metric"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
+            '<dl id="lp-k-traffic" class="lf-stat"><dt>Candidate traffic</dt><dd><strong>25%</strong> <small>paused canary</small></dd></dl>',
+            '<dl id="lp-k-traffic" class="lf-stat"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
         ),
         (
-            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance parity failing</small></dd></dl>',
-            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
+            '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance parity failing</small></dd></dl>',
+            '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
         ),
         (
             '<small class="lf-tag danger">blocked · now</small>',

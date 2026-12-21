@@ -808,7 +808,7 @@ def test_a_board_card_shows_only_a_widget_holding_a_choice(initialized_page, tmp
             '<lf-options id="rail"><lf-option id="rail-next" value="next">Next'
             '</lf-option></lf-options></lf-group><lf-board id="plan">'
             '<lf-column id="plan-open" label="Undecided"><lf-card id="plan-rail"'
-            f' label="Keep the rail" shows="{target}">Keep the rail</lf-card>'
+            f' label="Keep the rail" for="{target}">Keep the rail</lf-card>'
             '</lf-column><lf-column id="plan-next" label="Next" value="next">'
             "</lf-column></lf-board></main></body></html>"
         )

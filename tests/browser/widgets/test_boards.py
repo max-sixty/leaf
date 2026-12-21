@@ -905,7 +905,7 @@ ANSWERS_BOARD_PAGE = leaf_page(
   <lf-column id="col-open" label="Undecided"></lf-column>
   <lf-column id="col-next" label="Next" value="next"></lf-column>
   <lf-column id="col-later" label="Later" value="later">
-    <lf-card id="card-rail" label="Keep the rail" shows="rail"><strong>Keep the rail</strong></lf-card>
+    <lf-card id="card-rail" label="Keep the rail" for="rail"><strong>Keep the rail</strong></lf-card>
   </lf-column>
 </lf-board>
 """,
@@ -1142,7 +1142,7 @@ def test_an_answer_naming_no_one_column_stands_with_the_undecided(browser, serve
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-pager" label="Page the on-call" shows="pager">'
+            '<lf-card id="card-pager" label="Page the on-call" for="pager">'
             "<strong>Page the on-call</strong></lf-card></lf-column>",
         )
     )
@@ -1172,7 +1172,7 @@ def test_an_option_without_a_value_answers_with_its_id(browser, serve):
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-own" label="Own" shows="">'
+            '<lf-card id="card-own" label="Own" for="">'
             "<strong>Own</strong></lf-card></lf-column>",
         )
     )
@@ -1231,7 +1231,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-pager" label="Page the on-call" shows="pager">'
+            '<lf-card id="card-pager" label="Page the on-call" for="pager">'
             "<strong>Page the on-call</strong></lf-card></lf-column>",
         )
     )

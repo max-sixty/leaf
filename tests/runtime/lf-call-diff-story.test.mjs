@@ -77,7 +77,7 @@ const mountCallDiff = (id, source) => {
   const host = document.createElement("div");
   document.body.append(host);
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-call-diff id="${id}" source="${source}" diff="patch"></lf-call-diff>`;
+  tpl.innerHTML = `<lf-call-diff id="${id}" source="${source}" for="patch"></lf-call-diff>`;
   const tree = mountTree(host, walkSource(tpl.content));
   return {
     host,

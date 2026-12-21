@@ -953,7 +953,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 <lf-card
                   id="bg-board-flask-card"
                   label="Second flask"
-                  shows="bg-board-flask-choice"
+                  for="bg-board-flask-choice"
                   ><strong>Second flask</strong></lf-card
                 >
               </lf-column>
@@ -962,7 +962,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 <lf-card
                   id="bg-board-stove-card"
                   label="New stove"
-                  shows="bg-board-stove-choice"
+                  for="bg-board-stove-choice"
                   ><strong>New stove</strong></lf-card
                 >
               </lf-column>
@@ -2227,7 +2227,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 </h3>
               </hgroup>
               <p id="bg-metrics-guide">
-                Metrics show individual values as <code>lf-metric</code> tiles, in a row
+                Metrics show individual values as <code>lf-stat</code> tiles, in a row
                 of equal cells the page's own grid sets, and a Chart compares the values
                 across runs. The metric tiles and the run under them keep to the column,
                 and the three charts take the wide width. Narrow the window: the metric
@@ -2237,15 +2237,15 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </p>
               <div id="bg-metrics-room">
                 <div id="bg-metrics">
-                  <dl id="bg-metric-complete" class="lf-metric">
+                  <dl id="bg-metric-complete" class="lf-stat">
                     <dt>checks complete</dt>
                     <dd><strong>12</strong> <small>change: +3</small></dd>
                   </dl>
-                  <dl id="bg-metric-open" class="lf-metric">
+                  <dl id="bg-metric-open" class="lf-stat">
                     <dt>open failures</dt>
                     <dd><strong>2</strong> <small>change: -1</small></dd>
                   </dl>
-                  <dl id="bg-metric-neutral" class="lf-metric">
+                  <dl id="bg-metric-neutral" class="lf-stat">
                     <dt>sample duration</dt>
                     <dd><strong>4 min</strong></dd>
                   </dl>

@@ -550,8 +550,8 @@ Every fact lives in one of these forms: a view's Model, a hosted provider, an At
 host service's scope. A fact kept in a module-level variable, counter or Map, in a
 function one module hands another to capture state and restore it later, or in a DOM
 attribute another module reads is state no Effect primitive tracks, so every later
-change has to find it and reason about it. Browser-owned state (geometry, focus, caret, scroll) is read where it is needed, inside
-the Mount or host service that needs it.
+change has to find it and reason about it. Browser-owned state (geometry, focus, caret,
+scroll) is read where it is needed, inside the Mount or host service that needs it.
 
 If expressing a module as an `Html.component` forces an empty view (`contents(h, [])`),
 live DOM handles in `Model` or `Props` (`strictRef`/`elementRef`), a `Mount` that

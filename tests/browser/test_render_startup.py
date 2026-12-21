@@ -6,19 +6,25 @@ import pytest
 from interact_support import (
     append_carried_log_record,
     record_claim,
+    wait_for,
 )
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
+    SETTLED_PAGE,
     TOKEN,
     ChromiumSays,
     consume_browser_errors,
+    expect_panel_says,
     open_page,
     open_threads,
+    page_comment,
     panel_field,
     told,
+    write,
 )
 
+from leaf.log import event_log
 from leaf.pages import hosting as hosting_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -54,6 +60,57 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     # The requests that failed while the server was down are the one thing the
     # console may hold; a page fault of the runtime's own would say something else.
     consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, serve):
+    """A page's port passes to another page's server once its own stops, as when the
+    machine restarts, or a user who reaches one port has the next page served on it.
+    A tab still open on the first page says that another page is there, adopts nothing
+    of it, and holds what the user sends until its own page is served there again."""
+
+    def comments(page_dir):
+        return [
+            event["text"]
+            for event in event_log.read_events(page_dir)
+            if event["kind"] == "comment"
+        ]
+
+    def close():
+        next(each for each in serve.servers if each.httpd is serve.httpd).close()
+
+    def serve_at(page_dir):
+        server = hosting_model.TemporaryPageServer(
+            page_dir, token=TOKEN, port=port
+        ).start()
+        serve.servers.append(server)
+        return server
+
+    page = open_page(browser, serve(LONG_PAGE))
+    first, port = serve.page_dir, serve.httpd.server_address[1]
+    close()
+    serve(SETTLED_PAGE)
+    second = serve.page_dir
+    close()
+    other = serve_at(second)
+
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+        "aria-label", re.compile("another page is served at this address now")
+    )
+    write(page_comment(page), "For the first page.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect_panel_says(page, "Comment not through yet")
+    assert comments(second) == []
+
+    other.close()
+    serve_at(first)
+    wait_for(
+        lambda: comments(first),
+        bool,
+        failure="the comment never reached its own page",
+    )
+    assert comments(first) == ["For the first page."]
+    assert comments(second) == []
+    consume_browser_errors(page, ChromiumSays("Failed to load resource"))
 
 
 def test_a_closed_page_reports_closure_calmly(browser, serve):

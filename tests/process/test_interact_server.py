@@ -831,6 +831,34 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     assert event_model.read_events(page_dir) == before
 
 
+def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
+    """A page's document names it, and the tab's requests bring the name back, so a
+    server whose port another page's server held before refuses that page's open tabs:
+    neither a comment nor a draft typed there lands on this page."""
+    _, document = fetch(f"{server}/")
+    (named,) = re.findall(rb'data-lf-page="([^"]+)"', document)
+    before = event_model.read_events(page_dir)
+    for path, posted in (
+        ("/api/state", None),
+        ("/api/news", None),
+        ("/api/event", b'{"kind": "comment", "revision": 1, "text": "Hi"}'),
+        ("/api/draft", b"{}"),
+    ):
+        status, body = fetch(
+            f"{server}{path}", data=posted, headers={"Leaf-Page": "another-page"}
+        )
+        assert status == 421, (path, body)
+        assert json.loads(body) == {"error": schema_model.ANOTHER_PAGE}
+    assert event_model.read_events(page_dir) == before
+
+    own = {"Leaf-Page": named.decode()}
+    assert fetch(f"{server}/api/state", headers=own)[0] == 200
+    stamp_version(page_dir)
+    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
+    assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
+
+
 def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
     server, page_dir
 ):

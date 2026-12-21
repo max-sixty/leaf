@@ -433,11 +433,15 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
 
     # Replacing a running server also takes ownership only after binding.
     with socket.create_server(("127.0.0.1", 0)) as busy:
+        port = busy.getsockname()[1]
         refused = start_server_command(
-            page_dir, "--port", str(busy.getsockname()[1]), session_id="successor"
+            page_dir, "--port", str(port), session_id="successor"
         )
     assert refused.returncode != 0
-    assert "can't serve" in json.loads(refused.stdout)["error"]
+    assert (
+        f"can't serve {page_dir} at http://127.0.0.1:{port}: "
+        in (json.loads(refused.stdout)["error"])
+    )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
 

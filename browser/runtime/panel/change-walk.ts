@@ -131,9 +131,9 @@ export const changeWalk = {
 
 function arriveAtChange(change: Change) {
   // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
-  if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-    scrollIntoView(change.at, { block: "start" });
   focusDestination(landing(change), "move");
+  if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
+    scrollIntoView(change.at, { block: "start", walk: true });
   return true;
 }
 

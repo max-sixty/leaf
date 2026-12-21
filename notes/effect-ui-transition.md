@@ -31,7 +31,9 @@ The transition finishes when the milestones below land (or the maintainer pauses
 - The document-pass stage scheduler is retired (2a, step 2). Region completion and
   supersession (`base/presentation.ts`, `host/presentation-claims.ts`, used by
   `host/widget-seat.ts`, `host/pending-tasks.ts` and a package's reader, `threads.ts`)
-  stay unless an Effect primitive replaces every guarantee they provide.
+  must still let a gesture wait for its own widgets and a render check wait for
+  the whole page. Replacing or disconnecting a widget must release its old work
+  without letting an old completion clear its replacement's work.
 - `uv run leaf-dev effect-census --check` refuses growth past `EFFECT_CENSUS_BASE` in
   each imperative-bridge and anti-idiom class `dev/leaf_dev/commands/effect_census.py`
   defines, with no committed `.tsv` file. Plain `Layer.effect` host-service state and
@@ -140,13 +142,13 @@ have landed. "Completed items" below lists the PRs.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
-- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
-  waits, D, C1 and C2 have landed, and the document pass, the repaint frame, the
-  chrome's setup after the draw and boot's startup sequence are gone. What remains, in
-  step 3's entries below: the `afterDraw`/`afterScript` callers outside `partView` that
-  stand in for a draw's commit. Keep
-  end-of-script coalescing for browser observers and delivery, as a refused gesture's
-  error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
+- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 to 3 are done: the
+  document pass, the repaint frame, the chrome's setup after the draw and boot's startup
+  sequence are gone. The end-of-script reads that stay (`dom/reach.ts`,
+  `dom/root-headers.ts`, `margin-layout.ts`, `readings/passages.ts`,
+  `anchor-placement.ts`, `host/delivery.ts`) serve calls made mid-script, which no
+  draw's commit covers, as a refused gesture's error waits for every answer listener
+  (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
   `host/presentation-claims.ts` consumed by `host/widget-seat.ts`;
   `host/pending-tasks.ts`) and root `ReadingPlace`. Whole-app presentation
@@ -324,14 +326,16 @@ have landed. "Completed items" below lists the PRs.
        document's and window's listeners, the keys it offers and its rows of the page's
        controls, which the root lets go of as its scope closes
        (`tests/runtime/application-scope.test.mjs`). A controller a Layer reaches is a
-       service the application provides from the controller it made: the panel's
-       (`panel/panel-host.ts`, `PanelController`), the response surface's, Select
-       mode's, the On Me walk's, Go-to's and the reactions'. A port a lower module
+       service the application provides from the controller it made: the response
+       surface's, Select mode's, the On Me walk's, Go-to's and the reactions'; the
+       panel and Leaf's icon are Features the application makes from the panel's
+       controller (`panel/panel-host.ts`, `panelFeatures`). A port a lower module
        names, such as `CommandHintsHost`, the application fills from the controllers
        themselves. A Layer built before the root mounts hears no flush
-       (`effect/src/ui/internal/flushes.ts`), so work on what a view draws binds where
-       the view mounts: the panel's box (`floating-panel.ts`, `bind`; `PanelHost`) and
-       the margin's layout (`margin-rail.ts`, `RailMount`). The keys Leaf hears in
+       (`effect/src/ui/internal/flushes.ts`). A Layer supplied inside the tree with
+       `Component.provide` can observe subsequent flushes. Work tied to a particular
+       element binds where it mounts, as for the panel's box (`floating-panel.ts`,
+       `bind`; `PanelHost`) and the margin's layout (`margin-rail.ts`, `RailMount`). The keys Leaf hears in
        capture are the root's own, after the readers of the user's inputs
        (`document-root.ts`, `rootLayers`). The controllers' build-time cycles stay as
        closures in `application.ts`, whose header names each with the fact a redesign
@@ -372,9 +376,8 @@ have landed. "Completed items" below lists the PRs.
        publishes its outputs (`host/widget-seat.ts`, `PublishOutputs`), so a consumer
        that claims a flush after taking the value joins before a whole-app wait ends,
        as the replay's hop lets a widget that answers its copy a flush later join
-       (`replayWidgets`). Both stay, since Leaf can't know a widget's later claim is
-       coming without a registry of its Commands in flight, and Effect UI exposes no
-       idle signal.
+       (`replayWidgets`). A flush alone misses both cases. Keep both waits until
+       consumers declare the work they owe in time for the wait to include it.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
@@ -414,21 +417,19 @@ have landed. "Completed items" below lists the PRs.
     a card's thread whose passage an install hides (`records/thread/destination.ts`,
     `carry`). _Case:_
     `test_a_card_open_across_a_revision_opens_where_its_passage_stands[in-a-closed-tab-in-place]`.
-  - **2b-3, only if it costs less than it deletes. Revision admission as one reading.**
-    Admission (`annotations/composing/engagement.ts`, `midComposition`) reads facts that
-    aren't readings: an IME composition (`dom/focus.ts`, a variable whose end reaches
-    only `typingEndReaders`), saved draft words (`loadDraft`) and the selection through
-    `getSelection()`. So the state feed's heartbeat checks admission again on each tick
-    (`host/state-feed.ts`, `heartbeat`), and a delivery's reload and a fresh-document
-    revision wait through `whenNotTyping`. With those facts as readings, admission would
-    follow one reading, a held revision would install as the hold ends rather than at
-    the next tick, and the heartbeat's check, `typingEndReaders` and `cancelReloadWait`
-    would go. It is built only if the two new readings cost less than what they delete.
-  - **The `Faults` queue stays outside the runtime Layer.** `reportFault` has three
-    synchronous callers (`state/semantic-state.ts`, the presentation coordinator made
-    at module scope; `threads.ts`, a reader's paint; `features/version.ts`, the
-    comparison's defect), and the logger offers to the queue from `documentRuntimeFor`
-    before any Layer exists (`base/effect-runtime.ts`).
+  - **2b-3. Revision admission as one reading: done (#10414).** A candidate revision's
+    hold is one reading: what the user is doing that it would replace
+    (`annotations/composing/engagement.ts`, `midComposition`, which reads focus, the
+    page's selection, drafts and a reply's field through `get`), unresolved delivery
+    and, for a fresh document, the user typing (`dom/focus.ts`, `typing`). Admission
+    reads that reading at the commit, and while it holds, the version controller's Layer
+    follows it (`features/version.ts`, `heldBy`, `installAsHoldEnds`). So a held
+    revision installs as the hold ends, not at the next tick, and one whose document
+    failed to load tries again as the clock next ticks. A forced delivery reload waits
+    on `typing` too (`transport/server-client.ts`). An IME composition needs no reading
+    of its own, since Chromium and Firefox end it as focus leaves. It deleted the
+    heartbeat's admission check, `whenNotTyping` with `typingEndReaders` and the
+    composition variable, and `cancelReloadWait`.
   - **`dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
     `watchReadingContinuity` stay.** `watchArrivals` serves four authored-content owners
     (native content, media, root headers, reach) and the shadow stages
@@ -461,7 +462,7 @@ have landed. "Completed items" below lists the PRs.
   - **An owner's keep: done (#10380).** An owner keeps a session in its own scope
     (`records/editor-sessions.ts`, `keep`): the comment surface keeps the comment's for
     the root's life (`annotations/composing/surface.ts`, `layer`), and the floating
-    panel the page draft's (`panel/panel-host.ts`, `panelControllerLayer`). _Case:_ undo
+    panel the page draft's (`panel/panel-host.ts`, `panelFeatures`). _Case:_ undo
     and dictation in a draft survive the box moving; uploads keep their owner.
   - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
     placement follows the page moving under it only through `inkAtom`, which reads
@@ -488,8 +489,121 @@ have landed. "Completed items" below lists the PRs.
     narrows or a step moves the choice, and a step begins its walk once the search has
     published the command it chose. _Case:_ `?`, ↓, narrowing the search, and ↓ pressed
     again at the end, which says the place again.
+- **2e. What the kept list could still give up.** The maintainer approved its cuts on
+  20 Dec. Each removes a mechanism its owner or Effect already makes unnecessary, with
+  no visible change, and Gate 2 checks they went:
+  - **Faults' shortcut: done (#10415).** Leaf's own code reports a fault by logging it
+    (`base/effect-runtime.ts`), so the document's logger is the only writer of the
+    `Faults` queue: a package reader's failed paint from its Mount (`threads.ts`,
+    `PrimaryReader`) and the comparison's defect with the document's Layer
+    (`features/version.ts`, `comparisonLoad`). A presentation ticket ends by its
+    resolve, a newer ticket or its renderer's disconnect, and never fails
+    (`base/presentation.ts`). The queue and the logger's delayed check stay one per
+    document, since Notifications takes its runners before ServerClient exists.
+  - **Arrival watchers' unused modes: done (#10415).** A watch has one form, `arrive` and
+    `leave` (`dom/arrivals.ts`, `watchArrivals`), and the thread card follows its held
+    news with the parts' watch (`records/thread/message-part.ts`, `watchHeldParts`).
+    The watches stay: they hear what an author's script or a widget adds without a
+    draw, as Effect UI's `VirtualList` does with a `MutationObserver`.
+  - **Two script-end invalidations: done (#10415).** Registering or withdrawing a row moves
+    the page controls' reading at once, and touch controls register theirs in one
+    `Atom.batch` (`base/page-controls.ts`, `panel/page-keys/touch-controls.ts`); every
+    row's field reads through `get` or is a constant, so neither presentation nor the
+    rail tells the rows anything. The margin's keys read where the user is, the folds,
+    the open options and the rail's entries, and the walk reads its rows as its key is
+    pressed, so nothing invalidates them as rows move or near the window
+    (`annotations/annotation-overlay/margin-roving.ts`).
+  - **The panel's props pointer: done (#10427).** The panel's view, Leaf's icon and the
+    panel's flush are made from the controller's own props atom (`panel/panel-host.ts`,
+    `panelFeatures`), and the panel is a Feature the root draws in its slot
+    (`FloatingPanel`, `document-root.ts`), which the entry module provides with the
+    application's Layer, as it does the margin's chrome (`leaf.ts`). Like the margin's
+    chrome, its Layer brings Effect UI's sync Scheduler, so what the user types in the
+    field reaches its draft in the task they type in. The panel keeps the page draft's
+    editing session for the root's life (`keep(PAGE_DRAFT)`).
+  - **Two controller cycles that only forward a reading: done (#10427).** The aim and the
+    comment surface read whether Draw mode, Capture area and Select mode's map stand
+    from their owners (`annotations/composing/drawing.ts`, `drawModeStands`;
+    `capture-area.ts`, `captureStands`; `select-mode.ts`, `choosingTarget`). Every
+    action that moves focus must still clear a covering panel first. A subscriber
+    first hears a change when the outer batch ends. A surviving view can issue
+    `HtmlCommand.focus` in its update to land after that update's render commits.
+  - _Not cut in 2e:_ reach's end-of-script reads (`dom/reach.ts`). A native scroll
+    can happen without a draw, so the scroll listener still matters. The read in
+    `dom/root-headers.ts` coalesces a batch's arrivals. A page script's header
+    still needs the watch even if each view gains its own Mount.
 
-_Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cuts went.
+_Gate 2:_ Can designing whole interactions around Effect UI remove thousands of
+lines? The evidence supports hundreds so far. Replacing entire controllers from
+scratch remains untested. A trial on `94f711806c` removed 335 browser code lines
+and added ten test code lines (excluding comments and blanks). It shared the
+view Scheduler, read panel state directly, consolidated scroll registration and
+tracked unfinished draws. The census fell from 635 to 631. Tracking draws still
+depended on microtask order and grew three classes, so the trial cannot land.
+
+Before closing Gate 2, the overview session verifies 2d and 2e, reviews the five
+operations below and runs the full panel replacement trial.
+Reuse trials that answer the question on the current base. Prototype the
+remaining uncertainties in isolation.
+
+- **Open page search, type, pick a passage and return.** Start here. Give the
+  opening and words one owner across the panel, Select mode and the field.
+  Try removing both directions of the cycle in `application.ts`. Check reopening,
+  Escape with a draft and focus moving elsewhere before the draw. Try
+  `HtmlCommand.focus` on the surviving view when focus needs the new DOM. Check About's
+  Show on page the same way. Follow the box anchor and Select mode back to
+  their owners, including the `syncResponseOptions` export in `surface.ts`.
+  Account for focus on a card control when a revision hides its
+  passage. Moving focus to the thread needs a maintainer decision.
+- **Draw the panel, margin and widget seats.** Try supplying the sync Scheduler
+  once for the view Layers, keeping the document's background work asynchronous.
+  Keep the seat available to both the document and a package reader's own root.
+  Check a widget in a thread message there (`test_package_answer_summary_waits_for_widget_completion`),
+  caret and undo after Escape in the panel, and the age element.
+  Follow a panel action back to its own view. Try deleting the controller round
+  trip and the second description of the same state in props together.
+- **Measure a scroll box.** Try one registration and one end-of-script request
+  per box across the Mount, Leaf's own scroll, a widget's layout signal, a host
+  moved within a script and a sibling's arrival. Check a native scroll too.
+- **Present a widget update.** Try tracking only unfinished work across the
+  producer, consumers and page check. Exercise G above, a replacement, a
+  disconnection, a custom task and a wait excluding an unrelated busy widget.
+  Release work on evidence of the commit, such as a Mount reporting what it
+  drew. Account for unchanged inputs too. A quiet microtask alone gives no
+  such evidence.
+  Check that an outgoing widget never sees the next revision's data. Trace
+  the first server answer through `held-news.ts` too, including whether the
+  `applied` event carries anything the state cannot say. Resolve the growth in
+  `atom-pump`, `atom-read` and `hand-runtime` under the existing ratchet.
+  Even removing the stale `lf-presentation` census entry goes through trigger 3.
+- **Install a held revision.** Independently test whether admission can read
+  what installation will retain without walking the page again. Compare the
+  answers for widgets, raw markup and changed images while the user writes.
+  Trace the refresh through completion when the hold ends (`features/version.ts`).
+
+**Full panel replacement trial.** In an isolated copy, start with
+`createFloatingPanel` (`panel/floating-panel.ts`) removed. Rebuild the panel
+around Effect UI state and commands, starting with page search over a half-written
+reply. Include the controllers it builds. For each one retained, show what
+behavior still needs it and count it as retained. Move all callers together,
+including `application.ts`, `page-startup.ts` and `browser/leaf.ts`. Check the
+same behavior on both versions, including keyboard navigation, draft recovery
+and undo, opening a thread from the margin, moving between threads, returning
+to the list, Back and Forward, and focus on return. If the full replacement
+is blocked, report the missing behavior and the obstacle to the maintainer
+before closing Gate 2. Leave it open for that decision. Give no credit for
+code removed by leaving behavior out.
+
+Compare each trial with the current implementation across all its callers.
+Report which owners and handoffs disappear, what user action needs each one
+left, the census change and net lines of runtime and test code separately.
+Count all replacement code wherever it moves, including schemas, Layers and
+wiring. Propose another milestone only if a trial removes a mechanism the
+individual ports kept and the same change would remove it across other
+interactions. Name those cases in `application.ts`
+and show what would disappear in each. If the gains are local, close the
+transition after reporting the individual cuts. The maintainer approves any
+new milestone and its items or individual cuts before any builder starts.
 
 ## Out of scope
 
@@ -502,11 +616,13 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cu
   `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
   on those option labels only until something repaints them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** The
-  idiomatic Effect UI guide form is `Query.StreamService` + `Command.Service`, but in
-  Effect 4.2.1 an `Atom` cannot read a `Query`. `StateFeed` (`host/state-feed.ts:303`)
-  and `Delivery` (`host/delivery.ts:340`) already run as `Layer.effect` services over
-  the canonical ledger (`records/pending/state.ts`), and the prototype
-  (`agent-a7d882d5fd25a19c4`) does not cover dependent-refusal recovery
+  Effect UI guide uses `Query.StreamService` + `Command.Service`. In Effect 4.2.1
+  an Atom built with `Atom.runtime` can follow a stream query via `changes(args)`.
+  It can skip intermediate values in a chunk and does not guarantee a same-task
+  update. A latest snapshot alone cannot account for each gesture's receipt.
+  `StateFeed` (`host/state-feed.ts`) and `Delivery` (`host/delivery.ts`) already run
+  as `Layer.effect` services over the canonical ledger (`records/pending/state.ts`).
+  The prototype (`agent-a7d882d5fd25a19c4`) does not cover dependent-refusal recovery
   (`semantic-application.ts:1409–1439`). Reopen only for a concrete transport defect or
   an owner it demonstrably deletes.
 - **Rewriting recent working ports (`lf-draft.ts`, `comment-marks.ts`, bounded
@@ -519,10 +635,12 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cu
 
 ## Execution rules and escalation triggers
 
-- **One overview session; one fresh builder per subsystem PR.** Keep one overview
-  session holding the map, dispatch one fresh builder session per cohesive subsystem PR,
-  and retire the builder on merge.
-- **Whole subsystems, updated inside landing PRs (no standalone `Plan:` PRs).** A PR
+- **One overview session and one fresh builder per operation.** When two
+  subsystems each need a bridge only because the other still uses it, the
+  overview session can try moving the operation and all its callers together
+  in an isolated prototype before dispatch. Give one builder the whole approved
+  change and retire the builder on merge.
+- **Update the plan inside landing PRs (no standalone `Plan:` PRs).** A PR
   that lands an item or milestone updates its entry here in the same PR (outcome,
   contract home, and PR number) so this file stays current on `main` without standalone
   `Plan:`-only PRs; update outside landing PRs only on maintainer decisions or gates.
@@ -537,7 +655,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cu
   its finding and broke nothing.
 - **Fast PR CI, focused local verification, and `leaf-dev bench`.** Leave
   `.github/workflows/ci.yaml` unchanged. Builders run the focused browser tests for the
-  subsystem they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
+  subsystems they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
   growth with `leaf-dev bench` base beside head on the generated pages and inputs the
   change can reach (fixing any new over-limit reading or raised order before landing,
   per root `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
@@ -555,9 +673,10 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes; it checks 2d's cu
   4. **Double ownership or weakened checks:** Any port that leaves two owners for one
      transition, weakens a behavioral test, or needs more than one corrective attempt on
      the same failing invariant.
-  5. **Scope boundary:** Before dispatch, name the owner being deleted, surviving
-     consumers, and permitted shared-contract changes; stop if another live subsystem
-     must change to land it.
+  5. **Scope boundary:** Before dispatch, name the owner being deleted, every
+     affected subsystem, surviving consumers and permitted shared-contract changes.
+     Stop for overlap with another active builder or if landing needs a change
+     outside that scope.
 - **Zoomed-out review every $1,500 of spend.** The transition has no spending limit.
   Instead, each time the overview, builder and review sessions have together spent
   about $1,500 more since the last zoomed-out review (measured incrementally from a

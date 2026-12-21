@@ -87,12 +87,31 @@ const MeasureCandidates = Mount.makeStream(
               },
               { signal: controller.signal },
             );
+            // A reader's `<lf-code>` is its loading view until lf-code's code arrives,
+            // and the drawn widget's own element then replaces it. Each element the
+            // host's subtree adds is watched as it arrives; a size observer's first
+            // delivery for it measures the candidates again.
             const watching = sizeObserver(measure);
-            for (const reader of host.querySelectorAll(".code-candidate lf-code"))
-              watching.observe(reader);
+            const watched = new Set();
+            const watch = () => {
+              for (const reader of watched)
+                if (!reader.isConnected) {
+                  watching.unobserve(reader);
+                  watched.delete(reader);
+                }
+              for (const reader of host.querySelectorAll(".code-candidate lf-code"))
+                if (!watched.has(reader)) {
+                  watched.add(reader);
+                  watching.observe(reader);
+                }
+            };
+            const replaced = new MutationObserver(watch);
+            replaced.observe(host, { childList: true, subtree: true });
+            watch();
             measure();
             return () => {
               controller.abort();
+              replaced.disconnect();
               watching.disconnect();
               if (frame) cancelAnimationFrame(frame);
             };

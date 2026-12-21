@@ -68,7 +68,7 @@ where a package answers with the browser's own call instead.
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |
 | Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
-| Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
+| Whether the user is typing, where they stand taking printed keys as text, read through `get`          | `dom/focus.js` `typing(get)`                                                           |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |

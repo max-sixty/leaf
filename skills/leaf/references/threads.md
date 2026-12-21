@@ -267,9 +267,9 @@ Fold what compresses most: settled detail and finished exchanges whose outcome a
 sentences carry. Keep in full messages whose exact wording still matters to the current
 exchange (such as a question a kept answer replies to, or a framing opener), and every
 message that still asks the user something. Where a question no longer applies, retire it
-(`authoring-on-me.md`) before folding its message. A new summary replaces the
-thread's previous summary. Extend its range to keep earlier messages folded. Any messages
-outside the new range appear in full again.
+(`authoring-on-me.md`) before folding its message. A new summary replaces
+each summary it overlaps in full. Messages left out of the replacement appear in
+full again. Separate summaries stay folded.
 
 A summary is what the user reads in place of the messages it folds, opening originals only
 for detail, so keep it much shorter — a few sentences, usually under sixty words, stating

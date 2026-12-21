@@ -199,10 +199,9 @@ _THREAD_DIGEST = object_schema(
             },
         ),
         "summaries": described(
-            "The thread's current summary, if any (`events.active_summaries`).",
+            "The thread's disjoint summaries in message order (`events.active_summaries`).",
             {
                 "type": "array",
-                "maxItems": 1,
                 "items": object_schema(
                     {
                         "id": STRING,
@@ -238,7 +237,7 @@ _THREAD_DIGEST = object_schema(
     {
         "summary_hint": described(
             "An earlier range worth summarizing, from its first message through "
-            "its last, extending the current fold up to the newest exchange.",
+            "its last, extending an adjacent fold before the newest exchange.",
             object_schema({"from": STRING, "through": STRING}),
         ),
         "about": described(
@@ -461,7 +460,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=81,
+    since=82,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 

@@ -506,12 +506,9 @@ export class LeafSession extends DurableObject<Env> {
       const route = pageRoute(url.pathname, manifest);
       if (route !== null) {
         // Live samples exist only inside a running container, so a stopped one
-        // holds none and answers 404 with CORS headers instead of waking.
+        // holds none and answers 404 instead of waking.
         if (sampleObjectId(route.inside) !== null) {
-          return new Response("not found", {
-            status: 404,
-            headers: sampleCorsHeaders(request.headers),
-          });
+          return new Response("not found", { status: 404 });
         }
         // Optional reader snapshots are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
@@ -960,6 +957,10 @@ export default {
       const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
+      // Every answer reaches the opaque frame readable, including one the session
+      // object gives for its stopped or lost container rather than Python.
+      for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))
+        response.headers.set(name, value);
       // Only the container can admit this capability. After admission, retain the
       // same bounded, redacted cloud evidence as a parent batch; the clone lets
       // the native request also keep its full local trace.

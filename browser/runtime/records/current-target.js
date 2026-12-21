@@ -406,6 +406,7 @@ onCurrentLocation((node) => {
   );
   cursor.set(onLocationEvent(cursor.peek(), hasTarget));
 });
+export const stepping = () => cursor.peek().tag === "stepping";
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
  *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root

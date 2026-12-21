@@ -19,23 +19,16 @@
      back in one batch has not left, so leaving is decided once the batch is read, from
      where the element stands then.
 
-   `arriveBatch(elements)` may replace `arrive` where an owner must read all matching
-   elements before writing any of them. Each initial stage and mutation delivery is
-   one batch; an explicit offer is a batch of one. `watchArrivals` returns `offer(el)`,
-   which decides one element at once rather than at the next mutation delivery. It
-   first reads the mutations already made as a batch, so a decision made now never
-   runs ahead of a departure made before it. Called with no element it only reads
-   them, for an owner whose readers ask what stands now (readings/reading-regions.js).
-
    An element's connection lifetime is one such watch over the elements a subscription
    stands on, which can be any element: `watchOwner(owner, {connect, disconnect})`
-   connects while the owner stands and
-   disconnects once a batch shows it gone, so a move within one batch keeps it. A new
-   owner connects through `offer`, and a batch decides its departures before its
-   arrivals, so whatever left before an owner connects has released first: a revision
-   evicts a replaced widget before its replacement connects, and a registration only
-   one element may hold passes from one to the other. A connection also ends the
-   batch, so an element removed before it and put back after it leaves and returns.
+   connects while the owner stands and disconnects once a batch shows it gone, so a
+   move within one batch keeps it. A new owner connects at once (`offer`), which first
+   reads the mutations already made as a batch, and a batch decides its departures
+   before its arrivals, so whatever left before an owner connects has released first: a
+   revision evicts a replaced widget before its replacement connects, and a
+   registration only one element may hold passes from one to the other. A connection
+   also ends the batch, so an element removed before it and put back after it leaves
+   and returns.
    The runtime's own subscriptions (data, projections, widget controllers, the layer
    stack's layers) hold it directly, or through `whileConnected` for a resource. A
    widget's own work lives as long as Leaf's view draws the widget, in its component's
@@ -110,7 +103,7 @@ type ArrivalWatch = {
   observer: MutationObserver;
   offerMany: (elements: Iterable<Element>) => void;
   // Read the mutations already made, then decide `el` at once (the header).
-  offer: (el?: Element) => void;
+  offer: (el: Element) => void;
 };
 type Connection = { connect(): void; disconnect(): void };
 const watches = new Set<ArrivalWatch>();
@@ -314,12 +307,11 @@ function* matching(node: Node | null, kind: Kind): Generator<Element> {
 const seenRoot = (host: Element) =>
   openRoot(host) ?? hostStages.get(host) ?? heardRoots.get(host) ?? null;
 
-/** @param watcher Each arrival goes to `arriveBatch` where there is one, else to `arrive`. */
-export const watchArrivals = (
+export function watchArrivals(
   selector: string,
   attributes: string[],
   watcher: Watcher,
-) =>
+) {
   enrollPage(
     watchKind(
       {
@@ -331,18 +323,17 @@ export const watchArrivals = (
       attributes,
       watcher,
     ),
-  ).offer;
+  );
+}
 
 type Watcher = {
+  arrive: (element: Element) => void;
   leave: (element: Element) => void;
-} & (
-  | { arrive: (element: Element) => void; arriveBatch?: never }
-  | { arrive?: never; arriveBatch: (elements: Element[]) => void }
-);
+};
 function watchKind(
   kind: Kind,
   attributes: string[],
-  { arrive, arriveBatch, leave }: Watcher,
+  { arrive, leave }: Watcher,
 ): ArrivalWatch {
   const arrived = new WeakSet();
   // Every departure a batch shows is decided before any arrival in it.
@@ -352,17 +343,12 @@ function watchKind(
       if (kind.stands(el) && kind.is(el)) present.push(el);
       else if (arrived.delete(el)) leave(el);
     }
-    if (!arriveBatch) for (const el of present) decide(el);
-    else if (present.length) {
-      for (const el of present) arrived.add(el);
-      arriveBatch(present);
-    }
+    for (const el of present) decide(el);
   };
   const decide = (el: Element) => {
     if (kind.stands(el) && kind.is(el)) {
       arrived.add(el);
-      if (arriveBatch) arriveBatch([el]);
-      else arrive(el);
+      arrive(el);
     } else if (arrived.delete(el)) leave(el);
   };
   const beside = (node: Node | null) =>
@@ -393,10 +379,10 @@ function watchKind(
     attributes,
     observer,
     offerMany,
-    offer: (el?: Element) => {
+    offer: (el: Element) => {
       const made = observer.takeRecords();
       if (made.length) read(made);
-      if (el) decide(el);
+      decide(el);
     },
   };
   watches.add(watch);
@@ -495,6 +481,25 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
   announceScroll(box);
   return true;
 }
+// A walk hands its vertical move to the browser. Keep the requested offset
+// with that scroll, so a second key can finish it before choosing the next
+// stop. After a wheel, leave any remaining motion to the browser.
+export function glideTo(box: Element, top: number, focus: Element | null) {
+  box.scrollTo({ top, behavior: "smooth" });
+  placed.delete(box);
+  sequenceIn(box).glide = { top, focus };
+  inSequence(box);
+}
+export function finishGlides() {
+  for (const [box, { glide }] of sequences)
+    if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
+}
+// The focused stop can still be offscreen until the last scroll paints,
+// especially a card the browser anchors to a moving passage.
+export function glidingTo(node: Element) {
+  for (const { glide } of sequences.values()) if (glide?.focus === node) return true;
+  return false;
+}
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
 // moves with the write, but a box CSS anchors to that content, as a thread card is
@@ -535,6 +540,7 @@ export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
+  delete sequenceIn(box).glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -577,13 +583,13 @@ export function watchScrolls(listener: (box: Element | null) => void) {
   return () => scrollListeners.delete(listener);
 }
 
-// Each box's scroll sequence, from its first scroll until it ends: at its `scrollend`,
-// or, where none will come, after a quiet spell of SETTLE_MS and two rendering updates
-// with no scroll in the box. Chromium, Firefox and WebKit send one for every move that
+// A scroll sequence ends at `scrollend` or after SETTLE_MS without a scroll,
+// counted from the first rendering update after the input or last movement.
+// Chromium, Firefox and WebKit send `scrollend` for every move that
 // lands, a script's, a clamp's and an anchoring adjustment's included, but none for an
 // input that moves nothing, a box that leaves mid-scroll or Chromium's stop of a smooth
-// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell needs
-// both: Firefox's main thread hears its smooth scroll's frames late, and a busy page
+// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell spans frames
+// because Firefox hears its smooth scroll's frames late, and a busy page
 // delays the updates that carry a scroll's events past any clock. A Firefox starved of
 // CPU can outlast both, applying a key's scroll well after the key and pausing
 // longer than the spell between its frames, so there the spell can end the reader's
@@ -600,12 +606,12 @@ const SETTLE_MS = 80;
 const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
-  at: number;
+  glide?: { top: number; focus: Element | null };
   reader?: { top: number; left: number; fromEnd: number };
 };
 
-// Each box whose sequence runs, with how many of its scrolls have been heard, when the
-// last one was, and where the box stood when the reader's input started it
+// Each box whose sequence runs, with how many of its scrolls have been heard
+// and where the box stood when the reader's input started it
 // (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
@@ -616,19 +622,23 @@ const heardAt: WeakMap<Element, { top: number; left: number; fromEnd: number }> 
   new WeakMap();
 function sequenceIn(box: Element): Sequence {
   let sequence = sequences.get(box);
-  if (!sequence) sequences.set(box, (sequence = { heard: 0, at: performance.now() }));
+  if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
 }
 function inSequence(box: Element) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
-  sequence.at = performance.now();
-  const quiet = () => {
-    if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-    if (performance.now() - sequence.at < SETTLE_MS) nextFrame(quiet);
-    else endSequence(box);
-  };
-  nextFrame(() => nextFrame(quiet));
+  // Count quiet from the first chance to draw. A busy keypress can outlast
+  // the whole spell before the browser starts a smooth scroll.
+  nextFrame(() => {
+    const drawn = performance.now();
+    const quiet = () => {
+      if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
+      if (performance.now() - drawn < SETTLE_MS) nextFrame(quiet);
+      else endSequence(box);
+    };
+    nextFrame(quiet);
+  });
 }
 function endSequence(box: Element) {
   if (!sequences.has(box)) return;
@@ -684,7 +694,9 @@ export function startReaderScroll(
       }
     }
   }
-  sequenceIn(box).reader = found;
+  const sequence = sequenceIn(box);
+  if (wheel) delete sequence.glide;
+  sequence.reader = found;
   inSequence(box);
   return found;
 }

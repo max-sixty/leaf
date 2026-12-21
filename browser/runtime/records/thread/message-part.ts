@@ -117,9 +117,10 @@ export const measureParts = (
   });
 };
 
-/** Follows whether the parts a view draws hold news of a thread (`watch(holding)`),
- *  and while they do, runs `again` once growth in `view` would move nothing the user
- *  sees, or the reading breaks, as a hidden tab breaks it, so the view shows the news. */
+/** Follows whether what a view draws, a thread's parts or its card, holds news of a
+ *  thread (`watch(holding)`), and while it does, runs `again` once growth in `view`
+ *  would move nothing the user sees, or the reading breaks, as a hidden tab breaks it,
+ *  so the view shows the news. */
 export const watchHeldParts = (view: Element, again: () => void) => {
   let watching: (() => void) | null = null;
   return (holding: boolean) => {

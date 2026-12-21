@@ -1533,9 +1533,8 @@
           "type": ["string", "null"]
         },
         "summaries": {
-          "description": "The thread's current summary, if any (`events.active_summaries`).",
+          "description": "The thread's disjoint summaries in message order (`events.active_summaries`).",
           "type": "array",
-          "maxItems": 1,
           "items": {
             "type": "object",
             "properties": {

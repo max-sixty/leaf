@@ -8,15 +8,13 @@
    package's reader does as its reading changes (records/thread/presentation.js), joins
    the publication's presentation in that task, before any waiter reads it
    (base/presentation.js, `whenCurrentRegionsPresented`). */
-import { documentRuntime, reportFault } from "../base/effect-runtime.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { createPresentationCoordinator } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
 
-const presentation = createPresentationCoordinator({
-  reportFailure: (cause) => reportFault("Presentation failed", cause),
-});
+const presentation = createPresentationCoordinator();
 presentation.seal(presentation.begin());
 
 export const applicationState = createSemanticApplication({

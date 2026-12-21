@@ -78,7 +78,7 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2372
+    summary_fork: 2287
     turn_end_check_static_without_page_text: 7405
 
 delivery_clauses_index:
@@ -487,7 +487,7 @@ fork_prompts:
     </leaf-line-fork>
   summary_fork: |-
     <leaf-summary-fork>
-    This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to fold the thread's earlier discussion into one summary, as the session would, so the user reads one account of it above the current exchange. Every tool call is denied here, so don't call tools.
+    This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to summarize an earlier stretch of the discussion as the session would. Every tool call is denied here, so don't call tools.
 
     The whole thread, as Leaf delivers it but with every message; "events" are the user's newest messages, which the main session answers:
 
@@ -498,9 +498,9 @@ fork_prompts:
     > sentences carry. Keep in full messages whose exact wording still matters to the current
     > exchange (such as a question a kept answer replies to, or a framing opener), and every
     > message that still asks the user something. Where a question no longer applies, retire it
-    > (`authoring-on-me.md`) before folding its message. A new summary replaces the
-    > thread's previous summary. Extend its range to keep earlier messages folded. Any messages
-    > outside the new range appear in full again.
+    > (`authoring-on-me.md`) before folding its message. A new summary replaces
+    > each summary it overlaps in full. Messages left out of the replacement appear in
+    > full again. Separate summaries stay folded.
 
     The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
     > A summary is what the user reads in place of the messages it folds, opening originals only

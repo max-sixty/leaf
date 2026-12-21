@@ -1,5 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+from urllib.parse import urlsplit
+
 import pytest
 from browser.navigation.test_arrival_record import (
     ARRIVAL_PAGE,
@@ -11,6 +13,7 @@ from browser.navigation.test_arrival_record import (
     revise,
 )
 from browser.startup.test_readiness import answer_as_another_runtime
+from in_page import navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import executable_revision, live_url, panel_comment
@@ -18,6 +21,7 @@ from render_harness import (
     LONG_PAGE,
     holding,
     open_page,
+    open_threads,
     scroll_settled,
     stamp_page,
     take_browser_errors,
@@ -26,6 +30,8 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -127,16 +133,18 @@ def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
         stamp_page(serve.page_dir, executable_revision(LONG_PAGE, "back"), "Revise")
         if when == "before Leaf starts":
             holding(page, module, 1, "the arriving document's entry module")
-            # Firefox can ask for the arriving document's module before that document
-            # commits, so Back waits until the arriving document stands, parsed.
-            page.wait_for_function(
-                "(born) => performance.timeOrigin !== born"
-                " && document.readyState !== 'loading'",
-                arg=born,
-            )
-        else:
-            holding(page, held, 1, "the arriving document's first reading")
+        # Back waits until the arriving document stands, parsed. A held request doesn't
+        # show that: Firefox can ask for the arriving document's module before that
+        # document commits, and the departing document can still read the page's state
+        # after the reload's rename opens the hold.
+        page.wait_for_function(
+            "(born) => performance.timeOrigin !== born"
+            " && document.readyState !== 'loading'",
+            arg=born,
+        )
+        if when == "as the arrival waits":
             wait_until_ready(page, through="upgraded")
+            holding(page, held, 1, "the arriving document's first reading")
         page.evaluate("history.back()")
         page.wait_for_function(
             f"new URL(location.href).searchParams.get('thread') === '{first}'"
@@ -255,5 +263,127 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
         release(page, held)
         wait_for_revision(page, 4)
         page.wait_for_function("t => getSelection().toString() === t", arg=selected)
+    finally:
+        release(page, held)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_words_typed_before_leaving_through_another_site_come_back(
+    request, serve, engine
+):
+    """Words typed into the page come back when the user returns to it by Back through
+    another site, though a page at its own address that they reached after that site
+    hid in between, as on a tab switch. The browser lists only the entries next to a
+    page at its own origin, so the page they reached there doesn't see the first."""
+    source = LONG_PAGE.replace(
+        '<h1 id="t">Long</h1>',
+        '<h1 id="t">Long</h1><p><label>Name <input id="who" autocomplete="off">'
+        "</label></p>",
+    )
+    url = serve(source)
+    assert "//127.0.0.1:" in url, url
+    page = open_page(request.getfixturevalue(engine), url)
+    page.locator("#who").fill("Ada")
+    elsewhere = f"http://localhost:{urlsplit(url).port}/elsewhere"
+    page.route(
+        elsewhere,
+        lambda route: route.fulfill(
+            body="<!doctype html><p>Another site</p>", content_type="text/html"
+        ),
+    )
+    page.goto(elsewhere)
+    page.goto(url)
+    wait_until_ready(page)
+    page.evaluate(
+        """() => {
+          Object.defineProperty(document, 'visibilityState',
+            {value: 'hidden', configurable: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }"""
+    )
+    page.go_back()
+    page.go_back()
+    wait_until_ready(page)
+    expect(page.locator("#who")).to_have_value("Ada")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
+    request, serve, engine
+):
+    """Back twice while a reload's first reading of the page is held: the entry the
+    first Back reached keeps the record it had, rather than a reading of the page that
+    hadn't been put back yet."""
+    url = serve(LONG_PAGE)
+    ids = [
+        panel_comment(
+            serve.page_dir,
+            f"Question {n}?",
+            {"element": f"p{n}", "quote": f"Paragraph {n}."},
+        )
+        for n in (10, 30, 50)
+    ]
+    page = open_page(request.getfixturevalue(engine), url)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    for root in ids:
+        page.keyboard.press("t")
+        expect(card).to_have_attribute("data-lf-thread", root)
+    page.wait_for_function("navigation.transition === null")
+    states = (
+        "navigation.entries().map((entry) => JSON.stringify(entry.getState() ?? null))"
+    )
+    before = page.evaluate(states)
+    held = []
+    page.route("**/api/state*", lambda route: held.append(route))
+    try:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the reload's first reading")
+        for root in (ids[1], ids[0]):
+            page.evaluate("history.back()")
+            page.wait_for_function(
+                f"new URL(location.href).searchParams.get('thread') === '{root}'"
+            )
+        release(page, held)
+        wait_until_ready(page)
+        after = page.evaluate(states)
+        assert before[-2] != "null"
+        assert after[-2] == before[-2]
+    finally:
+        release(page, held)
+
+
+@pytest.mark.parametrize(
+    ("move", "engine"),
+    [("key", "browser"), ("wheel", "browser"), ("wheel", "firefox_browser")],
+)
+def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move):
+    """A reload's return to its entry, and every route it starts, as the opening of the
+    thread view the entry names, ends once the user presses a key or scrolls while it
+    still waits: none of it moves a user who has moved."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    threads_in_panel.choose(page)
+    open_threads(page)
+    page.locator(".lf-fp-thread").first.click()
+    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
+    held = []
+    page.route("**/api/state*", lambda route: held.append(route))
+    try:
+        page.wait_for_function("navigation.transition === null")
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the reload's first reading")
+        wait_until_ready(page, through="upgraded")
+        # What the restoration allows the routes it starts, a thread view's opening
+        # without focus among them (records/thread/destination.js, `openPageThread`).
+        assert navigation_arrival_record.restoration_available(page) is True
+        if move == "key":
+            page.keyboard.press("ArrowDown")
+        else:
+            page.mouse.move(400, 300)
+            page.mouse.wheel(0, 200)
+        navigation_arrival_record.restoration_ended.wait(page)
     finally:
         release(page, held)

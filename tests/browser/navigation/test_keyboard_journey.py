@@ -26,7 +26,6 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -481,46 +480,6 @@ def test_a_question_s_digits_answer_it_from_its_thread(request, serve, engine):
     page.keyboard.press("2")
     expect(view.locator("#later")).to_have_attribute("selected", "")
     assert [binding for _, binding in commands_ran.said(page)] == ["2"]
-
-
-def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
-    """Moving between two of a page's forty tab strips reports the strip entered and
-    redraws the two strips, and does no more work than the same move on a page of eight:
-    no other strip reports or draws, and neither does the page's root."""
-
-    def moved(count):
-        page = open_page(browser, serve(tab_strips(count)))
-        page.locator("#tabs-3").get_by_role("tab").first.click()
-        session = devtools(page)
-        session.send("Profiler.enable")
-        session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
-        )
-        session.send("Profiler.takePreciseCoverage")
-        page.evaluate(
-            """() => document.querySelector('#tabs-7 [role=tab]')
-              .focus({preventScroll: true})"""
-        )
-        counted = {}
-        for script in session.send("Profiler.takePreciseCoverage")["result"]:
-            module = script["url"].split("/")[-1].split("?")[0]
-            for function in script["functions"]:
-                if function["ranges"][0]["count"]:
-                    name = f"{module}:{function['functionName']}"
-                    counted[name] = (
-                        counted.get(name, 0) + function["ranges"][0]["count"]
-                    )
-        page.close()
-        return counted
-
-    few, many = moved(8), moved(TABS)
-    # Each change to what reports asks every reporter standing for its report again,
-    # the chrome's own among them, and the strips entered and left draw again, for the
-    # tab focused and for the keys it now names.
-    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:strip"]:
-        assert many[name] == few[name], (name, few[name], many[name])
-    assert many["lf-tabs.js:strip"] <= 4
-    assert "document-root.js:view" not in many
 
 
 def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):

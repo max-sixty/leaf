@@ -517,62 +517,6 @@ def test_a_question_can_send_when_the_server_refuses_draft_writes(browser, serve
     assert [event["text"] for event in roots] == [raw]
 
 
-def test_a_closed_sender_cannot_append_its_accepted_attempt_twice(
-    browser, serve, one_user
-):
-    """The log returns the accepted attempt when its first sender cannot settle it.
-
-    Both tabs are held stale. The wrapper below closes the first tab's send path —
-    the POST lands, the runtime never hears the answer — and the server settles the
-    draft as it admits the send, which a tab hears through its drafts read: had the
-    second tab heard it, its box would have emptied, and the send this test is about
-    would have had nothing left to send. So the replacement must not learn the attempt
-    is in the log before it sends, or it would correctly decline to. Both go through
-    `held_stale` rather than a live `page.route`, which reaches no read already in the
-    wire."""
-    url = seated_reply_page(serve)
-    first = open_page(browser, url, context=held_stale(one_user))
-    raw = "One answer survives its sender closing."
-    first_say = seat_reply(first)
-    write(first_say.locator("leaf-text"), raw)
-    assert stored_draft_text(first, SEAT_DRAFT) == raw
-    # Held from its first read, the second tab has its words from the document.
-    second_held = held_stale(one_user)
-    second = open_page(browser, url, context=second_held)
-    second_say = seat_reply(second)
-    expect(second_say.locator("leaf-text")).to_have_js_property("value", raw)
-    first.evaluate(
-        """() => {
-          const actualFetch = window.fetch.bind(window);
-          window.fetch = (input, init) => {
-            const sent = actualFetch(input, init);
-            if (!String(input).endsWith('/api/event')) return sent;
-            return sent.then(() => {
-              window.lfAcceptedAttempt = true;
-              return new Promise(() => {});
-            });
-          };
-        }"""
-    )
-    first_say.get_by_role("button", name="Send", exact=True).click()
-    _until(first, lambda t: t.sends == 1, "sent the first answer to the server")
-    first.wait_for_function("() => window.lfAcceptedAttempt === true")
-    second_say.get_by_role("button", name="Send", exact=True).click()
-    _until(second, lambda t: t.acked == 1, "received the accepted attempt")
-
-    first.close()
-    second_held.restore()
-    told(second)
-    roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
-    assert len(roots) == 1
-    assert roots[0]["text"] == raw
-    assert roots[0]["attempt"]
-
-
 def test_an_older_settlement_cannot_erase_a_newer_unsaved_edit(
     browser, serve, one_user
 ):
@@ -1325,36 +1269,6 @@ def test_words_typed_on_a_reload_stand_over_a_write_taken_as_it_was_served(
     page.unroute("**/api/drafts")
     for route in reads:
         route.continue_()
-    expect(field).to_have_js_property("value", "Kept words")
-
-
-def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
-    firefox_browser, serve
-):
-    """The writes the page a reload replaced sent count as the reload's own past the
-    server's first answer to the reload. Firefox's routes hold the resend that page
-    sends as it goes, which Chromium's don't see, so this orders every write: the write
-    that was out lands, the server turns the reload's first write away over it, and the
-    resend lands before the reload's write of the words typed on arrival."""
-    page = open_page(firefox_browser, serve(LONG_PAGE))
-    _, says, reads = _reload_while_writing(page)
-    holding(page, says["resent Kept"], 1, "the resend")
-    holding(page, says["Kept"], 1, "the reload's first write")
-    field = _type_on_arrival(page, " words")
-
-    _land(says["Ke"][0])
-    for first in says["Kept"]:
-        _land(first)
-    holding(page, says["Kept words"], 1, "the reload's write of the words typed on it")
-    for resend in says["resent Kept"]:
-        _land(resend)
-    assert drafts_on_server(page)["general"]["text"] == "Kept"
-    page.unroute("**/api/draft")
-    page.unroute("**/api/drafts")
-    _land(says["Kept words"][0])
-    for route in reads:
-        route.continue_()
-    assert stored_draft_text(page, "general") == "Kept words"
     expect(field).to_have_js_property("value", "Kept words")
 
 

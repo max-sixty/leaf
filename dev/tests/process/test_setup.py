@@ -18,7 +18,8 @@ if sys.platform == "linux":
 def setup_process(tmp_path, spawn):
     """Replace network/package installers, retaining CLI, processes and native locks.
 
-    Each checkout pins assets its cache already holds, so setup fetches none.
+    Each checkout pins assets the machine's cache already holds, so setup fetches none
+    unless a caller names another `revision`, whose download enters the `git` stand-in.
 
     Installers acknowledge entry before reading the worker-owned stdin pipe. A
     release byte lets one finish; worker death closes the pipe and frees all of
@@ -39,6 +40,8 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if tool == "pnpm":
     key = "pnpm-root"
+elif tool == "git":
+    key = "git"
 elif "fonts-dejavu" in args:
     key = "fonts"
 else:
@@ -52,7 +55,7 @@ if hold == key or hold == "pnpm" and tool == "pnpm":
 sys.exit(17 if os.environ["SETUP_FAIL"] == key else 0)
 """
     )
-    for tool in ("uv", "pnpm", "sudo", "apt-get"):
+    for tool in ("uv", "pnpm", "sudo", "apt-get", "git"):
         path = tools / tool
         path.write_text(installer)
         path.chmod(0o755)
@@ -81,18 +84,18 @@ from leaf_dev.cli import cli
 cli(["setup"])
 """)
 
-    def start(name, *, checkout=None, hold="", fail=""):
+    cache = tmp_path / "cache"
+    (cache / "leaf-dev" / "leaf-assets" / "media").mkdir(parents=True)
+
+    def start(name, *, checkout=None, revision="media", hold="", fail=""):
         events = tmp_path / name
         events.mkdir()
         checkout = checkout or tmp_path / "checkout"
         checkout.mkdir(exist_ok=True)
         (checkout / ".config").mkdir(exist_ok=True)
         (checkout / ".config" / "leaf-assets.json").write_text(
-            json.dumps({"repository": "max-sixty/leaf-assets", "revision": "media"})
+            json.dumps({"repository": "max-sixty/leaf-assets", "revision": revision})
         )
-        cached = checkout / ".tmp" / "leaf-assets" / "media"
-        cached.mkdir(parents=True, exist_ok=True)
-        (cached / ".complete").write_text("media")
         contended = events / "contended"
         process = spawn(
             [sys.executable, str(caller), str(checkout), str(contended)],
@@ -100,6 +103,7 @@ cli(["setup"])
             env={
                 **os.environ,
                 "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                "XDG_CACHE_HOME": str(cache),
                 "SETUP_EVENTS": str(events),
                 "SETUP_HOLD": hold,
                 "SETUP_FAIL": fail,
@@ -148,6 +152,14 @@ def test_foreground_setup_waits_for_background_install_in_another_checkout(
     completed(background)
     completed(foreground)
     assert {path.stem for path in second.glob("*.finished")} == INSTALLERS
+
+
+def test_an_asset_download_holds_no_other_checkouts_setup(tmp_path, setup_process):
+    downloading, first = setup_process("downloading", revision="absent", hold="git")
+    entered(first, "git")
+    ready, _ = setup_process("ready", checkout=tmp_path / "other")
+    completed(ready)
+    assert downloading.poll() is None
 
 
 def test_setup_waits_for_dependency_installation(setup_process):

@@ -322,6 +322,40 @@ describe("product-site delivery", () => {
     expect(pages.get).not.toHaveBeenCalled();
   });
 
+  it("lets an opaque sample frame read the container's own failure", async () => {
+    // A container that exits or drops its connection answers from the session object
+    // (`lostAttempt`), not from Python, so its answer carries no CORS headers of its own.
+    const pages = {
+      idFromString: vi.fn(() => ({})),
+      get: vi.fn(() => ({
+        fetch: vi.fn(
+          async () =>
+            new Response("Lost the container's connection: reset", { status: 500 }),
+        ),
+      })),
+    };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    const response = await worker.fetch(
+      new Request(
+        `https://leaf.page/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`,
+        {
+          headers: {
+            Origin: "null",
+            "Access-Control-Request-Headers": "Leaf-Held-Basis",
+          },
+        },
+      ),
+      env,
+      executionContext(),
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
+      "Leaf-Held-Basis",
+    );
+    expect(await response.text()).toBe("Lost the container's connection: reset");
+  });
+
   it("refuses an invalid namespace object ID before starting a sample container", async () => {
     const pages = {
       idFromString: vi.fn(() => {
@@ -2476,7 +2510,7 @@ describe("website page agent", () => {
     }
   });
 
-  it("answers 404 with CORS for sample routes when the container is stopped", async () => {
+  it("answers 404 for sample routes when the container is stopped", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
@@ -2487,19 +2521,9 @@ describe("website page agent", () => {
         { method: "POST", body: JSON.stringify({ kind: "comment" }) },
       ]) {
         const response = await session.fetch(
-          new Request(sampleUrl, {
-            ...init,
-            headers: {
-              Origin: "null",
-              "Access-Control-Request-Headers": "Leaf-Held-Basis",
-            },
-          }),
+          new Request(sampleUrl, { ...init, headers: { Origin: "null" } }),
         );
         expect(response.status).toBe(404);
-        expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-        expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
-          "Leaf-Held-Basis",
-        );
       }
       expect(ctx.container.start).not.toHaveBeenCalled();
     } finally {

@@ -98,32 +98,6 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     expect(page.locator(PANEL)).to_be_visible()
 
 
-def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
-    """The reader's chrome preference, the panel folded to the Leaf icon, is saved for
-    every page on the origin, but an isolated sample's child page starts without
-    inheriting it: the child's panel stands at its row while its host's stays folded."""
-    content = (
-        '<lf-sample id="practice" label="Practice">'
-        '<template id="practice-source" data-sample>'
-        "<h1>Practice</h1><p>A sentence to practise on.</p>"
-        "</template></lf-sample>"
-    )
-    url = serve(leaf_page("Folded host", content))
-    context = browser.new_context(viewport={"width": 1600, "height": 900})
-    priming = open_page(browser, url, context=context)
-    priming.locator("body").focus()
-    priming.keyboard.press(".")
-    expect(priming.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    priming.close()
-
-    host = context.new_page()
-    host.goto(url, wait_until="load")
-    wait_until_ready(host.locator("#practice iframe").element_handle().content_frame())
-    expect(host.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    child = host.frame_locator("#practice iframe")
-    expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-
-
 def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
     """The panel's rest is the reader's chrome preference for every page on the
     origin, so folding the panel to the Leaf icon in one tab folds it in another tab

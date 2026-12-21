@@ -1290,6 +1290,15 @@ def refuse(route):
     route.abort("aborted")
 
 
+# The page going hidden or shown, as when the user switches tabs; a hidden tab the
+# browser discards goes with no `pagehide`, so what the tab holds then is what its next
+# load finds.
+SHOW_AS = """(state) => {
+  Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
+  document.dispatchEvent(new Event("visibilitychange"));
+}"""
+
+
 def reopen_news(page):
     """Hide the page and show it again. A hidden page ends its news stream and a shown
     one asks for another, so routes the test set after the page opened its stream

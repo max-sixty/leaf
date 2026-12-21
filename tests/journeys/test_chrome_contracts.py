@@ -7,6 +7,8 @@ from browser.test_chrome_contracts import (
     CONTINUED,
     KEEP_ROOTS,
     NESTING,
+    REPORTED_DRAFT,
+    WORD_ROWS,
     comment_ready,
     open_page_map,
     open_reference,
@@ -17,9 +19,7 @@ from browser.test_chrome_contracts import (
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import (
-    panel_comment,
-)
+from render_cases_interaction import panel_comment
 from render_harness import (
     LONG_PAGE,
     CutOff,
@@ -508,3 +508,67 @@ def test_agent_reply_arrivals_keep_open_panel_drafts_and_summarize_batches(
     ]
     page.reload()
     expect(page.locator(".lf-live")).to_have_text("4 replies in 2 threads")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
+    engine, request, serve
+):
+    """Leaf's chrome stands last in `body`, and the page's styles end at its root. A page
+    that positions and moves its body, sets its type there and dresses the body's last
+    child leaves a comment's marker where it stood beside its paragraph, and the panel's
+    words at their place and in their face."""
+    styled = LONG_PAGE.replace(
+        "</head>",
+        "<style>body { position: relative; top: 24px; left: 16px; text-align: center;"
+        " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }"
+        " body > :last-child { border: 6px solid red; margin: 3rem; }</style></head>",
+    )
+
+    def chrome(source):
+        url = serve(source)
+        panel_comment(serve.page_dir, "Beside its paragraph.", {"element": "p2"})
+        page = open_page(request.getfixturevalue(engine), url)
+        marker = page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')
+        expect(marker).to_be_visible()
+        return page.evaluate(
+            """() => {
+              const box = (at) => document.querySelector(at).getBoundingClientRect();
+              const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
+              const paragraph = box('#p2');
+              const placeholder = '.lf-floating-panel .lf-compose-placeholder-words';
+              const { x, y, width } = box(placeholder);
+              const { textAlign, textIndent, textShadow, letterSpacing } =
+                getComputedStyle(document.querySelector(placeholder));
+              return {
+                marker: [marker.left - paragraph.left, marker.top - paragraph.top]
+                  .map(Math.round),
+                words: [x - paragraph.left, y, width].map(Math.round),
+                face: [textAlign, textIndent, textShadow, letterSpacing],
+              };
+            }"""
+        )
+
+    assert chrome(styled) == chrome(LONG_PAGE)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_space_after_the_last_word_moves_no_word(engine, request, serve):
+    """Where a draft's words wrap turns on the words alone, so a space typed after the
+    last word leaves every word on its row, as in a textarea. With Send's room kept
+    after the last word only, a word that fit only without the room would rise to the
+    row above when a space followed it; under CodeMirror's `break-spaces`, a word
+    ending at the row's edge would fall to the next row with the space."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
+    )
+    field = page_comment(page)
+    words = REPORTED_DRAFT.split()
+    write(field, words[0])
+    rendered(page)
+    for end in range(2, len(words) + 1):
+        draft = " ".join(words[:end])
+        write(field, draft)
+        rows = field.evaluate(WORD_ROWS)
+        page.keyboard.press("Space")
+        assert field.evaluate(WORD_ROWS) == rows, draft

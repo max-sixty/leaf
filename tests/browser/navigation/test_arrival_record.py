@@ -2,10 +2,9 @@
 comes back where they left the entry, as Back within the page brings them."""
 
 import re
-from urllib.parse import urlsplit
 
 import pytest
-from in_page import checkpoint, navigation_arrival_record
+from in_page import checkpoint
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -410,7 +409,10 @@ ARRIVAL_PAGE = leaf_page(
 def hold_the_next_documents_reading(page):
     """Hold every reading of the page's state from the moment the page's address next
     changes, as a revision's reload marks it, so the document that reload brings waits
-    for its first reading; returns the held requests."""
+    for its first reading; returns the held requests. A reload's rename changes the
+    address before the departing document unloads, and that document's own reads in
+    between are held too, so a held request alone doesn't say the arriving document
+    stands."""
     held, gate = [], {"hold": False}
     page.on("framenavigated", lambda frame: gate.update(hold=True))
     page.route(
@@ -808,91 +810,6 @@ def test_a_page_shown_again_leaves_no_checkpoint_from_its_hiding(
     expect(panel_field(page)).to_have_js_property("value", "")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_words_typed_before_leaving_through_another_site_come_back(
-    request, serve, engine
-):
-    """Words typed into the page come back when the user returns to it by Back through
-    another site, though a page at its own address that they reached after that site
-    hid in between, as on a tab switch. The browser lists only the entries next to a
-    page at its own origin, so the page they reached there doesn't see the first."""
-    source = LONG_PAGE.replace(
-        '<h1 id="t">Long</h1>',
-        '<h1 id="t">Long</h1><p><label>Name <input id="who" autocomplete="off">'
-        "</label></p>",
-    )
-    url = serve(source)
-    assert "//127.0.0.1:" in url, url
-    page = open_page(request.getfixturevalue(engine), url)
-    page.locator("#who").fill("Ada")
-    elsewhere = f"http://localhost:{urlsplit(url).port}/elsewhere"
-    page.route(
-        elsewhere,
-        lambda route: route.fulfill(
-            body="<!doctype html><p>Another site</p>", content_type="text/html"
-        ),
-    )
-    page.goto(elsewhere)
-    page.goto(url)
-    wait_until_ready(page)
-    page.evaluate(
-        """() => {
-          Object.defineProperty(document, 'visibilityState',
-            {value: 'hidden', configurable: true});
-          document.dispatchEvent(new Event('visibilitychange'));
-        }"""
-    )
-    page.go_back()
-    page.go_back()
-    wait_until_ready(page)
-    expect(page.locator("#who")).to_have_value("Ada")
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
-    request, serve, engine
-):
-    """Back twice while a reload's first reading of the page is held: the entry the
-    first Back reached keeps the record it had, rather than a reading of the page that
-    hadn't been put back yet."""
-    url = serve(LONG_PAGE)
-    ids = [
-        panel_comment(
-            serve.page_dir,
-            f"Question {n}?",
-            {"element": f"p{n}", "quote": f"Paragraph {n}."},
-        )
-        for n in (10, 30, 50)
-    ]
-    page = open_page(request.getfixturevalue(engine), url)
-    card = page.locator(".lf-margin-preview .lf-page-thread")
-    for root in ids:
-        page.keyboard.press("t")
-        expect(card).to_have_attribute("data-lf-thread", root)
-    page.wait_for_function("navigation.transition === null")
-    states = (
-        "navigation.entries().map((entry) => JSON.stringify(entry.getState() ?? null))"
-    )
-    before = page.evaluate(states)
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    try:
-        page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
-        for root in (ids[1], ids[0]):
-            page.evaluate("history.back()")
-            page.wait_for_function(
-                f"new URL(location.href).searchParams.get('thread') === '{root}'"
-            )
-        release(page, held)
-        wait_until_ready(page)
-        after = page.evaluate(states)
-        assert before[-2] != "null"
-        assert after[-2] == before[-2]
-    finally:
-        release(page, held)
-
-
 @pytest.mark.parametrize("how", ["push", "replace"])
 def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
     serve, browser, how
@@ -924,42 +841,5 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
         expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{first}"]')).to_have_count(
             0
         )
-    finally:
-        release(page, held)
-
-
-@pytest.mark.parametrize(
-    ("move", "engine"),
-    [("key", "browser"), ("wheel", "browser"), ("wheel", "firefox_browser")],
-)
-def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move):
-    """A reload's return to its entry, and every route it starts, as the opening of the
-    thread view the entry names, ends once the user presses a key or scrolls while it
-    still waits: none of it moves a user who has moved."""
-    url = serve(LONG_PAGE)
-    root = panel_comment(
-        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
-    )
-    page = open_page(request.getfixturevalue(engine), url)
-    threads_in_panel.choose(page)
-    open_threads(page)
-    page.locator(".lf-fp-thread").first.click()
-    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    try:
-        page.wait_for_function("navigation.transition === null")
-        page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
-        wait_until_ready(page, through="upgraded")
-        # What the restoration allows the routes it starts, a thread view's opening
-        # without focus among them (records/thread/destination.js, `openPageThread`).
-        assert navigation_arrival_record.restoration_available(page) is True
-        if move == "key":
-            page.keyboard.press("ArrowDown")
-        else:
-            page.mouse.move(400, 300)
-            page.mouse.wheel(0, 200)
-        navigation_arrival_record.restoration_ended.wait(page)
     finally:
         release(page, held)

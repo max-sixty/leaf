@@ -245,6 +245,19 @@
   // which draws in the page's own tree.
   const inEditor = (node) =>
     hosts(node).length > 0 || Boolean(node.closest("lf-file-editor"));
+  // Whether an input method's composition is running, through the task that ends it.
+  // Composition events are composed, so they reach this window from any shadow tree.
+  let composition = 0;
+  let composing = false;
+  addEventListener("compositionstart", () => ((composing = true), ++composition), true);
+  addEventListener(
+    "compositionend",
+    () => {
+      const ended = composition;
+      setTimeout(() => composition === ended && (composing = false));
+    },
+    true,
+  );
   const EXPECTED = [
     // Leaf's root draws the page's body from its source once, as the page boots, in
     // place of the nodes the document parsed, which are equal where no script changed
@@ -291,6 +304,11 @@
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),
+    // Chromium's commit of a composition in a CodeMirror line writes the composed text
+    // node again with the words it already holds, between the commit's `beforeinput`
+    // and `input`; no script makes that write, and a real input method's commit makes
+    // it too.
+    (what, node) => what === "text" && composing && inEditor(node.parentElement),
     // CodeMirror also restates a line's decoration class when it reconciles an
     // editor update, even when the preview gives that line the same face.
     (what, node) =>

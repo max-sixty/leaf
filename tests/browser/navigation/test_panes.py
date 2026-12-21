@@ -1607,9 +1607,15 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     thread = only_thread(serve.page_dir)
     log = page.locator(".log")
     passage = log.locator("p").nth(3)
+    # The passage is the commented words, not their paragraph's line box: travel can
+    # land the words flush at the log's edge, which clips the half-leading above them.
     placed = """([log, passage, bar]) => {
       const box = log.getBoundingClientRect();
-      const at = passage.getBoundingClientRect();
+      const text = passage.firstChild;
+      const words = document.createRange();
+      words.setStart(text, text.data.indexOf("the deploy"));
+      words.setEnd(text, text.data.length);
+      const at = words.getBoundingClientRect();
       const foot = bar ? bar.getBoundingClientRect().top : innerHeight;
       return at.top >= box.top && at.bottom <= box.bottom
         && at.top >= 0 && at.bottom <= foot;
@@ -1647,6 +1653,30 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     scroll_settled(page, ".log")
     scroll_settled(page)
     assert page.evaluate(placed, handles), "the passage stayed off the window"
+
+
+def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser, serve):
+    """A glide through rows of estimated height can miss the line entirely."""
+    page = open_page(
+        browser,
+        serve(
+            bounded_log_page(True),
+            anchored=[("deploy", "the deploy copied shard 3 to the new key format")],
+        ),
+    )
+    page.evaluate("""() => {
+      const log = document.querySelector("#log");
+      log.children[3].style.contentVisibility = "auto";
+      window.addEventListener("keydown", () => {
+        const line = log.children[3].getBoundingClientRect();
+        const box = log.getBoundingClientRect();
+        window.lineShown = line.top >= box.top && line.bottom <= box.bottom;
+      }, {once: true});
+    }""")
+    page.keyboard.press("t")
+    assert page.evaluate("window.lineShown")
+    scroll_settled(page)
+    expect(page.locator("#log p").nth(3)).to_be_in_viewport()
 
 
 def test_reading_keys_page_the_bounded_log_the_user_stands_in(browser, serve):

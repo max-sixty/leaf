@@ -73,6 +73,28 @@ function shadowBand(cs: CSSStyleDeclaration, ringInk: string, mixed: string | nu
   return 0;
 }
 
+// The edges of what a box and the boxes inside it paint, each grown by its outset
+// shadows' reach: a layer reaches past its box by its offset, blur and spread.
+function shadowed(box: Element): Edges {
+  let { left, top, right, bottom } = box.getBoundingClientRect();
+  for (const el of [box, ...box.querySelectorAll("*")]) {
+    const r = el.getBoundingClientRect();
+    for (const layer of getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/)) {
+      const text = layer.trim();
+      if (text === "none" || /(^|\s)inset(\s|$)/.test(text)) continue;
+      const [x = 0, y = 0, blur = 0, spread = 0] = (
+        text.match(/-?(?:\d*\.)?\d+px/g) ?? []
+      ).map(parseFloat);
+      const reach = blur + spread;
+      left = Math.min(left, r.left + x - reach);
+      right = Math.max(right, r.right + x + reach);
+      top = Math.min(top, r.top + y - reach);
+      bottom = Math.max(bottom, r.bottom + y + reach);
+    }
+  }
+  return { left, top, right, bottom };
+}
+
 // The ring's ink as the browser resolves it, in both of the spellings the layer writes
 // it in. Read back through an outline so a comparison is between values of one kind:
 // read straight off an element, a custom property serializes as it was written while
@@ -762,10 +784,12 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       // only the focused control's own ring is read under it. One its drawer placed at a
       // part of a drawing (`data-lf-placed`) may stand over the control itself, as a
       // chart's point's words do past the chart's edge, so no ring is read under it.
+      // What the tooltip paints reaches past its box by its face's shadow, so the
+      // extent read is the box grown by that shadow's reach.
       const preview = document.querySelector(".lf-preview");
       const previewed =
         preview && (!own || preview.hasAttribute("data-lf-placed"))
-          ? preview.getBoundingClientRect()
+          ? shadowed(preview)
           : null;
       const inside = (r: Edges, x: number, y: number) =>
         x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

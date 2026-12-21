@@ -118,7 +118,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
     const memoMap = Layer.makeMemoMapUnsafe();
     const core = buildDocumentBaseLayer(document, coreServicesLayer, scope, memoMap);
     return mountDocument(
-      app.overlay.chrome.pipe(
+      Layer.merge(app.overlay.chrome, app.panel).pipe(
         Layer.provideMerge(app.layer),
         Layer.provideMerge(Layer.succeedContext(core)),
       ),

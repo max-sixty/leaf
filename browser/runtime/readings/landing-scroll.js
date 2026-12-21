@@ -24,8 +24,8 @@
  * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
  * Finish drawing the destination and the content around it before asking to
- * scroll. A landing uses the layout at the call and moves each box immediately.
- * The next key and Back can then read the actual position.
+ * scroll. The browser glides to a walk's last placement in the reading
+ * band. A reveal that the next placement measures from lands immediately.
  *
  * Room and being shown are this module's too, so a landing that asks whether to move
  * reads the same arithmetic the move then does. A destination's room (`landingRoom`) is
@@ -136,7 +136,8 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { setScroll } from "../dom/arrivals.js";
+import { motionPlays } from "../dom/motion.js";
+import { finishGlides, glideTo, setScroll } from "../dom/arrivals.js";
 
 import {
   landingNode,
@@ -524,6 +525,7 @@ function scrollIntoReadingBand(
   target               ,
   block                       ,
   {
+    walk = false,
     kept = false,
     held = false,
     through,
@@ -531,11 +533,18 @@ function scrollIntoReadingBand(
 
 
 
+
     = {},
 ) {
   const { moves } = readingBandMoves(target, block, through);
-  for (const { box, local, moved } of moves)
-    if (Math.abs(moved) >= 1) land(box, { top: local }, { kept, held });
+  const smooth = walk && motionPlays();
+  for (const { box, local, moved } of moves) {
+    if (Math.abs(moved) < 1) continue;
+    if (smooth) {
+      glideTo(box, box.scrollTop + local, deepFocus());
+      startScroll(box);
+    } else land(box, { top: local }, { kept, held });
+  }
 }
 
 // Reveal inner overflow before aligning its owning reading region. The ancestry
@@ -573,9 +582,11 @@ export function landTarget(
     block = "start",
     within = null,
     sideways = true,
+    walk = false,
     kept = false,
     including = null,
   }
+
 
 
 
@@ -603,12 +614,12 @@ export function landTarget(
     // The box it stands at stands in no page popover, so its own landing goes no
     // further than the page.
     const stand = pageStand(shown);
-    if (stand && !shownHere(stand)) landTarget(stand, { block, kept });
+    if (stand && !shownHere(stand)) landTarget(stand, { block, kept, walk });
     return;
   }
   if (!targetScroller) return;
   const through = aligned === intended ? undefined : where;
-  scrollIntoReadingBand(aligned, block, { kept, through });
+  scrollIntoReadingBand(aligned, block, { kept, through, walk });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
@@ -710,8 +721,9 @@ export const keepInBand = (where             ) =>
 // pressed before the frame acts from the control rather than letting go of it. A
 // pointer press aims where things are drawn, so only a key lands an arrival early.
 let arrival                                           = null;
-/** Land the Tab's arrival that still waits for its render, if one does. */
+/** Finish the scroll before the next key reads focus or position. */
 export function landArrival() {
+  finishGlides();
   if (!arrival) return;
   const { node, render } = arrival;
   arrival = null;

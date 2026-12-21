@@ -4,6 +4,7 @@ from bisect import insort
 from collections import OrderedDict
 from collections.abc import Iterator
 from functools import lru_cache
+from heapq import heappop, heappush
 from math import inf
 from operator import itemgetter
 from typing import NamedTuple
@@ -635,18 +636,12 @@ def message_reading(event: dict, undo: dict | None) -> dict:
 def active_summaries(events: list, threads: dict) -> dict[str, list[dict]]:
     """Current presentation summaries for every thread, by thread id.
 
-    Only the latest summary whose endpoints remain stands in each thread.
-    Edits leave it standing as written. The agent hears
-    of the change, judges whether the summary still holds, and summarizes the range
-    again where it doesn't. `thread.cmd_edit` names the summary over a message the
-    agent edits, and the handling of the user's edit in a thread that holds a summary
-    asks the agent to check it (the kernel registry's `edit` clauses). The maintainer
-    chose this. Retiring a summary on the user's change,
-    which a later change might reach for so that no summary hides the user's words,
-    decides for the agent whether the summary still holds, as `skills/leaf/SOUL.md`,
-    "Let the agent decide", says code doesn't. A summary folds no progress: the thread
-    shows only the steps nothing has superseded, as working messages
-    (`progress_completions`).
+    A summary replaces every earlier summary it overlaps, in full. Edits
+    leave the summary standing. The maintainer chose to tell the agent of an
+    edit under a summary (`thread.cmd_edit` and the registry's `edit` clauses)
+    because only the agent can judge whether the summary still holds
+    (`skills/leaf/SOUL.md`, "Let the agent decide"). Progress keeps its own
+    place (`progress_completions`).
     """
     written = {}
     for event in events:
@@ -698,22 +693,37 @@ def _thread_summaries(thread: dict, summaries: list) -> list[dict]:
         return []
     message_ids = [message["id"] for message in thread["msgs"]]
     positions = {identity: index for index, identity in enumerate(message_ids)}
-    for event in reversed(summaries):
+    # Visit starts in message order. Only the last surviving fold can reach
+    # the next start. Even a displaced summary still supersedes older ones
+    # along its entire range, so keep the newest covering this start on top
+    # of the heap. Expand only surviving ranges into message IDs.
+    covering = []
+    kept = []
+    for event in sorted(summaries, key=lambda e: positions.get(e["from"], -1)):
         start = positions.get(event["from"])
         end = positions.get(event["through"])
-        if start is not None and end is not None:
-            return [
-                {
-                    "id": event["id"],
-                    "seq": event["seq"],
-                    "from": event["from"],
-                    "through": event["through"],
-                    "covers": message_ids[start : end + 1],
-                    "text": event["text"],
-                    **({"label": event["label"]} if "label" in event else {}),
-                }
-            ]
-    return []
+        if start is None or end is None:
+            continue
+        while covering and covering[0][1] < start:
+            heappop(covering)
+        heappush(covering, (-event["seq"], end))
+        if -covering[0][0] != event["seq"]:
+            continue
+        if kept and kept[-1][1] >= start:
+            kept.pop()
+        kept.append((start, end, event))
+    return [
+        {
+            "id": event["id"],
+            "seq": event["seq"],
+            "from": event["from"],
+            "through": event["through"],
+            "covers": message_ids[start : end + 1],
+            "text": event["text"],
+            **({"label": event["label"]} if "label" in event else {}),
+        }
+        for start, end, event in kept
+    ]
 
 
 def unanswered_updates(thread: dict) -> list[dict]:

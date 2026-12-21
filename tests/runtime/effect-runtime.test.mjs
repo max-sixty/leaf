@@ -22,7 +22,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import {
+  documentRuntime,
+  documentRuntimeFor,
+  Faults,
+} from "/runtime/base/effect-runtime.js";
 import {
   completeReadingReturn,
   readingReturn,
@@ -34,7 +38,7 @@ import {
   registerPageControl,
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
-import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
+import { FloatingPanel, panelFeatures } from "/runtime/panel/panel-host.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
@@ -94,7 +98,11 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   );
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);
-  const faults = Effect.runSync(Queue.takeAll(documentRuntimeFor(doc).faults));
+  const faults = Effect.runSync(
+    Effect.gen(function* () {
+      return yield* Queue.takeAll(yield* Faults);
+    }).pipe(Effect.provide(documentRuntimeFor(doc).layer)),
+  );
   assert.ok(
     faults.some(({ reason }) => reason === thrown),
     `reported: ${faults.map(({ label }) => label).join("; ")}`,
@@ -319,6 +327,25 @@ const floatingPanel = (register = () => () => {}) =>
     messageCommands: {},
   });
 
+// The panel as the document's root draws it: the Feature the application makes from
+// the panel's controller (panel-host.js, `panelFeatures`), in its slot.
+const panelRoot = (drawing) =>
+  Html.component({
+    name: "TestPanelRoot",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  })
+    .make({
+      init: () => null,
+      update: ($) => $,
+      view: (h) =>
+        h.div.children(
+          FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
+        ),
+    })
+    .pipe(Component.provide(panelFeatures(drawing).panel));
+
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
   withLayoutRest(t, "column");
   const liveCount = createStateAtom("initial-row-value");
@@ -336,11 +363,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   // root stands for it here.
   const container = document.createElement("div");
   document.body.append(container);
-  const view = mountChrome(
-    Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
-    container,
-    Atom.make({}),
-  );
+  const view = mountChrome(panelRoot(panel.drawing), container, Atom.make({}));
   t.after(() => {
     view.close();
     container.remove();
@@ -368,12 +391,7 @@ test("the floating panel's work on its box lives as long as the box", async (t) 
   const container = document.createElement("div");
   document.body.append(container);
   t.after(() => container.remove());
-  const draw = () =>
-    mountChrome(
-      Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
-      container,
-      Atom.make({}),
-    );
+  const draw = () => mountChrome(panelRoot(panel.drawing), container, Atom.make({}));
   const first = draw();
   assert.equal(standing, 1);
   first.close();

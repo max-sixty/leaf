@@ -4,21 +4,32 @@ import re
 
 import pytest
 from browser.widgets.test_contents_and_glosses import (
+    CHANGED,
+    MARKER_OF,
+    MARKS_IN_WORDS,
+    ROW_BOXES,
+    ROW_MARKS,
     contents_page,
 )
 from in_page import focus
+from interact_support import append_command
 from playwright.sync_api import expect
 from render_harness import (
+    CHROME_ROOT,
     clocked,
     dwelt,
     leaf_page,
     open_page,
     preview_parts,
+    put_preview_away,
     resized,
+    show_changes,
+    told,
 )
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import chromium_alone
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -277,3 +288,130 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
     expect(toc.locator("[data-lf-toc-match]")).to_have_count(0)
+
+
+def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_stand(
+    browser, serve
+):
+    """The runbook fixture holds open threads on its lede and under four headings, a
+    resolved one under a fifth, a question waiting on the user in two sections, and an
+    earlier version. Each row of its contents wears one mark for its section, an On Me
+    item outranking a thread: a halo round its marker on the map's spine, a haloed dot
+    on the column outline's rule. Its link previews how many of each, which a screen
+    reader hears where Tab lands on it; what stands before the first section is the map's title row's, and in the column,
+    whose disclosure leaves that row out, its open toggle's. A thread arriving marks its
+    section; the changes view draws each changed section as its stretch of the spine or
+    the rule. No mark moves a row or stands among its words."""
+    page = open_page(
+        clocked(browser),
+        serve(named_source("contents-map")),
+    )
+    toc = page.locator("lf-toc")
+    toggle = toc.locator(".lf-toc-toggle")
+    held = {
+        "Record the baseline": "thread",
+        "Create the new credentials": "thread",
+        "Switch the services": "on-me",
+        "Ledger": "thread",
+        "Retire the old password": "on-me",
+    }
+    # The title row is where the reader is, so the map fills its marker, and its thread
+    # stays on the row for the preview.
+    expect(toc.locator(".lf-toc-start")).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == held
+    rendered(page)
+    assert toc.evaluate(MARKS_IN_WORDS) == []
+    boxes = toc.evaluate(ROW_BOXES)
+
+    # A row's preview says its counts alone, which a screen reader hears after the
+    # link's name, since the link's words already say the section.
+    ledger = toc.get_by_role("link", name="Ledger")
+    assert preview_parts(ledger, route="focus") == ["2 threads"]
+    assert ledger.evaluate(
+        "(link) => (link.ariaDescribedByElements ?? []).map((tip) => tip.textContent)"
+    ) == ["2 threads"]
+    page.keyboard.press("Escape")
+    # A row with nothing to count previews nothing past the words it shows.
+    page.mouse.move(2, 2)
+    access = toc.get_by_role("link", name="Confirm access")
+    access_box = access.bounding_box()
+    assert access_box is not None
+    # The map reveals the label from its spine.
+    page.mouse.move(access_box["x"] + 4, access_box["y"] + 4)
+    access.hover()
+    # The page's clock runs past the rest a pointer's preview waits for.
+    dwelt(page)
+    expect(page.locator(".lf-preview")).to_be_hidden()
+
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 2,
+            "text": "Who grants the vault access?",
+            "anchor": {"element": "rotation-access"},
+        },
+    )
+    told(page)
+    expect(toc.locator("li", has_text="Confirm access")).to_have_attribute(
+        "data-lf-toc-mark", "thread"
+    )
+    assert toc.evaluate(ROW_MARKS) == {**held, "Confirm access": "thread"}
+    show_changes(page)
+    expect(toc.locator(":not(.lf-toc-marker)[data-lf-toc-changed]")).to_have_count(3)
+    rendered(page)
+    assert toc.evaluate(ROW_BOXES) == boxes, "a mark moved the map"
+    verify = toc.locator("li", has_text="Verify")
+    assert verify.evaluate(CHANGED)
+    # Versions hands focus to the Leaf icon as its Compare closes it; back on the
+    # map's row, the map stands open under the pointer again.
+    toc.get_by_role("link", name="Ledger").focus()
+    assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [
+        "1 waiting on me · 1 thread · 1 change"
+    ]
+    # A changed stretch is a change mark, so hiding annotations hides it, as it hides
+    # the change's bar in the margin (toc.css).
+    focus.release_focus(page)
+    chrome = page.locator(CHROME_ROOT)
+    face = (
+        "(row) => getComputedStyle((" + MARKER_OF + ")(row), '::after').backgroundColor"
+    )
+    drawn = verify.evaluate(face)
+    assert drawn != "rgba(0, 0, 0, 0)"
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+H")
+    expect(chrome).to_have_attribute("data-lf-annotations-hidden", "")
+    assert verify.evaluate(face) == "rgba(0, 0, 0, 0)"
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+H")
+    expect(chrome).not_to_have_attribute("data-lf-annotations-hidden", re.compile(".*"))
+    assert verify.evaluate(face) == drawn
+
+    # On a narrow window, the outline the reader opens marks the same sections in the
+    # gutter beside its rule, the changed ones on the rule.
+    focus.release_focus(page)
+    resized(page, 700, 900)
+    rendered(page)
+    expect(toc.locator("details")).not_to_have_attribute("open", "")
+    expect(toggle.locator(".lf-toc-mark")).to_be_hidden()
+    expect(toggle.locator(".lf-toc-start-says")).to_be_hidden()
+    toggle.click()
+    expect(toc.locator("details")).to_have_attribute("open", "")
+    rendered(page)
+    assert toc.evaluate(ROW_MARKS) == {**held, "Confirm access": "thread"}
+    expect(toggle).to_have_attribute("data-lf-toc-mark", "thread")
+    expect(toggle.locator(".lf-toc-mark")).to_be_visible()
+    assert toc.evaluate(MARKS_IN_WORDS) == []
+    assert verify.evaluate(CHANGED)
+    # It says what stands before the first section, where every reader sees it.
+    expect(toggle.locator(".lf-toc-start-says")).to_have_text("· 1 thread")
+    assert preview_parts(toc.get_by_role("link", name="Verify"), route="focus") == [
+        "1 change"
+    ]
+    put_preview_away(page)
+    with_changes = toc.evaluate(ROW_BOXES)
+    show_changes(page)
+    expect(toc.locator("[data-lf-toc-changed]")).to_have_count(0)
+    rendered(page)
+    assert toc.evaluate(ROW_BOXES) == with_changes, "a mark moved the outline"

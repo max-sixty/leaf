@@ -1083,8 +1083,8 @@ addEventListener(
     // A field the user types in is theirs whatever it takes to see it, and a keystroke
     // pays for no read of the page's geometry. Tab types nothing, so it lets go of a
     // field the user can't see (panel/page-keys/controller.js) and names nothing.
-    const typing = typesText(at) && event.key !== "Tab";
-    if (at !== document.body && (typing || focusIsPlace())) namePlace("focus");
+    const types = typesText(at) && event.key !== "Tab";
+    if (at !== document.body && (types || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
     if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press
@@ -1123,65 +1123,9 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is actively typing: focus stands in a text-entry control or an IME
-// composition is under way. Forced hard document reloads defer while this holds and run
-// once focus leaves text entry and composition ends (`whenNotTyping`).
-let composingNode                       = null;
-const isComposing = () => {
-  const node = composingNode?.deref() ?? null;
-  if (!node) return false;
-  if (!node.isConnected) {
-    composingNode = null;
-    return false;
-  }
-  return true;
-};
-const typingEndReaders = new Set               ();
-const notifyTypingEnded = () => {
-  if (!typingEndReaders.size || isTyping()) return;
-  for (const read of [...typingEndReaders]) {
-    if (isTyping()) return;
-    if (!typingEndReaders.has(read)) continue;
-    typingEndReaders.delete(read);
-    try {
-      read();
-    } catch (error) {
-      reportError(error);
-    }
-  }
-};
-document.addEventListener(
-  "compositionstart",
-  (event) => {
-    const source = event.composedPath()[0] ?? event.target;
-    composingNode =
-      source instanceof Node && source.isConnected
-        ? new WeakRef(source)
-        : new WeakRef(document.documentElement);
-  },
-  true,
-);
-document.addEventListener(
-  "compositionend",
-  () => {
-    composingNode = null;
-    setTimeout(notifyTypingEnded);
-  },
-  true,
-);
-onCurrentLocation(() => {
-  if (typingEndReaders.size && !isTyping()) setTimeout(notifyTypingEnded);
-});
-export const isTyping = () => isComposing() || typesText(focused(readAtom));
-/** Run `callback` immediately when the user is not typing, or once focus leaves text
- * entry and any IME composition ends. Returns a cancel function. */
-export const whenNotTyping = (callback               ) => {
-  if (!isTyping()) {
-    callback();
-    return () => {};
-  }
-  typingEndReaders.add(callback);
-  return () => {
-    typingEndReaders.delete(callback);
-  };
-};
+// Whether the user is typing: where they are takes printed keys as text
+// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
+// revision that replaces the document, wait while it holds (transport/server-client.js,
+// features/version.js). An IME composition needs no reading of its own: it runs only in
+// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
+export const typing = (get          ) => typesText(focused(get));

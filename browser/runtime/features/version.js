@@ -33,30 +33,40 @@
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
- * Composition defers a reload or a revision that would discard an active native editor
- * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
- * document reload also defers while the user is focused in a text input or comment box, or
- * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
- * Runtime chrome stands through a revision and follows its own editor continuation.
- * Unresolved delivery defers either install.
- * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
- * deferred reload); Open latest, which the floating panel's field offers at its end
- * while it says the page is an older revision, and the Leaf menu's row for the
- * latest, explicitly release that hold.
+ * A revision waits while the user is mid-gesture in what it would replace: an active
+ * native editor, or a selected passage or open comment whose complete authored anchor
+ * scope it changes (annotations/composing/engagement.js, `midComposition`). A fresh
+ * document also waits while the user types anywhere (`dom/focus.js`, `typing`). Runtime
+ * chrome stands through a revision and follows its own editor continuation. Unresolved
+ * delivery holds either install. Each candidate's hold is one reading, which its
+ * admission reads and, while it holds, this controller's Layer follows (`heldBy`), so the
+ * revision installs as the hold ends. A revision whose document failed to load waits for
+ * the clock's next tick (state/clock.js). Open latest, which the floating panel's field
+ * offers at its end while it says the page is an older revision, and the Leaf menu's row
+ * for the latest, install it over what the user is doing.
  *
  * Explicit historical travel carries reading position and the decision landmark,
  * without mechanical carry or question location. State application serializes
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit, HtmlHead, Layer, Stream } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Cause,
+  Effect,
+  Exit,
+  HtmlHead,
+  Layer,
+  Scheduler,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
-import { documentRuntime, reportFault } from "../base/effect-runtime.js";
+import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
-import { isTyping, whenNotTyping } from "../dom/focus.js";
+import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -95,14 +105,16 @@ import {
   runtime,
   runtimeAtoms,
 } from "../state/context.js";
+import { Clock } from "../state/clock.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
+  applicationState,
   attachApplicationPresentation,
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { ServerClient } from "../transport/server-client.js";
+import { ServerClient,                     } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -419,10 +431,10 @@ const comparisonLoad = Atom.make((get) => {
   const base = get(selectedBaseAtom);
   if (!base) return Effect.void;
   const drawn = get(pageSourceDrawn.atom);
-  const failed = (report            ) =>
+  const failed = (report             ) =>
     Effect.sync(() => {
       setDiff(false);
-      report();
+      report?.();
     });
   return Effect.scoped(
     Effect.gen(function* () {
@@ -469,8 +481,15 @@ const comparisonLoad = Atom.make((get) => {
     Effect.catch(() =>
       failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
     ),
+    // The atom runs its effect without the document's Layer, so the report brings it,
+    // and with it the logger that tells the agent (base/effect-runtime.js). The report
+    // comes first, since ending the comparison reads this atom again, which interrupts
+    // this effect.
     Effect.tapDefect((defect) =>
-      failed(() => reportFault("Version comparison failed", defect)),
+      Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
+        Effect.provide(documentRuntime.layer),
+        Effect.andThen(failed()),
+      ),
     ),
   );
 });
@@ -721,6 +740,7 @@ export function createVersionController({
 
 
 
+
  ) {
   bindVersionsShown(versionsShown);
   // `authoredSource` is the showing revision's `<body>` as authored, in a document of
@@ -729,7 +749,8 @@ export function createVersionController({
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
   const seenAssetRoots           = authoredRoot ? [authoredRoot] : [];
-  let cancelReloadWait                      = null;
+  // The hold the newest revision waits on, which `installAsHoldEnds` follows.
+  const heldBy = createStateAtom                           (null);
 
   const continuity = createVersionContinuity({
     openThread,
@@ -850,7 +871,10 @@ export function createVersionController({
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
         // The revision's region presents once the root says it has drawn the revision's
-        // source (`pageSourceDrawn`).
+        // source (`pageSourceDrawn`). The wait resumes on Effect UI's sync Scheduler, in
+        // the task of the root's flush, so `placeAgain` and the restores below put the
+        // reader back before that draw paints; Effect's default Scheduler resumes in a
+        // later task, and a frame between shows the revised page out of place.
         const region = attachApplicationPresentation("document:revision");
         yield* Effect.gen(function* () {
           const ticket = region.present();
@@ -863,10 +887,13 @@ export function createVersionController({
             Stream.filter((drawn) => drawn === plan.nodes),
             Stream.runHead,
           );
-          ticket.resolve(undefined);
+          ticket.resolve();
           yield* Effect.promise(() => ticket.ready);
           placeAgain();
-        }).pipe(Effect.ensuring(Effect.sync(() => region.disconnect())));
+        }).pipe(
+          Effect.ensuring(Effect.sync(() => region.disconnect())),
+          Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        );
         restoreSelection();
         restoreCarryScroll = restoreCarry(
           carry.records,
@@ -911,11 +938,12 @@ export function createVersionController({
   // instead, as one whose packages were installed or copied anew is, and the refusal's
   // probe of the document source reloads it at once (transport/server-client.js,
   // `sourceMovedOn`).
-  // Whether the move happens now is asked at the commit: an unresolved delivery or
-  // `midComposition` defers it, unless the chip was pressed (goActive)
-  // — the one override, spent by the install it forced or by a load that failed, after
-  // which the lit chip asks for a new press.
-  async function prepareActivation(state               ) {
+  // Whether the move happens now is asked at the commit: an unresolved delivery holds
+  // it, and so does what the user is doing (`engaged`), unless the chip was pressed
+  // (goActive) — the one override, spent by the install it forced or by a load that
+  // failed, after which the lit chip asks for a new press. The hold that keeps it out is
+  // the reading `heldBy` names.
+  async function prepareActivation(state                ) {
     const target = state.active;
     if (
       !LIVE_ROOT ||
@@ -923,45 +951,35 @@ export function createVersionController({
       runtime.currentRevision === null ||
       target.revision <= runtime.currentRevision
     ) {
-      cancelReloadWait?.();
-      cancelReloadWait = null;
+      heldBy.set(null);
       return null;
     }
-    const activates = (retains                                       = undefined) =>
-      runtime.currentRevision !== null &&
-      target.revision > runtime.currentRevision &&
-      !hasPending(readAtom) &&
-      (!midComposition(retains) || forceActivation);
+    // An answer a newer one has overtaken is dropped at the commit, so it says nothing
+    // of what the newest revision waits on.
+    const activates = (engaged                            ) => {
+      if (
+        runtime.currentRevision === null ||
+        target.revision <= runtime.currentRevision ||
+        applicationState.overtaken(state)
+      )
+        return false;
+      const force = forceActivation;
+      const hold = Atom.make((get) => hasPending(get) || (!force && engaged(get)));
+      const holds = readAtom(hold);
+      heldBy.set(holds ? hold : null);
+      return !holds;
+    };
     // The revision either install leaves this document showing. State application reads
     // it to judge the answer before the install edits anything, and adopts the answer
     // against it afterwards, so the document's revision and the state that speaks for it
     // become current in one reading.
-    if (!servedExecutable || target.executable !== servedExecutable)
+    if (!servedExecutable || target.executable !== servedExecutable) {
       return {
         revision: target.revision,
-        activates: () => {
-          const ready = activates() && (forceActivation || !isTyping());
-          if (
-            !ready &&
-            !forceActivation &&
-            isTyping() &&
-            runtime.currentRevision !== null &&
-            target.revision > runtime.currentRevision &&
-            !cancelReloadWait
-          ) {
-            cancelReloadWait = whenNotTyping(() => {
-              cancelReloadWait = null;
-              if (!runtime.showsActive) readAndApply();
-            });
-          }
-          return ready;
-        },
-        install: () => {
-          cancelReloadWait?.();
-          cancelReloadWait = null;
-          return reloadInto(target);
-        },
+        activates: () => activates((get) => midComposition(get) || typing(get)),
+        install: () => reloadInto(target),
       };
+    }
     let doc          ;
     let source             ;
     let incomingNodes                       ;
@@ -973,26 +991,35 @@ export function createVersionController({
       incomingNodes = buildPageSource(source);
     } catch (error) {
       forceActivation = false;
+      // The load goes again as the clock next ticks.
+      const failedAt = readAtom(Clock.atom);
+      heldBy.set(Atom.make((get) => get(Clock.atom) === failedAt));
       getService(ServerClient).reportPageError(
         error,
         `revision ${target.revision} failed to load`,
       );
       return null;
     }
+    // Whether the install keeps each node, asked once a node: neither page source
+    // changes while the candidate stands, though the hold reads again at every key the
+    // user types in a box it holds for.
+    const kept = Atom.family((node         ) =>
+      Atom.make(() =>
+        retains(outgoingNodes, incomingNodes, node, {
+          held: authoredRoot,
+          arriving: layerRoot(doc),
+          pageRoot: PAGE_ROOT,
+          priorRoots: seenAssetRoots,
+        }),
+      ),
+    );
     return {
       revision: target.revision,
       activates: () =>
-        activates((node) =>
-          retains(outgoingNodes, incomingNodes, node, {
-            held: authoredRoot,
-            arriving: layerRoot(doc),
-            pageRoot: PAGE_ROOT,
-            priorRoots: seenAssetRoots,
-          }),
+        activates((get) =>
+          midComposition(get, (node) => !!node?.isConnected && get(kept(node))),
         ),
       install: () => {
-        cancelReloadWait?.();
-        cancelReloadWait = null;
         forceActivation = false;
         return activateRevision(doc, target, incomingNodes);
       },
@@ -1010,10 +1037,31 @@ export function createVersionController({
     return new Promise       (() => {});
   };
 
-  // The picker's commands, and its failed save's error, for as long as a live page's
-  // root stands.
-  const layer = Layer.merge(
+  // A revision a hold keeps out installs as the hold ends: the page reads and applies
+  // its state again, whose admission reads the candidate's hold afresh (`activates`).
+  // The hold is read as each move of it is delivered, once the script that moved it has
+  // ended, so focus a script passes through on its way to another editor ends none
+  // (dom/focus.js, `onCurrentLocation`).
+  const installAsHoldEnds = Layer.effectDiscard(
+    Atom.toStream(heldBy.atom).pipe(
+      Stream.switchMap((hold) =>
+        hold === null
+          ? Stream.empty
+          : Atom.toStream(hold).pipe(
+              Stream.filter(() => !readAtom(hold)),
+              Stream.take(1),
+            ),
+      ),
+      Stream.runForEach(() => Effect.sync(readAndApply)),
+      Effect.forkScoped,
+    ),
+  );
+
+  // For as long as a live page's root stands: the picker's commands and its failed
+  // save's error, and the install of a revision a hold kept out.
+  const layer = Layer.mergeAll(
     holdFailedSave,
+    installAsHoldEnds,
     Layer.effectDiscard(
       registered(() =>
         versionPicker.configure({

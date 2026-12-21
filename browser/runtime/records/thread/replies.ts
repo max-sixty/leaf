@@ -38,11 +38,11 @@
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
-import { isReply, loadDraft, replyContext, threadDraft } from "../drafts.js";
+import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
-import { type AtomRead, readAtom } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
@@ -81,13 +81,16 @@ export const replyThreadKey = (node: Element | null) => {
 };
 
 // Revision admission asks about every reply the user is writing, including one they
-// left by Tab. Persisted words alone are no such reply.
-export const replyDraftsHold = (retains: (input: Element | undefined) => boolean) =>
-  [...readAtom(engagedAtom)].some(
+// left by Tab, through `get`. Persisted words alone are no such reply.
+export const replyDraftsHold = (
+  get: AtomRead,
+  retains: (input: Element | undefined) => boolean,
+) =>
+  [...get(engagedAtom)].some(
     (context) =>
       isReply(context) &&
-      loadDraft(context) !== null &&
-      !retains(sessions().field(context) ?? undefined),
+      activeDraft(get, context) !== null &&
+      !retains(sessions().field(context, get) ?? undefined),
   );
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.
@@ -134,9 +137,9 @@ export const beginReplyAt = (node: Element | null) => {
 // null means this is not a reply composition. False is the useful third state: a row
 // opened by the runtime but never edited, whose empty focus is a landing rather than
 // a composition the next live revision must preserve.
-export const replyCompositionHasDraft = (node: Element | null) => {
+export const replyCompositionHasDraft = (get: AtomRead, node: Element | null) => {
   const context = replyAt(node);
-  return context ? loadDraft(context) !== null : null;
+  return context ? activeDraft(get, context) !== null : null;
 };
 
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.

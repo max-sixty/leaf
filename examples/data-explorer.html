@@ -7,10 +7,18 @@
       content="Choose releases for a report: add filters, check the matching rows, and ask the agent to build the query."
     />
     <style>
+      /* The playground's stage is taller than the explorer on a desktop window, so the
+         rows stand at the top rather than spread the stage's spare height between them. */
       lf-release-query-explorer {
         display: grid;
+        align-content: start;
         gap: var(--lf-sp-3);
         min-width: 0;
+      }
+
+      .query-rows {
+        display: grid;
+        gap: var(--lf-sp-2);
       }
 
       .query-toolbar,

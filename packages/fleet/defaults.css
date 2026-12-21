@@ -296,7 +296,13 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
-  .lf-fleet-mark[data-lf-mark-kind="terminal"] {
+  /* A request Fleet's agent has yet to answer. */
+  .lf-fleet-mark[data-lf-mark-kind="asked"] {
+    background: transparent;
+    border: 1.5px solid var(--lf-accent);
+  }
+
+  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -545,6 +551,11 @@ lf-fleet {
       padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
     }
 
+    /* A request has no ··· to keep clear of. */
+    .lf-fleet-request > .lf-fleet-row {
+      padding-inline-end: var(--lf-sp-2);
+    }
+
     .lf-fleet-more-slot {
       inset-block: 0;
       inset-inline-end: 0;
@@ -721,7 +732,12 @@ lf-fleet {
     right: auto;
     bottom: auto;
     margin: 0 0 0 var(--lf-sp-2);
-    position-try-fallbacks: flip-block, flip-inline;
+    /* A phone has no room beside the sidebar, so the popover stands under its row. */
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      --lf-fleet-popover-under,
+      --lf-fleet-popover-under flip-block;
     inline-size: 19rem;
     max-inline-size: calc(100vw - 1rem);
     max-block-size: min(26rem, calc(100dvh - 2rem));
@@ -909,13 +925,6 @@ lf-fleet {
   .lf-fleet-composer-field > :is(input, select) {
     inline-size: 100%;
   }
-
-  .lf-fleet-composer-status {
-    margin: var(--lf-sp-3) 0 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-style: italic;
-  }
 }
 
 lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
@@ -1019,6 +1028,12 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 [data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-age-opacity: 1;
   --lf-fleet-sub-mask: none;
+}
+
+@position-try --lf-fleet-popover-under {
+  top: anchor(bottom);
+  left: anchor(left);
+  margin: 2px 0;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

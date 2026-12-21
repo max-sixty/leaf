@@ -1,7 +1,7 @@
 /* Summary ranges over retained thread messages on every surface.
 
-   The server names the current fold with the exact message ids it covers.
-   This module places that fold in message order and keeps disclosure
+   The server names each fold with the exact message ids it covers.
+   This module places those disjoint folds in message order and keeps disclosure
    mechanical. Original message nodes remain connected inside their range, so the
    widgets in messages, direct arrivals, and focus identities keep their native lifetime.
    Progress stands in no range: the transcript draws a step as a face, and each face,
@@ -19,28 +19,29 @@ export type MessageRange<M> =
       message?: never;
     };
 
-export function summaryRanges<M extends { id: string }>(
+export function summaryRanges<M extends { id: string; progress: boolean }>(
   messages: readonly M[],
   summaries: readonly Summary[],
 ): readonly MessageRange<M>[] {
-  // A reaction or a completed step in the range may have no visible turn.
-  const [summary] = summaries;
-  const covered = new Set(summary?.covers);
-  const originals = summary ? messages.filter(({ id }) => covered.has(id)) : [];
+  // Reactions drawn as strips are absent. A step stands among the ranges as a face.
+  const turns = messages.filter((message) => !message.progress);
+  const owner = new Map<string, Summary>();
+  for (const summary of summaries)
+    for (const id of summary.covers) owner.set(id, summary);
+  const groups = Map.groupBy(turns, ({ id }) => owner.get(id) ?? id);
   const ranges: MessageRange<M>[] = [];
-  for (const message of messages) {
-    if (!covered.has(message.id)) {
-      ranges.push(Object.freeze({ kind: "message", message }));
-    } else if (summary && message === originals[0]) {
-      const folded: [M, ...M[]] = [message, ...originals.slice(1)];
+  for (const [key, group] of groups) {
+    // Every group starts with the turn that created it.
+    if (typeof key === "string")
+      ranges.push(Object.freeze({ kind: "message", message: group[0]! }));
+    else
       ranges.push(
         Object.freeze({
           kind: "summary",
-          summary,
-          messages: Object.freeze(folded),
+          summary: key,
+          messages: Object.freeze(group as [M, ...M[]]),
         }),
       );
-    }
   }
   return Object.freeze(ranges);
 }

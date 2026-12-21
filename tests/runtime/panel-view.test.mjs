@@ -9,7 +9,16 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Component, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  Html,
+  Layer,
+  PubSub,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -26,7 +35,7 @@ import {
   panelWalkModel,
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
-import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
+import { FloatingPanel, panelFeatures } from "/runtime/panel/panel-host.js";
 import {
   PressPicker,
   SearchSteps,
@@ -1803,7 +1812,7 @@ test("each press of Threads' notice settles the list through the panel's host an
     });
   const props = createStateAtom(propsOf());
   const settles = [];
-  const controller = panelControllerLayer({
+  const { panel } = panelFeatures({
     props: props.atom,
     bind: () => () => {},
     before: () => {},
@@ -1821,11 +1830,23 @@ test("each press of Threads' notice settles the list through the panel's host an
     },
     acts: Stream.never,
   });
-  const root = mountChrome(
-    Component.provide(FloatingPanel, controller),
-    host,
-    Atom.make({}),
-  );
+  // The panel in its slot, as the document's root draws it.
+  const PanelRoot = Html.component({
+    name: "TestPanelRoot",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  })
+    .make({
+      init: () => null,
+      update: ($) => $,
+      view: (h) =>
+        h.div.children(
+          FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
+        ),
+    })
+    .pipe(Component.provide(panel));
+  const root = mountChrome(PanelRoot, host, Atom.make({}));
   const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
   try {

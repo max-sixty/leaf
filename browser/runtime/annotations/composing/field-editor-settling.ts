@@ -1,7 +1,8 @@
-/* Input settling for typed and pasted text in a field's editor: keeping pasted lines in
- * their containers, parting words typed on blank lines from adjacent blocks (`gapAround`),
- * keeping fence marks as marks (`fenceBreak`), and routing words typed after a hard
- * break's backslash before the break.
+/* Input settling for typed, pasted and composed text in a field's editor: keeping pasted
+ * lines in their containers, parting words typed on blank lines from adjacent blocks
+ * (`gapAround`), keeping fence marks as marks (`fenceBreak`), and routing words typed after
+ * a hard break's backslash before the break. Words an input method composes settle once
+ * it ends (`composed`).
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
  * end, which leaves the next words in the code and misreads an agent's code whose line
@@ -20,12 +21,18 @@ import {
   type FieldReading,
   type LineParts,
 } from "./field-editor-reading.js";
-import type { ChangeSet, ChangeSpec, EditorState, Text } from "@codemirror/state";
+import type {
+  ChangeSet,
+  ChangeSpec,
+  EditorState,
+  Text,
+  Transaction,
+} from "@codemirror/state";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
 /** Build the input-settling transaction filter for typed and pasted text. */
 export function createFieldSettling(
-  { ChangeSet, EditorState, isolateHistory }: typeof CodeMirror,
+  { ChangeSet, EditorState, EditorView, isolateHistory }: typeof CodeMirror,
   { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }: FieldReading,
 ) {
   // Where words put at `at`, on a line of a body that held none past its markers, need a
@@ -287,5 +294,82 @@ export function createFieldSettling(
       return changes.length ? [tr, ...changes] : tr;
     });
 
-  return { filter };
+  // Words an input method composes go in untouched while it composes, since a line put
+  // beside them would land on the line it is editing, and settle as typed words do once
+  // it ends, as their own undo step. The end is the content element's `compositionend`.
+  // Where CodeMirror takes the last composed words in after it, as in Firefox, the
+  // settling joins that transaction, so the field never reports the unsettled words;
+  // where it took them in before, as in Chromium, the settling is dispatched once the
+  // event's handling is done. Under EditContext the end fires on the EditContext
+  // instead, and the words stay as composed.
+  const composed = (oneLine: () => boolean) => {
+    let start: { state: EditorState; changes: ChangeSet } | null = null;
+    let ended = false;
+    const isComposed = (tr: Transaction) =>
+      tr.docChanged && tr.isUserEvent("input.type.compose");
+    // The settling of the composition begun at `begun`, in `doc`, the draft it left.
+    const settling = ({ state, changes }: NonNullable<typeof start>, doc: Text) => {
+      const { from, empty } = state.selection.main;
+      let put = "";
+      let only = true;
+      changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+        only &&= put === "" && fromA === from && toA === from;
+        put = inserted.toString();
+      });
+      return empty && only && put ? settled(state, put, false, from, doc) : null;
+    };
+    const settle = (changes: ChangeSet | null) =>
+      changes && !changes.empty
+        ? [{ changes, sequential: true, annotations: isolateHistory.of("full") }]
+        : [];
+    return [
+      EditorState.transactionFilter.of((tr) => {
+        if (!ended || !isComposed(tr) || oneLine() || tr.startState.readOnly) return tr;
+        const begun = start
+          ? { ...start, changes: start.changes.compose(tr.changes) }
+          : { state: tr.startState, changes: tr.changes };
+        start = null;
+        const changes = settle(settling(begun, tr.newDoc));
+        return changes.length ? [tr, ...changes] : tr;
+      }),
+      EditorView.updateListener.of(({ view, transactions, changes }) => {
+        if (start && !view.composing && !transactions.some(isComposed)) start = null;
+        if (start) {
+          start.changes = start.changes.compose(changes);
+          return;
+        }
+        if (ended) return;
+        const first = transactions.findIndex(
+          (tr) => isComposed(tr) && tr.startState.selection.main.empty,
+        );
+        if (first < 0) return;
+        const { startState } = transactions[first]!;
+        start = {
+          state: startState,
+          changes: transactions
+            .slice(first)
+            .reduce(
+              (all, tr) => all.compose(tr.changes),
+              ChangeSet.empty(startState.doc.length),
+            ),
+        };
+      }),
+      EditorView.domEventHandlers({
+        compositionend(_event, view) {
+          ended = true;
+          queueMicrotask(() => {
+            const begun = start;
+            start = null;
+            ended = false;
+            if (!begun || oneLine() || view.state.readOnly || view.composing) return;
+            const [spec] = settle(settling(begun, view.state.doc));
+            if (spec) view.dispatch(spec);
+          });
+          return false;
+        },
+      }),
+    ];
+  };
+
+  return { filter, composed };
 }

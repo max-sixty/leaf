@@ -1078,14 +1078,9 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
     # When the queue bar sits near the bottom of the viewport, the popover drawer flips
-    # cleanly above it instead of collapsing below.
-    page.evaluate("""() => {
-      const spacer = document.createElement('div');
-      spacer.id = 'bottom-push';
-      spacer.style.height = '500px';
-      document.querySelector('#queue').before(spacer);
-      document.querySelector('#queue').scrollIntoView({ block: 'end' });
-    }""")
+    # cleanly above it instead of collapsing below. A shorter window puts it there: a
+    # resize is the user's own, where a box a script inserts moves the bar with no input.
+    resized(page, 390, 360)
     queue_bar.locator(".lf-tabbar-toggle").click()
     expect(queue_strip).to_be_visible()
     flipped = page.evaluate("""() => {
@@ -1100,7 +1095,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     assert flipped["stripHeight"] > 150, flipped
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
-    page.evaluate("document.querySelector('#bottom-push').remove()")
+    resized(page, 390, 844)
 
     framed = page.locator("#framed").get_by_role("tab")
     framed.last.focus()

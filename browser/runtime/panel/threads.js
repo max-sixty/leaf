@@ -4,7 +4,6 @@
 import {  putAwayThen, toggleFoldGroup } from "./panel-nav.js";
 import {   panelAtom, panelNow, panelShows } from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
-
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
@@ -367,12 +366,11 @@ export function createThreads(
     };
   }
 
-  const acts = {
-    PressedDraft: ({ context }) =>
-      putAwayThen(() => {
-        leavePageModes();
-        void resumeDraft(context);
-      }),
-  }                        ;
-  return { list, notice, settle, acts };
+  // A draft's row writes on in it, where its words stand.
+  const resume = (context        ) =>
+    putAwayThen(() => {
+      leavePageModes();
+      void resumeDraft(context);
+    });
+  return { list, notice, settle, resume };
 }

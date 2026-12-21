@@ -145,8 +145,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   const { dispatchPanel, panelNow } = await import("/runtime/panel/panel-state.js");
   const { onLists } = await listsOver("agent");
   dispatchPanel({ _tag: "ToggleFoldGroup", key: "done:agent" });
-  const fold = () =>
-    onLists.acts.ToggledGroup({ _tag: "ToggledGroup", key: "done:agent" });
+  const fold = () => onLists.toggleGroup("done:agent");
   try {
     // Open a Running item, then fold Done: the Running item stays open.
     dispatchPanel({ _tag: "SetOpenItem", key: "run-1" });

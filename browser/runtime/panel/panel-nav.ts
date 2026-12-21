@@ -7,7 +7,9 @@
    lands the user in it goes to the view as a `PanelAct` (panel-events.js). */
 import { Atom } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
+import { modeSays } from "../dom/keyboard/shown-keys.js";
 import {
   currentLocationIn,
   focusDestination,
@@ -42,6 +44,7 @@ import {
   panelAtom,
   panelOpening,
   panelRow,
+  panelSearch,
   panelShows,
   panelThread,
   panelTop,
@@ -114,8 +117,9 @@ export const listPlace = (): ListPlace | null => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `row`: the menu leads to it by a row of the page's controls, which the panel then
-//   opens itself, those rows leading the menu in this order.
+// - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
+//   and asking for it again where it shows hands the user back to the Leaf icon, as
+//   the menu's own close does.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
 const VIEWS: PanelViews = Object.freeze({
@@ -406,4 +410,20 @@ export function clearPanelQuery() {
   dispatchPanel({ _tag: "SetQuery", query: "" });
   const input = panelNodes()?.searchInput;
   if (input && focused(readAtom) !== input) focusDestination(input, "return");
+}
+
+// The way out between the field and the Leaf icon: a search's, or a mode's while one
+// stands, on the page and in a thread alike. An open view's Close stands on the view's
+// own line; the menu's search, which holds the field while the menu stands, has no ✕ of
+// its own. It asks the keyboard's reading whether a mode stands now (`modeSays`), so
+// the draw a search's close makes, which no longer names the search, draws no ✕ for it.
+export function fieldExit(get: AtomRead) {
+  const search = panelSearch(get);
+  if (search === "threads")
+    return { label: "Close search", press: closeThreadSearch, disabled: false };
+  if (search === "menu" || (!search && modeSays(get) === null)) return null;
+  const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
+  return exit
+    ? { label: exit.label, press: () => exit.press?.(null), disabled: Boolean(exit.disabled) }
+    : null;
 }

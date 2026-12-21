@@ -11,7 +11,10 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Atom, UiAtom, Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { getService } from "/runtime/base/document-context.js";
+import { versionPicker } from "/runtime/features/version-picker.js";
+import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   ActiveLeaf,
@@ -26,8 +29,9 @@ import {
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
 import {
-  pageSearchAsks,
+  askPageSearch,
   PressPicker,
+  SearchAsks,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
@@ -45,7 +49,7 @@ import {
   openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
-import { settleHtmlCommands } from "./story-commands.mjs";
+import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
@@ -113,6 +117,7 @@ const scene = (props, steps) =>
     // No comment box stands in the panel's row (anchored-comment-box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
+    s.shared(SearchAsks, 0);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
@@ -235,7 +240,7 @@ test("live drawing draws page search and renders the resolved mark", () => {
       s.expect(HtmlLocator.role("searchbox", { name: "Search page text" })).toExist();
       s.expect(Locator.attr("class", "lf-fp-mode")).toExist();
       s.click(HtmlLocator.role("button", { name: "Close search" }));
-      s.emitted({ _tag: "PressedExit" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.exit", {}]]);
     },
   );
 });
@@ -295,13 +300,13 @@ test("renders Errors view inline and emits its events directly", () => {
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: `Retry: Save failed, ${said}` }));
-      s.emitted({ _tag: "PressedError", id: 7 });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.error", { id: 7 }]]);
       s.click(HtmlLocator.role("button", { name: `Dismiss: Save failed, ${said}` }));
-      s.emitted({ _tag: "DismissedError", id: 7 });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.dismissError", { id: 7 }]]);
       s.click(HtmlLocator.role("button", { name: "Back to Menu" }));
-      s.emitted({ _tag: "PressedBack" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.back", {}]]);
       s.click(HtmlLocator.role("button", { name: "Close" }));
-      s.emitted({ _tag: "PressedClose" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.close", {}]]);
     },
   );
 });
@@ -328,9 +333,9 @@ test("renders Versions view inline and emits its events directly", () =>
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
-      s.emitted({ _tag: "PressedVersion", version: 1, current: false, active: false });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.version", { version: 1, current: false, active: false }]]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      s.emitted({ _tag: "PressedCompare", version: 1 });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
     },
   ));
 
@@ -423,28 +428,28 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "TurnedTab", tab: "user", fromStrip: true });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "user", fromStrip: true }]]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
       ]);
       s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
-      s.emitted({ _tag: "ToggledGroup", key: "done:user" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.foldGroup", { key: "done:user" }]]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
-      s.emitted({ _tag: "ToggledExpand" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
-      s.emitted({ _tag: "PressedLeaf" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
       s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
-      s.emitted({ _tag: "PressedMinimize" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
-      s.emitted({ _tag: "PressedTab", tab: "threads" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.tab", { tab: "threads" }]]);
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
-      s.emitted({ _tag: "PressedShowOnPage" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.showOnPage", {}]]);
       s.click(HtmlLocator.role("button", { name: "Expand" }));
-      s.emitted({ _tag: "ToggledExpand" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
-      s.emitted({ _tag: "UpdatedQuery", value: "beta" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.query", { value: "beta" }]]);
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
-      s.emitted({ _tag: "SelectedArrangement", value: "kind" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.arrange", { value: "kind" }]]);
     },
   );
 });
@@ -485,8 +490,15 @@ test("expanded thread head and row expand controls both use the collapse icon", 
 
 test("mounted single root renders ErrorsList and VersionsList inline and keeps the field's editor", async () => {
   const host = document.createElement("div");
-  /** @type {import("/runtime/panel/panel-view.js").FloatingPanelEvents[]} */
-  const events = [];
+  const errors = getService(Errors);
+  errors.raiseError("Network lost");
+  const raised = readAtom(errorsAtom).at(-1);
+  const compared = /** @type {(number | null)[]} */ ([]);
+  const release = versionPicker.configure({
+    activate: () => {},
+    compare: (version) => compared.push(version),
+    latest: () => {},
+  });
   const props = createStateAtom(
     baseProps({
       field: pageField,
@@ -499,7 +511,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
             rows: [
               {
                 error: {
-                  id: 9,
+                  id: raised.id,
                   message: "Network lost",
                   at: Date.parse("2026-11-30T17:05:00.000Z"),
                   revision: 1,
@@ -516,9 +528,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
       },
     }),
   );
-  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}), {
-    onEmit: (event) => events.push(event),
-  });
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
   try {
     const editor = host.querySelector(".lf-fp-editors .lf-fp-box leaf-text");
     assert.ok(editor);
@@ -527,9 +537,8 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
     );
     assert.ok(dismiss);
     dismiss.click();
-    assert.deepEqual(events, [{ _tag: "DismissedError", id: 9 }]);
+    assert.ok(!readAtom(errorsAtom).some(({ id }) => id === raised.id));
 
-    events.length = 0;
     props.set(
       baseProps({
         field: pageField,
@@ -552,10 +561,11 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
     );
     assert.ok(compare);
     compare.click();
-    assert.deepEqual(events, [{ _tag: "PressedCompare", version: 1 }]);
+    assert.deepEqual(compared, [1]);
   } finally {
     root.close();
     props.dispose();
+    release();
   }
 });
 
@@ -593,9 +603,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
         }),
       );
       s.click(Locator.attr("data-lf-row", "group:navigate"));
-      s.emitted({ _tag: "PressedGroup", name: "navigate" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.group", { name: "navigate" }]]);
       s.mounted(WatchCopy, "copied");
-      s.emitted({ _tag: "Copied" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.copied", {}]]);
     },
   );
   scene(
@@ -633,9 +643,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(Locator.attr("data-lf-key", "t-1"));
-      s.emitted({ _tag: "PressedThread", key: "t-1" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.thread", { key: "t-1" }]]);
       s.click(Locator.attr("data-lf-band", ""));
-      s.emitted({ _tag: "ToggledGroup", key: "resolved" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.foldGroup", { key: "resolved" }]]);
     },
   );
   // Mounted root renders an open view and the notice of joining threads, whose press
@@ -674,7 +684,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
       },
     }),
   );
-  const emitted = [];
   const settles = [];
   const root = mountChrome(
     Component.provide(
@@ -685,7 +694,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
     ),
     host,
     Atom.make({}),
-    { onEmit: (event) => emitted.push(event._tag) },
   );
   try {
     assert.equal(mountedViews, 1);
@@ -696,7 +704,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
     joined.click();
     await root.committed();
     assert.deepEqual(settles, [true]);
-    assert.deepEqual(emitted, []);
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
@@ -1042,10 +1049,10 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
     }),
     (s) => {
       s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
-      s.emitted({ _tag: "TurnedTab", tab: "agent", fromStrip: false });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "agent", fromStrip: false }]]);
       assert.deepEqual(settleHtmlCommands(s), []);
       s.send({ _tag: "SteppedTab", direction: -1, fromTab: "menu" });
-      s.emitted({ _tag: "TurnedTab", tab: "threads", fromStrip: true });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.turnTab", { tab: "threads", fromStrip: true }]]);
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[threads]"],
       ]);
@@ -1053,7 +1060,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
   );
   story(baseProps({ controls: null }), (s) => {
     s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
-    assert.deepEqual([...(s.emittedEvents ?? [])], []);
+    assert.deepEqual(settlePresses(s), []);
   });
 });
 
@@ -1154,10 +1161,8 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       // Typing writes no Model, so the field keeps the letter just typed until the
       // props carrying it arrive. Those props advance `queryEdit`, which ends the
       // highlight's hold: stepping forward starts again from the first row.
-      s.send({ _tag: "UpdatedQuery", value: "match" }).emitted({
-        _tag: "UpdatedQuery",
-        value: "match",
-      });
+      s.send({ _tag: "UpdatedQuery", value: "match" });
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.query", { value: "match" }]]);
       assert.equal(s.model.searchSelection?.key, "t-last");
       change((props) => ({ ...props, query: "match", queryEdit: 1 }));
       s.send({ _tag: "SteppedSearch", direction: 1 });
@@ -1488,7 +1493,7 @@ test("the open view stands at the height the box holds, and at what it fits once
 
 // The page's search asked for reaches the views hearing as it is asked, once: the view
 // it reaches lands the user in its field, and a view drawn again after it, as one drawn
-// again before the first heard it, lands no one (select-mode.js, `pageSearchAsks`).
+// again before the first heard it, lands no one (select-mode.js, `SearchAsks`).
 test("the page's search asked for lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1500,7 +1505,7 @@ test("the page's search asked for lands once, and a view drawn again lands no on
   try {
     await settled();
     const search = () => host.querySelector("input.lf-fp-search");
-    pageSearchAsks.tell(null);
+    askPageSearch();
     await settled();
     assert.equal(document.activeElement, search());
     search()?.blur();
@@ -1509,7 +1514,7 @@ test("the page's search asked for lands once, and a view drawn again lands no on
     await settled();
     assert.notEqual(document.activeElement, search());
     // Asked as one view goes and another draws, it reaches neither.
-    pageSearchAsks.tell(null);
+    askPageSearch();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();

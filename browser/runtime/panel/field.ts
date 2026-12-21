@@ -62,7 +62,6 @@ import {
   noticeDraftKept,
   PAGE_DRAFT,
   replyContext,
-  saveDraft,
 } from "../records/drafts.js";
 import {
   registerDraftHost,
@@ -71,7 +70,7 @@ import {
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import {   type Acts, PanelAct, tellView } from "./panel-events.js";
+import { PanelAct, tellView } from "./panel-events.js";
 import { dispatchPanel, hasFieldDraft, panelAtom, panelRow, panelSearch, panelThread, panelTop, standingDraft } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
@@ -188,7 +187,7 @@ function activeWalk(get: AtomRead, read = shownWalk) {
 
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
-const fieldWalk = (get: AtomRead, read = shownWalk) =>
+export const fieldWalk = (get: AtomRead, read = shownWalk) =>
   activeWalk(get, read) ?? walkPosition(get, changeWalk);
 
 // A notice or the Go-to filter while its sequence waits for a key.
@@ -853,33 +852,21 @@ export function createField(
     },
   });
 
-  const acts = {
-    PageEdited: ({ value }) => {
-      saveDraft(PAGE_DRAFT, value);
-      // An empty field folds the room a long draft took back (`expanded`).
-      if (!value) dispatchPanel({ _tag: "ClearFieldExpanded" });
-    },
-    PageSent: ({ raw }) => {
-      dispatchPanel({ _tag: "ClearFieldExpanded" });
-      sendPage(raw);
-    },
-    PressedSave: savePage,
-    PressedFieldEnd: () => {
-      const { end } = readAtom(reading);
-      if (isPress(end) && "run" in end) end.run();
-    },
-    // The list may have moved since the frame that drew the pip.
-    PressedWalkStop: ({ destination }) => {
-      const walk = fieldWalk(readAtom, walkPosition);
-      const index = walk?.destinations?.indexOf(destination) ?? -1;
-      if (index >= 0) walk?.jump?.(index);
-    },
-  } satisfies Partial<Acts>;
+  // The press at the field's end, as the field reads it now.
+  function pressEnd() {
+    const { end } = readAtom(reading);
+    if (isPress(end) && "run" in end) end.run();
+  }
   return {
     reading,
     said,
     face,
-    acts,
+    sendPage: (raw: string) => {
+      dispatchPanel({ _tag: "ClearFieldExpanded" });
+      sendPage(raw);
+    },
+    savePage,
+    pressEnd,
     pageComment,
     mountPageBox,
     bind,

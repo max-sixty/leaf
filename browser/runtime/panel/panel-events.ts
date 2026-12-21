@@ -1,11 +1,12 @@
-/* What the floating panel's views say, each event a press or an edit the user made there
-   (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
-import { Schema, UiSchema } from "/vendor/effect-ui.js";
-import { eventChannel } from "../lib/effect-helpers.js";
+/* What the user does in the floating panel's views (panel-view.js and the lists it
+   draws): each press or edit is a message of the view's, whose update runs the Command
+   that does it; and what happened outside the view that lands the user in it. */
+import { Effect, PubSub, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { ON_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(ON_TABS);
-export const PanelEvents = UiSchema.TaggedEnum({
+/** A press or an edit in one of the panel's views, by the control that made it. */
+export const PANEL_EVENTS = {
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
@@ -22,8 +23,6 @@ export const PanelEvents = UiSchema.TaggedEnum({
   PressedKey: { command: Schema.String },
   PressedMinimize: {},
   PressedTab: { tab: TabId },
-  // `/` in Menu or Threads: search the menu, or find a thread.
-  PressedFind: {},
   TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
   SelectedArrangement: { value: Schema.String },
   ToggledFind: {},
@@ -69,23 +68,15 @@ export const PanelEvents = UiSchema.TaggedEnum({
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },
-});
+} as const;
+export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 export type PanelEvents = (typeof PanelEvents)["Type"];
-/** What each event does, by its tag. */
-export type Acts = {
-  readonly [K in PanelEvents["_tag"]]: (
-    event: Extract<PanelEvents, { readonly _tag: K }>,
-  ) => unknown;
-};
-/** Runs what `event` does. */
-export const hear = (acts: Acts, event: PanelEvents) =>
-  (acts[event._tag] as (event: PanelEvents) => unknown)(event);
 
-/** What happened outside the panel's view that lands the user in it, as the panel
- *  tells the view (`tellView`): the page's field asked for, by `g C` or by a send the
- *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); On's open card folded back to its line (`ItemFolded`); an own task's row opened in On
- *  <agent> (`TaskShown`). */
+/** What happened outside the panel's view that lands the user in it, as the panel's
+ *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
+ *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
+ *  history names, as the user left it (`PutAway`); On's open card folded back to its
+ *  line (`ItemFolded`); an own task's row opened in On <agent> (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {
@@ -99,7 +90,8 @@ export const PanelAct = UiSchema.TaggedEnum({
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 export type PanelAct = typeof PanelAct.Type;
-const acts = eventChannel<PanelAct>();
+const acts = Effect.runSync(PubSub.unbounded<PanelAct>());
 /** Tells the panel's view, where one stands, what happened outside it. */
-export const tellView = acts.tell;
-export const viewActs = acts.heard;
+export const tellView = (act: PanelAct) => PubSub.publishUnsafe(acts, act);
+/** What happened outside the view from now on, while the view hears it. */
+export const viewActs = Stream.fromPubSub(acts);

@@ -2,8 +2,9 @@
  * its owner, built around Effect UI. Its state is atoms its acts write (panel-state.js's
  * store, the rest, and what its box reads of the pointer and the page); the view and the
  * Leaf icon read what they draw from the panel's reading (`reading`), with no second
- * description of it as props; each event the view says runs the panel's act as one
- * Command (`HearPanel`); the panel's work on its box runs as the box's
+ * description of it as props; each press in the view runs the Command that does it
+ * (presses.js), those that act on the panel's parts provided from them (`commands`);
+ * the panel's work on its box runs as the box's
  * Mount (`PanelHost`) and around each draw of the root (`PanelFlush`); and the page's
  * search is select mode's (annotations/composing/select-mode.js), whose state the view
  * reads and whose words it finds, so the panel takes no part in it. It
@@ -245,7 +246,6 @@ import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
   Atom,
-  Command,
   Component,
   Effect,
   Html,
@@ -286,7 +286,6 @@ import {
   shownAnew,
 } from "./panel-view.js";
 import {
-  FOLD,
   ON_DOORS,
   ON_TABS,
   ON_VIEW,
@@ -299,8 +298,7 @@ import {
 import {
   clearPanelRow,
   closePanel,
-  closeThreadSearch,
-  findThreads,
+  fieldExit,
   goBack,
   listPlace,
   openPanel,
@@ -313,7 +311,6 @@ import {
   viewTitle,
 } from "./panel-nav.js";
 import {
-  dispatchPanel,
   hasFieldDraft,
   listArrived,
   panelAtom,
@@ -340,7 +337,25 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { type Acts, hear, PanelAct, PanelEvents, tellView } from "./panel-events.js";
+import { PanelAct, tellView } from "./panel-events.js";
+import {
+  CommentOnItem,
+  LandOnReply,
+  NextUnread,
+  OpenThreadRow,
+  PressFieldEnd,
+  PressLeaf,
+  PressPanelKey,
+  PressTab,
+  ResumeDraft,
+  SavePage,
+  SendPage,
+  ShowItem,
+  ShowNews,
+  ShowThreadOnPage,
+  ToggleGroup,
+  UndoAnswer,
+} from "./presses.js";
 import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createLeaf } from "./leaf-press.js";
@@ -358,7 +373,6 @@ import type { RegisterChromeThreadPresentation } from "../records/thread/present
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
-import { pageControls, readPageControls } from "../base/page-controls.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -410,11 +424,7 @@ export type PanelOptions = {
   commentOnTarget: Parameters<typeof createOnLists>[0]["commentOnTarget"];
 };
 
-// An event the view or the Leaf icon says, which the panel acts on (`heard`).
-class HearPanel extends Command.Service<HearPanel>()("FloatingPanel.heard", {
-  args: { event: PanelEvents },
-}) {}
-const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: PanelEvents } });
+const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
 
 // Registers the Leaf icon's seat with the panel and says whether the panel stands open
 // at it (leaf-icon.js).
@@ -486,45 +496,6 @@ function panelCore({
     mountReplyOutlet: thread.mountReplyOutlet,
     mountPageBox: field.mountPageBox,
     partCommands: partCommands(messageCommands),
-  };
-  // What each event the view says does.
-  const heard: Acts = {
-    ...menu.acts,
-    ...field.acts,
-    ...thread.acts,
-    ...threads.acts,
-    ...onLists.acts,
-    PressedBack: () => goBack(),
-    PressedClose: closePanel,
-    ToggledExpand: () => {
-      if (panelShows("thread")) boxMotion()?.fitView();
-      dispatchPanel({ _tag: "ToggleExpand" });
-    },
-    UpdatedQuery: ({ value }) => {
-      boxMotion()?.refit({ instant: true });
-      dispatchPanel({ _tag: "SetQuery", query: value });
-    },
-    PressedExit: () => fieldExit(readAtom)?.press(),
-    PressedLeaf: () => leaf.press(),
-    PressedKey: ({ command }) => keys.press(command),
-    // `/` in a list: Menu searches its rows, Threads finds a thread.
-    PressedFind: () => {
-      if (panelShows("threads")) findThreads();
-    },
-    PressedMinimize: () =>
-      pageControls()
-        .find((entry) => entry.key === `command:${FOLD}`)
-        ?.press?.(null),
-    PressedTab: ({ tab }) => {
-      boxMotion()?.refit();
-      threads.settle(false);
-      turnPanelTab(tab);
-    },
-    // An arrow from the list enters the list turned to, as a key opening it does
-    // (panel-view.js, `entered`); one on the strip stays on the strip, where the view
-    // focuses the tab itself.
-    TurnedTab: ({ tab, fromStrip }) => turnPanelTab(tab, { enters: !fromStrip }),
-    ToggledFind: () => (panelNow().searching ? closeThreadSearch() : findThreads()),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -602,7 +573,7 @@ function panelCore({
         : selection && !modeName
           ? wordsText(reading.words)
           : null,
-      exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
+      exit: exit && { label: exit.label, disabled: exit.disabled },
       leaf: leaf.face(get),
       badges: {
         ...get(leaf.marks),
@@ -620,21 +591,6 @@ function panelCore({
   let drawingProps = false;
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
 
-  // ---------- one native editor per destination ----------
-  // The way out between the field and the Leaf icon: a search's, or a mode's while one
-  // stands, on the page and in a thread alike. An open view's Close stands on the
-  // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
-  // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a mode
-  // stands now (`modeSays`), so the draw a search's close makes, which no longer names
-  // the search, draws no ✕ for it.
-  const fieldExit = (get: AtomRead) => {
-    const search = panelSearch(get);
-    if (search === "threads")
-      return { label: "Close search", press: closeThreadSearch, disabled: false };
-    if (search === "menu" || (!search && modeSays(get) === null)) return null;
-    const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
-    return exit ? { ...exit, press: () => exit.press?.(null) } : null;
-  };
   const openCount = (get: AtomRead = readAtom) =>
     listArrived("threads", get)
       ? threadCounts(get(threadStateAtom).collection.threads).open
@@ -912,7 +868,34 @@ function panelCore({
         }
         boxMotion()?.judgePress();
       },
-      heard,
+      // What the view's presses run of what the panel's parts were made with
+      // (presses.js).
+      commands: Layer.mergeAll(
+        PressTab.toLayer(({ tab }) =>
+          Effect.sync(() => {
+            boxMotion()?.refit();
+            threads.settle(false);
+            turnPanelTab(tab);
+          }),
+        ),
+        PressLeaf.toLayer(() => Effect.sync(leaf.press)),
+        PressPanelKey.toLayer(({ command }) => Effect.sync(() => keys.press(command))),
+        OpenThreadRow.toLayer(({ key }) => Effect.sync(() => thread.openRow(key))),
+        NextUnread.toLayer(({ thread: id }) => Effect.sync(() => thread.nextUnread(id))),
+        ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
+        ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
+        LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
+        ResumeDraft.toLayer(({ context }) => Effect.sync(() => threads.resume(context))),
+        ToggleGroup.toLayer(({ key }) => Effect.sync(() => onLists.toggleGroup(key))),
+        CommentOnItem.toLayer(({ key, target }) =>
+          Effect.sync(() => onLists.comment(key, target)),
+        ),
+        ShowItem.toLayer(({ key }) => Effect.sync(() => onLists.show(key))),
+        UndoAnswer.toLayer(({ key }) => Effect.sync(() => onLists.undo(key))),
+        SendPage.toLayer(({ raw }) => Effect.sync(() => field.sendPage(raw))),
+        SavePage.toLayer(() => Effect.sync(field.savePage)),
+        PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
+      ),
       settleThreads: threads.settle,
       thread: thread.card,
     },
@@ -1050,26 +1033,13 @@ export function createPanel(options: PanelOptions) {
       return Component.noop;
     }),
   );
-  // Each event the view and the Leaf icon say runs the panel's act (`panelCore`, `heard`); one
-  // it fails to act on is reported and the panel goes on.
-  const heard = HearPanel.toLayer(
-    Effect.succeed(({ event }: { event: PanelEvents }) =>
-      Effect.sync(() => {
-        try {
-          hear(drawing.heard, event);
-        } catch (error) {
-          reportError(error);
-        }
-      }),
-    ),
-  );
-  // The view's services: what it says, the open thread's card's place in it (its
-  // reply box, its landing and its resolution's hold, records/thread/card.js,
-  // `PanelThread`), how it settles Threads' list, and what happened outside it that
-  // lands the user in it (`acts`).
+  // The view's services: what its presses run (`commands`), the open thread's card's
+  // place in it (its reply box, its landing and its resolution's hold,
+  // records/thread/card.js, `PanelThread`), and how it settles Threads' list.
   const PanelView = Component.provide(
     FloatingPanelView(reading, shownAnew(reading.atom)),
     Layer.mergeAll(
+      drawing.commands,
       Layer.succeed(PanelThread, PanelThread.of(drawing.thread)),
       threadResolution,
       SettleThreads.toLayer(
@@ -1086,23 +1056,16 @@ export function createPanel(options: PanelOptions) {
     name: "leaf/FloatingPanel",
     props: FloatingPanel.props,
     model: Schema.Null,
-    message: PanelMessage,
+    message: Schema.Never,
   }).make({
     subscriptions: () => (offlineInteractive ? [] : [PanelFlush]),
     init: () => null,
-    update: {
-      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
-    },
+    update: {},
     view: (h) => {
       const box = h.div.class("lf-ui lf-foreground").attr("tabindex", "-1");
       return (
         offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
-      ).children(
-        PanelView(h, {
-          props: {},
-          onEmit: (event) => PanelMessage.Heard({ event }),
-        }),
-      );
+      ).children(PanelView(h, { props: {} }));
     },
   });
   // Leaf's icon where the page seats it (`<lf-leaf-icon>`, readings/seat.js), which
@@ -1111,13 +1074,11 @@ export function createPanel(options: PanelOptions) {
     name: "leaf/LeafIcon",
     props: LeafIconFeature.props,
     model: Schema.Null,
-    message: PanelMessage,
+    message: LeafIconMessage,
     reads: { panel: reading, seat: PanelSeat },
   }).make({
     init: () => null,
-    update: {
-      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
-    },
+    update: { PressedLeaf: ($) => $.run(PressLeaf.make()) },
     view: (h) => {
       const { node, overrides } = h.props;
       const id = h.id("seat");
@@ -1143,9 +1104,7 @@ export function createPanel(options: PanelOptions) {
                   badges: panel.badges,
                   seated: true,
                   unfocused: panel.unfocused && panel.stage === null,
-                  onPress: PanelMessage.Heard({
-                    event: PanelEvents.PressedLeaf(),
-                  }),
+                  onPress: LeafIconMessage.PressedLeaf(),
                 }),
               ),
           )
@@ -1162,14 +1121,14 @@ export function createPanel(options: PanelOptions) {
   // user types in the field reaches its draft in the task they type in.
   const features = {
     panel: Layer.merge(
-      FloatingPanel.toLayer(Panel.pipe(Component.provide(heard))),
+      FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),
     ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler))),
-    icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(heard))),
+    icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };
 }

@@ -2,30 +2,24 @@
    (panel.js): the menu, its groups (Navigate, Annotations) and its search, whose rows
    menu-view.ts draws; Versions (versions-list.ts); and the errors the user has met
    (errors-list.ts). Each row carries what its press says (`PanelEvents`), so the view
-   draws every row one way and what a press does is one entry of `acts`. */
-import { placeBefore } from "./page-place.js";
-import { panelNodes } from "./panel-nodes.js";
-import { openPanel, putAwayThen } from "./panel-nav.js";
-import { dispatchPanel, panelAtom, panelShows } from "./panel-state.js";
+   draws every row one way, and the view's update runs what the press does
+   (presses.js). */
+import { panelAtom, panelShows } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-import { getService } from "../base/document-context.js";
-import { pageControls, readPageControls } from "../base/page-controls.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { type pageControls, readPageControls } from "../base/page-controls.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
-import { versionPicker, versionsAtom } from "../features/version-picker.js";
+import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
-import { Errors, errorsAtom, type RaisedError } from "../transport/errors.js";
-import { pressReading } from "./field.js";
-import { drawnPanelLeaf } from "./leaf-icon.js";
+import { errorsAtom, type RaisedError } from "../transport/errors.js";
 import type { MenuItem } from "./menu-view.js";
-import { openCommandReference } from "./page-keys/command-reference.js";
 import { pressesOf } from "./page-keys/touch-controls.js";
-import { type Acts, PanelEvents } from "./panel-events.js";
+import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
@@ -232,55 +226,5 @@ export function createMenu() {
       : null,
   });
 
-  // A press of a row puts the panel away and then acts, but where the row leads to a
-  // list, which opens over the menu.
-  const inspect = () => {
-    const inspection = pageControls().find((entry) => entry.key === "inspection");
-    if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
-    inspection.press(null);
-  };
-  const acts = {
-    PressedErrors: () => {
-      openPanel({ view: "errors", errors: readAtom(errorsAtom) });
-      getService(Errors).seeErrors();
-    },
-    PressedGroup: ({ name }) => {
-      const group = GROUPS.find((candidate) => candidate.name === name);
-      if (group) openPanel({ view: "group", group });
-    },
-    PressedControl: ({ key, binding }) => {
-      if (key === "versions") return openPanel({ view: "versions" });
-      const entry = pageControls().find((candidate) => candidate.key === key);
-      if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
-    },
-    Copied: () => putAwayThen(() => {}),
-    CopyRefused: () => {
-      dispatchPanel({ _tag: "RefuseCopy" });
-      putAwayThen(inspect);
-    },
-    PressedFindCommands: ({ query }) =>
-      putAwayThen(() =>
-        openCommandReference({
-          held: placeBefore(),
-          returnTo: drawnPanelLeaf() ?? panelNodes()?.host ?? null,
-          query,
-        }),
-      ),
-    // A version's row and its digit show it pinned; `l` opens the live latest revision
-    // from an older one, as Open latest does; Compare and `v` compare with it.
-    PressedVersion: (version) => putAwayThen(() => versionPicker.activate(version)),
-    PressedLatest: () => putAwayThen(() => versionPicker.latest()),
-    PressedCompare: ({ version }) => putAwayThen(() => versionPicker.compare(version)),
-    // A dismissed error the list stands without from then on.
-    PressedError: ({ id }) => {
-      const press = readAtom(errorsAtom).find((error) => error.id === id)?.press;
-      if (press) putAwayThen(() => pressReading(press).run());
-    },
-    DismissedError: ({ id }) => {
-      dispatchPanel({ _tag: "ReplaceErrors", id });
-      if (id === null) getService(Errors).dismissErrors();
-      else getService(Errors).dismissError(id);
-    },
-  } satisfies Partial<Acts>;
-  return { menu, group, errors, acts };
+  return { menu, group, errors };
 }

@@ -14,12 +14,10 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
-import { openWalkedRewrite } from "../records/thread/message-edit.js";
 import { landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 
 import { dispatchPanel, hasFieldDraft, openingStands, panelAtom, panelNow, panelOpening, panelSearch, panelThread, panelTop, panelTrail, threadArrived } from "./panel-state.js";
-
 import { Atom } from "/vendor/effect-ui.js";
 
 import { coarsePointer } from "../base/pointer.js";
@@ -49,7 +47,7 @@ import {
 import {
   declareThreadParts,
   drawnThreadId,
-                    messageWithId } from "../records/thread/selectors.js";
+                   } from "../records/thread/selectors.js";
 import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
 import {
   chooseThreadsInPanel,
@@ -672,31 +670,28 @@ export function createPanelThread(
     };
   }
 
-  const acts = {
-    PressedThread: ({ key }) => openRow(key),
-    PressedNextUnread: ({ thread }) => firstUnread(thread),
-    PressedNews: ({ thread }) => showNews(thread),
-    OfferedUnread: () =>
-      dispatchPanel({ _tag: "OfferUnread", opening: panelNow().opening }),
-    // The user's turn lets go of the height a press held (box-motion.js,
-    // `pressAt`), before the draw of the sent turn that the view's landing scrolls to.
-    ReplySent: () => {
-      visiting().landing = { at: "end" };
-      boxMotion()?.letGoHeight();
-    },
-    ReplyEditLast: ({ id }) =>
-      openWalkedRewrite(threadView()?.querySelector(messageWithId(id)) ?? null),
-    PressedShowOnPage: () => {
-      const thread = panelThread();
-      if (!thread) return;
-      const target = placedThread(readAtom, thread.id)?.messageTarget;
-      if (target) void threadOpening.showElement(target, retainUserIntent());
-      else showOnPage(thread.key);
-    },
-  }                        ;
+  // The user's turn lets go of the height a press held (box-motion.js, `pressAt`),
+  // before the draw of the sent turn that the view's landing scrolls to.
+  function replySent() {
+    visiting().landing = { at: "end" };
+    boxMotion()?.letGoHeight();
+  }
+  // The head line's Show on page, or Show in message where the thread stands for a
+  // widget in one.
+  function showOpenOnPage() {
+    const thread = panelThread();
+    if (!thread) return;
+    const target = placedThread(readAtom, thread.id)?.messageTarget;
+    if (target) void threadOpening.showElement(target, retainUserIntent());
+    else showOnPage(thread.key);
+  }
   return {
     head,
-    acts,
+    openRow,
+    nextUnread: firstUnread,
+    showNews,
+    replySent,
+    showOpenOnPage,
     mountView,
     mountReplyOutlet,
     // The open thread's card's place in the view (records/thread/card.js, `PanelThread`).

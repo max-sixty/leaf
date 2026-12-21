@@ -14,7 +14,7 @@ import {
 import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js";
 import { boxMotion, heldHeight } from "./box-motion.js";
 
-import {            tellView } from "./panel-events.js";
+import { tellView } from "./panel-events.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
 import { PanelAct } from "./panel-events.js";
 
@@ -33,7 +33,7 @@ import { answerWordsWith, questionEndingWith } from "../records/questions/answer
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { choicesOf, pressAnswer } from "../records/questions/offered.js";
+import { choicesOf } from "../records/questions/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -66,7 +66,6 @@ import {
   questionFor,
 } from "../records/on-list-work.js";
 import {
-  chosenGrouping,
 
   groupingLabel,
   ON_ME_GROUPINGS,
@@ -791,57 +790,27 @@ export function createOnLists({
       if (arrived && panelTop() === route) then();
     });
   };
-  const acts = {
-    // A press on a line opens its card, or folds it; the view keeps its height where the
-    // list allows (`fitOpened`).
-    ToggledItem: ({ key }) => dispatchPanel({ _tag: "ToggleOpenItem", key }),
-    // A fold that takes the open card away closes it.
-    ToggledGroup: ({ key }) => {
-      const open = readAtom(openAtom);
-      toggleFoldGroup(key);
-      if (open && !readAtom(openAtom))
-        dispatchPanel({ _tag: "SetOpenItem", key: null });
-    },
-    SelectedArrangement: ({ value }) => {
-      const mine = tab(readAtom) === "user";
-      Atom.batch(() => {
-        if (mine)
-          documentRuntime.registry.set(
-            chosenGrouping,
-            value                                    ,
-          );
-        else
-          documentRuntime.registry.set(
-            agentLayout,
-            value                                  ,
-          );
-        if (value === "summary") dispatchPanel({ _tag: "SetOpenItem", key: null });
-        dispatchPanel({ _tag: "ShowFromTop" });
-      });
-      boxMotion()?.refit();
-    },
-    // Comment, on a decision the page asks: the panel gives way to the place, where the
-    // comment box opens.
-    PressedComment: ({ key, target }) =>
-      arrive(key, () => {
-        const node = elementById(target);
-        const at = node ? aimTargetAt(node) : null;
-        closePanel();
-        if (at) commentOnTarget(at);
-      }),
-    PressedShow: ({ key }) => arrive(key, closePanel),
-    PressedUndo: ({ key }) => {
-      const record = readWork(readAtom).byId.get(key);
-      const gesture = record ? answerGesture(record) : null;
-      if (gesture) withdraw(gesture);
-    },
-    PressedChoice: ({ key, choiceKey }) => {
-      const record = readWork(readAtom).byId.get(key);
-      const choice =
-        record && choicesOf(readAtom, record)?.find(({ key: at }) => at === choiceKey);
-      if (choice) pressAnswer(choice.to);
-    },
-  }                        ;
+  // A fold that takes the open card away closes it.
+  function toggleGroup(key        ) {
+    const open = readAtom(openAtom);
+    toggleFoldGroup(key);
+    if (open && !readAtom(openAtom)) dispatchPanel({ _tag: "SetOpenItem", key: null });
+  }
+  // Comment, on a decision the page asks: the panel gives way to the place, where the
+  // comment box opens.
+  const comment = (key        , target        ) =>
+    arrive(key, () => {
+      const node = elementById(target);
+      const at = node ? aimTargetAt(node) : null;
+      closePanel();
+      if (at) commentOnTarget(at);
+    });
+  const show = (key        ) => arrive(key, closePanel);
+  function undo(key        ) {
+    const record = readWork(readAtom).byId.get(key);
+    const gesture = record ? answerGesture(record) : null;
+    if (gesture) withdraw(gesture);
+  }
 
   return {
     list: listAtom,
@@ -849,7 +818,10 @@ export function createOnLists({
     lists: listsAtom,
     open: openAtom,
     arrangement,
-    acts,
+    toggleGroup,
+    comment,
+    show,
+    undo,
     foldItem,
     showTask,
     fitOpened,

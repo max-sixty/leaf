@@ -6,8 +6,9 @@
    `onListView`) and Threads' held-news notice inline as plain view functions.
 
    `panel.js` owns the panel's navigation trail, openings, holds, search query
-   and expanded state, derives one reactive props atom (`panelProps`), and handles the
-   domain events this view emits. This component owns the view-local key scopes (on host,
+   and expanded state, and derives one reactive reading the view draws (`panelProps`).
+   Each press in a view is a message of this component's, whose update runs the
+   Command that does it (presses.js). This component owns the view-local key scopes (on host,
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
@@ -110,14 +111,59 @@ import {
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
 import {
-  pageSearchAsks,
   PressPicker,
+  SearchAsks,
   SearchPage,
   SearchSteps,
 } from "../annotations/composing/select-mode.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
-import { PanelAct, PanelEvents, TabId, viewActs } from "./panel-events.js";
+import { PANEL_EVENTS, PanelAct, PanelEvents, TabId, viewActs } from "./panel-events.js";
+import {
+  Arrange,
+  ClosePanel,
+  CommentOnItem,
+  CompareVersion,
+  Choose,
+  CopyDone,
+  DismissError,
+  EditLastReply,
+  FindCommands,
+  FindThreads,
+  Fold,
+  GoBack,
+  JumpToStop,
+  LandOnReply,
+  NextUnread,
+  OfferUnread,
+  OpenErrors,
+  OpenGroup,
+  OpenThreadRow,
+  PressControl,
+  PressError,
+  PressExit,
+  PressFieldEnd,
+  PressLeaf,
+  PressPanelKey,
+  PressTab,
+  RefuseCopy,
+  ResumeDraft,
+  SavePage,
+  SavePageWords,
+  SendPage,
+  SetQuery,
+  ShowItem,
+  ShowLatest,
+  ShowNews,
+  ShowThreadOnPage,
+  ShowVersion,
+  ToggleExpand,
+  ToggleFind,
+  ToggleGroup,
+  ToggleItem,
+  TurnTab,
+  UndoAnswer,
+} from "./presses.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
@@ -232,8 +278,8 @@ const FloatingPanelModel = Schema.Struct({
 
 
 const FloatingPanelMessage = UiSchema.TaggedEnum({
-  Emit: { event: PanelEvents },
-  UpdatedQuery: { value: Schema.String },
+  // A press or an edit in the panel's views, which runs what it does (presses.js).
+  ...PANEL_EVENTS,
   Walked: { binding: Schema.String, from: Schema.NullOr(Schema.String) },
   SwitchedVersionColumn: {
     direction: Schema.Literals(["back", "forward"]),
@@ -263,14 +309,12 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Found: {},
   // The active list tab changed while staying in the On view (`currentTab`).
   ShownTab: { tab: TabId },
-  // Threads' search press, which opens or closes its search.
-  ToggledFind: {},
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
   // Something outside the view happened that lands the user in it (`viewActs`).
   Acted: { act: PanelAct },
   // The page's search asked for, standing already or not (select-mode.js,
-  // `pageSearchAsks`), which takes the field afresh.
+  // `SearchAsks`), which takes the field afresh.
   SearchAsked: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
@@ -280,7 +324,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 
 
 
-const emit = (event             ) => FloatingPanelMessage.Emit({ event });
+// A list's press, which its view draws as a message of the panel's (`PanelEvents`).
+const pressed = (event             )                       => event;
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -426,9 +471,9 @@ const fieldBox = (
   const PressedRest = () =>
     reopens
       ? FloatingPanelMessage.PressedReopen()
-      : emit(PanelEvents.PressedFieldEnd());
+      : FloatingPanelMessage.PressedFieldEnd();
   const PressedStop = ({ destination }                         ) =>
-    emit(PanelEvents.PressedWalkStop({ destination }));
+    FloatingPanelMessage.PressedWalkStop({ destination });
   return thread === null
     ? h.div
         .key("page")
@@ -449,9 +494,9 @@ const fieldBox = (
               ],
             },
             onEmit: {
-              Edited: ({ value }) => emit(PanelEvents.PageEdited({ value })),
-              RequestedSend: ({ raw }) => emit(PanelEvents.PageSent({ raw })),
-              PressedKey: () => emit(PanelEvents.PressedSave()),
+              Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
+              RequestedSend: ({ raw }) => FloatingPanelMessage.PageSent({ raw }),
+              PressedKey: () => FloatingPanelMessage.PressedSave(),
               PressedRest,
               PressedStop,
               RequestedUndoStroke: () => undefined,
@@ -472,8 +517,8 @@ const fieldBox = (
                 props: { ...shared, thread, hintLead },
                 onEmit: {
                   Changed: () => undefined,
-                  EditLast: ({ id }) => emit(PanelEvents.ReplyEditLast({ id })),
-                  Sent: () => emit(PanelEvents.ReplySent({ thread })),
+                  EditLast: ({ id }) => FloatingPanelMessage.ReplyEditLast({ id }),
+                  Sent: () => FloatingPanelMessage.ReplySent({ thread }),
                   PressedRest,
                   PressedStop,
                 },
@@ -661,16 +706,16 @@ const panelPressed =
       case "panel.floating.threads.find":
         return FloatingPanelMessage.Found();
       case LATEST_VERSION_COMMAND:
-        return emit(PanelEvents.PressedLatest());
+        return FloatingPanelMessage.PressedLatest();
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? emit(PanelEvents.PressedCompare({ version: row.version }))
+          ? FloatingPanelMessage.PressedCompare({ version: row.version })
           : undefined;
       }
       case VERSIONS_PICK: {
         const row = versions?.rows.find(({ version }) => String(version) === binding);
-        return row && emit(pressedVersion(row));
+        return row && pressedVersion(row);
       }
     }
     return undefined;
@@ -925,7 +970,7 @@ const viewCloseButton = (h   , unoffered         ) =>
         .attr("data-lf-carry", "close")
         .attr("data-lf-unoffered", unoffered ? "" : undefined)
         .on("mousedown", () => undefined, keepsFocus)
-        .on("click", emit(PanelEvents.PressedClose())),
+        .on("click", FloatingPanelMessage.PressedClose()),
   );
 
 // What each part of the panel standing for the open thread, its view and its head line,
@@ -957,7 +1002,7 @@ const headView = (
               "lf-fp-back",
               head.backLabel,
               { action: "back", key: "back" },
-              (press) => press.on("click", emit(PanelEvents.PressedBack())),
+              (press) => press.on("click", FloatingPanelMessage.PressedBack()),
             )
           : null,
         h.h2
@@ -986,7 +1031,7 @@ const headView = (
               ? nextUnreadView(
                   h,
                   controls?.unread ?? null,
-                  emit(PanelEvents.PressedNextUnread({ thread: thread.key })),
+                  FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
                   `unread:${thread.key}`,
                 )
               : null,
@@ -1004,7 +1049,7 @@ const headView = (
                   (press) =>
                     press
                       .attr("data-lf-carry", "show")
-                      .on("click", emit(PanelEvents.PressedShowOnPage())),
+                      .on("click", FloatingPanelMessage.PressedShowOnPage()),
                 )
               : null,
             thread
@@ -1022,7 +1067,7 @@ const headView = (
                       .attr("data-lf-carry", "expand")
                       .attr("aria-pressed", expanded ? "true" : "false")
                       .on("mousedown", () => undefined, keepsFocus)
-                      .on("click", emit(PanelEvents.ToggledExpand())),
+                      .on("click", FloatingPanelMessage.ToggledExpand()),
                 )
               : null,
             thread && controls?.resolution
@@ -1067,26 +1112,26 @@ const stageView = (
         mountView: callbacks?.mountView ?? null,
       }),
     );
-  if (body.kind === "errors") return base.children(errorsListView(h, body.props, emit));
+  if (body.kind === "errors") return base.children(errorsListView(h, body.props, pressed));
   if (body.kind === "versions")
-    return base.children(versionsListView(h, body.props, emit));
+    return base.children(versionsListView(h, body.props, pressed));
   if (body.kind === "menu")
     return base.children(
-      menuView(h, body.props, emit, {
+      menuView(h, body.props, pressed, {
         combobox: selection.mode === "menu",
         selectedKey: selection.mode === "menu" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "threads")
     return base.children(
-      threadsListView(h, body.props, emit, {
+      threadsListView(h, body.props, pressed, {
         combobox: selection.mode === "threads",
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
   if (body.kind === "on-list")
     return base.children(
-      onListView(h, body.props, emit, callbacks?.partCommands ?? null),
+      onListView(h, body.props, pressed, callbacks?.partCommands ?? null),
     );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
@@ -1102,7 +1147,7 @@ const stageView = (
           // This opening offers Next unread.
           onEmit: (event                  ) =>
             event._tag === "OfferedUnread"
-              ? emit(PanelEvents.OfferedUnread())
+              ? FloatingPanelMessage.OfferedUnread()
               : undefined,
         }),
       ),
@@ -1135,7 +1180,7 @@ const controlsView = (h   , controls                                            
                     .attr("data-lf-tab", tab.id)
                     .attr("aria-pressed", tab.current ? "true" : "false")
                     .attr("data-lf-command", tab.command ?? undefined)
-                    .on("click", emit(PanelEvents.PressedTab({ tab: tab.id })))
+                    .on("click", FloatingPanelMessage.PressedTab({ tab: tab.id }))
                     .children(
                       h.span.class("lf-fp-tab-words").children(
                         tab.label,
@@ -1188,7 +1233,7 @@ const controlsView = (h   , controls                                            
                       .attr("data-lf-focus-face", "control")
                       .value(chooser.current)
                       .on("change", ({ value }) =>
-                        emit(PanelEvents.SelectedArrangement({ value })),
+                        FloatingPanelMessage.SelectedArrangement({ value }),
                       )
                       .children(
                         chooser.options.map((option) =>
@@ -1325,7 +1370,6 @@ const threadStop = (stage                 , key        )                => {
   return null;
 };
 
-// The view hears the acts while it stands.
 // The page search's field emptied as the search is asked for again.
 const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
   Effect.gen(function* () {
@@ -1336,10 +1380,7 @@ const ClearSearch = Command.make("FloatingPanel.clearSearch", {}, () =>
   }),
 );
 const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
-  Stream.merge(
-    Stream.map(viewActs, (act) => FloatingPanelMessage.Acted({ act })),
-    Stream.map(pageSearchAsks.heard, () => FloatingPanelMessage.SearchAsked()),
-  ),
+  Stream.map(viewActs, (act) => FloatingPanelMessage.Acted({ act })),
 );
 
 // The stop standing for the row `key` names in the list the stage shows: the stop
@@ -1687,7 +1728,6 @@ export const FloatingPanelView = (
     props: Schema.Struct({}),
     model: FloatingPanelModel,
     message: FloatingPanelMessage,
-    events: PanelEvents,
     reads: {
       panel,
       shown: { provider: shown, onChange: ({ lands }) => lands },
@@ -1696,6 +1736,7 @@ export const FloatingPanelView = (
       panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
       comment: CommentSeat,
       seat: PanelSeat,
+      asks: { provider: SearchAsks, onChange: () => FloatingPanelMessage.SearchAsked() },
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, walkTo: null }),
@@ -1742,10 +1783,11 @@ export const FloatingPanelView = (
       // it, and the view lands in its field as that draw commits (`shownAnew`);
       // closing it hands the user to the list (panel.js, `closeThreadSearch`).
       Found: ($) =>
-        $.reads.panel.searchMode
-          ? $.run(HtmlCommand.focus(SearchRef, noop))
-          : $.emit(PanelEvents.PressedFind()),
-      ToggledFind: ($) => $.emit(PanelEvents.ToggledFind()),
+        $.run(
+          $.reads.panel.searchMode
+            ? HtmlCommand.focus(SearchRef, noop)
+            : FindThreads.make(),
+        ),
       ShownTab: ($, { tab }) => $.run(revealTab(tab)),
       Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
       // A press of Threads' notice settles the list, which then draws the rows it held
@@ -1823,10 +1865,12 @@ export const FloatingPanelView = (
       },
       // A turn from the strip, or from a step of the plan that waits on the user, keeps
       // them on the tab it turns to.
-      Emit: ($, { event }) =>
-        event._tag === "TurnedTab" && event.fromStrip
-          ? $.emit(event).run(HtmlCommand.focus(TabRef.at(event.tab), noop))
-          : $.emit(event),
+      TurnedTab: ($, { tab, fromStrip }) =>
+        fromStrip
+          ? $.run(TurnTab.make({ tab, fromStrip })).run(
+              HtmlCommand.focus(TabRef.at(tab), noop),
+            )
+          : $.run(TurnTab.make({ tab, fromStrip })),
       // The field is a controlled input bound to `props.query`. Typing changes the
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
@@ -1836,7 +1880,7 @@ export const FloatingPanelView = (
       UpdatedQuery: ($, { value }) =>
         $.reads.panel.searchMode === "page"
           ? $.run(SearchPage.make({ value }))
-          : $.emit(PanelEvents.UpdatedQuery({ value })),
+          : $.run(SetQuery.make({ value })),
       // The page's search takes the field afresh, its words cleared, and lands the user
       // in it once the draw naming the search has committed.
       SearchAsked: ($) =>
@@ -1869,12 +1913,10 @@ export const FloatingPanelView = (
         const at = tabs.findIndex((tab) => tab.id === from);
         const to = tabs[ListNavigation.step(at, tabs.length - 1, direction)]?.id;
         if (to === undefined) return $.model;
-        const emitted = $.emit(
-          PanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
-        );
+        const turned = $.run(TurnTab.make({ tab: to, fromStrip: fromTab !== null }));
         return fromTab !== null
-          ? emitted.run(HtmlCommand.focus(TabRef.at(to), noop))
-          : emitted;
+          ? turned.run(HtmlCommand.focus(TabRef.at(to), noop))
+          : turned;
       },
       SteppedSearch: ($, { direction }) => {
         if (!isListSearch($.reads.panel.searchMode)) return $.model;
@@ -1918,7 +1960,7 @@ export const FloatingPanelView = (
         // owner says the command ran under Enter (`PressedControl`); any other row's
         // click runs no command.
         return press?._tag === "PressedControl"
-          ? $.emit(PanelEvents.PressedControl({ key: press.key, binding }))
+          ? $.run(PressControl.make({ key: press.key, binding }))
           : $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
       },
       AskedOfThread: ($, { command }) => {
@@ -1929,10 +1971,10 @@ export const FloatingPanelView = (
           case "thread.resolution.already-resolved":
             return $.run(SayResolved.make({ thread: thread.id }));
           case "thread.move":
-            return $.emit(PanelEvents.PressedShowOnPage());
+            return $.run(ShowThreadOnPage.make());
           case "thread.news":
             return thread.controls?.news
-              ? $.emit(PanelEvents.PressedNews({ thread: thread.id }))
+              ? $.run(ShowNews.make({ thread: thread.id }))
               : $.model;
           // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a
           // press of a card's resolution does (records/thread/card.ts, `ResolutionPress`).
@@ -1948,6 +1990,48 @@ export const FloatingPanelView = (
         return press ? $.run(press) : $.model;
       },
       Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
+      // What each press in the panel's views does (presses.js).
+      PressedBack: ($) => $.run(GoBack.make()),
+      PressedClose: ($) => $.run(ClosePanel.make()),
+      PressedShowOnPage: ($) => $.run(ShowThreadOnPage.make()),
+      PressedNextUnread: ($, { thread }) => $.run(NextUnread.make({ thread })),
+      PressedNews: ($, { thread }) => $.run(ShowNews.make({ thread })),
+      OfferedUnread: ($) => $.run(OfferUnread.make()),
+      ToggledExpand: ($) => $.run(ToggleExpand.make()),
+      PressedExit: ($) => $.run(PressExit.make()),
+      PressedLeaf: ($) => $.run(PressLeaf.make()),
+      PressedKey: ($, { command }) => $.run(PressPanelKey.make({ command })),
+      PressedMinimize: ($) => $.run(Fold.make()),
+      PressedTab: ($, { tab }) => $.run(PressTab.make({ tab })),
+      SelectedArrangement: ($, { value }) => $.run(Arrange.make({ value })),
+      ToggledFind: ($) => $.run(ToggleFind.make()),
+      PressedErrors: ($) => $.run(OpenErrors.make()),
+      PressedGroup: ($, { name }) => $.run(OpenGroup.make({ name })),
+      PressedControl: ($, { key, binding }) => $.run(PressControl.make({ key, binding })),
+      Copied: ($) => $.run(CopyDone.make()),
+      CopyRefused: ($) => $.run(RefuseCopy.make()),
+      PressedFindCommands: ($, { query }) => $.run(FindCommands.make({ query })),
+      PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
+      PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
+      ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),
+      PressedVersion: ($, { version, current, active }) =>
+        $.run(ShowVersion.make({ version, current, active })),
+      PressedLatest: ($) => $.run(ShowLatest.make()),
+      PressedCompare: ($, { version }) => $.run(CompareVersion.make({ version })),
+      PressedError: ($, { id }) => $.run(PressError.make({ id })),
+      DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
+      ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),
+      PressedComment: ($, { key, target }) => $.run(CommentOnItem.make({ key, target })),
+      PressedShow: ($, { key }) => $.run(ShowItem.make({ key })),
+      PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
+      PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),
+      PageEdited: ($, { value }) => $.run(SavePageWords.make({ value })),
+      PageSent: ($, { raw }) => $.run(SendPage.make({ raw })),
+      PressedSave: ($) => $.run(SavePage.make()),
+      PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
+      ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
+      ReplyEditLast: ($, { id }) => $.run(EditLastReply.make({ id })),
     },
     view: (h, model) => {
       const props = h.reads.panel;
@@ -2237,14 +2321,14 @@ export const FloatingPanelView = (
                               press
                                 .disabled(exit.disabled)
                                 .on("mousedown", () => undefined, keepsFocus)
-                                .on("click", emit(PanelEvents.PressedExit())),
+                                .on("click", FloatingPanelMessage.PressedExit()),
                           )
                         : null,
                       h.reads.seat === null
                         ? panelLeafView(h, {
                             leaf,
                             badges,
-                            onPress: emit(PanelEvents.PressedLeaf()),
+                            onPress: FloatingPanelMessage.PressedLeaf(),
                           })
                         : null,
                     ),
@@ -2270,7 +2354,7 @@ export const FloatingPanelView = (
               press
                 .attr("data-lf-corner", "")
                 .attr("tabindex", "-1")
-                .on("click", emit(PanelEvents.PressedMinimize())),
+                .on("click", FloatingPanelMessage.PressedMinimize()),
           ),
           actionPress(
             h,
@@ -2286,14 +2370,14 @@ export const FloatingPanelView = (
                 .attr("data-lf-corner", "")
                 .attr("aria-pressed", expanded ? "true" : "false")
                 .on("mousedown", () => undefined, keepsFocus)
-                .on("click", emit(PanelEvents.ToggledExpand())),
+                .on("click", FloatingPanelMessage.ToggledExpand()),
           ),
           props.keys.map((scope) =>
             KeyScopeRows(h, {
               key: `keys:${scope.stands}`,
               props: { scope },
               onEmit: {
-                Pressed: ({ command }) => emit(PanelEvents.PressedKey({ command })),
+                Pressed: ({ command }) => FloatingPanelMessage.PressedKey({ command }),
               },
             }),
           ),

@@ -46,21 +46,6 @@ export const listenEvents = <Msg>(
     }),
   );
 
-/** Events told outside Effect: `tell` hands one to whatever is hearing `heard` then, and
- *  to nothing that starts hearing later. */
-export function eventChannel<Event>() {
-  const hearers = new Set<(event: Event) => void>();
-  return {
-    tell: (event: Event) => {
-      for (const hear of hearers) hear(event);
-    },
-    heard: listenEvents<Event>((hear) => {
-      hearers.add(hear);
-      return () => hearers.delete(hear);
-    }),
-  };
-}
-
 /** Holds what `register` registers, such as a reader of the document's events, for as
  *  long as the scope stands, and withdraws it through what `register` returns as the
  *  scope closes. */

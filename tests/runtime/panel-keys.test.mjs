@@ -9,6 +9,7 @@ import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+import { versionPicker } from "/runtime/features/version-picker.js";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
@@ -72,14 +73,11 @@ async function panel(props) {
   const host = document.createElement("div");
   document.body.append(host);
   const state = createStateAtom(props);
-  const emitted = /** @type {any[]} */ ([]);
   const view = FloatingPanelView(
     UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
     shownAnew(state.atom),
   );
-  const root = mountChrome(view, host, Atom.make({}), {
-    onEmit: (event) => emitted.push(event),
-  });
+  const root = mountChrome(view, host, Atom.make({}));
   await settled();
   // The keys an element of the view says it takes, `<leaf-floating-panel>` where
   // `selector` is null.
@@ -94,7 +92,6 @@ async function panel(props) {
   return {
     host,
     keysOf,
-    emitted,
     /** Draw `next` and let the keyboard read it. */
     async draw(next) {
       state.set(next);
@@ -186,7 +183,14 @@ const versions = () =>
     },
   });
 
-test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for the row the user is on", async () => {
+test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for the row the user is on", async () => {
+  const shown = /** @type {any[]} */ ([]);
+  const release = versionPicker.configure({
+    activate: ({ version, current, active }) =>
+      shown.push(["activate", { version, current, active }]),
+    compare: (version) => shown.push(["compare", version]),
+    latest: () => shown.push(["latest"]),
+  });
   const view = await panel(versions());
   try {
     await view.focus('[data-lf-walk-key="version:1"]');
@@ -196,14 +200,15 @@ test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for
     await press("l");
     await view.focus('[data-lf-walk-key="version:3"]');
     await press("v");
-    assert.deepEqual(view.emitted, [
-      { _tag: "PressedCompare", version: 1 },
-      { _tag: "PressedVersion", version: 2, current: false, active: false },
-      { _tag: "PressedLatest" },
+    assert.deepEqual(shown, [
+      ["compare", 1],
+      ["activate", { version: 2, current: false, active: false }],
+      ["latest"],
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.
     assert.ok(!view.keysOf(null).includes("v"));
   } finally {
     view.close();
+    release();
   }
 });

@@ -28,7 +28,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, eventChannel } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
 import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
@@ -210,11 +210,17 @@ const canChoose = (get: AtomRead) => anchoringIsReady(get);
 /** Whether the page's search stands, which takes the floating panel's field
  *  (panel/panel-view.js). */
 export const pageSearchOpen = (get: AtomRead) => pickerShows(get) === "search";
-// The page's search asked for, each time it is asked for, standing or not, which the
-// floating panel's view hears to take its field afresh, its words cleared, and land the
+// How often the page's search has been asked for, standing or not. The floating panel's
+// view hears each ask as the count changes (`reads.onChange`, which runs on a change and
+// never as a reader mounts), to take its field afresh, its words cleared, and land the
 // user in it once the page's name and prompt are drawn, so a reader hearing the focus
 // event learns which search opened (panel/panel-view.js, `SearchAsked`).
-export const pageSearchAsks = eventChannel<null>();
+const searchAsks = createStateAtom(0);
+export const SearchAsks = UiAtom.share(searchAsks.atom, {
+  name: "SearchAsks",
+  schema: Schema.Number,
+});
+export const askPageSearch = () => searchAsks.set(searchAsks.peek() + 1);
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -812,7 +818,7 @@ export function createSelectMode({
   function setPageSearch(on: boolean) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     if (on) {
-      pageSearchAsks.tell(null);
+      askPageSearch();
       publishSearch();
       getService(Notifications).announce("Search the page.");
     } else {

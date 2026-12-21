@@ -301,7 +301,7 @@ The landings, in order:
   through named acts and each press runs its Command (`panel/presses.ts`); page search
   reads Select mode's own state (`PageSearch`); the root's views take the sync Scheduler
   once (`browser/leaf.ts`). `readThreadsFrom` and `destination.ts`'s Scheduler are 3c's.
-- **3a′. Panel motion and arrival: done.** The box moves as the panel's state changes
+- **3a′. Panel motion and arrival: done (#10493).** The box moves as the panel's state changes
   what it stands at, read before and after each draw of the root from the box's Mount
   (`panel/box-motion.ts`, `standBox`; `panel/panel.ts`, `PanelHost`'s
   `Renderer.onFlush`), and what the panel asks of the box is state the box reads, set

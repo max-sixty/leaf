@@ -1,4 +1,34 @@
 {
+  "[data-bound]": {
+    "description": "A box of yours that scrolls on its own, such as a long list or a log: `start` opens at its top, and `end` at its newest line, which it follows. Leaf keeps the reader’s place in it through your revisions, which `overflow: auto` alone doesn’t.",
+    "instructions": "Set the height with `max-block-size` or `--lf-bound` (28rem unless you set it). Let the page itself scroll unless keeping something else in view helps the task.",
+    "example": "<div id=\"run-log\" data-bound=\"end\" style=\"--lf-bound: 16rem\">\n  <pre>14:02 lint passed\n14:06 build failed: no space left on device</pre>\n</div>"
+  },
+  ":root": {
+    "description": "The colours, type sizes, spacing and corners your own CSS draws on. They follow light and dark. Set `--lf-paper`, `--lf-ink` and `--lf-accent` here to give the page and Leaf’s controls a palette of your own.",
+    "instructions": "`--lf-t-3` to `--lf-t-6` are type sizes from a subheading down to fine print, and `--lf-sp-1` to `--lf-sp-5` spaces from tight to loose. `--lf-sans`, `--lf-serif` and `--lf-mono` are the faces. `ok`, `warn` and `danger` each have a mark colour, an `-ink` for words and a `-tint` for a ground. `--lf-series-1` to `--lf-series-5` colour a chart’s series, `--lf-col` and `--lf-wide` are the widths of the reading column and of a wide block, and `--lf-top` is the height of what is pinned at the window’s top, for a `position: sticky` box of yours. A palette drawn for one scheme sets `color-scheme: light` or `dark` too. Scope rules to your own classes and ids, since a bare `button:hover` or an `!important` reaches Leaf’s controls as well. A framework’s reset goes in `@layer reset`, which sits below Leaf. Put a `transform`, `filter` or `opacity` for the whole page on `main`, and open a page’s own dialog or menu with `showModal()` or `popover`, so Leaf’s panel stays where it is and in reach.",
+    "example": "<style>\n  .tile {\n    padding: var(--lf-sp-3);\n    color: var(--lf-ink);\n    background: var(--lf-card);\n    border: 1px solid var(--lf-rule);\n    border-radius: var(--lf-r);\n  }\n  .tile small { color: var(--lf-muted); font-size: var(--lf-t-6); }\n  .tile.late { color: var(--lf-danger-ink); background: var(--lf-danger-tint); }\n  .bar { background: var(--lf-series-1); }\n</style>"
+  },
+  ".layout-column": {
+    "description": "On `main`, a document: a reading column, with room on both sides that a wider block takes with `data-width`: `wide` for a third more than the column, `available` for all the window has.",
+    "instructions": "A `section`, `article`, `details` or `figure` passes that room to the blocks in it, and a `div` or a list keeps its blocks inside itself. A table or code block widens to its content without `data-width`. Leaf sets a widened block’s width and inline margins, so space it with `margin-block` alone. A short note stands in the margin beside its passage with `float: inline-end; inline-size: 12rem; margin-inline-end: -14rem`, and back in the column under `@container (width < 75rem)`; set `data-rail=\"none\"` on `body` so Leaf’s own margin marks leave it the room.",
+    "example": "<main class=\"layout-column\">\n  <h1>Two thirds of the import is one query</h1>\n  <section id=\"stages\">\n    <h2>Where the time goes</h2>\n    <p>The lookup runs once per row, so it grows with the file.</p>\n    <div id=\"stage-lanes\" data-width=\"wide\">…</div>\n  </section>\n</main>"
+  },
+  ".layout-workspace": {
+    "description": "On `main`, a screen that fills the window, for a tool or a board whose regions each scroll: an optional one-row `header`, one body, and an optional `footer`. In a narrow or short window it scrolls as a page.",
+    "instructions": "The body is one pane, one widget, or your own grid of panes. A pane’s `footer` stays in view while its body scrolls. In a laptop’s window, 720px tall, the decision or the current state should show without scrolling.",
+    "example": "<main class=\"layout-workspace\">\n  <header><h1>Nightly import</h1> <span class=\"lf-tag warn\">2 files held</span></header>\n  <div id=\"regions\">\n    <lf-pane id=\"files\" label=\"Files\">…</lf-pane>\n    <lf-pane id=\"file-log\" label=\"Log\">…</lf-pane>\n  </div>\n</main>\n<style>\n  #regions { display: grid; grid-template-columns: minmax(16rem, 1fr) 2fr; }\n  @container (width < 44rem) { #regions { grid-template-columns: 1fr; } }\n</style>"
+  },
+  "script": {
+    "description": "Your page’s own script. Leaf draws the page and then runs it once, and sends `lf-page-interface` then and after each revision, so a listener for that draws both times.",
+    "instructions": "Give what a script draws an element of its own that the markup leaves empty, and each row it draws an `id`, so a comment on the row survives a redraw. Listen on `body`, which a revision keeps, and act only on events from your own content. What a script holds in memory or `localStorage` never reaches you: an answer needs a widget that records it, and a script reads a widget’s state from the attributes its instructions name. A module can import `/runtime/widget-api.js`, whose `dressCode(element)` colours code and typesets formulas the script writes, and files beside it under `page/`. Curb motion under `prefers-reduced-motion`. For readings that change while the page is open, use a data source (`references/extending-leaf.md`, \"State, data, and coordination\").",
+    "example": "<label>Hours a month <input id=\"hours\" type=\"number\" value=\"420\"></label>\n<p>Cost: <output id=\"cost\"></output></p>\n<script type=\"module\">\n  const draw = () => {\n    const hours = document.getElementById(\"hours\").valueAsNumber;\n    document.getElementById(\"cost\").textContent = `$${(hours * 0.65).toFixed(2)}`;\n  };\n  document.addEventListener(\"lf-page-interface\", draw);\n  document.body.addEventListener(\"input\", (event) => {\n    if (event.target.id === \"hours\") draw();\n  });\n</script>"
+  },
+  "img, video, audio": {
+    "description": "A picture or recording. `leaf page media <page> <file>…` copies it into the page and prints the `/media/…` path to use. The reader opens a picture full size with a click.",
+    "instructions": "Give a decorative picture `alt=\"\"`, `video` and `audio` `controls` and a label, and `video` a `poster`. Keep each capture in its own file rather than stitching captures together, cropped to what it shows with enough around it to place it. Captures that vary along two lines, such as state and width, read best in a table with one in each cell and an `id` on each. `lf-shot` compares two versions of one view.",
+    "example": "<figure id=\"empty-inbox\">\n  <img src=\"/media/3f9c1e.png\" alt=\"The empty inbox, with its button below the fold\">\n  <figcaption>On a laptop, the button starts below the fold.</figcaption>\n</figure>"
+  },
   "lf-suggestion": {
     "description": "One proposed change to content the user has already seen, with accept and reject controls.",
     "attributes": {
@@ -55,7 +85,7 @@
       "required": ["datetime"]
     },
     "inline": true,
-    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width` (`page-margins-and-layers.md`, \"Space for changing text\").",
+    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
     "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
   },
   "lf-leaf-icon": {
@@ -255,7 +285,7 @@
     "example": "<hgroup>\n  <p>design proposal</p>\n  <h1>Widgets</h1>\n</hgroup>"
   },
   "details": {
-    "description": "Native disclosure with a clickable <summary>; find-in-page reaches the collapsed content. `page-authoring.md`, \u2018Reading cost\u2019, owns when to use one.",
+    "description": "Native disclosure with a clickable `<summary>`, for material that backs up a claim and most readers won’t open. Find-in-page reaches what it hides.",
     "example": "<details>\n  <summary>Full diagnostic output</summary>\n  <pre>\u2026</pre>\n</details>"
   },
   "pre > code[class*=\"language-\"]": {

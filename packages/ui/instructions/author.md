@@ -1,17 +1,6 @@
-Select this package for operational pages (workspaces, dashboards, queues, patch
-reviews, playgrounds, and interactive tools) and for technical reviews led by
-benchmarks, comparisons, or diagrams. It gives the page a neutral canvas,
-14 px system sans body typography, compact working spacing, compact headings
-(`h1`–`h4`), `<hgroup>` eyebrows, ruled scrolling tables (set `display: table` in page
-CSS when stretching a table to `width: 100%`), themed native controls, and styled links,
-inline code, and syntax-highlighted `<pre><code>` blocks, while keeping `<details>` free
-of vertical padding and margins and leaving plain `<pre>` and `figure > img` without
-editorial framing so disclosure trees, ASCII diagrams, and app layouts compose cleanly.
+The theme for tools, dashboards, queues, reviews and technical pages: a neutral canvas, 14px
+system sans, compact spacing, and styled headings, tables, controls, links and code.
 
-Add class `reading-prose` to a narrative section or article inside a `ui` page when
-you want editorial flush table edges, framed figures, padded `<details>`, and wrapped
-plain `<pre>` blocks in that region without affecting surrounding panes or trees. Islands
-keep `ui`'s heading scale so an island heading stays below the page's title.
-
-A theme that builds on this one is selected after it (`--package ui --package ./brand`)
-and states only what it changes (`references/extending-leaf.md`, "Cascade layers, sheets, and tokens").
+`class="reading-prose"` on a section or article sets it as prose inside such a page, with
+framed figures and wrapped `<pre>` blocks. A table stretched to `width: 100%` needs
+`display: table` too, since a themed table scrolls sideways when its columns run out of room.

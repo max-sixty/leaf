@@ -12,8 +12,7 @@ and any hold or escalation policy and deadline. Keep the supporting measurements
 and run log available, with observed values beside their required values. Keep reference
 material from obscuring the state and the operator's next decision. Write the release's
 identity and summary in the markup, so a feed update can't change the page's conclusion.
-For a live log the user follows, bound its height as `references/page-layout.md`,
-"Bounds and widths", describes.
+Put a live log the user follows in a `data-bound="end"` box.
 
 When rollback needs the operator's decision, ask beside the current state: an `lf-group`
 whose label asks whether to roll back, holding an `lf-options` with a rollback

@@ -3,8 +3,7 @@ revision's, the page declarations its capture kept, composed by this Leaf over t
 of the package selection it kept (`revision_artifact.revision_vocabulary`), or the
 candidate's, the page's own declarations over the layer its record selects
 (`read_page_registry`). `page_layer` names the layer a document runs under, with the
-identity a tab speaks to its server. `cmd_reference` adds the layer's shared package
-instructions under `$instructions` for `leaf page reference`."""
+identity a tab speaks to its server."""
 
 from pathlib import Path
 
@@ -151,52 +150,3 @@ def require_candidate(page_dir: Path):
     if candidate is None:
         raise Refused(f"no {LAYER_FILE} in {page_dir}; run `leaf page init` first")
     return candidate
-
-
-def cmd_reference(page_dir: Path, names: tuple[str, ...] = ()) -> str | dict:
-    """What `leaf page reference` prints. With no `names`, the author's guide: the
-    author instructions of each package the page selects, then every element with what
-    it is for, the attributes it takes and a worked example, as Markdown. With `names`,
-    those registry entries whole, `$` keys included."""
-    registry = require_candidate(page_dir).registry
-    if names:
-        if missing := [name for name in names if name not in registry]:
-            raise Refused(
-                f"no entry named {', '.join(missing)} in this page's reference; "
-                f"it has {', '.join(registry)}"
-            )
-        return {name: registry[name] for name in names}
-    record = layer_record(page_dir)
-    assert record is not None
-    advice = selected_vocabulary(record, page_dir).instructions.get("author", {})
-    packages = [f"# Package `{name}`\n\n{text.strip()}" for name, text in advice.items()]
-    entries = [
-        _entry_guide(name, entry)
-        for name, entry in registry.items()
-        if not name.startswith("$")
-    ]
-    return "\n\n".join([*packages, "# Elements", *entries]) + "\n"
-
-
-def _entry_guide(name: str, entry: dict) -> str:
-    """One element as an author first meets it: its purpose, attributes and example."""
-    attributes = entry.get("attributes", {})
-    required = attributes.get("required", ())
-    taken = [
-        attribute + ("" if attribute in required else "?") + _values(schema)
-        for attribute, schema in attributes.get("properties", {}).items()
-    ]
-    return "\n".join(
-        [
-            f"## `{name}`" + (f" ({', '.join(taken)})" if taken else ""),
-            entry["description"],
-            *(["```html", entry["example"], "```"] if entry.get("example") else ()),
-        ]
-    )
-
-
-def _values(schema: dict) -> str:
-    """The values an attribute takes, where its schema lists them."""
-    if schema.get("enum"):
-        return "=" + "|".join(map(str, schema["enum"]))
-    return "" if schema.get("type") == "boolean" else "=…"

@@ -25,8 +25,10 @@ that reproduces the current design **Match existing**. With several
 alternatives, give each a descriptive name. A single preview needs no
 comparison labels.
 
-Keep the controls and the parts being compared still as settings change
-(`references/page-margins-and-layers.md`, "Space for changing text").
+Keep the controls and the parts being compared still as settings change. Where a state's
+words or preview can differ in size, stack every state in one grid cell
+(`grid-area: 1 / 1`) with `visibility: hidden` on those not shown, so the box always has
+the largest one's room.
 Whole pages can run in
 `<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
 play several animations in sync.
@@ -34,7 +36,7 @@ play several animations in sync.
 ## Arrange the comparison
 
 Put a single-screen tuning or design tool's `lf-group` inside
-`<main class="layout-workspace">` (`references/page-layout.md`) with a single
+`<main class="layout-workspace">` with a single
 stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
@@ -97,7 +99,7 @@ and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
 A preview that computes results from the fields needs only a page script that
 reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
-`{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
+`{ attributes: true }`.
 
 Where the user edits something a field can't hold, such as filter rows or a graph, write a
 declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,

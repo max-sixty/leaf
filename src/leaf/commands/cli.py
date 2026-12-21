@@ -701,10 +701,9 @@ def reference(page_dir: Path, names: tuple[str, ...]) -> None:
     instructions: `leaf page reference PAGE lf-options table`. A `$` key names a fact of
     the whole layer, such as '$data' for data contracts or '$public-styling' for the
     CSS properties and classes a page may use."""
-    from leaf.source.vocabulary import cmd_reference
+    from leaf.pages.reference import cmd_reference
 
-    said = cmd_reference(page_dir, names)
-    click.echo(said if isinstance(said, str) else json.dumps(said, ensure_ascii=False))
+    click.echo(cmd_reference(page_dir, names))
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

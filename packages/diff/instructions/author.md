@@ -27,8 +27,8 @@ for expanding hidden lines:
 git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> review-patch
 ```
 
-Rerun the pipeline to refresh the open page. `references/authoring-evidence.md`, "Source
-files and media", owns when evidence follows a source and when it keeps a snapshot.
+Rerun the pipeline to refresh the open page. A patch the user is reviewing should hold still,
+so keep its source as you first set it and give a later patch a source of its own.
 
 ## Deep links
 

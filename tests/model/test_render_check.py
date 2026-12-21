@@ -3,10 +3,19 @@
 import itertools
 import json
 import re
+import signal
 from types import SimpleNamespace
 
 import pytest
-from interact_support import PAGE, ROOT, append_command, fresh_process, stamp_version
+from interact_support import (
+    PAGE,
+    ROOT,
+    STATED_TIMEOUT,
+    append_command,
+    fresh_process,
+    spawn_probe,
+    stamp_version,
+)
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -991,3 +1000,36 @@ def test_past_column_tailors_remedy_to_element_kind():
         )
     )
     assert 'asReadingRegion({ name: "" })' in built_svg
+
+
+def test_a_stopped_browser_check_ends_without_waiting_for_its_browser(
+    page_dir, tmp_path, spawn
+):
+    """The check can hold its browser for a minute, and a harness that stops it kills
+    whatever is still running about a second later. So the stop ends it where it
+    stands, and removes what it kept in the temporary folder."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    stopped = spawn_probe(
+        spawn,
+        page_dir,
+        """\
+import signal
+import tempfile
+import threading
+from leaf.pages.render_check import command
+
+def held(_read, _engine):
+    with tempfile.TemporaryDirectory():
+        os.kill(os.getpid(), signal.SIGTERM)
+        threading.Event().wait()
+
+command._launch = held
+sys.argv = ["leaf", "page", "check", os.environ["PAGE"], "--render"]
+main()
+""",
+        TMPDIR=scratch,
+    )
+    _out, err = stopped.communicate(timeout=STATED_TIMEOUT)
+    assert stopped.returncode == 128 + signal.SIGTERM, err
+    assert list(scratch.iterdir()) == []

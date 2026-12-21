@@ -3,7 +3,9 @@
 import json
 import os
 import re
+import shlex
 import socket
+import subprocess
 import sys
 from pathlib import Path
 
@@ -798,6 +800,40 @@ def test_a_body_reads_only_piped_stdin(monkeypatch):
     with open(read) as piped:
         monkeypatch.setattr(sys, "stdin", piped)
         assert cli_model.read_body(None, None) == "Checked the label row."
+
+
+@pytest.mark.parametrize(
+    ("redirect", "refusal"),
+    [
+        ("", "json"),
+        ("2>&1 | cat", "json"),
+        (">/dev/null", "words"),
+        ("| cut -c1-9", "words"),
+        (">/dev/null 2>&1", "nothing"),
+    ],
+)
+def test_a_refusal_survives_a_result_thrown_away(tmp_path, redirect, refusal):
+    """An agent that throws a command's result away, or cuts it, still reads why the
+    command was refused, on stderr. One whose streams are the same reads the JSON
+    alone, so what parses that stream still can. Its shell captures both streams in
+    one place, as a harness's does."""
+    page = tmp_path / "missing"
+    command = [sys.executable, "-m", "leaf", "page", "state", str(page)]
+    shown = subprocess.run(
+        f"{shlex.join(command)} {redirect}",
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    ).stdout
+    if refusal == "json":
+        assert "is not an initialized page" in json.loads(shown)["error"]
+    elif refusal == "words":
+        assert f"leaf: {page} is not an initialized page" in shown
+    else:
+        assert shown == ""
 
 
 def _commands(group, path=()):

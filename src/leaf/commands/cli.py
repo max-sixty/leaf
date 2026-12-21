@@ -2,14 +2,16 @@
 
 Every command speaks JSON, since agents are its only readers: one JSON object on
 stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. What a command says beside
-its result, such as a server it restarted, goes to the agent's next step where the
-command runs in a session whose hooks print the agent queue (`agent_queue.tell`), and
-otherwise, as with a failing command's notes, in the record's `findings`
-(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries whatever the
-launcher, the interpreter and Leaf's dependencies print, such as a warning, a
-traceback or a library's log record, so Leaf puts nothing a reader parses there.
-Findings stay off stderr, where a library's log line breaks a parse of them.
+"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
+away or take one field of it, so where stderr goes somewhere stdout doesn't
+(`output_streams`), the refusal's words print there as well. What a command says
+beside its result, such as a server it restarted, goes to the agent's next step where
+the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
+and otherwise, as with a failing command's notes, in the record's `findings`
+(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
+whatever the launcher, the interpreter and Leaf's dependencies print, such as a
+warning, a traceback or a library's log record, so Leaf puts nothing a reader parses
+there. Findings stay off stderr, where a library's log line breaks a parse of them.
 `--help`, `--version` and `--root` print text.
 
 A command returns its result and never prints it: `LeafGroup.main` prints what it
@@ -31,6 +33,7 @@ from typing import NamedTuple, TextIO
 import click
 
 from leaf.base.machine import sandbox_refusal
+from leaf.base.output_streams import stderr_apart
 from leaf.base.schema import WAIT_BATCH_OUTPUT_INSTRUCTION
 from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
@@ -185,7 +188,8 @@ class LeafGroup(click.Group):
     """Print what a command returns and exit 0, or exit with the
     status it returns as an integer or as a `Reported` beside its result. End a
     command that cannot do what it was asked with one JSON object on stdout,
-    `{"error", "findings"}`, and its exit status. Either carries what the command
+    `{"error", "findings"}`, and its exit status, saying the error on stderr as well
+    where that goes somewhere stdout doesn't. Either carries what the command
     noted (`findings.hold`). A command that `PrintsItself` leaves stdout to its own
     output, so its notes and refusal go to stderr.
 
@@ -314,6 +318,9 @@ class LeafGroup(click.Group):
         if refused and invocation.get("prints_itself"):
             print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
         elif result is not None or record:
+            if refused and stderr_apart():
+                usage = f"\nusage: {record['usage']}" if "usage" in record else ""
+                print(f"leaf: {record['error']}{usage}", file=sys.stderr, flush=True)
             _stdout_records(invocation)(record)
         sys.exit(status)
 

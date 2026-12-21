@@ -85,6 +85,23 @@ def test_a_bridged_command_keeps_its_stdin_streams_and_status(page_dir):
     assert "Expecting property name" in json.loads(refused.stderr)["error"]
 
 
+@pytest.mark.parametrize("apart", [True, False])
+@pytest.mark.usefixtures("bridged")
+def test_a_bridged_refusal_reads_the_callers_streams(tmp_path, apart):
+    """The bridge gives a command two pipes of its own, so it learns from the client
+    whether the caller's stderr is apart from its stdout, where a refusal is said on
+    both."""
+    refused = subprocess.run(
+        [LAUNCHER, "page", "state", str(tmp_path / "missing")],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE if apart else subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    assert "is not an initialized page" in json.loads(refused.stdout)["error"]
+    assert ("is not an initialized page" in (refused.stderr or "")) == apart
+
+
 @pytest.mark.usefixtures("bridged")
 def test_a_bridged_command_ends_though_its_stdin_never_does(spawn):
     """A harness may hand a command a stdin that never ends, and a command that

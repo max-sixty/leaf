@@ -76,8 +76,10 @@ const isHostedRequest = Schema.is(
   }),
 );
 
-// The handler holds a request whole to check it, in memory that requests from other
-// visitors share. A full context window is a few megabytes.
+// The handler holds a request whole to check it, which takes about four times the
+// body's size of the 128 MB that this isolate's requests, other visitors' included,
+// share. The longest thread Codex keeps before it compacts is about 1 MB, and the
+// largest picture it attaches about 7 MB.
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
 function jsonValue(text: string | null): unknown {
@@ -212,17 +214,17 @@ export async function proxyModelRequest(
   if (request.method !== "POST" || url.pathname !== "/v1/responses") {
     return new Response("blocked website agent request", { status: 403 });
   }
-  const asked = jsonValue(await readBoundedText(request, MAX_REQUEST_BYTES));
-  if (!isHostedRequest(asked)) {
-    return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
-      status: 403,
-    });
-  }
   const capacity = await env.SOURCE_AGENT_RATE_LIMITER.limit({
     key: `model:${containerId}`,
   });
   if (!capacity.success) {
     return new Response("website agent model limit reached", { status: 429 });
+  }
+  const asked = jsonValue(await readBoundedText(request, MAX_REQUEST_BYTES));
+  if (!isHostedRequest(asked)) {
+    return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
+      status: 403,
+    });
   }
   const started = Date.now();
   const modelRequest = modelRequestFields(request, containerId);

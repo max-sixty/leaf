@@ -3055,11 +3055,11 @@ describe("website page agent", () => {
     vi.stubGlobal("fetch", upstream);
     const handler = outbound;
 
-    const response = await handler(modelRequest(), env, {
-      containerId: "user-container",
-    });
+    const request = modelRequest();
+    const response = await handler(request, env, { containerId: "user-container" });
 
     expect(response.status).toBe(429);
+    expect(request.bodyUsed).toBe(false);
     expect(upstream).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

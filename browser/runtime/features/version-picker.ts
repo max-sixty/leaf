@@ -8,7 +8,7 @@
  * changed since it, and names the version the user last saw (host/since-seen.js)
  * "last seen" while the page has changed since it. Versions opens on the version it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
- * (panel/panel-keyboard-controller.ts). A lit Compare clears the comparison. The
+ * (panel/keys.ts). A lit Compare clears the comparison. The
  * picker's presentation needs no application capability, so it lives at module scope,
  * one per document, and other surfaces import its readers directly.
  *

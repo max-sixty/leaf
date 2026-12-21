@@ -85,7 +85,7 @@
 
    - pressing its notice;
    - opening the thread: the floating panel's view opening it, which shows it in the
-     card the view draws (panel/panel-thread-controller.js, `showOpened`), or a
+     card the view draws (panel/thread.js, `showOpened`), or a
      package's reader changing what it shows, which shows it in the places that reader
      draws (primary-reader.js, `release`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T

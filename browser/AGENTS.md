@@ -107,7 +107,7 @@ header lists what it credits.
   may move a box's secondary controls, such as Resolve, out from under a resting
   pointer; the draft words the user is writing and their Send button stay put (the
   user's choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
-  `records/thread/held-news.js`, and `threadsListing` in `panel/threads-controller.ts`
+  `records/thread/held-news.js`, and `threadsListing` in `panel/threads.ts`
   for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
   keeps it, so a render keeps the nodes it doesn't change, and Leaf turns anchoring off

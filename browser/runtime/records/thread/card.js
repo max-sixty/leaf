@@ -201,7 +201,7 @@ export class FloatingThread extends Context.Service
  *  `threadLeading`). */
 
 /** What a card the floating panel's view draws, and the view's head line, read of the
- *  panel (panel/panel-thread-controller.ts): what the view does each time the card has
+ *  panel (panel/thread.ts): what the view does each time the card has
  *  drawn the thread, before the card fits its answer: it lands the reader where its
  *  opening, a send or a press on its news asked (`drawn`); and what a press of the
  *  thread's resolution takes of the view (`resolving`): the card it resolves or reopens,
@@ -764,7 +764,7 @@ const AlreadyResolved = Command.make(
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
  *  holds, then resolves or reopens it, and says the gesture's attempt, whose landing
  *  takes the user where the surface takes them (`landing`), as the floating panel's view
- *  does (panel-thread-controller.ts), else into the thread's card `node` as the card
+ *  does (thread.ts), else into the thread's card `node` as the card
  *  lands them (folding.ts, `landResolution`). */
 function pressResolution(
   {

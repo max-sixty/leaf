@@ -1,8 +1,5 @@
-/* Shared route types, opening-record state, view constants, and thread lookup helpers
-   for the floating panel and its controllers (`panel.ts`,
-   `box-motion.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
-   `panel-keyboard-controller.ts`). */
+/* The floating panel's routes, the record of the view it has open, and thread lookup,
+   which its state and every part of it share (`panel.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
 import { onList } from "../state/on-lists.js";
@@ -156,7 +153,7 @@ export interface Opening {
   writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (thread.js, `mountView`), or once a newer opening replaces it
-  // (panel.js, `getOpening`): what waits on the view to be drawn waits on
+  // (panel-state.js, `opening`): what waits on the view to be drawn waits on
   // this, and finds the opening replaced where it never drew.
   shown: Promise<void>;
   markShown: () => void;

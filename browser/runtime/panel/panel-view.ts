@@ -165,10 +165,10 @@ const LeafSaysProps = Schema.Struct({
 export interface PanelCallbacks {
   readonly mountView?: (view: HTMLElement) => () => void;
   // The field's outlet for the open thread's reply, which declares the thread's parts
-  // on it as it stands (panel-thread-controller.ts).
+  // on it as it stands (thread.ts).
   readonly mountReplyOutlet?: (outlet: HTMLElement) => () => void;
   // The page's box in the field, which Resume writing waits on to stand
-  // (field-controller.ts).
+  // (field.ts).
   readonly mountPageBox?: (box: HTMLElement) => () => void;
   // What the messages On Me draws of threads act by (records/thread/message-part.js,
   // `partCommands`).
@@ -1540,7 +1540,7 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 
 /** Settles Threads' list at a press of its notice: the rows it holds come into the list,
  *  and where every one of them joined Resolved (`inResolved`), Resolved unfolds to show
- *  them (panel/threads-controller.js, `settle`). The panel's host provides it beside the
+ *  them (panel/threads.js, `settle`). The panel's host provides it beside the
  *  view's other services (panel/panel.js). */
 export class SettleThreads extends Command.Service<SettleThreads>()(
   "FloatingPanel.settleThreads",

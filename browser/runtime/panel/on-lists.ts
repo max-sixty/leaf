@@ -1,7 +1,6 @@
-/* The On lists' controller for the floating panel (`panel.js`), On Me and
-   On <agent>: owns the active list tab, On Me card seating and carried records, agent
-   layout choice, plan/summary/item prop builders for `on-list-view.ts`, `m`-walk
-   stand-in tracking, card open/fold height fitting, and emitted On-list events. */
+/* The floating panel's On lists (`panel.js`), On Me and On <agent>: which cards On Me
+   seats while it stands open, the plan, summary and items `on-list-view.ts` draws, the fit
+   of a card that opens or folds, and the acts of both lists. */
 import { layoutPx } from "../lib/keeps.js";
 import type { PlanStep } from "./on-list-view.js";
 import type { Panel } from "./panel-nav.js";

@@ -175,7 +175,7 @@
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `on-list-controller.ts` stamps `[data-lf-proxied]` so the card
+     obscures the stop, `on-lists.ts` stamps `[data-lf-proxied]` so the card
      carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
@@ -272,7 +272,7 @@
     rotate: 18deg;
     scale: 0.92;
   }
-  /* An error waiting unseen in the Leaf menu (panel/field-controller.ts, `errorsWaiting`):
+  /* An error waiting unseen in the Leaf menu (panel/field.ts, `errorsWaiting`):
      one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
      the dotted Leaf icon opens to is the one it marks. */
   .lf-fp-error-dot {
@@ -699,7 +699,7 @@
      the word and key that enter the field after them keep their quiet face and stand
      still. Whose reading the words are is the
      editor's own `data-lf-says`, written in the paint that writes the words
-     (panel/field-controller.ts, `saying`), so no face stands over another reading's words
+     (panel/field.ts, `saying`), so no face stands over another reading's words
      for a frame, as the notice's weight would over the status, carrying it sideways.
 
      Once the caret is in, the field's word stands dim with the key that sends them and
@@ -785,7 +785,7 @@
     .lf-compose-placeholder-words {
     color: var(--lf-fp-asks);
   }
-  /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
+  /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
      own choices ask nothing of them. Under the working sheen it takes the status's face,
      since the sheen's mask would dim the quiet ink a second time. */
@@ -1306,7 +1306,7 @@
   /* What Threads holds while the user reads it stands on a line over its rows,
      starting where their marks do, as a list's heading does (controls.css,
      `.lf-rows-head`) and a view's title does. The line grows the box upward from the
-     row it stands on, so no row moves (panel/threads-controller.ts, `threadsListing`). */
+     row it stands on, so no row moves (panel/threads.ts, `threadsListing`). */
   .lf-fp-head:has(> .lf-fp-joined) {
     min-height: 32px;
     padding: 6px var(--lf-thread-pad) 0 var(--lf-fp-text-edge);

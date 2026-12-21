@@ -1,8 +1,5 @@
-/* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* Shared route types, opening-record state, view constants, and thread lookup helpers
-   for the floating panel and its controllers (`panel.ts`,
-   `box-motion.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
-   `panel-keyboard-controller.ts`). */
+/* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* The floating panel's routes, the record of the view it has open, and thread lookup,
+   which its state and every part of it share (`panel.ts`). */
 
 import { inlineText } from "../lib/inline.js";
 import { onList } from "../state/on-lists.js";

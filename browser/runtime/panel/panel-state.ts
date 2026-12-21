@@ -1,6 +1,5 @@
-/* Pure UI state machine and document-scoped Effect Atom store for the floating panel
-   (`panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
-   `menu-controller.ts`, `panel-keyboard-controller.ts`).
+/* Pure UI state machine and document-scoped Effect Atom store for the floating panel, and
+   the readings every part of the panel takes of it (`createPanelState`).
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
@@ -8,7 +7,7 @@
    counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
    advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
-   whether the clipboard refused a copy (`menu-controller.ts`).
+   whether the clipboard refused a copy (`menu.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me

@@ -155,7 +155,7 @@ export function threadWalkLeads(get: AtomRead): boolean {
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
-// from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
+// from the readings a row of Threads draws (threads.ts, `rowOf`): a
 // comment's draft, else whether the thread is settled, waits on the user, or is open
 // with the move the agent's or no one's, as a thread's margin marker is
 // (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether

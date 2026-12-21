@@ -133,7 +133,7 @@ const pressCommand = (id: string, binding: string | null = null) => {
 };
 
 // Shows `comment.create`'s `c` where `c` runs, and `comment.page`'s own `g C` where only
-// that does, as while a mode locks the field (menu-controller.ts, `menuControlRow`).
+// that does, as while a mode locks the field (menu.ts, `menuControlRow`).
 registerPageControl({
   key: "command:comment.page",
   rank: PAGE_CONTROL_RANK.comment,

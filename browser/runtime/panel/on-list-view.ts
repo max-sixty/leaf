@@ -5,8 +5,8 @@
 
    A stateless Effect UI view (`onListView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `on-list-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
-   ticks stay subscribed and folded groups skip row derivation). A question an agent's
+   in `on-lists.ts` (relative ages computed there, so clock ticks stay subscribed and
+   folded groups skip row derivation). A question an agent's
    message asks draws as that message (`askedMessage`), a part of its thread
    (records/thread/message-part.js, `MessagePart`), whose news the list measures once
    for each thread across every part it draws (`MeasureParts`), the first part of a

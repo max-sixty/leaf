@@ -444,7 +444,7 @@ export function standBox(
   // the view hold its height in their own commands, and what they open goes on inside
   // the view, brought into sight as they take the user there: the held news's notice to
   // the first message it showed, and Resolve and Reopen to where the thread goes on
-  // (panel-thread-controller.js, `showNews`, `resolving`). Next unread reaches a reply
+  // (thread.js, `showNews`, `resolving`). Next unread reaches a reply
   // only out of sight in a view at its cap, as a fold the view showed whole would have
   // read it, so what it opens grows the view no taller. The presses beside them stay
   // under the pointer. A press that leaves the thread, as Back does, takes the view it

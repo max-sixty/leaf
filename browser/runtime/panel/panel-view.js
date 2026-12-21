@@ -1540,7 +1540,7 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 
 /** Settles Threads' list at a press of its notice: the rows it holds come into the list,
  *  and where every one of them joined Resolved (`inResolved`), Resolved unfolds to show
- *  them (panel/threads-controller.js, `settle`). The panel's host provides it beside the
+ *  them (panel/threads.js, `settle`). The panel's host provides it beside the
  *  view's other services (panel/panel.js). */
 export class SettleThreads extends Command.Service               ()(
   "FloatingPanel.settleThreads",

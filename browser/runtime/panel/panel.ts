@@ -160,7 +160,7 @@
  * controls, each one line, with its key where it has one, and a chevron on a row that
  * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
  * list opens over the menu, its way back returning there. While the menu stands, the
- * field is its search (`menuProps`, menu-controller.js), narrowing the rows to the words typed, with the
+ * field is its search (`menuProps`, menu.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
  * own over the Leaf icon, which reaches neither On Me nor Threads and, with
@@ -222,7 +222,7 @@
  * a draw for another reason waits on the mount of what the draw puts up: a view's
  * arrival (`arrival`), and a landing the user's request for a thread asks
  * (`focusThread`) after it, on the view's (`Opening.shown`); Resume writing's arrival
- * on the page's box (field-controller.js, `mountPageBox`). What needs no draw waits on
+ * on the page's box (field.js, `mountPageBox`). What needs no draw waits on
  * none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in

@@ -211,7 +211,7 @@ def test_back_to_a_thread_shows_what_its_view_held(browser, serve):
     once Back reopens the thread there after a link in it took the user away: the view
     opening the thread shows what it holds, though Back returns the user to the link
     with no arrival of their own (records/thread/held-news.ts;
-    panel/panel-thread-controller.ts, `showOpened`)."""
+    panel/thread.ts, `showOpened`)."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Where does this end?", author="agent")
     append_agent_reply(serve.page_dir, root, "See [the last paragraph](#p59).")

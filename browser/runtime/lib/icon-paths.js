@@ -260,7 +260,7 @@ const ACTIONS                                                 = {
   // A find bar's steps run up and down its matches, as a browser's do.
   "next-match": { name: "Next match", icon: "down" },
   // The presses the floating panel's field offers at its end, a notice's, a walk's, or
-  // the page's own (panel/field-controller.ts, `pressReading`), in the title case the
+  // the page's own (panel/field.ts, `pressReading`), in the title case the
   // user asked for.
   "next-change": { name: "Next change", icon: "next" },
   "next-on-me": { name: "Next On Me", icon: "inbox" },

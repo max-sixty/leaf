@@ -126,12 +126,15 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
             page.keyboard.press("Enter")
 
     launched(PROMPT)
+    page.get_by_role("searchbox", name="Filter pages").fill("no such page")
     launched("Reword the docs")
-    # Each request is a row of its own, newest first, with nothing to open yet.
+    # Each request is a row of its own, newest first, with nothing to open yet, and a
+    # filter that would hide the new one is cleared.
     expect(page.locator(".lf-fleet-row")).to_have_text(
         [re.compile("^Reword the docs.*Requested"), re.compile(f"^{PROMPT}.*Requested")]
     )
-    expect(row.get_by_role("button")).to_have_count(0)
+    asked = page.get_by_role("button", name=re.compile(PROMPT))
+    expect(asked).to_have_count(0)
 
     # Undo takes a request back, and its row with it.
     with sending(page, "the undo"):
@@ -170,9 +173,9 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
     expect(attention.locator(".lf-fleet-row")).to_have_text(
         re.compile(f"^{PROMPT}.*{re.escape(line)}")
     )
-    row.click()
-    panel = page.locator(f'[data-lf-thread="{thread}"]').filter(visible=True)
-    expect(panel.first).to_contain_text("Is ~/work trusted?")
+    asked.click()
+    question = page.get_by_text("Is ~/work trusted?").filter(visible=True)
+    expect(question.first).to_be_visible()
 
     # Resolving the answer puts the request away.
     with sending(page, "the resolve"):

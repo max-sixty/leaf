@@ -3951,12 +3951,11 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
     }
 
 
-def serve_fleet_listing(page: Page, pages: list[dict], *, requests: int = 0) -> None:
-    """Reloads Fleet reading `pages` as the machine's other live pages, beside the
-    `requests` its log already holds: the fixture answers each news stream that asks for
-    the list with that list alone, as one `pages` event (`serving/news.py`). The stream
-    ends there, and the page asks again a tick later and hears the same list, which
-    changes nothing (host/live-pages.js)."""
+def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
+    """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
+    answers each news stream that asks for the list with that list alone, as one
+    `pages` event (`serving/news.py`). The stream ends there, and the page asks again
+    a tick later and hears the same list, which changes nothing (host/live-pages.js)."""
     listing = json.dumps({"reading": "fixture", "pages": pages})
 
     def news(route):
@@ -3975,7 +3974,8 @@ def serve_fleet_listing(page: Page, pages: list[dict], *, requests: int = 0) -> 
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    expect(page.locator(".lf-fleet-row")).to_have_count(len(pages) + requests)
+    rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)")
+    expect(rows).to_have_count(len(pages))
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -4057,11 +4057,8 @@ def fleet_requests(page: Page) -> None:
     value = json.dumps({"answers": answers})
     as_agent("data", "set", "fleet-answers", "--text", value)
     origin = page.evaluate("location.origin")
-    serve_fleet_listing(
-        page,
-        [fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1)],
-        requests=4,
-    )
+    importer = fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1)
+    serve_fleet_listing(page, [importer])
 
 
 def fleet_row_popover(page: Page) -> None:

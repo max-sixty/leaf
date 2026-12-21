@@ -44,7 +44,9 @@
  * (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a notice, which is gone
  * before an answer that takes the agent a minute). Requests lead the rail in a band of
  * their own, and one that failed or waits on the user leads Needs attention instead
- * (`withRequests`), moving by the same rule as a page's row. */
+ * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
+ * the sidebar, those in Needs attention are the ones that stood there as they entered,
+ * so a request they make then stays where it was drawn. */
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -119,6 +121,7 @@ export type CollapsibleBand = "quiet" | "stranded" | "parked";
 export type RailSection = Readonly<{
   id: string;
   label: string;
+  requests: readonly FleetRequest[];
   pages: readonly FleetPage[];
   count: number;
   toggleId: CollapsibleBand | null;
@@ -143,10 +146,6 @@ export type FleetRequest = Readonly<{
 export type ThreadStandings = Readonly<
   Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
 >;
-
-/** A section of the rail with the requests that lead it. */
-export type RequestSection = RailSection &
-  Readonly<{ requests: readonly FleetRequest[] }>;
 
 export type PriorityCounter = Readonly<{
   kind: "terminal" | "onme" | "stranded";
@@ -470,6 +469,18 @@ function filterPages(pages: readonly FleetPage[], query: string): readonly Fleet
   );
 }
 
+function filterRequests(
+  requests: readonly FleetRequest[],
+  query: string,
+): readonly FleetRequest[] {
+  const needle = query.trim().toLowerCase();
+  return requests.filter(
+    ({ title, line }) =>
+      title.toLowerCase().includes(needle) ||
+      (line ?? "").toLowerCase().includes(needle),
+  );
+}
+
 /** Each unparked row's slot: a new row joins the end of its group, and an existing row
  *  whose band or `idle` changed moves to the end of its new group unless `held`, when it
  *  keeps its slot until a later sync. */
@@ -504,19 +515,46 @@ export function buildRailSections(
     readonly parked: ParkedMap;
     readonly railOrder: RailOrder;
     readonly agentOrder: AgentOrder;
+    readonly requests: readonly FleetRequest[];
+    // The requests in Needs attention as the reader entered the sidebar, while they are
+    // in it.
+    readonly heldRequests: readonly string[] | null;
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
   },
 ): readonly RailSection[] {
+  const { heldRequests } = options;
   const filtered = filterPages(pages, options.search);
-  if (filtered.length === 0) return [];
-
+  const requests = filterRequests(options.requests, options.search);
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((page) => isParked(page, options.parked));
   const unparked = filtered.filter((page) => !isParked(page, options.parked));
+  const inAttention = (request: FleetRequest) =>
+    options.group === "attention" &&
+    (heldRequests ? heldRequests.includes(request.id) : requestNeedsUser(request));
+  const urgent = requests.filter(inAttention);
+  const asked = requests.filter((request) => !inAttention(request));
   const sections: RailSection[] = [];
+  const add = (
+    id: string,
+    label: string,
+    holds: Partial<RailSection> & Pick<RailSection, "count">,
+  ) => {
+    if (!holds.requests?.length && !holds.pages?.length) return;
+    sections.push({
+      id,
+      label,
+      requests: [],
+      pages: [],
+      toggleId: null,
+      open: true,
+      showInlineUnpark: false,
+      ...holds,
+    });
+  };
 
+  add("requests", "Requests", { requests: asked, count: asked.length });
   if (options.group === "repo") {
     const byRepo = new Map<string, FleetPage[]>();
     for (const page of unparked) {
@@ -532,15 +570,7 @@ export function buildRailSections(
     });
     for (const repo of repoNames) {
       const list = (byRepo.get(repo) ?? []).sort(compareTitleThenKey);
-      sections.push({
-        id: `repo:${repo}`,
-        label: repo,
-        pages: list,
-        count: list.length,
-        toggleId: null,
-        open: true,
-        showInlineUnpark: false,
-      });
+      add(`repo:${repo}`, repo, { pages: list, count: list.length });
     }
   } else {
     const buckets: Record<RailBand, FleetPage[]> = {
@@ -560,74 +590,52 @@ export function buildRailSections(
       slot(a).seq - slot(b).seq ||
       compareTitleThenKey(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const trueCount = (list: readonly FleetPage[], band: RailBand) =>
-      list.filter((page) => page.band === band).length;
+    const banded = (band: RailBand) => ({
+      pages: buckets[band],
+      count: buckets[band].filter((page) => page.band === band).length,
+    });
 
-    if (buckets.needs_attention.length > 0) {
-      sections.push({
-        id: "needs_attention",
-        label: "Needs attention",
-        pages: buckets.needs_attention,
-        count: trueCount(buckets.needs_attention, "needs_attention"),
-        toggleId: null,
-        open: true,
-        showInlineUnpark: false,
-      });
-    }
-    if (buckets.working.length > 0) {
-      sections.push({
-        id: "working",
-        label: "Running",
-        pages: buckets.working,
-        count: trueCount(buckets.working, "working"),
-        toggleId: null,
-        open: true,
-        showInlineUnpark: false,
-      });
-    }
-    if (buckets.stranded.length > 0) {
-      sections.push({
-        id: "stranded",
-        label: "Open · not on this page",
-        pages: buckets.stranded,
-        count: trueCount(buckets.stranded, "stranded"),
-        toggleId: "stranded",
-        open: searching || options.strandedOpen,
-        showInlineUnpark: false,
-      });
-    }
-    if (buckets.quiet.length > 0) {
-      sections.push({
-        id: "quiet",
-        label: "Quiet",
-        pages: buckets.quiet,
-        count: trueCount(buckets.quiet, "quiet"),
-        toggleId: "quiet",
-        open:
-          searching ||
-          options.quietOpen ||
-          (buckets.needs_attention.length === 0 &&
-            buckets.working.length === 0 &&
-            buckets.stranded.length === 0),
-        showInlineUnpark: false,
-      });
-    }
-  }
-
-  if (parkedList.length > 0) {
-    sections.push({
-      id: "parked",
-      label: "Parked",
-      pages: parkedList.sort(compareTitleThenKey),
-      count: parkedList.length,
-      toggleId: "parked",
-      open: searching || options.parkedOpen,
-      showInlineUnpark: true,
+    const attention = banded("needs_attention");
+    add("needs_attention", "Needs attention", {
+      ...attention,
+      requests: urgent,
+      count: attention.count + urgent.length,
+    });
+    add("working", "Running", banded("working"));
+    add("stranded", "Open · not on this page", {
+      ...banded("stranded"),
+      toggleId: "stranded",
+      open: searching || options.strandedOpen,
+    });
+    add("quiet", "Quiet", {
+      ...banded("quiet"),
+      toggleId: "quiet",
+      open:
+        searching ||
+        options.quietOpen ||
+        (buckets.needs_attention.length === 0 &&
+          buckets.working.length === 0 &&
+          buckets.stranded.length === 0),
     });
   }
 
+  add("parked", "Parked", {
+    pages: parkedList.sort(compareTitleThenKey),
+    count: parkedList.length,
+    toggleId: "parked",
+    open: searching || options.parkedOpen,
+    showInlineUnpark: true,
+  });
   return sections;
 }
+
+/** The rows a reader can act on, in the rail's order: each request that opens a thread
+ *  by its id, and each page by its key. */
+export const railRows = (sections: readonly RailSection[]): readonly string[] =>
+  sections.flatMap(({ requests, pages, open }) => [
+    ...requests.filter(({ thread }) => thread !== null).map(({ id }) => id),
+    ...(open ? pages.map((page) => page.page_key) : []),
+  ]);
 
 export function visiblePagesInSections(
   sections: readonly RailSection[],
@@ -695,57 +703,6 @@ export function fleetRequests(
 
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
-
-/** The rail's sections with the user's requests at their head: those that need the user
- *  in Needs attention, and the rest in a band of their own, which holds them all where
- *  the rail groups by repository. `held` says which side a request stood on as the
- *  reader entered the sidebar, where it stays until they leave. */
-export function withRequests(
-  sections: readonly RailSection[],
-  requests: readonly FleetRequest[],
-  options: {
-    readonly group: RailGroup;
-    readonly search: string;
-    readonly held: Readonly<Record<string, boolean>>;
-  },
-): readonly RequestSection[] {
-  const needle = options.search.trim().toLowerCase();
-  const shown = requests.filter(
-    ({ title, line }) =>
-      title.toLowerCase().includes(needle) ||
-      (line ?? "").toLowerCase().includes(needle),
-  );
-  const inAttention = (request: FleetRequest) =>
-    options.group === "attention" &&
-    (options.held[request.id] ?? requestNeedsUser(request));
-  const attention = shown.filter(inAttention);
-  const asked = shown.filter((request) => !inAttention(request));
-  const led = (id: string, label: string, list: readonly FleetRequest[]) => ({
-    id,
-    label,
-    pages: [],
-    requests: list,
-    count: list.length,
-    toggleId: null,
-    open: true,
-    showInlineUnpark: false,
-  });
-  return [
-    ...(asked.length > 0 ? [led("requests", "Requests", asked)] : []),
-    ...(attention.length > 0 && !sections.some(({ id }) => id === "needs_attention")
-      ? [led("needs_attention", "Needs attention", attention)]
-      : []),
-    ...sections.map((section) =>
-      section.id === "needs_attention"
-        ? {
-            ...section,
-            requests: attention,
-            count: section.count + attention.length,
-          }
-        : { ...section, requests: [] },
-    ),
-  ];
-}
 
 /** What waits on the user from a row: `>_` for a question in the agent's terminal, else
  *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */

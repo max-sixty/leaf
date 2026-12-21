@@ -1,5 +1,5 @@
-"""`packages/fleet/scripts/answer.py`: the agent holding Fleet records which thread
-answers a launch or End session request and how the request stands, as the page's
+"""`packages/fleet/scripts/answer.py`: the agent holding Fleet answers a launch or End
+session request in a thread it opens, and says how the request stands, as the page's
 `fleet-answers` data."""
 
 from __future__ import annotations
@@ -16,24 +16,27 @@ SCRIPTS = PLUGIN_ROOT / "packages" / "fleet" / "scripts"
 LOG = [
     {"id": "a1", "kind": "action", "verb": "launch", "detail": {"request": "r1"}},
     {"id": "a2", "kind": "action", "verb": "end", "detail": {"request": "r2"}},
-    {"id": "t1", "kind": "comment"},
-    {"id": "t2", "kind": "comment"},
 ]
 
 
 @pytest.fixture
 def answer(monkeypatch, tmp_path):
-    """Runs the script over a page holding `LOG`, and gives the data it left."""
+    """Runs the script over a page holding `LOG`, and gives the data it left and the
+    threads it opened."""
     monkeypatch.syspath_prepend(str(SCRIPTS))
     spec = importlib.util.spec_from_file_location("fleet_answer", SCRIPTS / "answer.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     sources: dict = {}
+    opened: list = []
 
     def leaf(*arguments, stdin=""):
         if arguments[:2] == ("page", "events"):
             return "".join(json.dumps(event) + "\n" for event in LOG)
+        if arguments[:3] == ("thread", "create", str(tmp_path)):
+            opened.append(arguments[3:])
+            return json.dumps({"id": f"t{len(opened)}"})
         assert arguments == ("data", "set", str(tmp_path), "fleet-answers")
         sources["fleet-answers"] = {"value": json.loads(stdin)}
         return ""
@@ -45,31 +48,41 @@ def answer(monkeypatch, tmp_path):
     def run(*arguments):
         monkeypatch.setattr(sys, "argv", ["answer.py", str(tmp_path), *arguments])
         module.main()
-        return sources["fleet-answers"]["value"]["answers"]
+        return sources["fleet-answers"]["value"]["answers"], opened
 
     return run
 
 
-def test_a_later_answer_replaces_its_request_s_and_keeps_the_others(answer):
-    answer("a1", "t1", "Couldn't start: folder untrusted", "--failed")
+def test_the_first_answer_opens_a_thread_and_later_ones_change_the_words(answer):
+    asks = ("--title", "Bench flake", "--text", "Trust ~/work?", "--question")
+    answer("a1", "Couldn't start: folder untrusted", "--failed", *asks)
+    answers, opened = answer("a2", "Ended", "--title", "Survey", "--text", "Ended it.")
+    assert opened == [asks, ("--title", "Survey", "--text", "Ended it.")]
     ended = {"thread": "t2", "line": "Ended", "failed": False}
-    assert answer("a2", "t2", "Ended") == {
-        "r1": {
-            "thread": "t1",
-            "line": "Couldn't start: folder untrusted",
-            "failed": True,
-        },
+    untrusted = "Couldn't start: folder untrusted"
+    assert answers == {
+        "r1": {"thread": "t1", "line": untrusted, "failed": True},
         "r2": ended,
     }
+
     started = "Started · Claude Code in leaf"
-    assert answer("a1", "t1", started) == {
+    answers, opened = answer("a1", started)
+    assert len(opened) == 2
+    assert answers == {
         "r1": {"thread": "t1", "line": started, "failed": False},
         "r2": ended,
     }
 
 
-def test_an_id_the_page_lacks_is_refused(answer):
-    with pytest.raises(SystemExit, match="no launch or end action t1"):
-        answer("t1", "t1", "Ended")
-    with pytest.raises(SystemExit, match="no thread a1"):
-        answer("a1", "a1", "Ended")
+def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
+    message = ("--title", "Bench flake", "--text", "Started it.")
+
+    def refused(*arguments):
+        with pytest.raises(SystemExit):
+            answer(*arguments)
+        return capsys.readouterr().err
+
+    assert "no launch or end action a3" in refused("a3", "Started", *message)
+    assert "needs --title and --text" in refused("a1", "Started")
+    answer("a1", "Started", *message)
+    assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)

@@ -35,7 +35,7 @@ import {
   syncRailOrder,
   toggleParked,
   waitingChanged,
-  withRequests,
+  railRows,
 } from "../../packages/fleet/widgets/model.js";
 
 const WAITING_CASES = JSON.parse(
@@ -156,6 +156,8 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     group: "attention",
     search: "",
     parked: {},
+    requests: [],
+    heldRequests: null,
     railOrder: {},
     agentOrder: {},
     quietOpen: false,
@@ -183,6 +185,8 @@ function sections(pages, railOrder, order = {}, search = "") {
     group: "attention",
     search,
     parked: {},
+    requests: [],
+    heldRequests: null,
     railOrder,
     agentOrder: order,
     quietOpen: false,
@@ -737,32 +741,60 @@ test("a request stands from its press until the thread answering it is resolved"
     ],
   );
 
-  const sections = (options) =>
-    withRequests([], requests, {
+  const pages = normalizePages(
+    [
+      livePage({ page_key: "p", title: "Importer", threads: { open: 1, unread: 1 } }),
+      livePage({ page_key: "q", title: "Codex port" }),
+    ],
+    BASE,
+  );
+  const drawn = (options) =>
+    buildRailSections(pages, {
       group: "attention",
       search: "",
-      held: {},
+      parked: {},
+      railOrder: {},
+      agentOrder: {},
+      requests,
+      heldRequests: null,
+      quietOpen: false,
+      strandedOpen: false,
+      parkedOpen: false,
       ...options,
-    }).map(({ label, count, requests: rows }) => [
-      label,
-      count,
-      rows.map(({ title }) => title),
+    });
+  const sections = (options) =>
+    drawn(options).map((section) => [
+      section.label,
+      section.count,
+      [...section.requests, ...section.pages].map(({ title }) => title),
     ]);
   const asked = ["New session", "End Old survey", "Reword the docs"];
+  const quiet = ["Quiet", 1, ["Codex port"]];
   assert.deepEqual(sections(), [
     ["Requests", 3, asked],
-    ["Needs attention", 1, ["Fix the flake"]],
+    ["Needs attention", 2, ["Fix the flake", "Importer"]],
+    quiet,
   ]);
-  // Held where the reader, still in the sidebar, last saw it.
-  assert.deepEqual(sections({ held: { r1: false } }), [
+  // While the reader is in the sidebar, a request stays where they last saw it, and one
+  // they make then stays where it was drawn.
+  assert.deepEqual(sections({ heldRequests: [] }), [
     ["Requests", 4, [...asked, "Fix the flake"]],
+    ["Needs attention", 1, ["Importer"]],
+    quiet,
   ]);
-  assert.deepEqual(sections({ group: "repo" }), [
-    ["Requests", 4, [...asked, "Fix the flake"]],
+  assert.deepEqual(sections({ group: "repo" })[0], [
+    "Requests",
+    4,
+    [...asked, "Fix the flake"],
   ]);
+  // The filter reads a request's words, and what opens from the rows is what stands in
+  // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
     ["Requests", 1, ["Reword the docs"]],
+    quiet,
   ]);
+  assert.deepEqual(railRows(drawn({ search: "codex" })), ["r2", "q"]);
+  assert.deepEqual(railRows(drawn()), ["r2", "r1", "p"]);
 });
 
 test("the address names the shown page by its key's start", () => {

@@ -17,13 +17,13 @@ Look at a visible change on a desktop viewport and on a phone-sized touch viewpo
 before you hand it over (`/developing-leaf`, "Review a UI change"). Desktop comes first,
 and a phone should still look good. Check the phone even for a style with no media
 query, since narrow width, missing hover and the larger `--lf-aim-floor` can wrap, clip
-or overlap there alone. A UI choice you leave to the maintainer, in a pull request's
-description too, carries a picture of each result.
+or overlap there alone. Where you leave a UI choice to the maintainer, including in a
+pull request's description, show a picture of each result.
 
 Work that runs before the page first shows is worth its bytes where it makes the page
-look better or answer sooner, or where it completes a step of the move to Effect. Do
-that work and report its bytes, base beside head (`/developing-leaf`, "Compare checkout
-versions"), without asking the maintainer or building something to save them.
+look better or answer sooner, or where it completes a step of the move to Effect. Land
+it without first asking the maintainer or building something to save bytes, and report
+the bytes, base beside head (`/developing-leaf`, "Compare checkout versions").
 
 ### The page holds still under the user's aim
 
@@ -44,15 +44,15 @@ below.
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
-  There a message draws at once, and the thread scrolls up by the message's height, so
-  the reply box stays where it was. Any other thread on screen keeps what it shows,
-  behind a notice of fixed size, until the user goes to it. Growth may carry secondary
-  controls such as Resolve from under a resting pointer, but never the words being
-  written or their Send (`runtime/records/thread/held-news.js`).
+  There a message draws at once, and the earlier messages move up by its height, so the
+  reply box stays where it was. Any other thread on screen keeps what it shows, with a
+  notice of fixed size that news waits, until the user goes to it. Growth may carry
+  secondary controls such as Resolve from under a resting pointer, but never the words
+  being written or their Send (`runtime/records/thread/held-news.js`).
 - **What the reader reads stays put through re-renders and revisions.** The browser's
-  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change, and no surface
-  turns anchoring off or corrects a scroll itself. `runtime/readings/user-place.js` has
-  the one hold for what anchoring can't keep.
+  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
+  anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
+  code scrolls to put the reader back.
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window, and the
   user folds the floating panel where it covers what they read.
@@ -91,10 +91,10 @@ say what they allow.
 
 ### Controls are few and quiet
 
-- **A control takes only its own room.** It joins a line already there or a corner its
-  content leaves free, and never gets a strip, a row or padding of its own. What a
-  surface doesn't need at rest goes in the Leaf menu, whose rows name each action in
-  words.
+- **A control takes only its own room.** It joins a line already there or a corner the
+  surface's content leaves free, and never gets a strip, a row or padding of its own.
+  What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
+  in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
@@ -107,8 +107,9 @@ say what they allow.
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
 `runtime/lib/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where a command moved focus to the control. Touch has no hover, so what a task
-needs is on the page and never in a tooltip alone.
+opens where a walk, an arrow key or a closing dialog moved focus to the control, since
+that is where the user asked to be. Touch has no hover, so what a task needs is on the
+page and never in a tooltip alone.
 
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
@@ -135,8 +136,8 @@ needs is on the page and never in a tooltip alone.
   within one view, such as through a timeline or a card's threads, each step lands at
   once. A walk to another place on the page scrolls smoothly, so the reader sees which
   way they went.
-- Motion the user waits on stays under 300 ms, and nothing they wait for is held back by
-  a clock: a waiting state may be slow to appear, but has no minimum time. Typing never
+- Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
+  waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
@@ -147,9 +148,9 @@ needs is on the page and never in a tooltip alone.
 ### A region that must scroll behaves like the document
 
 A region with a scroll of its own shows its bounds and its focus. At its ends it passes
-the wheel and touch on to the page, except in a modal or a task the user has to finish
-there. Zoom and pan take a deliberate control, so the wheel over a drawing goes on
-scrolling the page.
+the wheel and touch on to the page, except in a modal or a region that is a task of its
+own, such as a workspace's pane. Zoom and pan take a deliberate control, so the wheel
+over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 
@@ -169,9 +170,9 @@ rest is yours to weigh:
   so a page's CSS for its own names never reaches them. The kernel styles no class a
   page coins.
 - **A Layout, a style and a widget never read one another.** Where one must react to
-  another, the owner sets a token that describes the box, and the reader matches it with
-  a style query. A widget reads only its own box and the theme's tokens, so it behaves
-  the same on a page with no Layout.
+  another, the one it reacts to sets a token that describes the box, and the other
+  matches the token with a style query. A widget reads only its own box and the theme's
+  tokens, so it behaves the same on a page with no Layout.
 - **Words share a baseline by layout alone.** Two font sizes centred on one line leave
   their baselines slightly apart, and the maintainer chose to accept that. Add no strut,
   offset or change to the row to close the gap.
@@ -183,15 +184,15 @@ rest is yours to weigh:
 
 ## The browser answers first
 
-A script that works out what the browser's layout, cascade or focus already decides
-disagrees with it under zoom, a transform or the page's own CSS. Before a module
-measures, positions, stacks or tracks something, find the browser feature that decides
-it: grid and `min-content` for the widest of several labels, sticky and anchor
-positioning for a place beside another box, the top layer and the `--lf-z-*` ladder for
-what paints over what, `checkVisibility` for whether a box is drawn, scroll anchoring
-for the reader's place, a container query for a widget's own arrangement. Where a
-feature nearly fits, change what the runtime asks of it, such as where a box stands in
-the DOM.
+The browser's layout, cascade and focus already decide a great deal, and a script that
+works it out again gets a different answer under zoom, a transform or the page's own
+CSS. Before a module measures, positions, stacks or tracks something, find the browser
+feature that decides it: grid and `min-content` for the widest of several labels, sticky
+and anchor positioning for a place beside another box, the top layer and the `--lf-z-*`
+ladder for what paints over what, `checkVisibility` for whether a box is drawn, scroll
+anchoring for the reader's place, a container query for a widget's own arrangement.
+Where a feature nearly fits, change what the runtime asks of it, such as where a box
+stands in the DOM.
 
 A module that still answers such a question in script, or patches a built-in prototype
 or a dependency's internals, names in its header the requirement the browser's own
@@ -246,34 +247,37 @@ code. Where one of Leaf's lints refuses a form a guide uses, change the lint.
 - Code that draws HTML is a view, an `Html.component`.
 - Code is a host service if it drives a browser feature (`CSS.highlights`, ranges,
   selection, scroll, focus, storage, history), measures nodes another renderer owns, or
-  lives as long as the document. Write it as a `Layer.effect` that keeps its state in
-  its own scope, with `FiberMap` or `RcMap` for lifetimes by key.
+  lives as long as the document or an atom. Write it as a `Layer.effect` that keeps its
+  state in its own scope, with `FiberMap` or `RcMap` for lifetimes by key.
 - A third-party DOM engine is one `Mount` on the widget's box.
 - An empty view (`contents(h, [])`), live nodes in a Model or props, and a `Mount` that
   ignores its element are signs of a host service written as a component.
 
 **State.** Every fact lives in a view's Model, a provider (`Component.provide`), an Atom
-or a host service's scope. A module-level variable, counter or Map, a function handed to
-another module to save and restore state, and a DOM attribute another module reads are
-state that no Effect primitive tracks. Geometry, focus, caret and scroll are read where
-they are needed, inside the `Mount` or host service that needs them.
+or a host service's scope. Keep none where no Effect primitive tracks it: in a
+module-level variable, counter or Map, in a function handed to another module to save
+and restore state, or in a DOM attribute another module reads. Geometry, focus, caret
+and scroll are read where they are needed, inside the `Mount` or host service that needs
+them.
 
 **Effects.** `init`, `update` and `view` read no DOM, renderer or cache, and return each
 effect as a value, so a Story or Scene sees it.
 
-- An act done once is a Command that calls Leaf's function for it, such as `holdPlace`,
-  directly. A service that wraps such a function is a second name for it.
-- What a drawn node needs measured, registered or held is done by a `Mount` on that
-  node. No module outside the view finds the view's nodes or writes to them.
+- An act that runs and finishes is a Command: one of Leaf's services (`LeafServices`,
+  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or a
+  `Command.make` that calls Leaf's function for the act, such as `holdPlace`, directly.
+  A service that wraps such a function is a second name for it.
+- Where a drawn node must be measured, registered or held, a `Mount` on that node does
+  it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and
   writes nothing the view could draw, such as a label's "5m ago". To ask one for
   something only it knows, such as where a library drew a point, keep the target in the
   Model and pass it in the `Mount`'s args, and have the `Mount` answer with a message.
-  The component's header says how the `Mount` handles a repeated target, or a newer one
-  that arrives before it has answered the last. A Command never reads the answer from
-  the `Mount` through an event, a ref or a table.
-- A view's handler or a reported key row only sends a message, and `update` decides the
-  rest.
+  State in the component's header how the `Mount` handles a repeated target, and a newer
+  one that arrives before it has answered. A Command never reads the answer from the
+  `Mount` through an event, a ref or a table.
+- A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
+  sends a message, and `update` decides the rest.
 
 `extending-leaf.md` says how a widget draws its own tag (`drawRoot`), keeps folds for
 the tab, publishes a value to other widgets and reports its keys.
@@ -289,11 +293,11 @@ the imperative forms it counts.
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the
 behavior. Patch Effect (`build/vendor.mjs`) only when users need the result and no
-simpler design gives it. A workaround that stays opens its comment with `Works around
-Effect:` and a one-line title, then says what Leaf needs, what Effect does instead and
-what would remove it. `git grep 'Works around Effect:'` lists them. Code that keeps one
-of Leaf's guarantees, and would be written the same way in any framework, is no
-workaround.
+simpler design gives it. Where a workaround has to stay, open its comment with `Works
+around Effect:` and a one-line title, then say what Leaf needs, what Effect does instead
+and what would remove the workaround. `git grep 'Works around Effect:'` lists them. Code
+that keeps one of Leaf's guarantees, and would be written the same way in any framework,
+is no workaround.
 
 What removes a workaround is a change to Leaf unless the fault is Effect's own. Only a
 fault that reproduces with no Leaf code, in an app written as Effect's guides say, on

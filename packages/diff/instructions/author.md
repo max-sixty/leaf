@@ -18,15 +18,15 @@ git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data s
 <lf-diff id="review-patch" source="review-patch"></lf-diff>
 ```
 
-The script splits the patch by file, so `lf-diff` refuses only a file it cannot draw, and
-includes each modified file's earlier text, so hidden lines expand. Run it again to refresh
-the open page. `references/authoring-evidence.md`, "Source files and media", says when
-evidence follows a source and when it keeps a snapshot.
+The script splits the patch by file, so `lf-diff` refuses only a file it cannot draw,
+and includes each modified file's earlier text, so hidden lines expand. Run it again to
+refresh the open page. `references/authoring-evidence.md`, "Source files and media",
+says when evidence follows a source and when it keeps a snapshot.
 
 ## Deep links
 
 A link to `#<diff-id>:["<path>","file"]` opens that file, and
 `#<diff-id>:["<path>","source","old"|"new",<line>]` goes to that line of the old or new
 side, opening what hides it. Write `href` single-quoted
-(`href='#review-patch:["src/app.py","source","new",42]'`), or with `%22` for each `"`. After
-a rename, `"old"` takes the previous path.
+(`href='#review-patch:["src/app.py","source","new",42]'`), or with `%22` for each `"`.
+After a rename, `"old"` takes the previous path.

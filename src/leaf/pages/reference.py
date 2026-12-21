@@ -25,7 +25,8 @@ from leaf.source.registry.contract import read_registry_declarations
 from leaf.source.registry.storage import require_layer
 from leaf.source.vocabulary import require_candidate
 
-# The declaration keys an entry prints as prose; the rest print as the JSON declared.
+# The declaration keys an entry prints; it names the rest, which `$keys` describes and
+# the package's own `registry.json` holds.
 SPOKEN = ("description", "attributes", "instructions", "example", "owners")
 
 
@@ -77,22 +78,27 @@ def _package(package: dict) -> str:
 def _named(names, registry, record, layer, page_dir) -> list[str]:
     said = []
     for name in dict.fromkeys(names):
-        entries, note, guides = registry, None, layer.instructions
-        if name not in entries and name not in record["packages"]:
+        entries, guides, note = registry, _guides(layer, name), None
+        if name not in entries and not guides:
             package = _holder(name)
             added = {**record, "packages": [*record["packages"], package]}
             wider = selected_vocabulary(added, page_dir)
-            entries, guides = {**registry, **wider.registry}, wider.instructions
+            entries, guides = {**registry, **wider.registry}, _guides(wider, name)
             note = f"From the `{package}` package, which this page doesn't select yet."
         if name in entries:
             said += _whole(name, entries, note)
         else:
-            said += [
-                f"# The `{name}` package",
-                *([note] if note else []),
-                *(guide[name].strip() for guide in guides.values() if name in guide),
-            ]
+            said += [f"# The `{name}` package", *([note] if note else []), *guides]
     return said
+
+
+def _guides(layer: LayerVocabulary, package: str) -> list[str]:
+    """What `package` says to each audience, where the layer selects it."""
+    return [
+        guide[package].strip()
+        for guide in layer.instructions.values()
+        if package in guide
+    ]
 
 
 def _holder(name: str) -> str:
@@ -121,8 +127,8 @@ def _whole(name: str, registry: dict, note: str | None) -> list[str]:
     if instructions := entry.get("instructions"):
         said.append(instructions)
     said += _example(entry)
-    if rest := {key: value for key, value in entry.items() if key not in SPOKEN}:
-        said += ["Declared:", _json(rest)]
+    if facts := [f"`{key}`" for key in entry if key not in SPOKEN]:
+        said.append(f"It declares {', '.join(facts)}.")
     inputs = (entry.get("inputs") or {}).values()
     for contract in dict.fromkeys(bound["contract"] for bound in inputs):
         said += _contract(contract, registry["$data"]["contracts"][contract])

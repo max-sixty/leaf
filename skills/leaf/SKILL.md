@@ -21,11 +21,11 @@ you work. Each valid save shows in their open tab. They comment on any passage a
 the questions the page asks, and both reach you here.
 
 Make the best web page you can for this user. Its design is yours, and follows from what
-they came to see, decide or do. HTML, CSS and JavaScript work as on any page and carry the
-content and its arrangement. Leaf's elements bring what is slow to build well by hand:
-a recorded answer, a chart whose points take comments, a patch, a diagram, a draft the user
-can edit. Look for one before you build a part, and where none fits the design, your own
-HTML is better than an element bent to it.
+they came to see, decide or do. HTML, CSS and JavaScript work as on any page and carry
+the content and its arrangement. Leaf's elements bring what is slow to build well by
+hand: a recorded answer, a chart whose points take comments, a patch, a diagram, a draft
+the user can edit. Look for one before you build a part, and where none fits the design,
+your own HTML is better than an element bent to it.
 
 ## Make a page
 
@@ -36,8 +36,9 @@ material:
 leaf page init <page> --package ui && leaf page reference <page>
 ```
 
-The reference prints every element and class the page can use, with an example of each.
-With this file, it is all most pages need.
+The reference prints every element and class the page can use, with an example of each, in
+one output of about 25,000 characters, so read it as it prints. With this file, it is all
+most pages need.
 
 A package is a look or a set of elements. `ui` is the look for dashboards, tools, reviews
 and comparisons, and `reading` for prose; take neither where the page's design is all its
@@ -55,8 +56,9 @@ leaf server start <page>
 ```
 
 It prints the page's `url`, how many questions it puts to the user (`on_user`), and a
-`source_error` where a fault keeps the save from showing. Give the user the link at once, in a line, before you review: they can start
-reading, and each save after this one shows in their tab.
+`source_error` where a fault keeps the save from showing. Give the user the link in a
+line as soon as this returns, before you run anything else: they can read while you
+review, and each save after this one shows in their tab.
 
 **3. Look at it, once.**
 
@@ -74,21 +76,21 @@ quick page the user reacts to once and drops needs no look at all, and one that 
 outlast the conversation gets the longer review in `references/page-checkpoints.md`.
 
 **4. Hand it over.** The final reply says what you found and what the user can do on the
-page, with its exact URL, as does every later final reply while you hold the page. Then end
-your turn: your harness wakes you when the user comments or answers, so run no
-`leaf wait`. Where the harness can show a page beside the chat, as Claude Desktop's Browser
+page, with its exact URL, as does every later final reply while you hold the page. Then
+end your turn: your harness wakes you when the user comments or answers, so run no `leaf
+wait`. Where the harness can show a page beside the chat, as Claude Desktop's Browser
 pane does (`preview_start` or `browser_repl`) and Codex's `open_in_codex`, open the URL
 there too, and go on with the link alone if it can't.
 
 In Claude Code, end every final reply while you hold the page with a line of its own, by
-which `claude agents` files the session: `needs input: <what you want back>` while the page
-asks the user anything, or `result: <what you delivered>` once nothing waits on them or on
-running work.
+which `claude agents` files the session: `needs input: <what you want back>` while the
+page asks the user anything, or `result: <what you delivered>` once nothing waits on
+them or on running work.
 
 For material this session has worked over in several drafts, such as a full rewrite of a
-document, an author subagent without this session's history writes a fresher page. Give it
-the reader's question, the material behind each claim, step 1, any `user_instructions`, and
-a new directory (`mktemp -d`), and integrate what it returns.
+document, an author subagent without this session's history writes a fresher page. Give
+it the reader's question, the material behind each claim, step 1, any
+`user_instructions`, and a new directory (`mktemp -d`), and integrate what it returns.
 
 To change a page the user has seen, follow `references/authoring-revisions.md`. You write
 `index.html` and `page/`, and only Leaf writes revisions. A revision that answers a
@@ -130,17 +132,18 @@ it points to.
 
 ## Questions
 
-The user answers on the page: a pick, an edit or a comment reaches you as they make it, and
-Leaf lists each open question for them. So put every decision you need from them in an
-element that asks, and add no Copy button, mail link or "tell me in chat" to carry it.
+The user answers on the page: a pick, an edit or a comment reaches you as they make it,
+and Leaf lists each open question for them. So put every decision you need from them in
+an element that asks, and add no Copy button, mail link or "tell me in chat" to carry
+it.
 
 Make each question complete where it stands. Its heading asks it; the lines under it say
 why it arises and what you'd do and why; its options follow. An option's title says what
-choosing it does (“Keep handwritten types”, not “Not now”), and the option shows its result
-rather than describing it wherever a picture, a diff or the wording itself can. Say what
-each costs, your recommendation included. Place a question beside the finding it depends
-on, ask independent ones separately, leave out one that only some answer to another would
-raise, and keep the main decision on the first screen or one link from it.
+choosing it does (“Keep handwritten types”, not “Not now”), and the option shows its
+result rather than describing it wherever a picture, a diff or the wording itself can.
+Say what each costs, your recommendation included. Place a question beside the finding
+it depends on, ask independent ones separately, leave out one that only some answer to
+another would raise, and keep the main decision on the first screen or one link from it.
 
 Anything else you need from them, such as running a command, goes on the same list as a
 question of its own (`conversation-loop.md`, "The On lists").
@@ -179,13 +182,13 @@ page:
 </html>
 ```
 
-Keep the `<title>` to about 24 characters, so a browser tab shows it whole. CSS goes in a
-`<style>`, or in `<page>/page/styles.css` linked as above once there is much of it. Close
-custom elements explicitly. An element whose body is code or data, such as a chart or a
-patch, holds it in `<script type="text/plain">` as it stands, or in a `<pre>` with `&`,
-`<` and `>` escaped. Write a formula in
-`<code class="language-math">`, inside a `<pre>` to stand on its own line. Add images, video and audio with `leaf page media <page> <file>…`,
-which prints the `/media/…` paths to use.
+Keep the `<title>` to about 24 characters, so a browser tab shows it whole. CSS goes in
+a `<style>`, or in `<page>/page/styles.css` linked as above once there is much of it.
+Close custom elements explicitly. An element whose body is code or data, such as a chart
+or a patch, holds it in `<script type="text/plain">` as it stands, or in a `<pre>` with
+`&`, `<` and `>` escaped. Write a formula in `<code class="language-math">`, inside a
+`<pre>` to stand on its own line. Add images, video and audio with `leaf page media
+<page> <file>…`, which prints the `/media/…` paths to use.
 
 **The frame** is the class on `<main>`, written directly in `<body>`:
 
@@ -293,8 +296,8 @@ results and work continuing beyond your turn.
 ## Commands
 
 Run commands as `leaf` when the harness puts its launcher on `PATH`. Otherwise use
-`../../bin/leaf` from the directory holding this `SKILL.md`. If the file is missing, report
-that the plugin payload is incomplete. Pages usually live at
+`../../bin/leaf` from the directory holding this `SKILL.md`. If the file is missing,
+report that the plugin payload is incomplete. Pages usually live at
 `~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
 export or copy anything that must outlive the page directory.
 
@@ -316,8 +319,8 @@ Leaf repository.
 
 ## Once the user has the page
 
-Read each of these when its condition arises unless its text is still in your context: what you remember of it, or a summary from before a
-compaction, doesn't carry its rules.
+Read each of these when its condition arises unless its text is still in your context:
+what you remember of it, or a summary from before a compaction, doesn't carry its rules.
 
 - [SOUL.md](SOUL.md): what the user can count on, before you first respond to input.
 - `references/authoring-revisions.md`: before changing a handed-over page, proposing a

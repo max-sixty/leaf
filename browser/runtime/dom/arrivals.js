@@ -490,9 +490,10 @@ export function glideTo(
   top        ,
   focus = sequences.get(box)?.glide?.focus ?? null,
 ) {
+  const from = box.scrollTop;
   box.scrollTo({ top, behavior: "smooth" });
   placed.delete(box);
-  sequenceIn(box).glide = { top, focus };
+  sequenceIn(box).glide = { top, from, focus };
   inSequence(box);
 }
 // The offset the glide under way in `box` is headed for, or null where none runs.
@@ -638,13 +639,13 @@ function sequenceIn(box         )           {
 function inSequence(box         ) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
-  // Count quiet from the first chance to draw. A busy keypress can outlast
-  // the whole spell before the browser starts a smooth scroll.
+  // Count quiet from the first chance to draw, and not before a glide has begun
+  // (`glideUnbegun`).
   nextFrame(() => {
     const drawn = performance.now();
     const quiet = () => {
       if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-      if (performance.now() - drawn < SETTLE_MS) nextFrame(quiet);
+      if (performance.now() - drawn < SETTLE_MS || glideUnbegun(box)) nextFrame(quiet);
       else endSequence(box);
     };
     nextFrame(quiet);
@@ -746,6 +747,14 @@ const awaitsGlide = (box         ) => {
     scrollMoves(box, { top: glide.top }),
   );
 };
+// A busy browser can start a smooth scroll well after the quiet spell, and ending the
+// sequence before then would forget where the walk is going, as a `scrollend` short of
+// it would. So a glide whose box still stands where the glide found it, and that could
+// still move it there, waits for its first move. Every other end stays: a write of
+// Leaf's (`placed`), the reader's input, a stop, and a goal the box can no longer
+// reach or already stands at.
+const glideUnbegun = (box         ) =>
+  sequences.get(box)?.glide?.from === box.scrollTop && awaitsGlide(box);
 // Whether a scroll sequence is under way anywhere in the page.
 export const scrolling = () => sequences.size > 0;
 // Whether the browser moves `box`, rather than the runtime: a sequence under way in it

@@ -369,7 +369,7 @@ have landed. "Completed items" below lists the PRs.
        boot's `startPage` and `presentPage`, `lf-presentation` with its two dispatches
        and its listeners, the reader snapshot's hand-run build, `buildReactBox` with the
        `reactionCommands` atom, and `buildBulkAnswers`.
-     - **G. A consumer's answer a flush later: done (#PR).** A widget that answers a
+     - **G. A consumer's answer a flush later: done (#10466).** A widget that answers a
        value it is given, such as its producer's output or the render check's copy of
        its state (`host/widget-seat.ts`, `replayWidgets`), with a Command whose answer
        places a `Busy` holds the page until it has drawn the value. Its seat stands
@@ -575,7 +575,7 @@ remaining uncertainties in isolation.
   frame later, the hold the Mount took beside the mark's (`reachSurface`), reach's count
   of the regions on a body, and the layers that held a region part for the board, a
   diagram's drawing and the trace timeline's scroller.
-- **Present a widget update: done (#PR).** The page's presentation keeps only
+- **Present a widget update: done (#10466).** The page's presentation keeps only
   unfinished work (`base/presentation.ts`): an owner holds each piece from the step
   that makes it until the draw that finishes it has committed, so a replacement's work
   and its predecessor's are two pieces and an old completion can't end the new one. A

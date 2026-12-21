@@ -296,7 +296,7 @@ Every landing keeps these rules:
   its own transition's result uses that value directly, a derived reading has no side
   effects, and a view or DOM effect that needs several owners' settled state tracks the
   committed reading. `createStateAtom` adds no derived hop of its own: it exposes its
-  writable atom as a read-only type (a change that lands before 3b).
+  writable atom as a read-only type (`base/state-atom.ts`, #10486).
 
 The landings, in order:
 

@@ -56,7 +56,10 @@
       }
       #parts-boxes {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 9.5rem minmax(0, 1fr) 9.5rem minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) 9.5rem minmax(0, 1fr) 9.5rem minmax(
+            0,
+            1fr
+          );
         align-items: stretch;
       }
       .part {
@@ -199,8 +202,7 @@
       #page-files {
         white-space: pre;
       }
-      #token-table td:last-child,
-      #token-table th:last-child {
+      #token-table :is(td, th):not(:first-child) {
         text-align: end;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
@@ -216,15 +218,16 @@
           <h1>How Leaf works</h1>
         </hgroup>
         <p class="lf-lede" id="lede">
-          Leaf is a plugin for your coding agent. The agent writes a web page about its
-          work, a small server on your machine shows it to you, and what you do on the
-          page goes back into the same agent session.
+          Leaf is a plugin for coding agents. Your agent writes a web page about its
+          work, a small server on the same machine shows it in your browser, and the
+          comments and choices you make there go back into the agent’s session.
         </p>
         <p id="this-page">
-          This page runs on Leaf too. On leaf.page you can select a sentence, comment on
-          it, and get an answer from a demo agent in your private copy. The rest of the
-          page describes Leaf installed on your own machine;
-          <a href="/website/">The leaf.page website</a> covers the hosted one.
+          Leaf is experimental software. This page runs on it: on leaf.page, each
+          visitor has a private copy, so you can select a sentence, comment on it, and
+          get an answer from a demo agent.
+          <a href="/website/">The leaf.page website</a> explains that hosted version.
+          The rest of this page is about Leaf installed on your own machine.
         </p>
       </header>
       <lf-toc id="contents"></lf-toc>
@@ -232,17 +235,18 @@
       <section id="parts">
         <h2>The parts</h2>
         <p id="parts-lede">
-          An agent can write an HTML file without Leaf. Leaf carries your comments and
-          choices back to the agent, and the agent’s changes to the page you have open.
-          Both sides work through one folder on disk, the page’s directory.
+          An agent can write an HTML file without Leaf, but it can’t see what you do on
+          it. Leaf carries your comments and choices to the agent, and updates the page
+          you have open when the agent changes it. The browser and the agent both work
+          through one folder, which holds the page and a log of what has happened on it.
         </p>
         <figure id="parts-drawing" data-width="wide">
           <div id="parts-boxes">
             <div class="part browser" id="part-browser">
               <span class="place">Your browser</span>
               <p>
-                The page, with Leaf’s JavaScript drawing its widgets, the comments beside
-                the text and the panel at the foot.
+                The page, with Leaf’s JavaScript drawing its widgets, the comments
+                beside the text and the panel at the foot.
               </p>
             </div>
             <div class="link" id="link-server">
@@ -251,11 +255,11 @@
               <span class="way back">page, replies</span>
             </div>
             <div class="part files" id="part-files">
-              <span class="place">The page’s directory</span>
+              <span class="place">The page’s folder</span>
               <ul>
                 <li><code>index.html</code>, the page</li>
                 <li><code>events.jsonl</code>, a log of what you and the agent did</li>
-                <li><code>revisions/</code>, every version that was shown</li>
+                <li><code>revisions/</code>, every version that went live</li>
               </ul>
             </div>
             <div class="link" id="link-agent">
@@ -264,135 +268,139 @@
               <span class="way back">edits, replies</span>
             </div>
             <div class="part agent" id="part-agent">
-              <span class="place">Your agent session</span>
+              <span class="place">Your agent’s session</span>
               <p>
-                Claude Code, Codex, Antigravity or Pi, with Leaf’s skill, which tells the
-                agent how to write a page and answer you on it.
+                Claude Code, Codex, Antigravity or Pi, with Leaf’s skill, which tells
+                the agent how to write a page and answer you on it.
               </p>
             </div>
           </div>
           <figcaption id="parts-caption">
-            Everything except the browser runs on the machine your agent runs on. The page
-            server is a Python process that the agent starts.
+            Everything except the browser runs where the agent runs. The page server is
+            a Python process, run with <code>uv</code>. The agent starts it and gives
+            you the page’s link.
           </figcaption>
         </figure>
         <p id="parts-own">
-          Leaf brings no agent of its own and needs no account. The agent is the session
-          you already have open, with its usual tools and permissions, and the few model
-          calls Leaf makes go through the login of your <dfn>harness</dfn>, the program
-          that runs the agent.
+          Leaf works in the session you already have open, and needs no account of its
+          own. The agent writes a page when you ask for one. It may also write one
+          unasked when it has findings, options or a review to show you. Leaf makes some
+          model calls of its own, through the login of your
+          <dfn>harness</dfn>, the program that runs the agent.
         </p>
         <p id="parts-apart">
-          Since the two sides meet in files, neither waits for the other. A comment you
-          send while the agent is busy is saved at once, and the agent can change a page
-          nobody has open. Reading, scrolling and opening a thread send the agent nothing.
+          Because everything passes through the folder, you can comment while the agent
+          is busy, and the agent can change a page that nobody has open. Reading,
+          scrolling and expanding a thread send the agent nothing.
         </p>
       </section>
 
       <section id="one-comment">
         <h2>One comment, step by step</h2>
         <p id="steps-lede">
-          These steps are from a Claude Code session recorded on 21 December 2026. The
-          agent was idle, holding a
-          <a href="/examples/triage-board/">release triage page</a>, when the user
-          commented on one of its sentences.
+          These steps come from a Claude Code session recorded on 21 December 2026. The
+          agent had served a
+          <a href="/examples/triage-board/">release triage page</a> and was idle when
+          its user commented on one sentence.
         </p>
         <ol id="steps">
           <li id="step-comment" class="browser">
             <span class="place">Your browser</span><time>0 s</time>
             <p>
-              The user selects the marked words and comments, “Say this in plain words, for
-              someone who hasn’t seen the migration.” The comment appears in a thread
-              beside them at once, before the server has answered.
+              In the passage below, the user selects the marked words and writes “Say
+              this in plain words, for someone who doesn’t know the deploy script.” The
+              comment appears beside the words at once, before the server has answered.
             </p>
             <blockquote>
-              0041 only adds a column, so <mark>rerunning it is a no-op</mark>.
+              The deploy script writes the schema version after the post-deploy hook,
+              and
+              <mark>the hook exits non-zero on a warning</mark>.
             </blockquote>
           </li>
           <li id="step-log" class="files">
-            <span class="place">The page’s directory</span><time>0 s</time>
+            <span class="place">The page’s folder</span><time>0 s</time>
             <p>
               The page server checks the comment and adds it to the log as one line of
               JSON, shortened here.
             </p>
-            <pre><code class="language-json">{"kind": "comment", "id": "b46067d8", "author": "user", "revision": 1,
- "anchor": {"element": "triage-why", "quote": "rerunning it is a no-op"},
- "text": "Say this in plain words, for someone who hasn't seen the migration.",
- "ts": "2026-12-21T14:07:41.395-08:00"}</code></pre>
+            <pre><code class="language-json">{"kind": "comment", "id": "de511b25", "author": "user", "revision": 1,
+ "anchor": {"element": "triage-why", "quote": "the hook exits non-zero on a warning"},
+ "text": "Say this in plain words, for someone who doesn't know the deploy script.",
+ "ts": "2026-12-21T14:46:30.274-08:00"}</code></pre>
           </li>
           <li id="step-delivery" class="agent">
-            <span class="place">Your agent session</span><time>6 s</time>
+            <span class="place">Your agent’s session</span><time>4 s</time>
             <p>
-              A process Leaf keeps in the background sees the new line and wakes the
-              session. Leaf’s hook then puts the comment into the agent’s context, with
-              instructions for answering it. The whole message was 3,448 bytes, most of
-              them the instructions, and this is the comment in it.
+              A background process that Leaf keeps running sees the new line and wakes
+              the agent. Leaf’s hook then puts the comment into the agent’s context,
+              with instructions for answering it. The text that the hook adds is 3,475
+              bytes, most of it instructions. This is the comment in it, shortened:
             </p>
-            <pre><code class="language-json">"events": [{
-  "kind": "comment",
-  "text": "Say this in plain words, for someone who hasn't seen the migration.",
-  "anchor": {"element": "triage-why", "quote": "rerunning it is a no-op"},
-  "answer": {"kind": "reply", "ref": "5898c99ec5539681:0:b46067d8"}
-}]</code></pre>
+            <pre><code class="language-json">{"kind": "comment",
+ "text": "Say this in plain words, for someone who doesn't know the deploy script.",
+ "anchor": {"element": "triage-why", "quote": "the hook exits non-zero on a warning"},
+ "answer": {"kind": "reply", "ref": "8e96f1614b92890c:0:de511b25"}}</code></pre>
           </li>
           <li id="step-line" class="browser">
-            <span class="place">Your browser</span><time>7 s</time>
+            <span class="place">Your browser</span><time>5 s</time>
             <p>
-              The thread reads <em>On it</em>, with a line saying what the agent is about
-              to do. The line comes from a fork, a copy of the conversation that answers
-              one question while the agent itself starts on the comment.
+              The comment is marked “On it”, and a line under it says what the agent is
+              about to do. The line comes from a <dfn>fork</dfn>, a separate model call
+              that gets a copy of the conversation and one question from Leaf. The agent
+              itself is still reading the comment.
             </p>
             <blockquote>
-              Rewriting that passage about rerunning being a no-op in plain words for
-              someone who hasn’t seen the migration.
+              Rewriting that sentence about the hook exiting non-zero on a warning in
+              plain words, for someone who doesn’t know the deploy script.
             </blockquote>
           </li>
           <li id="step-revision" class="files">
-            <span class="place">The page’s directory</span><time>28 s</time>
+            <span class="place">The page’s folder</span><time>17 s</time>
             <p>
               The agent edits <code>index.html</code> with its ordinary file tools. Leaf
-              checks the saved file and makes it revision 2, and the open tab changes in
+              checks the saved file and makes it live, and the open page changes in
               place without a reload.
             </p>
             <blockquote>
-              Re-applying 0041 is harmless: it adds a column that is already there, so
-              nothing changes.
+              That check stops with an error even when it only found a minor warning. So
+              the record is never saved, and the next deploy applies migration 0041
+              again.
             </blockquote>
           </li>
           <li id="step-reply" class="browser">
-            <span class="place">Your browser</span><time>37 s</time>
+            <span class="place">Your browser</span><time>33 s</time>
             <p>
-              The agent answers with <code>leaf thread reply</code>. The reply goes into
-              the same log and appears in the thread.
+              The agent answers by running <code>leaf thread reply</code>. The reply is
+              added to the same log and appears under the comment.
             </p>
             <blockquote>
-              I rewrote the paragraph under “Why only the migration blocks” in plain
-              words. It now says what the migrations are, why they re-run on every deploy,
-              and why running 0042 twice would refund customers twice.
+              Rewrote it without the jargon: the check that runs after a deploy stops on
+              even minor warnings, so the deploy never records what’s been applied, and
+              the migration reruns.
             </blockquote>
           </li>
         </ol>
         <p id="steps-others">
-          A choice, a moved card or an edited draft takes the same route. When the agent is
-          already working, what you send reaches it as soon as its current step ends. In
-          Claude Code, Leaf moves a command still running after 90 seconds to the
-          background, so that one long step doesn’t keep you waiting.
+          Choosing an option, moving a card or changing text on the page works the same
+          way. If the agent is busy, what you send reaches it when its current step
+          ends. A long command counts as one step and would hold up your comment. In
+          Claude Code, Leaf therefore moves any command still running after 90 seconds
+          to the background.
         </p>
       </section>
 
       <section id="choices">
         <h2>Choices and edits</h2>
         <p id="choices-lede">
-          The page’s HTML says how the page starts, and the log says what has been done on
-          it since. Leaf shows the first with the second applied. The agent can rewrite
-          the HTML as often as it needs to, and your choices still apply, because they are
-          in the log.
+          The HTML holds the page as the agent wrote it, and the log holds what you have
+          done on it. Leaf shows the HTML with your actions applied. When the agent
+          rewrites the HTML, your choices still apply, because they are in the log.
         </p>
         <p id="choices-try">
           Pick an answer below, then open <strong>Show activity</strong> to see what was
-          recorded. Undo it with <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac), or
-          <strong>Undo</strong> in the Leaf menu. The pick goes, and the log keeps both
-          the pick and the undo.
+          recorded. Undo it with <kbd>⌘Z</kbd> on a Mac, <kbd>Ctrl+Z</kbd> elsewhere, or
+          <strong>Undo</strong> in the Leaf menu. When you undo, the page drops your
+          pick, and the log keeps a record of both the pick and the undo.
         </p>
         <lf-sample id="choice-sample" label="Try it: a choice on a page" interactive>
           <lf-group id="migration-question" label="When should migration 0042 ship?">
@@ -402,46 +410,48 @@
                 ><strong>In 2.4.1</strong> After the deploy script is fixed.</lf-option
               >
               <lf-option id="migration-now" label="On Thursday"
-                ><strong>On Thursday</strong> With a guard that lets it run
-                twice.</lf-option
+                ><strong>On Thursday</strong> With a guard that makes a second run
+                harmless.</lf-option
               >
             </lf-options>
           </lf-group>
           <lf-activity id="choice-activity"></lf-activity>
         </lf-sample>
         <p id="choices-restated">
-          Some edits change what a choice was about. The agent marks that part of the page
-          <code>restated</code>, and Leaf takes back the choice and asks you again. The
-          agent judges which edits those are, and an edit it doesn’t mark leaves your
-          choice in place.
+          Sometimes an edit by the agent changes what a question means after you have
+          answered it. The agent should then mark the question as <code>restated</code>,
+          and Leaf clears your choice and asks again. This rests on the agent’s
+          judgment: when it doesn’t mark the question, your earlier choice stands.
         </p>
         <p id="choices-revisions">
-          Leaf keeps every revision. The agent gives a number to the ones worth coming back
-          to, and the <strong>Versions</strong> list marks what has changed since any of
-          them. Leaf also checks each save before showing it. When the markup is broken,
-          the last good revision stays on screen and the agent is told what to fix.
+          Leaf keeps every version of the page that went live. The agent numbers the
+          ones worth coming back to, and the <strong>Versions</strong> list shows what
+          has changed since each of them. Leaf checks a save before it goes live. When
+          the markup is broken, the last good version stays on screen and the agent is
+          told what to fix.
         </p>
       </section>
 
       <section id="page-contents">
         <h2>Contents of a page</h2>
         <p id="contents-html">
-          A page is an HTML document with its own CSS and JavaScript, like any other. For
-          the parts that take longer to build, the agent uses widgets, which are custom
-          elements: <code>&lt;lf-options&gt;</code> for a choice,
-          <code>&lt;lf-board&gt;</code> for cards you can drag,
-          <code>&lt;lf-diff&gt;</code> for a patch you can comment on line by line.
+          A page is an HTML document with its own CSS and JavaScript, like any other.
+          For parts that would be slow to build from scratch, the agent uses ready-made
+          widgets, which are custom elements. <code>&lt;lf-options&gt;</code> is a
+          choice, <code>&lt;lf-board&gt;</code> holds cards you can drag, and
+          <code>&lt;lf-diff&gt;</code> shows a patch whose lines you can comment on.
         </p>
         <p id="contents-declarations">
-          Each widget comes with a JSON declaration of the attributes it takes and the
-          actions it records. The server checks pages and actions against the declarations
-          without running any widget’s code, and the agent reads the same file to learn how
-          to use the widget.
+          Each widget comes with a JSON declaration that lists the attributes it takes
+          and the actions it records. The server checks pages and actions against these
+          declarations without running any widget’s code, and the agent reads them to
+          learn how to use each widget.
         </p>
         <p id="contents-packages">
-          When no widget fits, the agent can write one, either for that page alone or as a
-          package that later pages can use. Leaf’s own widgets are packages built the same
-          way. <a href="/extending/">Extending</a> covers themes, layouts, packages and
+          When no widget fits, the agent can write one, for that page alone or as a
+          package that later pages can use. Leaf’s own widgets are packages built the
+          same way.
+          <a href="/extending/">Extending</a> covers themes, layouts, packages and
           writing a widget.
         </p>
       </section>
@@ -449,42 +459,43 @@
       <section id="harnesses">
         <h2>Support by harness</h2>
         <p id="harnesses-lede">
-          Leaf connects through each harness’s hooks, which are programs the harness runs
-          at set moments, such as after a tool call or at the end of a turn. In all four
-          harnesses, what you send reaches a working agent between its steps and wakes an
-          idle one. They differ in what else Leaf can do:
+          Leaf connects through each harness’s hooks, which are programs the harness
+          runs at set moments, such as after a tool call or at the end of a turn. In all
+          four harnesses, what you send reaches a busy agent between its steps and wakes
+          an idle one. The rest differs:
         </p>
         <table id="harness-support-table">
           <thead>
             <tr>
               <th scope="col">Harness</th>
-              <th scope="col">What it adds</th>
+              <th scope="col">Leaf’s support</th>
             </tr>
           </thead>
           <tbody>
             <tr id="harness-claude-code" data-harness="claude-code">
               <th scope="row">Claude Code</th>
               <td>
-                A thread says within seconds what the agent will do, and Leaf checks the
-                page as each turn ends. The terminal lists your pages above the prompt,
-                with what waits on you, and the desktop app can open one beside the chat.
+                Within seconds of a comment, a fork says what the agent will do. As each
+                turn ends, a second fork, the turn-end check, compares the page with the
+                conversation. Above the prompt, the terminal lists your pages and what
+                needs your answer. The desktop app can open a page beside the chat.
               </td>
             </tr>
             <tr id="harness-codex" data-harness="codex">
               <th scope="row">Codex</th>
               <td>
-                The desktop app opens a page beside the chat. In the terminal or an
-                editor, what you send to an idle agent shows in the conversation as a
-                short message from you, which points the agent to it.
+                The desktop app opens a page beside the chat. In a terminal or an
+                editor, Leaf wakes an idle agent with a short message in your name,
+                which tells it to read what you sent.
               </td>
             </tr>
             <tr id="harness-antigravity" data-harness="antigravity">
               <th scope="row">Antigravity</th>
-              <td>The desktop app shows your pages in a panel beside the chat.</td>
+              <td>The desktop app shows your pages in a pane beside the chat.</td>
             </tr>
             <tr id="harness-pi" data-harness="pi">
               <th scope="row">Pi</th>
-              <td>Support is a trial, and pages open in your browser.</td>
+              <td>Support is experimental. Pages open in your browser.</td>
             </tr>
           </tbody>
         </table>
@@ -493,65 +504,76 @@
       <section id="tokens">
         <h2>Tokens and model calls</h2>
         <p id="tokens-lede">
-          A page that is open with nothing waiting on the agent uses no tokens. The work
-          around it does. This is how much each piece added to the conversation in the
-          recorded session, which ran on Sonnet 5.5:
+          An open page uses no tokens while the agent is idle. The agent uses them when
+          it writes a page and when it answers you on one. The table shows how many
+          tokens each task added to the conversation in the recorded session, on Sonnet
+          5.5, and how many requests the agent made. Each request also reads the
+          conversation so far, mostly from the prompt cache. Leaf’s own model calls are
+          listed after the table.
         </p>
         <table id="token-table">
           <thead>
             <tr>
               <th scope="col">What the agent did</th>
-              <th scope="col">Tokens</th>
+              <th scope="col">Requests</th>
+              <th scope="col">Tokens added</th>
             </tr>
           </thead>
           <tbody>
             <tr id="tokens-serve">
               <th scope="row">Read Leaf’s skill and served a finished page</th>
-              <td>6,600</td>
-            </tr>
-            <tr id="tokens-write">
-              <th scope="row">Wrote a new page comparing four fixes</th>
-              <td>13,300</td>
+              <td>4</td>
+              <td>6,900</td>
             </tr>
             <tr id="tokens-answer">
               <th scope="row">Answered the comment above and revised the page</th>
-              <td>4,000</td>
+              <td>4</td>
+              <td>6,000</td>
+            </tr>
+            <tr id="tokens-write">
+              <th scope="row">Wrote a new page comparing three fixes</th>
+              <td>5</td>
+              <td>13,500</td>
             </tr>
           </tbody>
         </table>
-        <p id="tokens-unused">
-          A session that never uses Leaf carries only the skill’s name and a 40-word
-          description. The harness also runs a short Leaf process at each prompt and
-          between tool calls, which exits when the session has no page, and Codex keeps
-          one running for the length of the session.
-        </p>
         <p id="tokens-own">
-          While the session has a page, Leaf makes some model calls of its own. They count
-          towards your usage, and there is no setting to turn them off.
-          <a href="/model-calls/">Leaf’s model calls</a> shows the prompt for each one.
+          Leaf makes these calls itself while a session has a page, and they count
+          towards your usage. No setting turns them off. They stop when the agent closes
+          the page with
+          <code>leaf page close</code>, which you can ask it to do. Closing the browser
+          tab doesn’t stop them. <a href="/model-calls/">Leaf’s model calls</a> shows
+          their prompts.
         </p>
         <ul id="tokens-calls">
           <li id="tokens-title">
-            In every harness, a model gives each thread you open a title. It is Haiku in
-            Claude Code, and it sees only your first message and the words you commented
-            on.
+            In every harness, a title for each thread you start. The model sees only
+            your first message and the words you commented on. Claude Code uses Haiku
+            for this.
           </li>
           <li id="tokens-line">
-            In Claude Code, each time you write in a thread, a fork writes the line that
-            says what the agent will do. The one above read 45,534 tokens from the prompt
-            cache and 822 new ones, and wrote 44.
+            In Claude Code, the line that says what the agent will do, each time you
+            write in a thread. The one in the recorded session took 51,951 tokens read
+            from the prompt cache, 827 new ones and 52 of output.
           </li>
           <li id="tokens-check">
-            In Claude Code, a fork at the end of each turn compares the page with the
-            conversation. Questions the agent asked only in chat go onto the page, and
-            passages that have gone out of date are corrected, by a background copy of the
-            agent when the correction is long. After the comment above, the check read
-            49,710 tokens from the cache and 3,130 new ones. It is experimental.
+            In Claude Code, the turn-end check, after every turn, including turns about
+            something else. It adds to the page any question that the agent asked only
+            in chat, and corrects passages that are out of date, or starts a fork that
+            rewrites them. The one after the comment took 57,909 tokens read from the
+            cache, 3,094 new ones and 56 of output. The turn-end check is experimental.
           </li>
           <li id="tokens-summary">
-            In Claude Code, a fork summarizes the earlier messages of a long thread.
+            In Claude Code, a summary of a thread’s earlier messages once it grows long.
           </li>
         </ul>
+        <p id="tokens-unused">
+          A session that never uses Leaf carries only the skill’s name and its 40-word
+          description. The harness also starts a short Leaf process at each prompt and
+          after tool calls, which exits at once when the session has no page. Codex
+          keeps another Leaf process running for the whole session, so that the agent
+          can run <code>leaf</code> outside Codex’s sandbox.
+        </p>
       </section>
 
       <section id="data">
@@ -560,64 +582,73 @@
           Each page is a folder, usually under <code>~/.local/state/leaf/pages/</code>.
           These are its main files, all plain text except the images:
         </p>
-        <pre id="page-files"><code>importer-options/
+        <pre id="page-files"><code>deploy-options/
   index.html           the page as the agent last saved it
   page/                its scripts and styles, when it has any
   media/               images in the page and in comments
   events.jsonl         every comment, reply, choice and undo
-  revisions/           every version that was shown
+  revisions/           every version that went live
   drafts@….json        words you typed and haven’t sent
   observations.jsonl   a trace for debugging Leaf</code></pre>
         <p id="data-provider">
-          What you send on a page goes where anything you type to the agent goes, into the
-          conversation and so to your model provider. The plugin sends no usage data or
-          anything else to Leaf’s authors. A page loads something from the web only if the
-          agent wrote it to.
+          What you send on a page goes into the conversation, and so to your model
+          provider, like anything you type to the agent. Leaf sends nothing to its
+          authors. Apart from its model calls, it uses the network only to download its
+          Python dependencies, the first time it runs and after an update. A page loads
+          nothing from the web unless the agent wrote code that does.
         </p>
         <p id="data-trace">
-          The trace in <code>observations.jsonl</code> records what you do on the page in
-          detail. That includes text you typed and never sent, and leaves out what you type
-          in password fields. Leaf neither sends it anywhere nor shows it to the agent
-          unless the agent goes looking.
+          The trace in <code>observations.jsonl</code> records what you do on the page
+          in detail, including text you typed and never sent. It leaves out password
+          fields. Leaf doesn’t show the trace to the agent, though the agent can open
+          the file like any other. No setting turns it off, and you can delete the file
+          at any time.
         </p>
         <p id="data-export">
-          To give someone else a page, ask the agent to export it. The export is one HTML
-          file that shows the page with your choices in place and opens without Leaf. It
-          leaves out the threads and everything else you and the agent said to each other.
+          To give someone else a page, ask the agent to export it. The export is one
+          HTML file that opens without Leaf and shows the page with your choices in
+          place. It leaves out the threads and everything else you and the agent said to
+          each other.
+        </p>
+        <p id="data-remove">
+          To remove Leaf, uninstall the plugin in your harness. Your pages stay until
+          you delete <code>~/.local/state/leaf/</code>.
         </p>
       </section>
 
       <section id="access">
         <h2>Access and permissions</h2>
         <p id="access-network">
-          The page server listens only on your own machine. When you reach the agent over
-          SSH, it listens on the address you connected to instead, and you can set another
-          hostname, such as the machine’s name on your private network. Leaf never opens a
-          tunnel to the internet. The server speaks plain HTTP, so keep it to networks you
-          trust.
+          By default, the page server accepts connections only from the machine it runs
+          on. When you work over SSH, it listens instead on the address you used for the
+          SSH connection, so your browser needs a route to that address. You can also
+          set another hostname, such as the machine’s name on your private network. Leaf
+          opens no tunnel to the internet. The server speaks plain HTTP, so keep it to
+          networks you trust.
         </p>
         <p id="access-key">
-          A page’s link carries an access key, and one key covers every Leaf page on the
-          machine. Anyone who has a link and can reach the server can read all your pages
-          and write to your agent as you, so send people an exported file rather than a
-          link.
+          Leaf is built for one person. A page’s link carries an access key that doesn’t
+          expire, and the same key opens every Leaf page on the machine. Anyone who has
+          a link and can reach the server can read all your pages and write to your
+          agent as you. Give people an exported file rather than a link.
         </p>
         <p id="access-code">
-          A page’s scripts are code your agent wrote. They run in your browser with no
-          sandbox around them and can do whatever you can do on the page, including record
-          a choice. Trust a page as far as you trust the other code your agent runs.
+          A page runs Leaf’s own code, the widgets it uses and any scripts the agent
+          wrote for it. Leaf doesn’t confine those scripts. One can do whatever you can
+          do on the page, including record a choice, and can find the links to your
+          other pages. Trust a page as far as you trust the other code your agent runs.
         </p>
         <p id="access-agent">
-          For the agent, Leaf adds one command, <code>leaf</code>, which the skill asks
-          Claude Code to run without prompting. The command opens a port and writes to
-          Leaf’s own folder, which a harness’s sandbox blocks, so once you allow it
-          <code>leaf</code> runs outside the sandbox.
+          Leaf adds one command for the agent, <code>leaf</code>. It opens a port and
+          writes to Leaf’s own folder. Harness sandboxes block both, so
+          <code>leaf</code> runs outside the sandbox once you have allowed that.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandboxes</a
           >
-          gives each harness’s setting and what it permits. Your harness’s other
-          permission prompts work as before and stay in the terminal or app.
+          lists each harness’s setting and what it permits. In Claude Code, Leaf’s skill
+          also lets the agent run <code>leaf</code> without a permission prompt. Your
+          harness’s other permission prompts are unchanged.
         </p>
       </section>
 
@@ -634,50 +665,50 @@
             <tr id="failure-tab">
               <th scope="row">You close the tab</th>
               <td>
-                Comments, choices and unsent words are saved with the page, and are there
-                when you open it again, on any device.
+                Everything you sent is there when you open the page again. So are words
+                you typed and didn’t send, which the page saves as you type.
               </td>
             </tr>
             <tr id="failure-connection">
               <th scope="row">The connection drops</th>
               <td>
-                Your choices stay on screen and the tab sends them again every 2 seconds.
-                Keep it open until they go through, since they are saved nowhere else.
+                Your comments and choices stay on screen, and the tab sends them again
+                every 2 seconds until the server has them. Keep the tab open until then,
+                because they exist only in it.
               </td>
             </tr>
             <tr id="failure-server">
               <th scope="row">The page server crashes</th>
-              <td>
-                The process watching for your comments starts it again at the same address.
-              </td>
+              <td>Leaf’s background process starts it again at the same address.</td>
             </tr>
             <tr id="failure-session">
               <th scope="row">The agent’s session ends</th>
               <td>
-                The page server stops, and an open tab says that the agent left. When you
-                resume the session, your first prompt serves the page again at the same
-                address.
+                The page server stops, and an open tab says that the agent left. When
+                you resume the session and send a prompt, Leaf starts the server again
+                at the same address.
               </td>
             </tr>
             <tr id="failure-answer">
               <th scope="row">The agent stops without answering you</th>
               <td>
-                Leaf reminds it once. The comment stays on the agent’s list, and the thread
-                shows that it stopped.
+                Leaf reminds the agent once. The comment is marked “Stopped” until the
+                agent takes it up again.
               </td>
             </tr>
             <tr id="failure-compaction">
               <th scope="row">A long conversation is compacted</th>
               <td>
-                The page and its log are unaffected. Claude Code and Codex have the agent
-                read Leaf’s instructions again.
+                The page and its log are unaffected. In Claude Code and Codex, Leaf
+                tells the agent to read Leaf’s instructions again.
               </td>
             </tr>
             <tr id="failure-update">
               <th scope="row">Leaf is updated</th>
               <td>
-                A page moves to the new version with its log intact. Leaf is still in
-                alpha, so export any page you need to keep.
+                A page keeps its log and runs on the updated Leaf. An update can still
+                break a page, so export any you need to keep. An export leaves out the
+                threads.
               </td>
             </tr>
           </tbody>
@@ -696,18 +727,19 @@
             widgets.
           </li>
           <li>
-            <a href="/data-structures/">Data structures</a>: every field of the log and of
-            the files beside it.
+            <a href="/model-calls/">Leaf’s model calls</a>: when Leaf makes each one,
+            its prompt, and a recorded run.
           </li>
           <li>
-            <a href="/model-calls/">Leaf’s model calls</a>: the prompts Leaf sends, and a
-            recorded run.
+            <a href="/data-structures/">Data structures</a>: every field of the log and
+            of the files beside it.
           </li>
           <li>
             In the repository, the contracts for
             <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
               >events and threads</a
-            >, <a
+            >,
+            <a
               href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
               >page storage</a
             >

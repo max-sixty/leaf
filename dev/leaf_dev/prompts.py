@@ -19,7 +19,14 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import forks, instructions, summary_fork, thread_titles, turn_end_check
+from leaf.agents import (
+    forks,
+    instructions,
+    page_repair,
+    summary_fork,
+    thread_titles,
+    turn_end_check,
+)
 from leaf.agents.delivery import (
     DELIVERY,
     confirmed_envelope,
@@ -238,6 +245,21 @@ def turn_end_writer_request() -> str:
     return turn_end_writer()["prompt"]
 
 
+def repair() -> str:
+    # A finding of the turn-end check on the same page, with the words of the
+    # conversation it rests on.
+    return page_repair.prompt(
+        Path(PAGE),
+        [
+            {
+                "summary": 'The page says "Next: measure the load at 5 s.", which the '
+                "agent has since done.",
+                "quote": "At 5 s the load is 136 requests a minute.",
+            }
+        ],
+    )
+
+
 def title_system() -> str:
     return answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
 
@@ -271,6 +293,7 @@ PROMPTS = {
     "turn-end": turn_end,
     "turn-end-writer-system": turn_end_writer_system,
     "turn-end-writer-request": turn_end_writer_request,
+    "repair": repair,
     "title-system": title_system,
     "title-request": title_request,
 }

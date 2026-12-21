@@ -1875,213 +1875,201 @@ flowchart TD
               custom property and class that Leaf defines. It is what a package’s author
               learns beyond HTML, CSS and JavaScript.
             </p>
-              <p id="widget-definition">
-                A widget is a <strong>declaration</strong> and, if it draws anything, a
-                <strong>component</strong>. The declaration names the widget’s tag, such
-                as <code>&lt;lf-verdict&gt;</code>, and states what Leaf must know about
-                it before any code runs. Every widget’s tag starts with
-                <code>lf-</code>. The component is the code that draws the widget,
-                written with Effect UI, a UI library Leaf serves. The package’s module
-                exports it through Leaf’s <code>defineWidget</code>, and Leaf mounts it
-                in the element at each place a page uses the tag. Leaf drives the
-                component from outside: it hands the component its
-                <strong>props</strong>, the inputs its view draws from, such as the
-                element’s attributes, the children the author wrote in it and its
-                <code>state</code>, what the user has chosen there. The component asks
-                Leaf to act, as when it records what the user did, by issuing a
-                <strong>Command</strong>, a request that one of Leaf’s services carries
-                out. A widget that draws nothing, such as a frame around what the page’s
-                author wrote in it, has no module: its declaration and its stylesheet
-                are all of it.
-              </p>
-              <figure id="interface-drawing">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 360 412"
-                  role="img"
-                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
-                >
-                  <defs>
-                    <marker
-                      id="interface-tip"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="7"
-                      markerHeight="7"
-                      orient="auto"
-                    >
-                      <path class="tip" d="M0 0 8 4 0 8z" />
-                    </marker>
-                  </defs>
-                  <g id="drawing-runtime">
-                    <rect class="box" x="8" y="8" width="344" height="40" rx="4" />
-                    <text class="strong" x="180" y="25" text-anchor="middle">
-                      Leaf’s runtime, in the browser
-                    </text>
-                    <text x="180" y="40" text-anchor="middle">
-                      drives every widget the same way
-                    </text>
-                  </g>
-                  <g id="drawing-sets">
-                    <path
-                      class="arrow"
-                      d="M30 48V126"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text class="strong" x="40" y="78">passes props</text>
-                    <text class="mono" x="40" y="93">state</text>
-                    <text x="40" y="108">what to draw</text>
-                  </g>
-                  <g id="drawing-hears">
-                    <path
-                      class="arrow"
-                      d="M196 128V50"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text class="strong" x="206" y="78">issues Commands</text>
-                    <text class="mono" x="206" y="93">RecordAction</text>
-                    <text x="206" y="108">what the user did</text>
-                  </g>
-                  <g id="drawing-element">
-                    <rect
-                      class="box hot"
-                      x="8"
-                      y="128"
-                      width="344"
-                      height="42"
-                      rx="4"
-                    />
-                    <text class="strong" x="180" y="146" text-anchor="middle">
-                      The widget’s element
-                    </text>
-                    <text x="180" y="161" text-anchor="middle">
-                      &lt;lf-verdict&gt;, where the component draws
-                    </text>
-                  </g>
-                  <g id="drawing-declaration">
-                    <path
-                      class="arrow"
-                      d="M42 220V172"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="50" y="200">describes</text>
-                    <rect class="box" x="8" y="220" width="108" height="42" rx="4" />
-                    <text class="strong" x="62" y="238" text-anchor="middle">
-                      Declaration
-                    </text>
-                    <text class="mono" x="62" y="253" text-anchor="middle">
-                      registry.json
-                    </text>
-                  </g>
-                  <g id="drawing-module">
-                    <path
-                      class="arrow"
-                      d="M160 220V172"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="168" y="200">draws</text>
-                    <rect class="box" x="126" y="220" width="108" height="42" rx="4" />
-                    <text class="strong" x="180" y="238" text-anchor="middle">
-                      Module
-                    </text>
-                    <text class="mono" x="180" y="253" text-anchor="middle">
-                      lf-verdict.js
-                    </text>
-                  </g>
-                  <g id="drawing-stylesheet">
-                    <path
-                      class="arrow"
-                      d="M278 220V172"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="286" y="200">styles</text>
-                    <rect class="box" x="244" y="220" width="108" height="42" rx="4" />
-                    <text class="strong" x="298" y="238" text-anchor="middle">
-                      Stylesheet
-                    </text>
-                    <text class="mono" x="298" y="253" text-anchor="middle">
-                      defaults.css
-                    </text>
-                  </g>
-                  <g id="drawing-server">
-                    <path
-                      class="arrow"
-                      d="M42 314V264"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="50" y="293">reads</text>
-                    <rect class="box" x="8" y="314" width="108" height="90" rx="4" />
-                    <text class="strong" x="62" y="332" text-anchor="middle">
-                      Leaf’s server
-                    </text>
-                    <text x="62" y="349" text-anchor="middle">checks pages,</text>
-                    <text x="62" y="363" text-anchor="middle">records actions,</text>
-                    <text x="62" y="377" text-anchor="middle">lists questions,</text>
-                    <text x="62" y="391" text-anchor="middle">runs no module</text>
-                  </g>
-                  <g id="drawing-functions">
-                    <path
-                      class="arrow"
-                      d="M160 262V312"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="168" y="293">may use</text>
-                    <rect class="box" x="126" y="314" width="108" height="42" rx="4" />
-                    <text class="strong" x="180" y="332" text-anchor="middle">
-                      Functions
-                    </text>
-                    <text class="mono" x="180" y="347" text-anchor="middle">
-                      readWork
-                    </text>
-                  </g>
-                  <g id="drawing-elements">
-                    <rect class="box" x="126" y="362" width="108" height="42" rx="4" />
-                    <text class="strong" x="180" y="380" text-anchor="middle">
-                      Leaf’s elements
-                    </text>
-                    <text class="mono" x="180" y="395" text-anchor="middle">
-                      &lt;lf-age&gt;
-                    </text>
-                  </g>
-                  <g id="drawing-styling">
-                    <path
-                      class="arrow"
-                      d="M278 262V312"
-                      marker-end="url(#interface-tip)"
-                    />
-                    <text x="286" y="293">uses</text>
-                    <rect class="box" x="244" y="314" width="108" height="90" rx="4" />
-                    <text class="strong" x="298" y="332" text-anchor="middle">
-                      Styling names
-                    </text>
-                    <text x="298" y="349" text-anchor="middle">custom properties</text>
-                    <text x="298" y="363" text-anchor="middle">and classes</text>
-                    <text class="mono" x="298" y="379" text-anchor="middle">
-                      --lf-accent
-                    </text>
-                    <text class="mono" x="298" y="393" text-anchor="middle">
-                      .lf-rows
-                    </text>
-                  </g>
-                </svg>
-                <figcaption id="interface-drawing-caption">
-                  The element and the three files under it are the package’s. The top
-                  box and the bottom row are Leaf’s. Each arrow starts at whoever acts,
-                  so Leaf’s server reads the declaration. A module imports
-                  <code>defineWidget</code>, <code>widgetProps</code> and the Commands
-                  its component issues. It calls one of Leaf’s functions, or writes one
-                  of Leaf’s elements in what it draws, only where it needs one, and
-                  <a href="#example-widget"><code>lf-verdict</code></a> needs neither. Its
-                  <code>pressAttributes</code> comes from Leaf’s library of shared web
-                  code, which is outside the interface.
-                </figcaption>
-              </figure>
+            <p id="widget-definition">
+              A widget is a <strong>declaration</strong> and, if it draws anything, a
+              <strong>component</strong>. The declaration names the widget’s tag, such
+              as <code>&lt;lf-verdict&gt;</code>, and states what Leaf must know about
+              it before any code runs. Every widget’s tag starts with <code>lf-</code>.
+              The component is the code that draws the widget, written with Effect UI, a
+              UI library Leaf serves. The package’s module exports it through Leaf’s
+              <code>defineWidget</code>, and Leaf mounts it in the element at each place
+              a page uses the tag. Leaf drives the component from outside: it hands the
+              component its <strong>props</strong>, the inputs its view draws from, such
+              as the element’s attributes, the children the author wrote in it and its
+              <code>state</code>, what the user has chosen there. The component asks
+              Leaf to act, as when it records what the user did, by issuing a
+              <strong>Command</strong>, a request that one of Leaf’s services carries
+              out. A widget that draws nothing, such as a frame around what the page’s
+              author wrote in it, has no module: its declaration and its stylesheet are
+              all of it.
+            </p>
+            <figure id="interface-drawing">
+              <svg
+                class="lf-drawing"
+                viewBox="0 0 360 412"
+                role="img"
+                aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
+              >
+                <defs>
+                  <marker
+                    id="interface-tip"
+                    viewBox="0 0 8 8"
+                    refX="7"
+                    refY="4"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto"
+                  >
+                    <path class="tip" d="M0 0 8 4 0 8z" />
+                  </marker>
+                </defs>
+                <g id="drawing-runtime">
+                  <rect class="box" x="8" y="8" width="344" height="40" rx="4" />
+                  <text class="strong" x="180" y="25" text-anchor="middle">
+                    Leaf’s runtime, in the browser
+                  </text>
+                  <text x="180" y="40" text-anchor="middle">
+                    drives every widget the same way
+                  </text>
+                </g>
+                <g id="drawing-sets">
+                  <path class="arrow" d="M30 48V126" marker-end="url(#interface-tip)" />
+                  <text class="strong" x="40" y="78">passes props</text>
+                  <text class="mono" x="40" y="93">state</text>
+                  <text x="40" y="108">what to draw</text>
+                </g>
+                <g id="drawing-hears">
+                  <path
+                    class="arrow"
+                    d="M196 128V50"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text class="strong" x="206" y="78">issues Commands</text>
+                  <text class="mono" x="206" y="93">RecordAction</text>
+                  <text x="206" y="108">what the user did</text>
+                </g>
+                <g id="drawing-element">
+                  <rect class="box hot" x="8" y="128" width="344" height="42" rx="4" />
+                  <text class="strong" x="180" y="146" text-anchor="middle">
+                    The widget’s element
+                  </text>
+                  <text x="180" y="161" text-anchor="middle">
+                    &lt;lf-verdict&gt;, where the component draws
+                  </text>
+                </g>
+                <g id="drawing-declaration">
+                  <path
+                    class="arrow"
+                    d="M42 220V172"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="50" y="200">describes</text>
+                  <rect class="box" x="8" y="220" width="108" height="42" rx="4" />
+                  <text class="strong" x="62" y="238" text-anchor="middle">
+                    Declaration
+                  </text>
+                  <text class="mono" x="62" y="253" text-anchor="middle">
+                    registry.json
+                  </text>
+                </g>
+                <g id="drawing-module">
+                  <path
+                    class="arrow"
+                    d="M160 220V172"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="168" y="200">draws</text>
+                  <rect class="box" x="126" y="220" width="108" height="42" rx="4" />
+                  <text class="strong" x="180" y="238" text-anchor="middle">
+                    Module
+                  </text>
+                  <text class="mono" x="180" y="253" text-anchor="middle">
+                    lf-verdict.js
+                  </text>
+                </g>
+                <g id="drawing-stylesheet">
+                  <path
+                    class="arrow"
+                    d="M278 220V172"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="286" y="200">styles</text>
+                  <rect class="box" x="244" y="220" width="108" height="42" rx="4" />
+                  <text class="strong" x="298" y="238" text-anchor="middle">
+                    Stylesheet
+                  </text>
+                  <text class="mono" x="298" y="253" text-anchor="middle">
+                    defaults.css
+                  </text>
+                </g>
+                <g id="drawing-server">
+                  <path
+                    class="arrow"
+                    d="M42 314V264"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="50" y="293">reads</text>
+                  <rect class="box" x="8" y="314" width="108" height="90" rx="4" />
+                  <text class="strong" x="62" y="332" text-anchor="middle">
+                    Leaf’s server
+                  </text>
+                  <text x="62" y="349" text-anchor="middle">checks pages,</text>
+                  <text x="62" y="363" text-anchor="middle">records actions,</text>
+                  <text x="62" y="377" text-anchor="middle">lists questions,</text>
+                  <text x="62" y="391" text-anchor="middle">runs no module</text>
+                </g>
+                <g id="drawing-functions">
+                  <path
+                    class="arrow"
+                    d="M160 262V312"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="168" y="293">may use</text>
+                  <rect class="box" x="126" y="314" width="108" height="42" rx="4" />
+                  <text class="strong" x="180" y="332" text-anchor="middle">
+                    Functions
+                  </text>
+                  <text class="mono" x="180" y="347" text-anchor="middle">
+                    readWork
+                  </text>
+                </g>
+                <g id="drawing-elements">
+                  <rect class="box" x="126" y="362" width="108" height="42" rx="4" />
+                  <text class="strong" x="180" y="380" text-anchor="middle">
+                    Leaf’s elements
+                  </text>
+                  <text class="mono" x="180" y="395" text-anchor="middle">
+                    &lt;lf-age&gt;
+                  </text>
+                </g>
+                <g id="drawing-styling">
+                  <path
+                    class="arrow"
+                    d="M278 262V312"
+                    marker-end="url(#interface-tip)"
+                  />
+                  <text x="286" y="293">uses</text>
+                  <rect class="box" x="244" y="314" width="108" height="90" rx="4" />
+                  <text class="strong" x="298" y="332" text-anchor="middle">
+                    Styling names
+                  </text>
+                  <text x="298" y="349" text-anchor="middle">custom properties</text>
+                  <text x="298" y="363" text-anchor="middle">and classes</text>
+                  <text class="mono" x="298" y="379" text-anchor="middle">
+                    --lf-accent
+                  </text>
+                  <text class="mono" x="298" y="393" text-anchor="middle">
+                    .lf-rows
+                  </text>
+                </g>
+              </svg>
+              <figcaption id="interface-drawing-caption">
+                The element and the three files under it are the package’s. The top box
+                and the bottom row are Leaf’s. Each arrow starts at whoever acts, so
+                Leaf’s server reads the declaration. A module imports
+                <code>defineWidget</code>, <code>widgetProps</code> and the Commands its
+                component issues. It calls one of Leaf’s functions, or writes one of
+                Leaf’s elements in what it draws, only where it needs one, and
+                <a href="#example-widget"><code>lf-verdict</code></a> needs neither. Its
+                <code>pressAttributes</code> comes from Leaf’s library of shared web
+                code, which is outside the interface.
+              </figcaption>
+            </figure>
             <p id="interface-principles">
-              The server never runs a widget’s module. It checks a page’s markup, and each
-              action a user takes, against the declaration alone. Leaf’s own widgets use
-              only this interface, so each of them is a worked example and a package can
-              replace any of them.
+              The server never runs a widget’s module. It checks a page’s markup, and
+              each action a user takes, against the declaration alone. Leaf’s own
+              widgets use only this interface, so each of them is a worked example and a
+              package can replace any of them.
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
                 >The package contract</a
@@ -2339,52 +2327,49 @@ $ leaf page check PAGE --render</code></pre>
               <dd>A complete package containing the widgets used across Leaf pages.</dd>
             </dl>
           </section>
-            <section id="example-widget">
-              <h2>A widget that records a choice</h2>
-              <p id="verdict-lede">
-                <code>lf-verdict</code> asks whether to ship a release and records the
-                answer using three files (<a
-                  href="https://github.com/max-sixty/leaf/tree/main/docs/verdict"
-                  ><code>docs/verdict/</code></a
-                >: <code>registry.json</code>, <code>widgets/lf-verdict.js</code>, and
-                <code>defaults.css</code>). Try it live below, then open any file to
-                read its line-by-line notes.
-              </p>
-              <lf-sample
-                id="verdict-sample"
-               
-                label="Example: ship or hold"
-                interactive
-              >
-                <lf-group id="release" label="Ship 4.2 today?">
-                  <h3 id="release-question">Ship 4.2 today?</h3>
-                  <lf-verdict id="verdict"></lf-verdict>
-                </lf-group>
-                <lf-activity id="verdict-activity"></lf-activity>
-              </lf-sample>
-              <p id="verdict-live-steps">
-                Press <strong>Ship</strong>, open <strong>Show activity</strong> to see
-                the recorded action, then undo with <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off
-                a Mac). Because this runs inside a sample, its question stays off On Me.
-              </p>
-              <pre
-                id="verdict-markup"
-              ><code class="language-html">&lt;lf-group id="release" label="Ship 4.2 today?"&gt;
+          <section id="example-widget">
+            <h2>A widget that records a choice</h2>
+            <p id="verdict-lede">
+              <code>lf-verdict</code> asks whether to ship a release and records the
+              answer using three files (<a
+                href="https://github.com/max-sixty/leaf/tree/main/docs/verdict"
+                ><code>docs/verdict/</code></a
+              >: <code>registry.json</code>, <code>widgets/lf-verdict.js</code>, and
+              <code>defaults.css</code>). Try it live below, then open any file to read
+              its line-by-line notes.
+            </p>
+            <lf-sample id="verdict-sample" label="Example: ship or hold" interactive>
+              <lf-group id="release" label="Ship 4.2 today?">
+                <h3 id="release-question">Ship 4.2 today?</h3>
+                <lf-verdict id="verdict"></lf-verdict>
+              </lf-group>
+              <lf-activity id="verdict-activity"></lf-activity>
+            </lf-sample>
+            <p id="verdict-live-steps">
+              Press <strong>Ship</strong>, open <strong>Show activity</strong> to see
+              the recorded action, then undo with <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a
+              Mac). Because this runs inside a sample, its question stays off On Me.
+            </p>
+            <pre
+              id="verdict-markup"
+            ><code class="language-html">&lt;lf-group id="release" label="Ship 4.2 today?"&gt;
   &lt;lf-verdict id="verdict"&gt;&lt;/lf-verdict&gt;
 &lt;/lf-group&gt;</code></pre>
-              <p id="verdict-use">
-                <code>leaf package init DIR --widget TAG</code> scaffolds a widget of
-                this shape, and <code>leaf page init --package DIR PAGE</code> attaches
-                it (<a href="#start">Build a package</a>).
+            <p id="verdict-use">
+              <code>leaf package init DIR --widget TAG</code> scaffolds a widget of this
+              shape, and <code>leaf page init --package DIR PAGE</code> attaches it (<a
+                href="#start"
+                >Build a package</a
+              >).
+            </p>
+            <details id="verdict-declaration-details">
+              <summary>Declaration — <code>registry.json</code></summary>
+              <p id="verdict-declaration-lede">
+                Leaf’s server reads <code>registry.json</code> and never runs the
+                module, so every attribute, verb, and question rule lives here.
               </p>
-              <details id="verdict-declaration-details">
-                <summary>Declaration — <code>registry.json</code></summary>
-                <p id="verdict-declaration-lede">
-                  Leaf’s server reads <code>registry.json</code> and never runs the
-                  module, so every attribute, verb, and question rule lives here.
-                </p>
-                <lf-code id="verdict-declaration">
-                  <pre><code class="language-json">
+              <lf-code id="verdict-declaration">
+                <pre><code class="language-json">
 {
   "lf-verdict": {
     "description": "A ship-or-hold decision. Put it in an `lf-group` whose label asks the question.",
@@ -2402,66 +2387,66 @@ $ leaf page check PAGE --render</code></pre>
   }
 }
 </code></pre>
-                  <lf-note at="3"
-                    >The agent that writes a page reads <code>description</code> and
-                    <code>example</code> to choose the tag and write it.</lf-note
-                  >
-                  <lf-note at="7"
-                    >The attributes the tag may carry in a page’s markup, as a JSON
-                    Schema. An attribute is a <code>name="value"</code> pair in a tag,
-                    and <code>leaf page check</code> refuses one this schema doesn’t
-                    name. <code>enum</code> lists the answers the server accepts, each a
-                    string because an attribute’s value is text, and the module offers
-                    them as buttons. Any tag may carry an <code>id</code>, and
-                    <code>required</code> makes this one carry it, because Leaf keeps a
-                    widget’s answer under its <code>id</code>.</lf-note
-                  >
-                  <lf-note at="8"
-                    >The tag holds nothing the page’s author writes: the module draws
-                    all of it. A tag that leaves <code>content</code> out holds its
-                    author’s markup.</lf-note
-                  >
-                  <lf-note at="11"
-                    >A verb is one kind of action the user takes on the widget, under a
-                    name the package chooses, and the server refuses an action whose
-                    verb the declaration lacks. A verb keeps one answer for the whole
-                    widget unless its declaration says otherwise, so a later press
-                    replaces an earlier one. <code>record</code> names the attribute
-                    that holds the answer: the server checks an action’s value against
-                    the <code>verdict</code> attribute’s schema before it appends the
-                    action to the page’s log. The answer stays in the log, and later
-                    revisions leave it out of the markup. A
-                    verb that keeps an answer for each part of a widget, or records
-                    something other than one attribute, says so with keys this widget
-                    leaves out (<a href="#keys">Registry keys</a>).</lf-note
-                  >
-                  <lf-note at="12"
-                    >The widget asks the user something, where one that only records
-                    would leave <code>awaits</code> out. The question is the label of
-                    the group around the widget, and it stays on On Me, the user’s list
-                    of everything waiting on them, until it is answered.
-                    <code>value</code> names the verb whose value is the answer, so the
-                    question is answered once <code>decide</code> has one. Leaf then
-                    delivers that answer to the agent.</lf-note
-                  >
-                  <lf-note at="13"
-                    >Each button is a part of the widget that a user can comment on, and
-                    the module marks it with an id that starts with
-                    <code>choice:</code>. <code>visual</code> admits those ids, so a
-                    comment on <strong>Hold</strong> stays on that button rather than on
-                    the whole widget.</lf-note
-                  >
-                </lf-code>
-              </details>
-              <details id="verdict-module-details">
-                <summary>Module — <code>widgets/lf-verdict.js</code></summary>
-                <p id="verdict-module-lede">
-                  Defines the component and passes it to
-                  <code>defineWidget</code>: Leaf supplies <code>state</code>, and the
-                  component issues <code>RecordAction</code>.
-                </p>
-                <lf-code id="verdict-module">
-                  <pre><code class="language-js">
+                <lf-note at="3"
+                  >The agent that writes a page reads <code>description</code> and
+                  <code>example</code> to choose the tag and write it.</lf-note
+                >
+                <lf-note at="7"
+                  >The attributes the tag may carry in a page’s markup, as a JSON
+                  Schema. An attribute is a <code>name="value"</code> pair in a tag, and
+                  <code>leaf page check</code> refuses one this schema doesn’t name.
+                  <code>enum</code> lists the answers the server accepts, each a string
+                  because an attribute’s value is text, and the module offers them as
+                  buttons. Any tag may carry an <code>id</code>, and
+                  <code>required</code> makes this one carry it, because Leaf keeps a
+                  widget’s answer under its <code>id</code>.</lf-note
+                >
+                <lf-note at="8"
+                  >The tag holds nothing the page’s author writes: the module draws all
+                  of it. A tag that leaves <code>content</code> out holds its author’s
+                  markup.</lf-note
+                >
+                <lf-note at="11"
+                  >A verb is one kind of action the user takes on the widget, under a
+                  name the package chooses, and the server refuses an action whose verb
+                  the declaration lacks. A verb keeps one answer for the whole widget
+                  unless its declaration says otherwise, so a later press replaces an
+                  earlier one. <code>record</code> names the attribute that holds the
+                  answer: the server checks an action’s value against the
+                  <code>verdict</code> attribute’s schema before it appends the action
+                  to the page’s log. The answer stays in the log, and later revisions
+                  leave it out of the markup. A verb that keeps an answer for each part
+                  of a widget, or records something other than one attribute, says so
+                  with keys this widget leaves out (<a href="#keys">Registry keys</a
+                  >).</lf-note
+                >
+                <lf-note at="12"
+                  >The widget asks the user something, where one that only records would
+                  leave <code>awaits</code> out. The question is the label of the group
+                  around the widget, and it stays on On Me, the user’s list of
+                  everything waiting on them, until it is answered.
+                  <code>value</code> names the verb whose value is the answer, so the
+                  question is answered once <code>decide</code> has one. Leaf then
+                  delivers that answer to the agent.</lf-note
+                >
+                <lf-note at="13"
+                  >Each button is a part of the widget that a user can comment on, and
+                  the module marks it with an id that starts with <code>choice:</code>.
+                  <code>visual</code> admits those ids, so a comment on
+                  <strong>Hold</strong> stays on that button rather than on the whole
+                  widget.</lf-note
+                >
+              </lf-code>
+            </details>
+            <details id="verdict-module-details">
+              <summary>Module — <code>widgets/lf-verdict.js</code></summary>
+              <p id="verdict-module-lede">
+                Defines the component and passes it to
+                <code>defineWidget</code>: Leaf supplies <code>state</code>, and the
+                component issues <code>RecordAction</code>.
+              </p>
+              <lf-code id="verdict-module">
+                <pre><code class="language-js">
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -2516,119 +2501,116 @@ const Verdict = Html.component({
 
 export default defineWidget("lf-verdict", Verdict);
 </code></pre>
-                  <lf-note at="1"
-                    >Effect UI, a third-party UI library, builds the component. Leaf
-                    serves one copy of it at this path, which the runtime and every
-                    package on the page share.</lf-note
+                <lf-note at="1"
+                  >Effect UI, a third-party UI library, builds the component. Leaf
+                  serves one copy of it at this path, which the runtime and every
+                  package on the page share.</lf-note
+                >
+                <lf-note at="2"
+                  ><code>defineWidget</code>, <code>drawRoot</code> and
+                  <code>widgetProps</code> are Leaf’s, and so is
+                  <code>RecordAction</code>, one of the Commands Leaf’s services carry
+                  out. The header of <code>effect-widget.js</code> lists them
+                  all.</lf-note
+                >
+                <lf-note at="8"
+                  ><code>pressAttributes</code> comes from Leaf’s library of shared web
+                  code. It gives a button the attributes of a press in Leaf’s answer
+                  role, so the button wears the face Leaf gives the answers a question
+                  offers, with a check before the chosen one.</lf-note
+                >
+                <lf-note at="10"
+                  >A label for each answer the declaration’s <code>enum</code> lists.
+                  The server reads only the declaration, so the module names the answers
+                  again.</lf-note
+                >
+                <lf-note at="14"
+                  >The one message the view sends to <code>update</code>: a click on an
+                  answer, carrying its value and its label.</lf-note
+                >
+                <lf-note at="18"
+                  ><code>Html.component</code> declares the component’s props, what it
+                  keeps of its own (its Model) and its messages. <code>make</code> then
+                  says how the component starts (<code>init</code>), answers a message
+                  (<code>update</code>) and draws (<code>view</code>).</lf-note
+                >
+                <lf-note at="20"
+                  ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
+                  passes <code>state</code> as it mounts the component, and again each
+                  time the state changes, whether this tab, another tab, Undo or a new
+                  revision of the page changed it.</lf-note
+                >
+                <lf-note at="21"
+                  >The Model holds what the user is doing in the widget, such as a drag
+                  under way. This widget keeps nothing there, since its answer is Leaf’s
+                  state.</lf-note
+                >
+                <lf-note at="28"
+                  ><code>RecordAction</code> records an action of the verb
+                  <code>decide</code>. For a verb with a <code>record</code>, the
+                  action’s <code>detail</code> is the value to record, under the key
+                  <code>value</code>, which Leaf then sets as <code>decide.value</code>.
+                  <code>says</code> names the press in the widget’s words. A screen
+                  reader says them as Leaf acknowledges the press, and Undo names the
+                  press with them in this tab.</lf-note
+                >
+                <lf-note at="32"
+                  >Leaf has set the new <code>state</code> before the Command ends, so
+                  the press shows before the browser’s next frame. If the server then
+                  refuses the action, Leaf sets <code>state</code> back to what the
+                  server holds. The Command ends with what became of the action, which a
+                  component that draws from <code>state</code> doesn’t need, so
+                  <code>Command.asNoop</code> drops it.</lf-note
+                >
+                <lf-note at="36"
+                  >The view draws from the props each time they change.
+                  <code>state</code> holds each declared verb’s state by name, here
+                  <code>decide</code>. It can be unset, so the view reads it with
+                  <code>?.</code> and draws no answer.</lf-note
+                >
+                <lf-note at="37"
+                  ><code>drawRoot</code> draws the widget’s own element,
+                  <code>lf-verdict</code>, with the attributes Leaf computes for it, the
+                  author’s among them. The view adds the buttons as its children, so the
+                  stylesheet’s rule on <code>lf-verdict</code> spaces them.</lf-note
+                >
+                <lf-note at="42"
+                  ><code>data-lf-part</code> marks each button as a part a user can
+                  comment on, under an id the declaration’s
+                  <code>visual</code> admits.</lf-note
+                >
+                <lf-note at="43"
+                  ><code>decide.value</code> is the answer, or <code>null</code> before
+                  there is one, and <code>aria-pressed</code> marks its button, so the
+                  face shows the check and a screen reader says which is pressed.
+                  <code>decide.available</code> is false while the user may not press,
+                  as when the page has no server to record the action.
+                  <code>aria-disabled</code> shows that and, unlike
+                  <code>disabled</code>, leaves the button in the keyboard’s reach. Leaf
+                  records nothing for a press while it is false, so the module needs no
+                  check of its own.
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
+                    >The widget protocol</a
                   >
-                  <lf-note at="2"
-                    ><code>defineWidget</code>, <code>drawRoot</code> and
-                    <code>widgetProps</code> are Leaf’s, and so is
-                    <code>RecordAction</code>, one of the Commands Leaf’s services carry
-                    out. The header of <code>effect-widget.js</code> lists them
-                    all.</lf-note
-                  >
-                  <lf-note at="8"
-                    ><code>pressAttributes</code> comes from Leaf’s library of shared
-                    web code. It gives a button the attributes of a press in Leaf’s
-                    answer role, so the button wears the face Leaf gives the answers a
-                    question offers, with a check before the chosen one.</lf-note
-                  >
-                  <lf-note at="10"
-                    >A label for each answer the declaration’s <code>enum</code> lists.
-                    The server reads only the declaration, so the module names the
-                    answers again.</lf-note
-                  >
-                  <lf-note at="14"
-                    >The one message the view sends to <code>update</code>: a click on
-                    an answer, carrying its value and its label.</lf-note
-                  >
-                  <lf-note at="18"
-                    ><code>Html.component</code> declares the component’s props, what it
-                    keeps of its own (its Model) and its messages.
-                    <code>make</code> then says how the component starts
-                    (<code>init</code>), answers a message (<code>update</code>) and
-                    draws (<code>view</code>).</lf-note
-                  >
-                  <lf-note at="20"
-                    ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
-                    passes <code>state</code> as it mounts the component, and again each
-                    time the state changes, whether this tab, another tab, Undo or a new
-                    revision of the page changed it.</lf-note
-                  >
-                  <lf-note at="21"
-                    >The Model holds what the user is doing in the widget, such as a
-                    drag under way. This widget keeps nothing there, since its answer is
-                    Leaf’s state.</lf-note
-                  >
-                  <lf-note at="28"
-                    ><code>RecordAction</code> records an action of the verb
-                    <code>decide</code>. For a verb with a <code>record</code>, the
-                    action’s <code>detail</code> is the value to record, under the key
-                    <code>value</code>, which Leaf then sets as
-                    <code>decide.value</code>. <code>says</code> names the press in the
-                    widget’s words. A screen reader says them as Leaf acknowledges the
-                    press, and Undo names the press with them in this tab.</lf-note
-                  >
-                  <lf-note at="32"
-                    >Leaf has set the new <code>state</code> before the Command ends, so
-                    the press shows before the browser’s next frame. If the server then
-                    refuses the action, Leaf sets <code>state</code> back to what the
-                    server holds. The Command ends with what became of the action, which
-                    a component that draws from <code>state</code> doesn’t need, so
-                    <code>Command.asNoop</code> drops it.</lf-note
-                  >
-                  <lf-note at="36"
-                    >The view draws from the props each time they change.
-                    <code>state</code> holds each declared verb’s state by name, here
-                    <code>decide</code>. It can be unset, so the view reads it with
-                    <code>?.</code> and draws no answer.</lf-note
-                  >
-                  <lf-note at="37"
-                    ><code>drawRoot</code> draws the widget’s own element,
-                    <code>lf-verdict</code>, with the attributes Leaf computes for it,
-                    the author’s among them. The view adds the buttons as its children,
-                    so the stylesheet’s rule on <code>lf-verdict</code> spaces
-                    them.</lf-note
-                  >
-                  <lf-note at="42"
-                    ><code>data-lf-part</code> marks each button as a part a user can
-                    comment on, under an id the declaration’s
-                    <code>visual</code> admits.</lf-note
-                  >
-                  <lf-note at="43"
-                    ><code>decide.value</code> is the answer, or
-                    <code>null</code> before there is one, and
-                    <code>aria-pressed</code> marks its button, so the face shows the
-                    check and a screen reader says which is pressed.
-                    <code>decide.available</code> is false while the user may not press,
-                    as when the page has no server to record the action.
-                    <code>aria-disabled</code> shows that and, unlike
-                    <code>disabled</code>, leaves the button in the keyboard’s reach.
-                    Leaf records nothing for a press while it is false, so the module
-                    needs no check of its own.
-                    <a
-                      href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
-                      >The widget protocol</a
-                    >
-                    lists what else a verb’s state holds.</lf-note
-                  >
-                  <lf-note at="53"
-                    ><code>defineWidget</code> hands Leaf the component for
-                    <code>lf-verdict</code>. Leaf mounts it where each
-                    <code>lf-verdict</code> element stands, with Leaf’s services, so its
-                    Commands reach the Leaf that serves the page.</lf-note
-                  >
-                </lf-code>
-              </details>
-              <details id="verdict-stylesheet-details">
-                <summary>Stylesheet — <code>defaults.css</code></summary>
-                <p id="verdict-stylesheet-lede">
-                  Reserves the tag’s height and spaces the buttons using Leaf’s theme
-                  tokens.
-                </p>
-                <lf-code id="verdict-stylesheet">
-                  <pre><code class="language-css">
+                  lists what else a verb’s state holds.</lf-note
+                >
+                <lf-note at="53"
+                  ><code>defineWidget</code> hands Leaf the component for
+                  <code>lf-verdict</code>. Leaf mounts it where each
+                  <code>lf-verdict</code> element stands, with Leaf’s services, so its
+                  Commands reach the Leaf that serves the page.</lf-note
+                >
+              </lf-code>
+            </details>
+            <details id="verdict-stylesheet-details">
+              <summary>Stylesheet — <code>defaults.css</code></summary>
+              <p id="verdict-stylesheet-lede">
+                Reserves the tag’s height and spaces the buttons using Leaf’s theme
+                tokens.
+              </p>
+              <lf-code id="verdict-stylesheet">
+                <pre><code class="language-css">
 lf-verdict {
   display: flex;
   flex-wrap: wrap;
@@ -2636,18 +2618,18 @@ lf-verdict {
   min-block-size: var(--lf-line);
 }
 </code></pre>
-                  <lf-note at="4"
-                    ><code>--lf-sp-2</code> is one of the theme’s spacing steps, so the
-                    gap follows the theme the page selects.</lf-note
-                  >
-                  <lf-note at="5"
-                    ><code>--lf-line</code> is the height of a one-line control.
-                    Reserving it keeps the page still when the module loads and draws
-                    the buttons.</lf-note
-                  >
-                </lf-code>
-              </details>
-            </section></lf-tab
+                <lf-note at="4"
+                  ><code>--lf-sp-2</code> is one of the theme’s spacing steps, so the
+                  gap follows the theme the page selects.</lf-note
+                >
+                <lf-note at="5"
+                  ><code>--lf-line</code> is the height of a one-line control. Reserving
+                  it keeps the page still when the module loads and draws the
+                  buttons.</lf-note
+                >
+              </lf-code>
+            </details>
+          </section></lf-tab
         >
         <lf-tab id="css" label="CSS"
           ><details class="topic-outline" id="css-outline">

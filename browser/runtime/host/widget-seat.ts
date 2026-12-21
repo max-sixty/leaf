@@ -1021,9 +1021,8 @@ type SeatedWidget = Component.Lazy<any, any, LeafServices | PressMark>;
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
 // what the seat owes the page's rendering while it draws, held as the Subscriptions
 // its props issue (`claiming`): while it is `drawing` and for each `Busy` the widget
-// places (`holds`). It reports `mounted` while it places the widget, with the readings it
-// places it with, so the seat hears them back with whatever the widget's draw of them
-// holds.
+// places (`holds`). It reports the reading it drew (`drew`), so the seat hears it back
+// with whatever the widget's draw of it holds.
 const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
@@ -1216,7 +1215,6 @@ const SeatRoot = Html.component({
     external: {
       provider: SeatExternalFamily,
       select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
-      onChange: () => SeatMsg.PresentationChanged(),
     },
     presentation: {
       provider: WidgetPresentation,

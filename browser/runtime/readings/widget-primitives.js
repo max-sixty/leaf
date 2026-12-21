@@ -127,9 +127,8 @@ export const WidgetPresentation = Html.component({
   message: Schema.Never,
   shares: {
     schema: Schema.Array(PresentationReport),
-    value: ({ collected }) =>
-      collected.filter((report)                               => report !== null),
-    collects: { schema: Schema.NullOr(PresentationReport) },
+    value: ({ collected }) => collected,
+    collects: { schema: PresentationReport },
   },
 }).make({
   init: () => null,

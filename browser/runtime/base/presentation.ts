@@ -23,17 +23,10 @@ const prefixes = (region: string) =>
 const subscribers: Set<() => void> = new Set();
 let wake: PromiseWithResolvers<void> = Promise.withResolvers();
 
-const under = (region: string, wanted: readonly string[]) =>
-  wanted.some((target) => region === target || region.startsWith(`${target}:`));
-
-/** The regions with work standing, among `wanted` where given. */
-export function pending(wanted?: Iterable<string>): readonly string[] {
-  const list = wanted && [...wanted];
-  const regions = new Set<string>();
-  for (const { region } of standing)
-    if (!list || under(region, list)) regions.add(region);
-  return [...regions];
-}
+// The regions with work standing.
+const pending = (): readonly string[] => [
+  ...new Set([...standing].map(({ region }) => region)),
+];
 
 /** Whether no work stands on `wanted`, or on the page. */
 export function presented(wanted?: Iterable<string>) {

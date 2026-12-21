@@ -97,8 +97,7 @@ export function presentedSince(region               )          {
   return since;
 }
 
-// Whether the page stands presented now: its publication sealed and every region it
-// holds painted.
+// Whether the page stands presented now: no work stands on any of its regions.
 export { applicationPresented } from "/runtime/check-api.js";
 
 /** Whether no preparation is waiting, whatever updates are still queued: a reading

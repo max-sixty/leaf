@@ -6,8 +6,7 @@
    draws its own `<tag>`. */
 
 import {
-  Atom,
-
+  AtomRegistry,
   Command as UiCommand,
   Component,
   Effect,
@@ -32,7 +31,7 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, strictRef } from "./lib/effect-helpers.js";
+import { contents, registered, strictRef } from "./lib/effect-helpers.js";
 
 
 import { reportFailure } from "./lib/failure.js";
@@ -726,9 +725,9 @@ export function HoldReading                                         (
           }
           // Read again as the page applies its first answer, so the reading of that
           // answer's data becomes the baseline even where the source held still.
-          yield* Atom.toStream(stateAppliedAtom).pipe(
-            Stream.runForEach(() => Effect.sync(() => evaluate(latest, false))),
-            Effect.forkScoped,
+          const atoms = yield* AtomRegistry.AtomRegistry;
+          yield* registered(() =>
+            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
           );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {

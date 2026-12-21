@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   hold,
-  pending,
   presented,
   read,
   subscribe,
@@ -55,7 +54,8 @@ test("a scoped wait ends without an unrelated region, and a region's drawings ho
   const wait = whenPresented(["widget:shared:render"]);
   second();
   assert.equal(await endedBy(wait), null);
-  assert.deepEqual(pending(["widget:shared:render"]), ["widget:shared:render:1"]);
+  assert.equal(presented(["widget:shared:render"]), false);
+  assert.equal(presented(["widget:shared:render:2"]), true);
   first();
   assert.equal(await wait, "presented");
   assert.equal(presented(), false);

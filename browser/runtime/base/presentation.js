@@ -23,17 +23,10 @@ const prefixes = (region        ) =>
 const subscribers                  = new Set();
 let wake                             = Promise.withResolvers();
 
-const under = (region        , wanted                   ) =>
-  wanted.some((target) => region === target || region.startsWith(`${target}:`));
-
-/** The regions with work standing, among `wanted` where given. */
-export function pending(wanted                   )                    {
-  const list = wanted && [...wanted];
-  const regions = new Set        ();
-  for (const { region } of standing)
-    if (!list || under(region, list)) regions.add(region);
-  return [...regions];
-}
+// The regions with work standing.
+const pending = ()                    => [
+  ...new Set([...standing].map(({ region }) => region)),
+];
 
 /** Whether no work stands on `wanted`, or on the page. */
 export function presented(wanted                   ) {

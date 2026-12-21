@@ -37,6 +37,8 @@ import {
   readPageControls,
   registerPageControl,
 } from "/runtime/base/page-controls.js";
+import { clearedAtom } from "/runtime/panel/leaf-gestures.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
@@ -652,6 +654,33 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   await setImmediate();
   assert.deepEqual(seenMarks, [1]);
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
+});
+
+// The Leaf icon confirms that On Me emptied for its own time: a moment that says nothing
+// of On Me neither ends that nor starts it over, and something new for the user ends it.
+test("the check for an emptied On Me stands its own time through other moments", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const say = getService(Notifications);
+  const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
+  t.after(stop);
+  const cleared = () => readAtom(clearedAtom);
+  assert.equal(cleared(), false);
+  say.gesture("on-me-empty");
+  assert.equal(cleared(), true);
+  t.mock.timers.tick(1000);
+  say.gesture("reply");
+  assert.equal(cleared(), true);
+  t.mock.timers.tick(200);
+  assert.equal(cleared(), false);
+  say.gesture("walk");
+  assert.equal(cleared(), false);
+  say.gesture("on-me-empty");
+  t.mock.timers.tick(1000);
+  say.gesture("on-me-empty");
+  t.mock.timers.tick(1000);
+  assert.equal(cleared(), true);
+  say.gesture("new-on-me");
+  assert.equal(cleared(), false);
 });
 
 // Threads holds back the rows news brings while it stands, and says so. A press of that

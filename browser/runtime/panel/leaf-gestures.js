@@ -4,7 +4,11 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { gestureAtom,             } from "../transport/notifications.js";
+import {
+
+  gestureAtom,
+
+} from "../transport/notifications.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
 // The Leaf icon answers the moments transport/notifications.js passes on (`gesture`) with a
@@ -100,33 +104,47 @@ const GESTURES                                       = {
   "on-me-empty": "twirl",
 };
 
+// The moment that last emptied On Me, or brought something new to it, which every other
+// moment leaves standing.
+const onMeTurnAtom = Atom.make((get)                     => {
+  const at = get(gestureAtom);
+  return at.moment === "on-me-empty" || at.moment === "new-on-me"
+    ? at
+    : Option.getOrNull(get.self                    ());
+});
 // How long the Leaf icon's green check confirmation stands once On Me empties.
 const CLEARED_MS = 1200;
 /** Whether On Me emptied within `CLEARED_MS`, and nothing new has come to it since. */
-export const clearedAtom = Atom.make((get)          => {
-  const { moment } = get(gestureAtom);
-  const cleared =
-    moment === "on-me-empty" ||
-    (moment !== "new-on-me" && Option.getOrElse(get.self         (), () => false));
-  if (cleared) {
+export const clearedAtom = Atom.keepAlive(
+  Atom.make((get)          => {
+    if (get(onMeTurnAtom)?.moment !== "on-me-empty") return false;
     const timer = setTimeout(() => get.setSelf(false), CLEARED_MS);
     get.addFinalizer(() => clearTimeout(timer));
-  }
-  return cleared;
-});
+    return true;
+  }),
+);
 
-/** Plays each moment on the Leaf icon while the box `host` stands. */
+// The moment the Leaf icon last answered, by its ordinal.
+let answered = 0;
+/** Plays each moment on the Leaf icon once, while the box `host` stands: one told before
+ *  the box stood plays as it does. */
 export function followGestures(host             ) {
   let playing                   = null;
-  const stop = documentRuntime.registry.subscribe(gestureAtom, ({ moment }) => {
-    const mark = moment && drawnPanelLeaf()?.querySelector("svg");
-    if (!mark) return;
-    playing?.cancel();
-    playing = playMotion(mark, MOTIONS[GESTURES[moment]], {
-      duration: motionTime(`--lf-motion-leaf-${GESTURES[moment]}`, host),
-      easing: "linear",
-    });
-  });
+  const stop = documentRuntime.registry.subscribe(
+    gestureAtom,
+    ({ moment, beat }) => {
+      if (beat === answered) return;
+      answered = beat;
+      const mark = moment && drawnPanelLeaf()?.querySelector("svg");
+      if (!mark) return;
+      playing?.cancel();
+      playing = playMotion(mark, MOTIONS[GESTURES[moment]], {
+        duration: motionTime(`--lf-motion-leaf-${GESTURES[moment]}`, host),
+        easing: "linear",
+      });
+    },
+    { immediate: true },
+  );
   return () => {
     stop();
     playing?.cancel();

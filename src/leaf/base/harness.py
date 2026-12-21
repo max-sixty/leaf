@@ -66,7 +66,7 @@ IDENTITY_VARIABLES = (
 )
 
 
-def session_harness() -> Harness | None:
+def session_harness() -> EnvironmentHarness | None:
     """The harness running this command, or None outside an agent harness.
 
     Each harness states its session id in a variable of its own, and LEAF_SESSION_ID

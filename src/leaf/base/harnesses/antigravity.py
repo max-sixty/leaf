@@ -105,6 +105,7 @@ class AntigravityHarness(EnvironmentHarness):
     while `agentapi` wakes still work."""
 
     name = "antigravity"
+    command = "agy"
     default_agent = "Antigravity"
     session_variables = ("ANTIGRAVITY_CONVERSATION_ID",)
     identity_variables = (

@@ -11,7 +11,6 @@ import signal
 import sys
 import threading
 import time
-import traceback
 from pathlib import Path
 from typing import NoReturn
 
@@ -24,7 +23,7 @@ from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
-from leaf.log.observation_log import append_observations
+from leaf.log.observation_log import append_observations, fault_detail
 from leaf.records.transaction import PageTransaction
 
 
@@ -60,12 +59,6 @@ def exit_serving(
     if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
         app_server.stop_private_app_servers()
     os._exit(status)
-
-
-def fault_detail(error: BaseException) -> str:
-    """The last 1,000 characters of `error`'s traceback, as a server observation
-    records it."""
-    return "".join(traceback.format_exception(error))[-1000:].strip()
 
 
 def note_server_fault(

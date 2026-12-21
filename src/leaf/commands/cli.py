@@ -246,7 +246,10 @@ class LeafGroup(click.Group):
             )
             raise
         except BaseException as error:
+            from leaf.log.observation_log import fault_detail
+
             outcome["exception"] = type(error).__name__
+            outcome["detail"] = fault_detail(error)
             raise
         finally:
             from leaf.log.observation_log import record_command
@@ -371,6 +374,21 @@ def mcp() -> None:
     from leaf.agents.mcp_tool import main as mcp_main
 
     mcp_main()
+
+
+@cli.command(cls=PrintsItself, short_help="Draft a bug report on Leaf.")
+@page_argument(renew=False, required=False)
+def bug(page_dir: Path | None) -> None:
+    """Draft a GitHub issue for a bug in Leaf, as Markdown.
+
+    It names this Leaf's commit, the harness and the system. With PAGE, the page it
+    happened on, it adds the browser that last showed the page and the latest errors
+    in Leaf's own code there. It holds no path, page name, error message or word from
+    the page, so it can go on a public issue once "What happened" is filled in.
+    """
+    from leaf.commands.bug import bug_report
+
+    click.echo(bug_report(page_dir))
 
 
 @cli.command("session-review", hidden=True)

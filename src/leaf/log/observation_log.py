@@ -8,7 +8,7 @@ observations.jsonl.
 Each `leaf` command records how long it took in every page it acted on, one
 `leaf_command` observation as it exits (`record_command`), so a page says Leaf's own
 share of an agent's reply on any harness. The record carries its exit status or
-uncaught exception, its refusal and finding codes where refused, and the byte
+uncaught exception with its traceback's end, its refusal and finding codes where refused, and the byte
 count where the CLI wrote the JSON result or stream. A command acts on the pages it names: an
 initialized page as a `PAGE` argument (`cli.resolve_dir`; `page init`, which
 creates or re-initializes one, records nothing), an answer reference's page
@@ -57,6 +57,7 @@ import os
 import re
 import secrets
 import time
+import traceback
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
@@ -131,6 +132,12 @@ def append_observations(
     if rotated is not None:
         _compress_archive(*rotated)
     return records
+
+
+def fault_detail(error: BaseException) -> str:
+    """The last 1,000 characters of `error`'s traceback, as an observation of a fault
+    in Leaf's Python records it, in `detail`."""
+    return "".join(traceback.format_exception(error))[-1000:].strip()
 
 
 # The pages the running `leaf` command acts on, which its `leaf_command` record goes to.
@@ -342,6 +349,24 @@ def _trace_lines(page_dir: Path, pattern: re.Pattern[bytes] | None) -> list[byte
             if line and (pattern is None or pattern.search(line))
         )
         return raw_lines
+
+
+# A fault carries its Python traceback (`fault_detail`) or its browser stack.
+_FAULT = re.compile(rb'"(?:detail|stack)"\s*:\s*"')
+
+
+def read_faults(page_dir: Path) -> list[dict]:
+    """The page's observations that carry a traceback or a stack, a retried browser
+    batch's copies included."""
+    faults = []
+    for line in _trace_lines(page_dir, _FAULT):
+        with contextlib.suppress(ValueError):
+            faults.append(json.loads(line))
+    return [
+        fault
+        for fault in faults
+        if isinstance(fault.get("detail") or fault.get("stack"), str)
+    ]
 
 
 def read_observations(

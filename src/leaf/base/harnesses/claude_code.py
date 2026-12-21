@@ -46,6 +46,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     job: str | None = None
 
     name = "claude-code"
+    command = "claude"
     default_agent = "Claude"
     session_variables = ("CLAUDE_CODE_SESSION_ID",)
     identity_variables = (

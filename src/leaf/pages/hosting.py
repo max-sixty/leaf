@@ -74,11 +74,11 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
+from leaf.log.observation_log import fault_detail
 from leaf.records.transaction import PageTransaction, held_pages
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
-    fault_detail,
     stop_when_service_ends,
 )
 from leaf.source.layer import other_serving_leaf, payload_provenance

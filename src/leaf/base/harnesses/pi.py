@@ -36,6 +36,7 @@ class PiHarness(EnvironmentHarness):
     (`completions`)."""
 
     name = "pi"
+    command = "pi"
     default_agent = "Pi"
     session_variables = ("PI_SESSION_ID",)
     identity_variables = (*session_variables, "LEAF_PI_PID")

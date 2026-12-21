@@ -286,9 +286,10 @@ class EnvironmentHarness(Harness):
 
     `identity_variables` is every variable the harness reads to know which
     session this is and how long it lives: its session variables, then the ones
-    `owner` reads."""
+    `owner` reads. `command` is the program the user starts the harness with."""
 
     default_agent: ClassVar[str]
+    command: ClassVar[str]
     session_variables: ClassVar[tuple[str, ...]]
     identity_variables: ClassVar[tuple[str, ...]]
 

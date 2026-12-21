@@ -33,6 +33,7 @@ class CodexHarness(EnvironmentHarness):
     is not it."""
 
     name = "codex"
+    command = "codex"
     default_agent = "Codex"
     session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
     identity_variables = session_variables

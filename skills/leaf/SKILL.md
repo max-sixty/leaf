@@ -178,7 +178,12 @@ user states a preference meant for every page, suggest adding it to `instruction
 When Leaf blocks the work through friction, ambiguity or a missing capability,
 tell the user what you wanted to do and how the interface blocked it. Explain the
 improvement and how it would help other pages, and offer to file an issue in the
-Leaf repository.
+Leaf repository (`max-sixty/leaf` on GitHub).
+
+An issue there is public. Start one about a bug from `leaf bug <page>`, which prints
+the versions and the latest errors in Leaf's code without anything of the user's.
+Describe the problem without their paths, names, code or page text, attach none of the
+page's files, show them the whole issue, and file it once they agree.
 
 ## Conditional references
 

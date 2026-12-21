@@ -1,7 +1,7 @@
 /* Pure UI state machine and document-scoped Effect Atom store for the floating panel, and
    the facts every part of the panel reads of it. Each fact is a function of the `get` of
    the atom reading it, or read now without one. A part changes the panel through
-   `dispatchPanel`, `restPanel` and the acts of panel-nav.js.
+   the acts it names (`pushRoute` and the rest), `restPanel` and the acts of panel-nav.js.
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
@@ -605,8 +605,40 @@ const store = createPanelStore(document, {
 /** The panel's state, as its views, keys and parts read it. */
 export const panelAtom = store.atom;
 export const panelNow = store.peek;
-/** The one way the panel's state changes: an act of its vocabulary (`PanelAction`). */
-export const dispatchPanel = store.dispatch;
+// The panel's state changes only by these acts, each a transition of `reducePanel`'s,
+// which panel-nav.js composes into what a view's opening, way back and close do.
+const act = store.dispatch;
+/** Stands `route` over the view standing, or in its place (`replace`). */
+export const pushRoute = (
+  route: PanelRoute,
+  { replace = false, entry }: { replace?: boolean; entry?: PanelEntering } = {},
+) => act({ _tag: "Open", route, replace, ...(entry ? { entry } : {}) });
+/** Takes the top view away, back to the one it stood over. */
+export const popRoute = (entry: PanelEntering) => act({ _tag: "Back", entry });
+/** Takes every view away. */
+export const closeRoutes = () => act({ _tag: "Close" });
+/** Takes every view away for the row, keeping the unfolded sections. */
+export const clearRoutes = () => act({ _tag: "ClearRow" });
+/** Takes every view away as the panel rests at `rest`. */
+export const restRoutes = (rest: ChromeRest) => act({ _tag: "SetRest", rest });
+/** Errors' list without the error `id`, or without any where `id` is null. */
+export const dropErrors = (id: number | null) => act({ _tag: "ReplaceErrors", id });
+export const setQuery = (query: string) => act({ _tag: "SetQuery", query });
+export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
+export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
+export const selectOnListTab = (tab: OnListTab, entry?: PanelEntering) =>
+  act({ _tag: "SelectOnListTab", tab, ...(entry ? { entry } : {}) });
+/** Draws the standing list afresh, from its top. */
+export const showFromTop = () => act({ _tag: "ShowFromTop" });
+export const toggleExpand = () => act({ _tag: "ToggleExpand" });
+export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });
+export const toggleUnfolded = (key: string) => act({ _tag: "ToggleFoldGroup", key });
+/** The opening of the thread standing offers Next unread. */
+export const offerUnread = () => act({ _tag: "OfferUnread", opening: store.peek().opening });
+export const toggleOpenItem = (key: string) => act({ _tag: "ToggleOpenItem", key });
+export const setOpenItem = (key: string | null) => act({ _tag: "SetOpenItem", key });
+/** The clipboard refused a copy, so the menu offers no copy rows from now on. */
+export const refuseCopy = () => act({ _tag: "RefuseCopy" });
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;

@@ -30,7 +30,7 @@ import { landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 
 import {
-  dispatchPanel,
+  setQuery,
   hasFieldDraft,
   openingStands,
   panelAtom,
@@ -407,7 +407,7 @@ export function createPanelThread({
     if (wanted) return showThread(wanted.key, { focus: false });
     let opened                       = Promise.resolve(false);
     Atom.batch(() => {
-      dispatchPanel({ _tag: "SetQuery", query: "" });
+      setQuery("");
       boxMotion()?.refit();
       opened = openPanel({ view: "threads" }, { reopen: true, focus: false });
     });

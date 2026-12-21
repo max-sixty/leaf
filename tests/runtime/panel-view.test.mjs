@@ -32,7 +32,7 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
-import { panelActsLayer } from "/runtime/panel/panel-events.js";
+import { panelActs } from "/runtime/panel/panel-events.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -53,7 +53,7 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
 const PanelViewHere = (atom) =>
-  Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), panelActsLayer);
+  Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), panelActs(() => () => {}));
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = ({ stage = null, ...overrides } = {}) => ({

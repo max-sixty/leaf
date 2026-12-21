@@ -12,10 +12,10 @@ import { standingPanel } from "./panel-fixtures.mjs";
 /** The On lists with On standing on `tab`, reading the page's own state. */
 async function listsOver(/** @type {"user" | "agent"} */ tab) {
   const { createOnLists } = await import("/runtime/panel/on-lists.js");
-  const { dispatchPanel } = await import("/runtime/panel/panel-state.js");
+  const { pushRoute, selectOnListTab } = await import("/runtime/panel/panel-state.js");
   await standingPanel();
-  dispatchPanel({ _tag: "Open", route: { view: "on-list" } });
-  dispatchPanel({ _tag: "SelectOnListTab", tab });
+  pushRoute({ view: "on-list" });
+  selectOnListTab(tab);
   const onLists = createOnLists({
     onMe: {
       groupingWith: () => "type",
@@ -23,6 +23,7 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
       placeWith: () => "",
     },
     hasPrimaryReader: () => false,
+    tellView: () => {},
   });
   return { onLists };
 }
@@ -142,20 +143,20 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const { dispatchPanel, panelNow } = await import("/runtime/panel/panel-state.js");
+  const { toggleUnfolded, setOpenItem, panelNow } = await import("/runtime/panel/panel-state.js");
   const { onLists } = await listsOver("agent");
-  dispatchPanel({ _tag: "ToggleFoldGroup", key: "done:agent" });
+  toggleUnfolded("done:agent");
   const fold = () => onLists.toggleGroup("done:agent");
   try {
     // Open a Running item, then fold Done: the Running item stays open.
-    dispatchPanel({ _tag: "SetOpenItem", key: "run-1" });
+    setOpenItem("run-1");
     fold();
     assert.equal(panelNow().unfolded.has("done:agent"), false);
     assert.equal(panelNow().openItem, "run-1");
 
     // Unfold Done, open a Done item, then fold Done: the Done item clears.
     fold();
-    dispatchPanel({ _tag: "SetOpenItem", key: "done-1" });
+    setOpenItem("done-1");
     fold();
     assert.equal(panelNow().unfolded.has("done:agent"), false);
     assert.equal(panelNow().openItem, null);

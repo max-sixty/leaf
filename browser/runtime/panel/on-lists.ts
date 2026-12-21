@@ -4,7 +4,8 @@
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
-  dispatchPanel,
+  toggleOpenItem,
+  setOpenItem,
   panelAtom,
   panelNow,
   panelShows,
@@ -14,7 +15,6 @@ import {
 import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js";
 import { boxMotion, heldHeight } from "./box-motion.js";
 import type { PlanStep } from "./on-list-view.js";
-import { tellView } from "./panel-events.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
 import { PanelAct } from "./panel-events.js";
 import type { ServedPlanStep } from "../../types/contract.js";
@@ -267,6 +267,7 @@ export function createOnLists({
   onMe,
   commentOnTarget,
   hasPrimaryReader,
+  tellView,
 }: {
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
@@ -274,6 +275,8 @@ export function createOnLists({
   commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
   hasPrimaryReader: () => boolean;
+  // Tells the panel's view what happened outside it (panel.js).
+  tellView: (act: PanelAct) => void;
 }) {
   const tab = (get: AtomRead) => get(panelAtom).onListTab;
   const unfolded = (get: AtomRead) => get(panelAtom).unfolded;
@@ -793,7 +796,7 @@ export function createOnLists({
   };
 
   function foldItem(key: string) {
-    dispatchPanel({ _tag: "ToggleOpenItem", key });
+    toggleOpenItem(key);
     tellView(PanelAct.ItemFolded({ key }));
   }
   // An own task's word in a message's head hands its task here
@@ -808,7 +811,7 @@ export function createOnLists({
       documentRuntime.registry.set(agentLayout, "list");
       if (!turnList("agent")) boxMotion()?.refit();
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
-      dispatchPanel({ _tag: "SetOpenItem", key: task });
+      setOpenItem(task);
     });
     tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
   }
@@ -823,7 +826,7 @@ export function createOnLists({
   function toggleGroup(key: string) {
     const open = readAtom(openAtom);
     toggleFoldGroup(key);
-    if (open && !readAtom(openAtom)) dispatchPanel({ _tag: "SetOpenItem", key: null });
+    if (open && !readAtom(openAtom)) setOpenItem(null);
   }
   // Comment, on a decision the page asks: the panel gives way to the place, where the
   // comment box opens.

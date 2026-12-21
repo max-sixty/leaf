@@ -14,7 +14,8 @@ import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
-  dispatchPanel,
+  pushRoute,
+  setQuery,
   openingStands,
   panelAtom,
   panelNow,
@@ -545,7 +546,7 @@ test("an act inside a batch, however deep, reads the view the last one left", as
         goBack();
         assert.equal(panelShows("menu"), true);
       });
-      dispatchPanel({ _tag: "SetQuery", query: "words" });
+      setQuery("words");
       assert.equal(panelNow().query, "words");
       closePanel();
       assert.equal(panelTop(), undefined);
@@ -582,7 +583,7 @@ test("a door that takes the view from a thread, inside a batch, lets go of it on
   t.after(stop);
   assert.equal(panelTop()?.thread, "t");
   Atom.batch(() => {
-    dispatchPanel({ _tag: "SetQuery", query: "" });
+    setQuery("");
     Atom.batch(() => {
       openPanel({ view: "threads" }, { focus: false });
       assert.deepEqual(panelTop(), { view: "threads" });
@@ -603,7 +604,7 @@ test("a list holds the height it fits as it is drawn, and a refit holds the heig
   const view = document.createElement("div");
   let fits = 240;
   view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? fits);
-  dispatchPanel({ _tag: "Open", route: { view: "menu" } });
+  pushRoute({ view: "menu" });
   openingStands();
   const { motion } = await standingBox(t, view);
 

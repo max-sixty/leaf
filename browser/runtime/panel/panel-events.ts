@@ -91,29 +91,20 @@ export const PanelAct = UiSchema.TaggedEnum({
   TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 export type PanelAct = typeof PanelAct.Type;
-/** What happened outside the panel's view, published to every view standing then
- *  (`tellView`), which hears it while it stands (panel-view.js, `HearOutside`). */
+/** What happened outside the panel's view, published to every view standing then,
+ *  which hears it while it stands (panel-view.js, `HearOutside`). */
 export class PanelActs extends Context.Service<PanelActs, PubSub.PubSub<PanelAct>>()(
   "leaf/FloatingPanel.acts",
 ) {}
-// The acts the panel's Layer holds, while it stands, which its parts tell.
-let told: PubSub.PubSub<PanelAct> | null = null;
-/** Tells the panel's view, where one stands, what happened outside it. */
-export const tellView = (act: PanelAct) => {
-  if (told) PubSub.publishUnsafe(told, act);
-};
-/** The panel's acts for as long as the panel's Layer stands (panel.js, `features`). */
-export const panelActsLayer = Layer.effect(
-  PanelActs,
-  Effect.gen(function* () {
-    const acts = yield* PubSub.unbounded<PanelAct>();
-    yield* Effect.addFinalizer(() => PubSub.shutdown(acts));
-    yield* registered(() => {
-      told = acts;
-      return () => {
-        if (told === acts) told = null;
-      };
-    });
-    return acts;
-  }),
-);
+/** The panel's acts for as long as the Layer stands, handed to `tells`, which tells
+ *  them until what it returns lets go (panel.js, `tellView`). */
+export const panelActs = (tells: (acts: PubSub.PubSub<PanelAct>) => () => void) =>
+  Layer.effect(
+    PanelActs,
+    Effect.gen(function* () {
+      const acts = yield* PubSub.unbounded<PanelAct>();
+      yield* Effect.addFinalizer(() => PubSub.shutdown(acts));
+      yield* registered(() => tells(acts));
+      return acts;
+    }),
+  );

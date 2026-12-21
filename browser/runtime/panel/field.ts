@@ -64,9 +64,9 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { PanelAct, tellView } from "./panel-events.js";
+import { PanelAct } from "./panel-events.js";
 import {
-  dispatchPanel,
+  clearFieldExpanded,
   hasFieldDraft,
   panelAtom,
   panelRow,
@@ -244,6 +244,7 @@ export function createField({
   resumeDraft,
   onMeLeads,
   showThread,
+  tellView,
 }: {
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
@@ -251,6 +252,8 @@ export function createField({
   onMeLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
+  // Tells the panel's view what happened outside it (panel.js).
+  tellView: (act: PanelAct) => void;
 }) {
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
@@ -848,7 +851,7 @@ export function createField({
     said,
     face,
     sendPage: (raw: string) => {
-      dispatchPanel({ _tag: "ClearFieldExpanded" });
+      clearFieldExpanded();
       sendPage(raw);
     },
     savePage,

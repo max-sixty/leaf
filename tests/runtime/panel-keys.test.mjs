@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
-import { panelActsLayer } from "/runtime/panel/panel-events.js";
+import { panelActs } from "/runtime/panel/panel-events.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
@@ -80,7 +80,7 @@ async function panel(props) {
       UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
       shownAnew(state.atom),
     ),
-    panelActsLayer,
+    panelActs(() => () => {}),
   );
   const root = mountChrome(view, host, Atom.make({}));
   await settled();

@@ -64,9 +64,9 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { PanelAct, tellView } from "./panel-events.js";
+import { PanelAct } from "./panel-events.js";
 import {
-  dispatchPanel,
+  clearFieldExpanded,
   hasFieldDraft,
   panelAtom,
   panelRow,
@@ -244,7 +244,10 @@ export function createField({
   resumeDraft,
   onMeLeads,
   showThread,
+  tellView,
 }
+
+
 
 
 
@@ -848,7 +851,7 @@ export function createField({
     said,
     face,
     sendPage: (raw        ) => {
-      dispatchPanel({ _tag: "ClearFieldExpanded" });
+      clearFieldExpanded();
       sendPage(raw);
     },
     savePage,

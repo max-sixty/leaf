@@ -6,7 +6,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { dispatchPanel } from "/runtime/panel/panel-state.js";
+import { setQuery } from "/runtime/panel/panel-state.js";
 import { createThreads } from "/runtime/panel/threads.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -95,7 +95,7 @@ test("Threads names and orders what it lists by the page as a script redraws it"
     ]);
 
     // Its search follows the page's names too.
-    dispatchPanel({ _tag: "SetQuery", query: "reworded" });
+    setQuery("reworded");
     assert.deepEqual(listing.read().open, []);
     await renames("Reworded");
     assert.deepEqual(

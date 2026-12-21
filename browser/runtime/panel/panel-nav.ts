@@ -39,7 +39,16 @@ import {
   type PanelTabId,
 } from "./panel-routes.js";
 import {
-  dispatchPanel,
+  clearRoutes,
+  closeRoutes,
+  closeThreadsSearch,
+  openThreadsSearch,
+  popRoute,
+  pushRoute,
+  restRoutes,
+  selectOnListTab,
+  setQuery,
+  toggleUnfolded,
   type PanelEntering,
   panelAtom,
   panelOpening,
@@ -194,12 +203,7 @@ export function openPanel(
   }
   if (!viewOf(route).launcher) leavePageModes();
   const place = before && listPlace();
-  const { next } = dispatchPanel({
-    _tag: "Open",
-    route,
-    replace,
-    ...(entry ? { entry } : {}),
-  });
+  const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (place && next.trail.at(-2) === before) places.set(before, place);
   raisePanel();
   return transition(before);
@@ -231,7 +235,7 @@ export function clearPanelRow() {
   const before = panelTop();
   Atom.batch(() => {
     restPanel("row");
-    dispatchPanel({ _tag: "ClearRow" });
+    clearRoutes();
   });
   transition(before);
 }
@@ -245,17 +249,14 @@ export function goBack(place: ListPlace | null = null) {
   // The thread the way back leaves, whose row it returns to where the user stood on
   // none.
   const left = panelThread();
-  dispatchPanel({
-    _tag: "Back",
-    entry: {
-      ...entering({
-        row: kept?.row ?? null,
-        left: before ? panelRouteKey(before) : null,
-        rowTop: kept?.rowTop ?? null,
-        scroll: kept?.scroll ?? null,
-      }),
-      stood: left?.key ?? null,
-    },
+  popRoute({
+    ...entering({
+      row: kept?.row ?? null,
+      left: before ? panelRouteKey(before) : null,
+      rowTop: kept?.rowTop ?? null,
+      scroll: kept?.scroll ?? null,
+    }),
+    stood: left?.key ?? null,
   });
   return transition(before);
 }
@@ -270,7 +271,7 @@ export function putPanelAway() {
 export function closePanel() {
   const before = panelTop();
   Atom.batch(() => {
-    dispatchPanel({ _tag: "Close" });
+    closeRoutes();
     if (isPanelAnchored() && !panelRow().response) restSeated("mark");
   });
   transition(before);
@@ -298,7 +299,7 @@ export function setPanelRest(rest: ChromeRest) {
   const inside = inPanel();
   Atom.batch(() => {
     restPanel(rest);
-    dispatchPanel({ _tag: "SetRest", rest });
+    restRoutes(rest);
     transition(before);
   });
   if (inside) focusLeaf();
@@ -344,7 +345,7 @@ function transition(before: PanelRoute | undefined, stood = () => {}) {
 }
 export function toggleFoldGroup(key: string) {
   boxMotion()?.refit();
-  dispatchPanel({ _tag: "ToggleFoldGroup", key });
+  toggleUnfolded(key);
 }
 // ---------- the head and the controls: the view's name, and its presses ----------
 // Threads' own search, which its search button and `/` in Threads open: a fresh
@@ -352,11 +353,11 @@ export function toggleFoldGroup(key: string) {
 // the user in its field as it draws the search open (panel-view.js,
 // `shownAnew`).
 export function findThreads() {
-  if (dispatchPanel({ _tag: "OpenThreadsSearch" }).changed) boxMotion()?.refit();
+  if (openThreadsSearch().changed) boxMotion()?.refit();
 }
 export function closeThreadSearch() {
   boxMotion()?.refit();
-  dispatchPanel({ _tag: "CloseThreadsSearch" });
+  closeThreadsSearch();
   const view = shownView();
   if (!view) throw new Error("Closing thread search requires its mounted view");
   focusDestination(view, "return");
@@ -365,11 +366,7 @@ export function closeThreadSearch() {
 // The On list named `tab` turned to where On stands on the other, saying whether it
 // turned; its view is then drawn afresh, from its top (`viewKey`).
 export function turnList(tab: OnListTab, entry?: PanelEntering) {
-  const { changed } = dispatchPanel({
-    _tag: "SelectOnListTab",
-    tab,
-    ...(entry ? { entry } : {}),
-  });
+  const { changed } = selectOnListTab(tab, entry);
   if (changed) boxMotion()?.refit();
   return changed;
 }
@@ -382,7 +379,7 @@ export function turnPanelTab(tab: PanelTabId, { enters = false } = {}) {
   const listed = tab === "user" || tab === "agent";
   Atom.batch(() => {
     if (listed) turnList(tab, entry);
-    else dispatchPanel({ _tag: "SetQuery", query: "" });
+    else setQuery("");
     if (!listed || !panelShows("on-list"))
       openPanel(
         { view: listed ? "on-list" : tab },
@@ -396,7 +393,7 @@ export function turnPanelTab(tab: PanelTabId, { enters = false } = {}) {
 // already stands, so the press that opened it closes it.
 export function openDoor(door: PanelDoor) {
   Atom.batch(() => {
-    dispatchPanel({ _tag: "SetQuery", query: "" });
+    setQuery("");
     if (door !== "user" && door !== "agent") {
       if (door === "threads") boxMotion()?.refit();
       openPanel({ view: door });
@@ -407,7 +404,7 @@ export function openDoor(door: PanelDoor) {
 // A list's search cleared, its field kept.
 export function clearPanelQuery() {
   boxMotion()?.refit();
-  dispatchPanel({ _tag: "SetQuery", query: "" });
+  setQuery("");
   const input = panelNodes()?.searchInput;
   if (input && focused(readAtom) !== input) focusDestination(input, "return");
 }

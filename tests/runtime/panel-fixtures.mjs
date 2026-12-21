@@ -9,7 +9,7 @@ const primaryAtom = Atom.make(null);
 /** The panel (panel-state.js) with nothing open, no box drawn, and `drawn` the thread its
  *  reading draws in the panel, or none. */
 export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) {
-  const { dispatchPanel, readThreadsFrom } =
+  const { closeRoutes, setQuery, selectOnListTab, readThreadsFrom } =
     await import("/runtime/panel/panel-state.js");
   readThreadsFrom({
     drawn: () => drawn,
@@ -17,9 +17,9 @@ export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) 
     primaryOwner: (get) => get(primaryAtom),
     leave: () => {},
   });
-  dispatchPanel({ _tag: "Close" });
-  dispatchPanel({ _tag: "SelectOnListTab", tab: "user" });
-  dispatchPanel({ _tag: "SetQuery", query: "" });
+  closeRoutes();
+  selectOnListTab("user");
+  setQuery("");
 }
 
 /** The panel's box standing around the view `view` (box-motion.js), until the test ends:

@@ -35,7 +35,19 @@ import {
 } from "./panel-nav.js";
 import { panelNodes, threadView } from "./panel-nodes.js";
 import { FOLD, GROUPS } from "./panel-routes.js";
-import { dispatchPanel, panelNow, panelShows } from "./panel-state.js";
+import {
+  clearFieldExpanded,
+  dropErrors,
+  offerUnread,
+  panelNow,
+  panelShows,
+  refuseCopy,
+  setOpenItem,
+  setQuery,
+  showFromTop,
+  toggleExpand,
+  toggleOpenItem,
+} from "./panel-state.js";
 
 // A Command's body that does `act` and tells the view nothing.
 const runs =
@@ -59,7 +71,7 @@ export const ToggleExpand = Command.make(
   {},
   runs(() => {
     if (panelShows("thread")) boxMotion()?.fitView();
-    dispatchPanel({ _tag: "ToggleExpand" });
+    toggleExpand();
   }),
 );
 // The words of the menu's or Threads' search.
@@ -68,7 +80,7 @@ export const SetQuery = Command.make(
   { args: { value: Schema.String } },
   runs(({ value }) => {
     boxMotion()?.refit({ instant: true });
-    dispatchPanel({ _tag: "SetQuery", query: value });
+    setQuery(value);
   }),
 );
 // The ✕ between the field and the Leaf icon (panel-nav.js, `fieldExit`).
@@ -162,7 +174,7 @@ export const RefuseCopy = Command.make(
   "FloatingPanel.copyRefused",
   {},
   runs(() => {
-    dispatchPanel({ _tag: "RefuseCopy" });
+    refuseCopy();
     putAwayThen(() => {
       const inspection = pageControls().find((entry) => entry.key === "inspection");
       if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
@@ -220,7 +232,7 @@ export const DismissError = Command.make(
   "FloatingPanel.dismissError",
   { args: { id: Schema.NullOr(Schema.Number) } },
   runs(({ id }) => {
-    dispatchPanel({ _tag: "ReplaceErrors", id });
+    dropErrors(id);
     if (id === null) getService(Errors).dismissErrors();
     else getService(Errors).dismissError(id);
   }),
@@ -262,7 +274,7 @@ export class ResumeDraft extends Command.Service<ResumeDraft>()(
 export const OfferUnread = Command.make(
   "FloatingPanel.offerUnread",
   {},
-  runs(() => dispatchPanel({ _tag: "OfferUnread", opening: panelNow().opening })),
+  runs(offerUnread),
 );
 // ↑ in the reply rewrites the user's last message in the view.
 export const EditLastReply = Command.make(
@@ -279,7 +291,7 @@ export const EditLastReply = Command.make(
 export const ToggleItem = Command.make(
   "FloatingPanel.item",
   { args: { key: Schema.String } },
-  runs(({ key }) => dispatchPanel({ _tag: "ToggleOpenItem", key })),
+  runs(({ key }) => toggleOpenItem(key)),
 );
 // The list's arrangement: On Me's grouping, or On <agent>'s layout. A Summary has no
 // card to stand open, and either arrangement draws the list from its top.
@@ -295,8 +307,8 @@ export const Arrange = Command.make(
         if (grouping) registry.set(chosenGrouping, grouping);
       } else if (value === "list" || value === "summary")
         registry.set(agentLayout, value);
-      if (value === "summary") dispatchPanel({ _tag: "SetOpenItem", key: null });
-      dispatchPanel({ _tag: "ShowFromTop" });
+      if (value === "summary") setOpenItem(null);
+      showFromTop();
     });
     boxMotion()?.refit();
   }),
@@ -341,7 +353,7 @@ export const SavePageWords = Command.make(
   { args: { value: Schema.String } },
   runs(({ value }) => {
     saveDraft(PAGE_DRAFT, value);
-    if (!value) dispatchPanel({ _tag: "ClearFieldExpanded" });
+    if (!value) clearFieldExpanded();
   }),
 );
 // A pip at the field's end jumps to its stop; the list may have moved since the frame

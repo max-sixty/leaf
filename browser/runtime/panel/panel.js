@@ -250,6 +250,7 @@ import {
   Effect,
   Html,
   Layer,
+  PubSub,
   Mount,
   Schema,
   Stream,
@@ -337,7 +338,7 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { PanelAct, panelActsLayer, tellView } from "./panel-events.js";
+import { PanelAct, panelActs } from "./panel-events.js";
 import {
   CommentOnItem,
   LandOnReply,
@@ -469,6 +470,18 @@ function panelCore({
   messageCommands,
   commentOnTarget,
 }              ) {
+  // What happened outside the view that lands the user in it, published to the view
+  // through the channel the panel's Layer holds while it stands (`features`).
+  let toView                                 = null;
+  const tellView = (act          ) => {
+    if (toView) PubSub.publishUnsafe(toView, act);
+  };
+  const tellsView = (acts                         ) => {
+    toView = acts;
+    return () => {
+      if (toView === acts) toView = null;
+    };
+  };
   const menu = createMenu();
   const threads = createThreads(resumeDraft);
   const thread = createPanelThread({
@@ -483,12 +496,14 @@ function panelCore({
     onMe,
     commentOnTarget,
     hasPrimaryReader: thread.hasPrimaryReader,
+    tellView,
   });
   const field = createField({
     threadActions,
     resumeDraft,
     onMeLeads: onMe.leads,
     showThread: thread.showThread,
+    tellView,
   });
   const panelCallbacks                 = {
     mountView: thread.mountView,
@@ -904,6 +919,7 @@ function panelCore({
       ),
       settleThreads: threads.settle,
       thread: thread.card,
+      tellsView,
     },
     yieldToMode,
     clearFor: keys.clearFor,
@@ -1132,7 +1148,7 @@ export function createPanel(options              ) {
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),
-    ).pipe(Layer.provide(panelActsLayer)),
+    ).pipe(Layer.provide(panelActs(drawing.tellsView))),
     icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };

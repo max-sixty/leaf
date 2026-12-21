@@ -4,7 +4,8 @@
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
-  dispatchPanel,
+  toggleOpenItem,
+  setOpenItem,
   panelAtom,
   panelNow,
   panelShows,
@@ -14,7 +15,6 @@ import {
 import { closePanel, openPanel, toggleFoldGroup, turnList } from "./panel-nav.js";
 import { boxMotion, heldHeight } from "./box-motion.js";
 
-import { tellView } from "./panel-events.js";
 import { Atom, Option, Schema } from "/vendor/effect-ui.js";
 import { PanelAct } from "./panel-events.js";
 
@@ -267,7 +267,10 @@ export function createOnLists({
   onMe,
   commentOnTarget,
   hasPrimaryReader,
+  tellView,
 }
+
+
 
 
 
@@ -793,7 +796,7 @@ export function createOnLists({
   };
 
   function foldItem(key        ) {
-    dispatchPanel({ _tag: "ToggleOpenItem", key });
+    toggleOpenItem(key);
     tellView(PanelAct.ItemFolded({ key }));
   }
   // An own task's word in a message's head hands its task here
@@ -808,7 +811,7 @@ export function createOnLists({
       documentRuntime.registry.set(agentLayout, "list");
       if (!turnList("agent")) boxMotion()?.refit();
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
-      dispatchPanel({ _tag: "SetOpenItem", key: task });
+      setOpenItem(task);
     });
     tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
   }
@@ -823,7 +826,7 @@ export function createOnLists({
   function toggleGroup(key        ) {
     const open = readAtom(openAtom);
     toggleFoldGroup(key);
-    if (open && !readAtom(openAtom)) dispatchPanel({ _tag: "SetOpenItem", key: null });
+    if (open && !readAtom(openAtom)) setOpenItem(null);
   }
   // Comment, on a decision the page asks: the panel gives way to the place, where the
   // comment box opens.

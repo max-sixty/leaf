@@ -12,7 +12,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createMenu } from "/runtime/panel/menu.js";
-import { dispatchPanel } from "/runtime/panel/panel-state.js";
+import { pushRoute, setQuery } from "/runtime/panel/panel-state.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
 
@@ -91,7 +91,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
 
   // The menu opens once the keyboard's reading stands, so its seats hold the keys then.
   await settled();
-  dispatchPanel({ _tag: "Open", route: { view: "menu" } });
+  pushRoute({ view: "menu" });
   await settled();
   assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["l"] });
 
@@ -118,7 +118,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
 
   // Its search finds a row by its name, and ends with the press that hands its words to
   // the command reference.
-  dispatchPanel({ _tag: "SetQuery", query: "borr" });
+  setQuery("borr");
   await settled();
   assert.deepEqual(
     rows.map(({ key, press }) => [key, press?._tag]),

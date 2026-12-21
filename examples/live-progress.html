@@ -314,7 +314,7 @@
           <div class="lp-section-head">
             <h2>Release checks</h2>
             <p class="lp-section-meta" id="lp-checks-note">
-              Four pass. One stops the release.
+              The finance export is stopping the release.
             </p>
           </div>
           <div class="lf-scroll">
@@ -586,7 +586,10 @@
               <li>
                 Let sessions already on <code>checkout-v2</code> finish, then stop it.
               </li>
-              <li>Check that every order from today is in the finance export once.</li>
+              <li>
+                Check that today’s orders are all in the finance export, with none
+                twice.
+              </li>
             </ol>
           </details>
         </section>
@@ -600,7 +603,7 @@
             <summary>What’s in this release · 3 changes</summary>
             <ul>
               <li>An order can be partly refunded, and refunded more than once.</li>
-              <li>Every refund adds a row to the finance export.</li>
+              <li>Partly refunded orders are now in the finance export too.</li>
               <li>
                 Yesterday’s orders are replayed through a new version before it takes
                 more traffic.
@@ -638,7 +641,8 @@
             <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
               <small class="lf-tag">about 7 minutes</small>
               <strong>Hold at 25% until 14:32</strong>
-              The ledger agent keeps tracing the order. I’ll ask you again at 14:32.
+              The ledger agent keeps tracing the order. If it hasn’t found the row by
+              then, I’ll roll back.
             </lf-option>
           </lf-options>
         </lf-group>

@@ -100,8 +100,8 @@
           <lf-option id="fix-ship-hold" label="Record a reply first">
             <strong>Record a reply first</strong>
             <p>
-              Replies closed for a different reason. I’d record that pair too, and ship
-              once you’ve watched it.
+              Replies had the same fault with a different cause. I’d record that pair
+              too, and ship once you’ve watched it.
             </p>
           </lf-option>
         </lf-options>
@@ -110,11 +110,10 @@
       <details id="fix-cause">
         <summary>Why the comment closed</summary>
         <p>
-          The page comment card is an auto popover, and opening a modal dialog closes
-          every auto popover the dialog does not stand in. The image viewer is a modal
-          dialog, so opening it closed the card, and closing it left focus on the page.
-          The preview now stands inside the open card while it is shown and returns to
-          its usual place when it closes.
+          The comment box is a popover, and the preview is a dialog. When a dialog
+          opens, the browser closes any popover that the dialog isn’t inside. So opening
+          the preview closed the comment behind it, and you found out when the preview
+          went away. The preview now opens inside the comment box.
         </p>
       </details>
     </main>

@@ -1716,7 +1716,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
             '<li id="lp-step-promote" class="lp-step"><span class="lp-step-num">4</span><div class="lp-step-head"><strong>Expand to 100%</strong><small class="lf-tag warn">active · now</small>',
         ),
         (
-            "Four pass. One stops the release.",
+            "The finance export is stopping the release.",
             "All five checks pass. Promotion is running.",
         ),
         (

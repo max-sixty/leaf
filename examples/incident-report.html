@@ -192,9 +192,9 @@ cart:8812004    →  cart:8812004:EUR</pre>
           <details id="incident-fix-ruled-out">
             <summary>Ruled out: a short cache lifetime during the rollout</summary>
             <p>
-              Dropping entries after five minutes would also get rid of old prices. But
-              anyone who comes back later than that waits for the database again, which
-              is what we’re trying to avoid.
+              Another way to get rid of old prices is to drop every entry after five
+              minutes. But anyone who comes back later than that waits for the database
+              again, which is what we’re trying to avoid.
             </p>
           </details>
         </section>

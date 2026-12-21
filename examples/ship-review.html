@@ -15,15 +15,17 @@
       </hgroup>
       <p class="lf-lede" id="off-lede">
         When the iPhone app comes back online, about one time in 40 it sits on a
-        spinner. No edits are lost, and sending them again after 20 seconds clears it.
-        The last question on this page is whether to ship with that workaround.
+        spinner. No edits are lost, and the app now sends them again after 20 seconds,
+        which clears it. The last question on this page is whether to ship with that
+        workaround.
       </p>
 
       <section id="off-readiness-section">
         <h2>Where the work stands</h2>
         <p id="off-thread-note">
-          The comment beside the first item asks what to have ready if the vendor’s fix
-          is late. The two you picked are ticked; press Done there to confirm them.
+          The bug is in a library from another company. The comment beside the first
+          item asks what to have ready if they are slow to fix it. The two you picked
+          are ticked; press Done there to confirm them.
         </p>
         <ul id="off-readiness">
           <li id="off-t-patch">
@@ -33,8 +35,8 @@
               <li id="off-t-resync">
                 <strong>iOS reconnect stall</strong>
                 <span class="lf-tag warn">stalled · mobile</span> One reconnect in about
-                40. Nothing is lost — the edits wait on the phone — but the spinner
-                stays until someone leaves the app and comes back.
+                40. Nothing is lost — the edits wait on the phone — but without a
+                resend, the spinner stays until someone leaves the app and comes back.
               </li>
               <li id="off-t-workaround">
                 <strong>Send the edits again</strong>
@@ -50,7 +52,7 @@
                       Yes. Keep asking the vendor for a fix.
                     </lf-option>
                     <lf-option id="off-workaround-revise" for="off-t-resync">
-                      No. Hold the patch until the vendor has fixed it.
+                      No. Hold the release until the vendor has fixed it.
                     </lf-option>
                   </lf-options>
                 </lf-group>
@@ -63,8 +65,8 @@
               </li>
               <li id="off-t-telemetry">
                 <strong>Keep counting stalls</strong>
-                <span class="lf-tag ok">done · data</span> The alert from the beta stays
-                on after release.
+                <span class="lf-tag ok">done · data</span> The alert that counts them
+                stays on after release.
               </li>
               <li id="off-t-support">
                 <strong>Write the support playbook</strong>
@@ -90,8 +92,8 @@
         <h2>Ship offline editing now?</h2>
         <p>The vendor’s fix would go into a later release, once there is one.</p>
         <lf-options id="off-release">
-          <lf-option id="off-release-hold" label="Hold the patch"
-            ><strong>Hold the patch</strong> Nobody gets offline editing until the
+          <lf-option id="off-release-hold" label="Hold the release"
+            ><strong>Hold the release</strong> Nobody gets offline editing until the
             vendor’s fix is out.</lf-option
           >
           <lf-option id="off-release-ship" label="Ship it with the workaround"

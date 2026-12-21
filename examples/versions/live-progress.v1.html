@@ -202,7 +202,7 @@
           <summary>What’s in this release · 3 changes</summary>
           <ul>
             <li>An order can be partly refunded, and refunded more than once.</li>
-            <li>Every refund adds a row to the finance export.</li>
+            <li>Partly refunded orders are now in the finance export too.</li>
             <li>
               Yesterday’s orders are replayed through a new version before it takes more
               traffic.
@@ -243,7 +243,9 @@
             <li>
               Let sessions already on <code>checkout-v2</code> finish, then stop it.
             </li>
-            <li>Check that every order from today is in the finance export once.</li>
+            <li>
+              Check that today’s orders are all in the finance export, with none twice.
+            </li>
           </ol>
         </details>
         <details id="lp-code-changes">

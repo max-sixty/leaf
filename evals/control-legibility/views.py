@@ -251,8 +251,8 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="change-choice",
-                ask="Switch the answer about the resend to holding the patch",
-                target="Hold the patch",
+                ask="Switch the answer about the resend to holding the release",
+                target="Hold the release",
             ),
         ),
     ),

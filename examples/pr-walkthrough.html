@@ -68,8 +68,8 @@
           <a href="https://github.com/max-sixty/worktrunk/pull/3865">PR #3865</a>
           is for Worktrunk, a command-line tool that manages Git worktrees. When you
           choose which worktree to switch to, it now previews everything on that branch
-          as one diff, committed or not. The pull request has since merged; this is how
-          it stood just before.
+          as one diff, committed or not. The pull request has since merged. This page
+          shows it just before, with the decision still open.
         </p>
         <p id="pr-tags">
           <span class="lf-tag ok">Safe to approve</span>
@@ -95,10 +95,10 @@
             </li>
             <li id="pr-follow-up-dry-run">
               <strong
-                >Keep <code>wt step commit --dry-run</code> from listing its own
-                temporary files.</strong
+                >Stop <code>wt step commit --dry-run</code> listing its own temporary
+                files.</strong
               >
-              It does that when <code>TMPDIR</code> is inside the worktree, and did
+              It lists them when <code>TMPDIR</code> is inside the worktree, and did
               before this change.
             </li>
           </ol>
@@ -205,7 +205,10 @@
                   <th scope="row">
                     5 · Docs and shipped skills<br /><code>+69 −42</code> in 9 files
                   </th>
-                  <td>Every copy says that Git 2.34 is now the minimum.</td>
+                  <td>
+                    The docs exist in several copies, and each says that Git 2.34 is now
+                    the minimum.
+                  </td>
                 </tr>
                 <tr>
                   <th scope="row">
@@ -331,8 +334,8 @@ index b856171b57..cfa4f0448e 100644
         <section id="pr-invariants">
           <h2>Two tests and the temporary index</h2>
           <p id="pr-invariant-intro">
-            These carry the two promises above: your staging area is left alone, and
-            worktrees further down the list wait until you select them.
+            The tests check that your staging area is left alone, and that worktrees
+            further down the list wait until you select them.
           </p>
           <h3>The staging area is left alone</h3>
           <p id="pr-review-invariants-source">
@@ -435,7 +438,8 @@ index b856171b57..cfa4f0448e 100644
                 <tr>
                   <th scope="row">
                     <span class="lf-tag ok">passed</span>
-                    The new tab shows every change, and the other tabs show their part
+                    The new preview shows every change, and the older two show committed
+                    and uncommitted work
                   </th>
                   <td>
                     <code

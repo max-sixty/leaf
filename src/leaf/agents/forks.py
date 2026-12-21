@@ -2,9 +2,9 @@
 one-line progress message in a thread as soon as the user writes there. The session's
 own answer can take tens of seconds, and a fork, which resends the session's last
 request with one more message (`$.model.fork`), answers in a few. Only Claude Code
-sessions have one, made by Leaf's hooks module (`hooks/claude-code.ts`). How it works'
-Forks tab (`docs/how-it-works.html`) draws the design, and `notes/fork-replies.md` holds
-the measurements.
+sessions have one, made by Leaf's hooks module (`hooks/claude-code.ts`). The Forks tab
+of the "How it works" page (`docs/how-it-works.html`) draws the design, and
+`notes/fork-replies.md` holds the measurements.
 
 A round is the user's messages and rewrites in one thread that the agent owes an answer.
 It awaits a line until the agent has said something after the oldest of them
@@ -14,16 +14,17 @@ agent has already spoken in the thread.
 
 - The session's pages follower lists a report for each round that awaits a line
   (`look`), named by the round's newest message, and the module runs each id once. One
-  follower lists at a time (`leases.take_lane`). So a round gets at most one line fork,
-  even when a module reload starts another follower. A round older than the follower's
-  first look at the page gets none, and still reaches the session as any input does.
+  follower lists at a time (`leases.take_lane`). So each message gets at most one line
+  fork, asked for when it becomes its round's newest, even when a module reload starts
+  another follower. A round older than the follower's first look at the page gets none,
+  and still reaches the session as any input does.
 - Leaf posts the line as the agent's progress message (`_line`). It checks under the
   lock the append takes that the round is still the one the fork was asked about, so a
-  line never follows the session's own words or answers for a message the fork didn't
-  see. A line that fails the check is dropped.
-- While the line shows, the waiting messages read On it (`work_state.lined`), as the
-  user chose. The line starts no work on them (`thread.OwedOnly`), so the session is
-  still nudged about messages it hasn't picked up.
+  line is never posted after the session's own words, and never speaks for a message the
+  fork didn't see. A line that fails the check is dropped.
+- While the line shows, the waiting messages show as **On it** (`work_state.lined`), as
+  the maintainer chose. The line starts no work on them (`thread.OwedOnly`), so the
+  session is still nudged about messages it hasn't picked up.
 - The page's diagnostics record each question asked (`fork_asked`) and what came of it
   (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline` shows
   them beside the session's transcript.
@@ -32,14 +33,14 @@ Other forks can run at the same moment, each with an answer of its own, so none 
 the line. The summary fork is one (`summary_fork`). A new one needs a module, a call in
 `ask` that says when it is due and gives its prompt, and a `kind` in `hooks.cmd_fork`.
 
-The user made these choices:
+The maintainer made these choices:
 
 - The fork posts progress and never the answer, because it can call no tools.
 - The main session decides who does the work of each message. A line fork could advise
   it, but the session knows its own work better than a fork reading a snapshot. Leaf
-  could also spawn a fork to answer (`$.agent.spawn`), which would answer sooner. It
-  would then have to choose the messages itself, and to tell the session what the fork
-  did, since Claude Code reports nothing of an agent a plugin spawned.
+  could also spawn a fork to answer (`$.agent.spawn`), which would answer sooner. Leaf
+  would then have to choose the messages it gives that fork, and to tell the session
+  what the fork did, since Claude Code reports nothing of an agent a plugin spawned.
 - The session gets each message at once rather than after the line. The session
   sometimes speaks first, and the line is then dropped. Holding the message back would
   need a holder for each thread, a time limit and a wake, only to fix the order of the
@@ -159,7 +160,8 @@ def step(session_id: str, payload: dict) -> dict | None:
         thread,
         answer=payload.get("answer"),
         failed=payload.get("failed"),
-        # The calls the line fork's prompt named, which a failed report lacks.
+        # The calls the line fork's prompt named. A report whose step failed before the
+        # fork was made has none in its basis.
         running=basis["running"]
         if "running" in basis
         else payload.get("running") or [],

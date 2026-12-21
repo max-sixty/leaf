@@ -15,16 +15,20 @@ ways while no turn has opened since the check read the conversation:
 Either way one line tells the agent which words changed (`activated`), so that it can
 revert them or carry them into a file it builds the page from. For a repair, those words
 come from comparing the page's revisions (`changes`) rather than from the fork's
-account. A passage neither one changed reaches the agent as the check found it.
+account. A passage neither one changed reaches the agent as the check found it, with
+why. Where Leaf can't read the repair's report, the agent hears which revision to
+compare the page with, since the source may hold edits Leaf hasn't activated.
 
 If the user or the agent opens a turn while a repair runs, both may edit the page, and
 the line then gives the agent's own edits as the repair's. Leaf accepts this rare
 overlap.
 
-The user chose a fork over waking the session, since each wake spends a turn of the
-agent they are working with. They chose a plain spawn fork over an agent type of Leaf's
-own with a brief and a guard on its tools. That one cost fewer tokens for each repair,
-and the user judged it more machinery than it was worth.
+The maintainer chose a fork over waking the session, since each wake spends a turn of
+the agent the user is working with. They also chose a plain spawn fork over an agent
+type of Leaf's own, which would have had a brief and a guard on its tools. The agent
+type cost fewer tokens for each repair. In a trial, though, it fixed fewer passages than
+an agent that held the conversation, and the maintainer judged it more machinery than it
+was worth.
 """
 
 import re
@@ -205,8 +209,9 @@ def fixed_source(source: str, registry: dict, logged: dict, edit: dict):
 
     Two fixes are refused because their result would be a guess or would mislead:
 
-    - In a `<pre>`, where line breaks show, one that changes the number of words beside
-      a line break, since it doesn't say which line each word belongs on.
+    - In a `<pre>`, where line breaks show, one whose new words differ in number from
+      the old, where the old words hold or touch a line break, since it doesn't say which
+      line each word belongs on.
     - One whose new words hold a tag (`_TAG`). Leaf writes the words as text, so the
       tag would show on the page."""
     from leaf.source.anchor_capture import occurrences
@@ -343,7 +348,7 @@ def _place(document, words: str, target: int, passages, read):
 
 
 # What opens a tag in HTML's tokenizer: `<` before a letter, `/`, `!` or `?`. Code shown
-# as text can hold one too, and a fix to it is refused in the same way.
+# as text can hold one too, so a fix whose new words include such code is also refused.
 _TAG = re.compile("<[A-Za-z/!?]")
 
 # The supplementary private use areas, which `_place` draws its marks from.

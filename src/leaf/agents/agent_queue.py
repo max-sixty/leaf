@@ -2,28 +2,29 @@
 prompt or tool-boundary hook prints them into the agent's context
 (`hook_transport.carry_turn`).
 
-What Leaf's own model calls did reaches the agent here: what the turn-end check wrote,
-fixed, repaired or left to it, and the summary fork's summaries. Each line gives the
-record's id or the words that changed, so the agent can keep, withdraw or replace the
-record as it would its own. The line fork's line reaches it in its thread's next
+The maintainer asked that the agent hear what each model call Leaf runs for its session
+did. That reaches it here: what the turn-end check wrote, fixed, repaired or left to it,
+and the summary fork's summaries. Each line gives the record's id or the words that
+changed, so the agent can keep, withdraw or replace the record as it would its own. The
+progress message a line fork writes (`forks.py`) reaches it in the thread's next
 delivery instead.
 
-These lines never wake the agent. The user chose that upkeep of the page wait for the
-agent's next step rather than spend a turn, though the page can then stay stale until
-the user is back and has read it. The repair fork closes part of that gap
-(`turn_end_check.repair`).
+Those lines never wake the agent, even where they leave it work. The maintainer decided
+that upkeep of the page should wait for the agent's next step rather than spend one of
+the user's turns. The page can then still be stale when the user comes back and reads
+it, a gap that the turn-end check's repair fork closes for stale passages.
 
-A line about work the agent now owes does wake an idle session (`wake.queue_waking`),
-such as a page renewal that Leaf held back (`vendoring.follow_copy`).
-`session-lifetime.md`, "The hook", says how. A harness Leaf can't wake this way, such as
-Codex, prints the line at its next hook.
+A line queued by `wake.queue_waking`, such as one saying that Leaf held back a page
+renewal (`vendoring.follow_copy`), does wake an idle session. `session-lifetime.md`,
+"The hook", says how. A harness Leaf can't wake this way, such as Codex, prints the line
+at its next hook.
 
 A command the agent runs also queues its notes here (`tell`) rather than printing them
-in the `findings` of its JSON. The user chose this because agents often pipe a command's
-output through `jq .id` or `head -c`, which drops what follows the result. The notes
-stay in the output when the command fails, since they say why (`findings.with_held`),
-and when no hook will print the queue. A subagent's command shares the session's queue,
-so on Claude Code its notes reach the main thread.
+in the `findings` of its JSON. The maintainer chose this because agents often pipe a
+command's output through `jq .id` or `head -c`, which drops what follows the result. The
+notes stay in the output when the command fails, since they say why
+(`findings.with_held`), and when no hook will print the queue. A subagent's command
+shares the session's queue, so on Claude Code its notes reach the main thread.
 
 A line leaves the queue once a hook prints it or a wake takes it (`heard`), without
 confirmation that the agent read it. In Claude Code, lines are lost when Escape cancels
@@ -100,7 +101,8 @@ def tell(command: str, record: dict, found: list[Finding]) -> bool:
 def queue_locked(session_id: str, lines: list[str], *, wake: bool = False) -> None:
     """`queue`, for a caller already holding the session's lock. `wake=True` marks the
     lines as ones that wake the session (`waking`) and wakes nothing itself, which
-    `wake.queue_waking` does."""
+    `wake.queue_waking` does. The turn-end check queues a page's lines under the locks
+    of that page's write, so a later page's failure loses none of them."""
     if lines:
         path = session_file(session_id, QUEUED.kind)
         held = QUEUED.read(path) or {"lines": []}
@@ -125,8 +127,8 @@ def waking(session_id: str) -> list[str]:
 
 
 def heard(session_id: str, lines: list[str]) -> None:
-    """Take `lines`, which a hook or a wake handed the agent, off the queue, each once.
-    Lines queued since stay for the next step."""
+    """Take `lines`, which a hook or a wake handed the agent, off the queue, each
+    removing one matching line. Lines queued since stay for the next step."""
     if not lines:
         return
     with flocked(session_lock_path(session_id)):

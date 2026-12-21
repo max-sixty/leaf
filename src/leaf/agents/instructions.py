@@ -29,26 +29,28 @@ A report is a run of `leaf hook --fork` (`hooks.cmd_fork`). Its payload carries
 `running`, the calls the main thread is running, each `{"tool", "input"}`, and one of
 two things:
 
-- `turn_end`, as a main-loop turn that the model answered ends. The module reports one
-  turn end at a time. It finishes the instructions the answer lists, and their reports,
-  before it reports the next, and turns that end meanwhile share one report.
+- `turn_end`, sent when a main-loop turn that the model answered ends. The module
+  reports one turn end at a time, and finishes the instructions in Python's reply, with
+  their reports, before it reports the next. Turns that end meanwhile share that next
+  report.
 - the instruction's id (`done`), its `do` and `basis`, and what came of it.
 
-The answer may list instructions to run next (`do`) and a line for the debug log
+Python's reply may list instructions to run next (`do`) and a line for the debug log
 (`log`). The pages follower lists instructions too (`hooks.cmd_pages`), such as a
 completion that a page server wants.
 
 When the step that takes a result fails, Claude Code's module reports the instruction
-once more, with `failed` and `step_failed`, so that whatever waits on it moves on. A
-step that acts on a failed call, as the turn-end check's `written` does, applies nothing
-on this report, since its first run may have applied part of the result.
+once more, with `failed` and `step_failed`, so that whatever waits on it moves on. Some
+steps, such as the turn-end check's `written`, still do work when a call failed. On a
+`step_failed` report such a step applies nothing, since its first run may have applied
+part of the result.
 
-The user chose that the module only carry instructions, rather than run each kind of
-fork's steps itself. Claude Code keeps the module it loaded while the Python it reports
-to can change, so the module may be the older of the two. A change to what Leaf forks
-for, asks or does with an answer then needs only the Python. The module changes only for
-a call or an event that Leaf starts to use, and an instruction whose `do` it doesn't
-know comes back `failed`.
+The maintainer chose that the module only carry instructions, rather than run each kind
+of fork's steps itself. Claude Code keeps the module it loaded while the Python it
+reports to can change, so the module may be the older of the two. A change to what Leaf
+forks for, asks or does with an answer then needs only the Python. The module changes
+only for a call or an event that Leaf starts to use, and an instruction whose `do` it
+doesn't know comes back `failed`.
 
 How the agent hears what a call did is in `agent_queue.py`.
 """
@@ -59,8 +61,8 @@ from leaf.base.schema import SKILL_FILE
 
 # Words an answer gives: a string holding more than whitespace (`read_answer`).
 WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
-# The skill's references, whose paragraphs a duty that follows the agent's guidance
-# quotes (`reference_paragraph`).
+# The skill's references. A call that follows the agent's guidance quotes paragraphs
+# from them (`reference_paragraph`).
 REFERENCES = SKILL_FILE.parent / "references"
 
 
@@ -76,9 +78,9 @@ def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
     usage which backends do, which needs a stored answer per backend and a regular
     recheck.
 
-    A prompt whose answer loses its use with time asks the fork instead to answer
-    straight away without thinking it over, which scored as well as `low` effort on
-    the eval cases. The line fork's prompt does, since its line is dropped once the
+    Where an answer loses its use with time, the prompt instead tells the fork to
+    answer straight away without thinking it over, which scored as well as `low` effort
+    on the eval cases. The line fork's prompt does, since its line is dropped once the
     session speaks in the thread, and so does the turn-end check's, since its asks
     are dropped once another turn opens."""
     # TODO: fork at `low` effort again (`"effort": "low"` in the request) once Claude

@@ -289,8 +289,9 @@ def reload_skill(session_id: str) -> str | None:
     notice = (
         f"This session holds the Leaf page {', '.join(map(str, pages))}. Before your "
         f"next `leaf` command, reread {SKILL_FILE} if its full text isn't in context, "
-        "and reread any of the skill's `references/` files or `leaf page reference` "
-        "your work needs (compaction drops those)."
+        "and reread what your work needs of the rest, which compaction drops: the "
+        "skill's `references/` files, and `leaf page reference PAGE ELEMENT...` for "
+        "each element you write or change."
     )
     try:
         instructions = user_instructions()

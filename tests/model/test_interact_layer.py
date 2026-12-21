@@ -4339,14 +4339,12 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    reading = leaf("page", "reference", page)
+    reading = leaf("page", "reference", page, "lf-diff")
     assert reading.exit_code == 0, reading.output
-    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
-        "instructions"
-    ]["producer"]
+    contract = reading.output.split("## The `unified-diff` contract")[1]
     [(package, script)] = re.findall(
         r"\| leaf package run (\S+) (\S+) \| leaf data set ",
-        producer,
+        contract.split("\n## ")[0],
     )
     named_package_result = layer_model.named_package(package)
     assert named_package_result is not None
@@ -4435,29 +4433,72 @@ def test_every_bundled_package_says_when_to_select_it():
     ] == []
 
 
-def test_page_reference_includes_shared_instructions(instruction_page, tmp_path):
-    """`leaf page reference` is the one home for composed package instructions
-    under `$instructions` (audience -> package -> Markdown) alongside widget
-    declarations, without adding `$instructions` to the underlying served registry."""
+def test_page_reference_prints_what_a_first_page_is_written_from(instruction_page):
+    """`leaf page reference` prints, for an author who has written nothing yet, the
+    guide of each package the page selects, each element once with the paragraph every
+    use of it needs and its example, and each package the page could add. An element
+    written inside another shows in that one's heading."""
     result = leaf("page", "reference", instruction_page)
     assert result.exit_code == 0, result.output
-    vocab = json.loads(result.output)
-    assert vocab["$instructions"] == {
-        "author": {"instructed": "Shared composition instructions.\n"},
-        "coordinator": {"instructed": "Assign the selected work.\n"},
-    }
-    assert "lf-instruction-owner" in vocab
-    # Underlying candidate registry stays free of CLI-only `$instructions`.
+    said = result.output
+
+    assert "# The `instructed` package\n\nShared composition instructions." in said
+    assert "Assign the selected work." not in said, "the coordinator's, not the author's"
+    assert "Choose the owner's inputs before composing it." in said
+    options = said.split("## `<lf-options ")[1].split("\n## ")[0]
+    assert "holding `<lf-option id [label]" in options.splitlines()[0]
+    registry = vocabulary_model.require_candidate(instruction_page).registry
+    opening, *rest = registry["lf-options"]["instructions"].split("\n\n")
+    assert opening in options and rest and rest[0] not in options
+    assert registry["lf-options"]["example"] in options
+    assert "\n## `<lf-option " not in said
+    added = said.split("# Packages this page could add")[1]
+    assert "\n- `diff` (`lf-diff`, " in added
+    assert "\n- `instructed`" not in added and "\n- `default`" not in added
+
+
+def test_page_reference_prints_a_named_entry_whole(instruction_page):
+    """A name prints its entry with every paragraph, the contract of the data it reads
+    and the entries written inside it. An element, or a package, the page doesn't
+    select says which package would add it, and nothing is selected by asking."""
+    registry = vocabulary_model.require_candidate(instruction_page).registry
+    options = leaf("page", "reference", instruction_page, "lf-options").output
+    assert registry["lf-options"]["instructions"] in options
+    assert registry["lf-option"]["instructions"] in options
+
+    diff = leaf("page", "reference", instruction_page, "lf-diff").output
+    assert "From the `diff` package, which this page doesn't select yet." in diff
+    assert "## The `unified-diff` contract" in diff
+    assert diff.count("## The `text-document` contract") == 1
+    guide = leaf("page", "reference", instruction_page, "diff").output
+    assert "# The `diff` package" in guide and "## Supplying a patch" in guide
+    both = leaf("page", "reference", instruction_page, "instructed").output
+    assert "Shared composition instructions." in both
+    assert "Assign the selected work." in both
     assert (
-        "$instructions"
-        not in vocabulary_model.require_candidate(instruction_page).registry
+        "lf-diff" not in vocabulary_model.require_candidate(instruction_page).registry
     )
 
-    bare = tmp_path / "bare"
-    assert leaf("page", "init", "--no-packages", bare).exit_code == 0
-    bare_vocab = leaf("page", "reference", bare)
-    assert bare_vocab.exit_code == 0, bare_vocab.output
-    assert json.loads(bare_vocab.output)["$instructions"] == {}
+    languages = leaf("page", "reference", instruction_page, "$languages").output
+    assert json.loads(languages.split("```json\n")[1].split("\n```")[0]) == (
+        registry["$languages"]
+    )
+    unknown = leaf("page", "reference", instruction_page, "lf-nothing")
+    assert unknown.exit_code == 1
+    assert "'lf-nothing'" in unknown.output + unknown.stderr
+
+
+def test_a_first_pages_reference_is_read_in_one_call(tmp_path):
+    """Claude Code cuts a command's output at 30,000 characters and hands the agent a
+    file instead, which costs the author a turn before the first line of the page. So
+    the reference of a page with a look and the packages authors most often add to it
+    stays under that."""
+    for packages in (["ui"], ["ui", "diff", "file-tree"], ["ui", "playground"]):
+        page = tmp_path / "-".join(packages)
+        selected = [word for name in packages for word in ("--package", name)]
+        assert leaf("page", "init", *selected, page).exit_code == 0
+        said = leaf("page", "reference", page).output
+        assert len(said) < 30_000, (packages, len(said))
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4621,8 +4662,8 @@ def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
     )
     reading = leaf("page", "reference", instruction_page)
     assert reading.exit_code == 0, reading.output
-    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
-    assert instructions == "Use the new candidate contract."
+    assert "Use the new candidate contract." in reading.output
+    assert "Choose the owner's inputs before composing it." not in reading.output
     assert source.read_text() == original_html
 
 

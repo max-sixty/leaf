@@ -2078,7 +2078,7 @@ packages/callout/
               id="package-check-command"
             ><code class="language-bash">$ leaf package check packages/callout
 $ leaf page init --package reading --package packages/callout PAGE
-$ leaf page reference PAGE | jq '.["lf-callout"], .["$keys"]'
+$ leaf page reference PAGE lf-callout '$keys'
 $ leaf page check PAGE --render</code></pre>
             <p>
               A page keeps its own copy of a package it selects by path, so re-running

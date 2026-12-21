@@ -54,8 +54,8 @@ skill they name first.
 leaf server start <page>
 ```
 
-It prints the page's `url`, and a `source_error` where a fault keeps the save from
-showing. Give the user the link at once, in a line, before you review: they can start
+It prints the page's `url`, how many questions it puts to the user (`on_user`), and a
+`source_error` where a fault keeps the save from showing. Give the user the link at once, in a line, before you review: they can start
 reading, and each save after this one shows in their tab.
 
 **3. Look at it, once.**
@@ -215,7 +215,8 @@ after it. Take colours from its tokens, so both schemes work: `--lf-paper` (the 
 
 **Ids.** The user can select any words, and can point at a whole element that has an `id`.
 Give one to each section and to each thing they'd respond to on its own: a figure, a
-finding, a table's row. Keep ids through revisions, so comments stay with their subject.
+finding, a row of a short table, but not every row of a table they'd only look things up
+in. Keep ids through revisions, so comments stay with their subject.
 
 **Narrow windows.** Use container queries (`@container (width < 44rem)`) where columns
 should stack.

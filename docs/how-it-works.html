@@ -946,12 +946,10 @@ flowchart TD
                       <code>leaf page reference</code>
                       <lf-gloss class="note-cue"
                         >Contents<span popover
-                          >Shared package <code>instructions/</code> files live under
-                          <code>$instructions</code>, keyed by audience and package.
-                          Each entry, element or idiom, holds its own
-                          <code>instructions</code>, and each data contract’s
-                          instructions by audience sit under
-                          <code>$data.contracts</code>.</span
+                          >The guide of each package the page selects, then every
+                          element and class with its opening instructions and an
+                          example. Naming one prints it whole, with the contracts of the
+                          data it reads.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1008,10 +1006,10 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
+              ><code class="language-bash">leaf page reference ./review lf-diagram</code></pre>
               <p id="instructions-evals">
-                This prints how to author a diagram. The repository scores changes to
-                the skill and package instructions with
+                This prints all there is to know about authoring a diagram. The
+                repository scores changes to the skill and package instructions with
                 <a href="https://github.com/max-sixty/leaf/tree/main/evals">evals</a>
                 run headlessly in Claude Code and Codex.
               </p>

@@ -2958,7 +2958,7 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     expect(flow).not_to_have_attribute("data-lf-more-after", "")
 
     # The page turns right to left, which Leaf hears as a scroller's ancestor's style
-    # changes (dom/reach.ts, `watchAncestorStyles`).
+    # changes (dom/reach.ts, `watchStyles`).
     page.evaluate("() => { document.documentElement.style.direction = 'rtl'; }")
     expect(flow).not_to_have_attribute("data-lf-more-before", "")
     expect(flow).to_have_attribute("data-lf-more-after", "")

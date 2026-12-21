@@ -1,4 +1,5 @@
-/* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, presented by the floating panel (floating-panel.js).
+/* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, drawn by the chrome (document-root.js, `PageStatus`) and read by the
+ * floating panel (floating-panel.js) through `statusEntryAtom`.
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
  * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
@@ -108,8 +109,8 @@ function iconUrl(mark         , color        ) {
 }
 // Loads the icon once and paints the tab in the colour the mark it stands on wears for
 // each tone the view draws on it. A tone drawn before the icon arrives is painted as it
-// does. The href is written only on change: an unchanged poll must not hand the browser
-// its icon again every two seconds.
+// does. The href is written only on change: an unchanged reading must not hand the
+// browser its icon again at each clock tick (host/state-feed.js, `TICK_MS`).
 const PaintTab = Mount.make(
   "PageStatus.tab",
   { args: { tone: Schema.String } },

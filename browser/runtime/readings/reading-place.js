@@ -1328,9 +1328,6 @@ export function placeOffset(view              , region                       = n
   return landmark && band ? landmark.top() - band.top : null;
 }
 
-// A restore jumps rather than glides: a page is free to set scroll-behavior: smooth, and
-// animating from the replacement's raw position is worse than the jump it replaces.
-// Moving to a mark the user asked for is the other case, and says so.
 export const hasLandmark = (reading                                 ) =>
   Boolean(
     focusedPlace(reading) ||
@@ -1357,6 +1354,9 @@ function scrollerIdentity(scroller         ) {
   return readingRegionOfBody(scroller)?.id;
 }
 
+// A restore jumps rather than glides: a page is free to set scroll-behavior: smooth, and
+// animating from the replacement's raw position is worse than the jump it replaces.
+// Moving to a mark the user asked for is the other case, and says so.
 export function restorePlace(
   view                                 ,
   region                       = null,

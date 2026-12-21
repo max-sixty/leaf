@@ -1827,8 +1827,6 @@ const entered = (
     : { at: stops.length ? "view" : "control", reveal: null };
 };
 
-// A list holding no rows, as Errors' does, lands a key on its first control, which no
-// ref names, else on the list itself.
 // A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
 // reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
 // the view lands once it has drawn it (`Resolving`); null with no open thread.
@@ -1850,6 +1848,8 @@ const resolutionPress = (props: FloatingPanelProps, reopen: boolean) => {
       );
 };
 
+// A list holding no rows, as Errors' does, lands a key on its first control, which no
+// ref names, else on the list itself.
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;

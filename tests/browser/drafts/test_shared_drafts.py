@@ -1211,7 +1211,8 @@ def test_words_typed_on_a_reload_stand_over_the_resend_of_the_page_it_left(
     words that page held and counts its writes as its own, so the words typed after
     the reload stand, though the resend reaches the server before them. Chromium's
     routes don't see the resend, which this order rests on; Firefox's hold it, and
-    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes` orders
+    tests/journeys/drafts/test_shared_drafts.py,
+    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes`, orders
     it there."""
     page = open_page(chromium_browser, serve(LONG_PAGE))
     writes, _, reads = _reload_while_writing(page)

@@ -1368,8 +1368,8 @@ const Seat = Html.component({
  *  A seat's layer, Commands and Subscriptions run on the Scheduler of the context this
  *  layer is built in, not of the root that draws the seat, so the layer brings Effect
  *  UI's sync Scheduler rather than the document's async one: a seat holds its region
- *  from the flush that first draws it, before the data version's wait or the
- *  presentation's reads whether it stands drawn (`makeSeatLayer`). */
+ *  from the flush that first draws it, before the data version or the page's
+ *  presentation reads whether it stands drawn (`makeSeatLayer`). */
 export const seatLayer = SeatFeature.toLayer(Seat).pipe(
   Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
 );

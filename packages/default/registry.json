@@ -110,7 +110,7 @@
     "example": "Deploy through a <lf-gloss>walking skeleton<span popover>A thin, end-to-end path through the real system.</span></lf-gloss> before parallelizing."
   },
   "lf-num": {
-    "description": "A measured number in prose, tied to the data run that produced it.",
+    "description": "A measured number in prose, tied to the run that produced it, so `page check` says when a newer run has left it behind.",
     "attributes": {
       "properties": {
         "run": {
@@ -136,7 +136,7 @@
     "example": "The import now takes <lf-num source=\"import-latency\" run=\"a41f103e236c985b\" via=\"uv run bench-import\">184 ms</lf-num> at p95."
   },
   "lf-text-document": {
-    "description": "A quoted passage, prompt or file: renders Markdown or HTML with Preview and Source tabs, or shows line-numbered, syntax-coloured text.",
+    "description": "A quoted passage, a prompt or a file: Markdown or HTML drawn with its source a tab away, or line-numbered, coloured text. With `source`, it follows a file on this machine that you and the user are working on, once `leaf file bind <page> <source> <path>` binds it.",
     "attributes": {
       "properties": {
         "label": {
@@ -285,7 +285,7 @@
     "outputs": {
       "choice": { "contract": "choice" }
     },
-    "instructions": "Put the question, why it arises and what the answer rests on in the `lf-group` around it, and in each option what choosing it does and costs, shown where it can be seen: a drawing, a capture, the wording, the code. Options read down the page. `across` sets them side by side, where a card still has about 18rem: two cards in the reading column, three with `data-width=\"wide\"`, four with `available`, and up to four compact options anywhere. The user can write an option of their own unless you set `closed`, for a yes or no or a fixed set. `multiple` takes several picks as one answer, which the user sends with Done. The log keeps the pick through your revisions, so leave it out of the markup. `restated` withdraws the pick and asks again. `settled` ends the question once you have acted on it, and folds it to the pick. A page script reads `lf-option[selected]`, and watches it with a `MutationObserver` on the `lf-options` given `{ subtree: true, childList: true, attributeFilter: [\"selected\"] }`. Wrap a long list of options in `lf-filter` for search.",
+    "instructions": "Put the question, why it arises and what the answer rests on in the `lf-group` around it, and in each option what choosing it does and costs, shown where it can be seen: a drawing, a capture, the wording, the code. Ask once the answer is useful: a question that only one answer to another would raise waits for that answer. Where the user tries the options with controls, such as a width or a setting, ask with a playground (`--package playground`), whose controls record the pick, rather than putting options beside them. Options read down the page. `across` sets them side by side, where a card still has about 18rem: two cards in the reading column, three with `data-width=\"wide\"`, four with `available`, and up to four compact options anywhere. The user can write an option of their own unless you set `closed`, for a yes or no or a fixed set. `multiple` takes several picks as one answer, which the user sends with Done. The log keeps the pick through your revisions, so leave it out of the markup. `restated` withdraws the pick and asks again. `settled` ends the question once you have acted on it, and folds it to the pick. A page script reads `lf-option[selected]`, and watches it with a `MutationObserver` on the `lf-options` given `{ subtree: true, childList: true, attributeFilter: [\"selected\"] }`. Wrap a long list of options in `lf-filter` for search.",
     "example": "<lf-group id=\"run-status-decision\">\n  <h2>Where should run status appear?</h2>\n  <p>A failed run waits half a day before anyone opens it. I’d put status on the list.</p>\n  <lf-options id=\"run-status\">\n    <lf-option id=\"rs-column\" label=\"Status on the run list\" recommended>\n      <strong>Status on the run list</strong> <small class=\"lf-tag warn\">one more join</small>\n      <p>A failure shows without a click.</p>\n      <svg class=\"lf-drawing\" width=\"240\" viewBox=\"0 0 240 32\" role=\"img\" aria-label=\"A run’s row ends in its status\">\n        <rect class=\"line\" x=\"12\" y=\"13\" width=\"150\" height=\"6\" rx=\"3\"/><circle class=\"danger\" cx=\"222\" cy=\"16\" r=\"5\"/>\n      </svg>\n    </lf-option>\n    <lf-option id=\"rs-leave\" label=\"Leave the list alone\">\n      <strong>Leave the list alone</strong> <small class=\"lf-tag ok\">no work</small>\n      <p>Failures stay one click away.</p>\n    </lf-option>\n  </lf-options>\n</lf-group>"
   },
   "lf-option": {
@@ -479,7 +479,7 @@
     "instructions": "Give the card its name in `label`, which names it wherever Leaf does, such as when the user moves it, and its title and prose as content, the title its first `<strong>`: the card draws none of its label. Keep the card's face to what a scan of the board needs: `.lf-tag` chips for facts such as size, owner or a blocked state, leading the title as an option's chips do, then the title and a sentence of where it stands. Put its history and reasoning in a closed `<details>` at the card's foot, or in a section of the page the card links to, so one long story doesn't stretch its column. Keep its id stable across moves. Use `$restated` to withdraw the user's moves. `shows` makes the card a view of a decision widget's answer: it stands in the column whose `value` that answer names, and moving it changes the answer (read the `lf-board` instructions for the composition). Name a widget in the card's own page or message that holds its pick as a `choice`, as an `lf-options` does; `page check`, and the check of a message that holds the card, refuse any other."
   },
   "lf-tabs": {
-    "description": "Several views shown one at a time: page navigation, a tabbed box, or a queue beside its open item.",
+    "description": "Views of one page, one shown at a time: a row of tabs, or with `list=\"side\"` a list beside the open view, for a queue the user works through or views that need a line of summary.",
     "attributes": {
       "properties": {
         "list": {

@@ -23,15 +23,17 @@ def cmd_reference(page_dir: Path, names: tuple[str, ...]) -> str:
     """The author's guide to the page's packages and elements, or the registry entries
     `names` gives, whole, as one JSON object."""
     registry = require_candidate(page_dir).registry
+    record = layer_record(page_dir)
+    assert record is not None
+    instructions = selected_vocabulary(record, page_dir).instructions
+    registry = {**registry, "$instructions": instructions}
     if names:
         if missing := [name for name in names if name not in registry]:
             raise Refused(
                 f"no {', '.join(missing)} on this page; it has {', '.join(registry)}"
             )
         return json.dumps({name: registry[name] for name in names}, ensure_ascii=False)
-    record = layer_record(page_dir)
-    assert record is not None
-    advice = selected_vocabulary(record, page_dir).instructions.get("author", {})
+    advice = instructions.get("author", {})
     return "\n\n".join(
         [
             *(f"# Package `{name}`\n\n{text.strip()}" for name, text in advice.items()),

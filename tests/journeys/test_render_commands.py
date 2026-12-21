@@ -420,7 +420,7 @@ def test_an_installed_payload_passes_its_real_browser_gate(tmp_path, headless_sh
     )
     assert init.returncode == 0, init.stderr
     reference = subprocess.run(
-        [launcher, "page", "reference", page_dir],
+        [launcher, "page", "reference", page_dir, "lf-diagram", "$layer"],
         cwd=elsewhere,
         capture_output=True,
         text=True,

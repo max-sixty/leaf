@@ -37,8 +37,8 @@ over this file, and load a skill it names.
 `leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
 you name.
 
-Write `<page>/index.html` as a complete HTML document, with a `<title>` short enough for
-a browser tab, and keep files it loads in `<page>/page/`, which the page names as
+Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
+characters, which a browser tab shows whole, and keep files it loads in `<page>/page/`, which the page names as
 `/page/…`. Your own HTML, CSS and scripts work as on any page. Leaf adds comments on
 every passage and the user's answers, and asks two things for them:
 

@@ -108,7 +108,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     )
     assert init_result.returncode == 0, init_result.stderr
     reference = subprocess.run(
-        [launcher, "page", "reference", page],
+        [launcher, "page", "reference", page, "lf-test-plan", "$layer"],
         cwd=elsewhere,
         capture_output=True,
         text=True,

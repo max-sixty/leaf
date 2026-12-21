@@ -160,7 +160,9 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   settled history under `--all`), single-widget `leaf page state <page> <widget>`,
   `leaf page events`, `leaf page inspect`, `leaf page observations`,
   `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page reference` (scales with
-  the page's selected packages and local declarations).
+  the page's selected packages and local declarations; `tests/model/test_interact_layer.py`
+  holds the common selections under the 30,000 characters Claude Code prints of one
+  command).
 - **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
   `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
   `src/leaf/commands/cli.py`, `src/leaf/pages/validation/command.py`,

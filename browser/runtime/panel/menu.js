@@ -217,7 +217,7 @@ export function createMenu(panel       ) {
   const errors = (opened                        , get          ) => ({
     rows: opened.map((error) => ({
       error,
-      live: get(errorsAtom).includes(error),
+      live: get(errorsAtom).some(({ id }) => id === error.id),
       stands: Boolean(error.press?.stands(get)),
     })),
     details: canCopy()

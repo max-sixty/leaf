@@ -85,7 +85,7 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
     ("env", "says"),
     [
         ({"PATH": "/usr/bin:/bin"}, "Leaf needs uv, which isn't on PATH. Install it"),
-        ({"OS": "Windows_NT"}, "On Windows, run your agent inside WSL 2"),
+        ({"OS": "Windows_NT"}, "native Windows can't run it"),
     ],
     ids=["no-uv", "windows"],
 )

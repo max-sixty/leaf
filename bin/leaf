@@ -68,7 +68,7 @@ fi
 # locks (`base/state.py`) need a POSIX system, and a shell on native Windows sets OS,
 # which WSL's does not.
 if [ "${OS:-}" = Windows_NT ]; then
-    echo "Leaf runs on macOS and Linux. On Windows, run your agent inside WSL 2 and install Leaf there: https://learn.microsoft.com/windows/wsl/install" >&2
+    echo "Leaf runs on macOS and Linux, and native Windows can't run it. You could try your agent and Leaf inside WSL 2, which is untested: https://learn.microsoft.com/windows/wsl/install" >&2
     exit 1
 fi
 if ! command -v uv >/dev/null; then

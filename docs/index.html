@@ -175,11 +175,6 @@
 
       <section id="install">
         <h2>Bring Leaf to your agent.</h2>
-        <p id="requirements">
-          Leaf runs on macOS and Linux, including WSL 2, and needs
-          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.
-          Claude Code needs to be version 2.1.287 or later.
-        </p>
         <div class="harnesses">
           <div>
             <h3>Claude Code</h3>
@@ -202,7 +197,8 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          Then ask your agent: “Use Leaf to write a
+          The browser runtime is ready to use; neither Leaf nor custom packages need a
+          browser build or an npm command. Then ask your agent: “Use Leaf to write a
           plan for these changes” or “Use Leaf to make a dashboard showing the release
           steps.” See <a href="/how-it-works/#harnesses">harness support</a> for what
           each harness provides.

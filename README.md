@@ -53,9 +53,10 @@ private copy, or [explore the examples](https://leaf.page/examples/):
 
 ## Install
 
-Leaf runs on macOS and Linux, including WSL 2, and needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/). Where Chrome is
-installed, the agent also checks how each page looks before handing it over.
+Leaf runs on macOS and Linux, and needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/). It is untested in
+WSL 2, and native Windows can't run it. Where Chrome is installed, the agent also
+checks how each page looks before handing it over.
 
 Claude Code 2.1.287 or later:
 

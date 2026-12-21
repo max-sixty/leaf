@@ -582,7 +582,7 @@ def test_native_windows_is_told_to_use_wsl(spawn, sessionless, tmp_path):
         "classic.UserPromptSubmit",
         {"hook_event_name": "UserPromptSubmit", "session_id": driven.session},
     )
-    assert "On Windows, run it inside WSL 2" in driven.diagnostics.get(
+    assert "native Windows can't run it" in driven.diagnostics.get(
         timeout=STATED_TIMEOUT
     )
     driven.quit()

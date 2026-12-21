@@ -306,7 +306,9 @@ async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
     // `bin/leaf` says this too, but native Windows can't start a shell script.
     if ((await $.env.get("OS")) === "Windows_NT")
-      throw new Error("Leaf runs on macOS and Linux. On Windows, run it inside WSL 2.");
+      throw new Error(
+        "Leaf runs on macOS and Linux, and native Windows can't run it. You could try Claude Code and Leaf inside WSL 2, which is untested.",
+      );
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();

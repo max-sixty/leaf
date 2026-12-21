@@ -703,6 +703,30 @@ const bundles = {
               'if(e.document)return e.document.createElement("canvas").getContext("2d");if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d")',
               "Pele text measurer",
             ],
+            // Pele fills each line of a wrapped label before starting the next, so a
+            // label a word too long for its box ended in a line of one word. Draw the
+            // narrowest label that takes no more lines, as CSS's `text-wrap: balance`
+            // does (https://github.com/obsidianmd/pele/issues/145).
+            [
+              "function Dg(e,t,n,r,i,s){",
+              `function Dg(e,t,n,r,i,s){
+                const wrap = (width) => {
+                  const lines = [], widths = [];
+                  greedyLines(e, t, n, width, lines, widths);
+                  return { lines, widths };
+                };
+                let label = wrap(r);
+                for (let low = 0, high = r; label.lines.length > 1 && high - low > 1; ) {
+                  const middle = (low + high) / 2, narrower = wrap(middle);
+                  if (narrower.lines.length > label.lines.length) low = middle;
+                  else [high, label] = [middle, narrower];
+                }
+                i.push(...label.lines);
+                s.push(...label.widths);
+              }
+              function greedyLines(e,t,n,r,i,s){`,
+              "Pele balanced label lines",
+            ],
             // Pele's flowchart renderers write an edge's classes on its group, but
             // its converters replace the authored classes with fixed ones, and an
             // edge label's group takes none. Carry the authored classes to both, as

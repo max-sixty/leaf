@@ -89,7 +89,7 @@ HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.2-sol",
     AntigravityHarness.name: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
@@ -98,7 +98,7 @@ MODELS = {
     "journey-session": "claude-sonnet-5-5",
 }
 JUDGE_MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.3-astra",
     AntigravityHarness.name: "gemini-4-neon-high",
 }
@@ -112,6 +112,13 @@ MODEL_PRICES: dict[str, dict[str, float]] = {
         "write_1h": 16.0,
         "read": 0.2,
         "output": 40.0,
+    },
+    "claude-opus-5-6": {
+        "input": 4.0,
+        "write_5m": 5.0,
+        "write_1h": 8.0,
+        "read": 0.2,
+        "output": 20.0,
     },
     "claude-opus-5-5": {
         "input": 4.0,

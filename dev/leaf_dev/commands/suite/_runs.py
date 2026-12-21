@@ -1,8 +1,9 @@
 """Run a selection of the suite in a checkout and read what each test did.
 
 `leaf-dev suite flake` and `leaf-dev suite bugback` run tests here, each in a `checkout` of a
-`snapshot` of the working tree, and `leaf-dev suite profile` reads a run's junit report
-through `junit_cases`.
+`snapshot` of the working tree, `leaf-dev suite culprits` runs them in worktrees of
+earlier commits, and `leaf-dev suite profile` reads a run's junit report through
+`junit_cases`.
 
 `collect` expands a selection of pytest node ids to the items it names and refuses one
 pytest would not run whole: piped or summarized, a selection that collects nothing
@@ -117,15 +118,20 @@ def checkout(snapshot: Path, dest: Path) -> None:
             (dest / dependency).symlink_to(ROOT / dependency, target_is_directory=True)
 
 
-def collect(root: Path, selection: tuple[str, ...], out: Path) -> list[str]:
-    """The node ids of the items `selection` names in `root`, refusing a selection
-    pytest would not run whole."""
-    status = pytest(root, "--collect-only", "-q", "-n0", *selection, out=out)
-    items = [
+def collected(out: Path) -> list[str]:
+    """The node ids a `--collect-only -q` run printed to `out`."""
+    return [
         line
         for line in out.read_text().splitlines()
         if (path := line.partition("::")[0]).endswith(".py") and " " not in path
     ]
+
+
+def collect(root: Path, selection: tuple[str, ...], out: Path) -> list[str]:
+    """The node ids of the items `selection` names in `root`, refusing a selection
+    pytest would not run whole."""
+    status = pytest(root, "--collect-only", "-q", "-n0", *selection, out=out)
+    items = collected(out)
     if status != 0 or not items:
         raise click.ClickException(
             f"pytest will not run {' '.join(selection)} (exit {status}):\n"

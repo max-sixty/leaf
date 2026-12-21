@@ -3,8 +3,8 @@
 How a test spells a deadline, which signal it sends, where it gets a process or a
 browser and what its page scripts name are read from each module's syntax. Each case
 reads one module under `tests/`, so the rules fit the tier every pull request runs, and
-a change that breaks one is refused before it lands rather than by the next nightly
-run. The suite's deadline reaches Leaf's other code that drives a browser through the
+a change that breaks one is refused before it lands rather than by main's next run.
+The suite's deadline reaches Leaf's other code that drives a browser through the
 openers in `leaf.source.render_probes`, so where that code opens its contexts and
 pages, and the defaults it sets on them, are read here too, from `src/` and
 `dev/leaf_dev/`, as are the page scripts `dev/` runs.

@@ -7,23 +7,46 @@ issues (`tend-ci-cause`), and repairing failing tests, alongside `tests/AGENTS.m
 ## Reading `ci` lanes on `main`
 
 A red `ci` run on `main` affects whoever pulls next, so treat it as live
-(`tests/AGENTS.md`, **Run what the change needs**; every `test` job also runs
-`pnpm run check`).
+(`tests/AGENTS.md`, **Run what the change needs**; the `checks` job runs
+`pnpm run check` and lint).
 
-- **Cancellation vs timeout.** Pushes to `main` share one suite slot, so a newer push
-  cancels the waiting run; GitHub records that as a cancelled run whose `test` job has
-  `runner_id` 0, which is not a failure. A `test` job that held a runner and still
-  ended cancelled hit its timeout and is a failure.
-- **Push vs schedule ownership.** Scheduled `ci` runs execute every push test plus
-  `journeys`, `nightly`, `test-macos`, and `test-firefox`. When both reports need
-  diagnosis, the push report owns failures pushes also show; the schedule report
-  diagnoses only `journeys`, `nightly`, `test-macos`, and `test-firefox`, linking the
-  push report and its causes for the rest. A `test-firefox` failure reproduces with
-  `--browser firefox` on its node id.
+- **The landing behind a failure.** A push run covers every landing since the last push
+  run that finished. When its tests fail, its `culprits` job reruns the failures and
+  lists them under the landing each came in with
+  (`gh run download <run> -n culprits`). The failures it lists as already failing on the
+  last commit tested were in that run's report too, and the ones that passed when rerun
+  are races. A test that fails only sometimes can be placed on a landing later than its
+  own, so confirm the landing for one with `leaf-dev suite flake` there and at its
+  parent.
+- **Cancellation vs timeout.** Push runs on `main` take turns, so a newer push cancels
+  the waiting run, which then has no jobs and is not a failure. A job that held a runner
+  and still ended cancelled hit its timeout and is a failure.
+- **Push vs schedule ownership.** A push run holds every test on Linux, and those that
+  take `browser` again in Firefox (`test-firefox`, reproduced with `--browser firefox`
+  on the node id). The daily run holds every test on macOS, so its report diagnoses the
+  failures the push runs don't show, linking the push report and its causes for the
+  rest.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
-  them under each artifact's `screens/`). `nightly`-tier tests run only on the daily
-  schedule (`gh run list -w ci -e schedule`).
+  them under each artifact's `screens/`).
+
+## Returning `main` to green
+
+While `main` is red, nobody can tag it, and a new break hides behind the standing one.
+So the first pull request for a cause is the one that can land soonest and leaves `main`
+passing honestly. Often that is the repair itself. When the repair has to wait, for the
+maintainer's choice between designs, another open pull request, or a diagnosis that
+isn't finished, get `main` green without it and keep the cause issue open for the
+repair:
+
+- **Revert the landing, or its faulty part**, where users are worse off with it than
+  without it and nothing landed since builds on it.
+- **Mark the failing tests strict `xfail`** with the cause issue's number in the reason,
+  where the landing is worth keeping while the repair waits. The marks are the list of
+  what `main` is known to get wrong, and the repair removes them.
+
+Say in the cause issue which one landed and what the repair still has to do. A choice
+put to the maintainer waits there, with `main` already green.
 
 ## Choosing the right repair
 
@@ -49,19 +72,19 @@ Fix the durable cause rather than patching one occurrence.
   was chosen where the evidence left it uncertain, needs the issue **Weigh intent and
   interface when a test goes red** in `/tend-ci-runner:fix-a-bug` describes. Say in it
   what remains uncertain, and proceed without waiting for an answer.
-- **Find the introducing pull request.** A `tend-ci-cause` issue records the first
-  failing `ci` run and commit (`journeys` and `test-macos` run only nightly, so the
-  introducing PR usually passed PR CI). Search PRs merged since the last passing run —
-  and earlier for intermittent failures — using `git bisect run` over the test's node
-  id when the range is wide. Link that PR in the fix's description with the author's
-  intent and why the repair changes the code or the test.
+- **Find the introducing pull request.** Start from the `culprits` job's answer. For a
+  macOS failure, or an intermittent one it can't place, search the pull requests merged
+  since the last passing run, and earlier for an intermittent failure, using
+  `git bisect run` over the test's node id when the range is wide. Link that PR in the
+  fix's description with the author's intent and why the repair changes the code or the
+  test.
 
 ## Environments the sandbox cannot run directly
 
 - **Website verification.** The sandbox lacks Docker; dispatch the non-deploying
   `verify-website` workflow per `worker/README.md`, **Local development**.
-- **`test-macos`-only failures.** The scheduled `test-macos` job takes four to five
-  hours, so reproduce a macOS-only failure by dispatching that test alone via `ci`'s
+- **`test-macos`-only failures.** Reproduce a macOS-only failure by dispatching that
+  test alone via `ci`'s
   `flake` input (`dev/leaf_dev/commands/suite/flake.py`'s header). A red dispatch on
   `main` files a CI failure report, so push the fix's base to its own branch and run
   the "before" dispatch there rather than on `main`. Before/after evidence is the base

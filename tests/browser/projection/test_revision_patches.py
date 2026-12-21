@@ -1531,6 +1531,68 @@ def test_a_live_revision_preserves_an_unchanged_authored_editor(browser, serve):
     expect(editor).to_have_attribute("placeholder", "New instruction")
 
 
+# A field in markup its holder's draw sets whole: a declared shadow root's, and a
+# block's that the browser draws from its markup.
+MARKUP_HOLDERS = {
+    "shadow root": (
+        '<div id="holder" class="first"><template shadowrootmode="open">'
+        '<p>Old words.</p><input id="plan" aria-label="Plan" autocomplete="off">'
+        "</template></div>"
+    ),
+    "preformatted block": (
+        '<pre id="holder" class="first">Old words.\n'
+        '<input id="plan" aria-label="Plan" autocomplete="off"></pre>'
+    ),
+}
+
+
+@pytest.mark.parametrize("holder", MARKUP_HOLDERS)
+def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
+    browser, serve, holder
+):
+    """While the user types in a field inside markup Leaf draws whole, a revision that
+    leaves that markup alone installs around them, even as it revises the element that
+    holds it, and one that rewrites the markup waits until they leave the field."""
+    first = leaf_page(
+        "Markup holder",
+        f'<h1 id="h">Form</h1>{MARKUP_HOLDERS[holder]}<p id="after">First.</p>',
+    )
+    page = open_page(browser, live_url(serve(first)))
+    field = page.locator("#holder #plan")
+    field.click()
+    page.keyboard.type("Paris")
+    field.evaluate("node => { window.heldField = node; }")
+
+    second = first.replace('class="first"', 'class="second"').replace(
+        "First.", "Second."
+    )
+    (serve.page_dir / "index.html").write_text(second)
+    expect(page.locator("#after")).to_have_text("Second.")
+    expect(page.locator("#holder")).to_have_class("second")
+
+    third = second.replace("Old words.", "New words.").replace("Second.", "Third.")
+    (serve.page_dir / "index.html").write_text(third)
+    told(page)
+    page.keyboard.type(" trip")
+    expect(page.locator("#after")).to_have_text("Second.")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("Paris trip")
+    assert field.evaluate("node => node === window.heldField")
+
+    page.locator("#h").click()
+    expect(page.locator("#after")).to_have_text("Third.")
+    expect(page.locator("#holder")).to_contain_text("New words.")
+    if holder == "shadow root":
+        # No field of its id stands in the page's own tree, so its words join the page's
+        # draft after its label, where the words watch doesn't follow them.
+        expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+        consume_browser_errors(
+            page, {"code": "words-left-screen", "words": "Paris trip"}
+        )
+    else:
+        expect(field).to_have_value("Paris trip")
+
+
 def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     browser, serve
 ):

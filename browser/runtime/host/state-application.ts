@@ -169,7 +169,7 @@ function buildStateApplication({
         );
       }
     }
-    const activation = await prepareActivation(state);
+    const admit = await prepareActivation(state);
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the
@@ -177,13 +177,13 @@ function buildStateApplication({
       // result paints before the reading's work (base/rendering.js, `afterOwedFrame`). With no
       // gesture in flight, as while the page loads, nothing on screen is owed first.
       if (readApplication().unresolved.length) await afterOwedFrame();
-      // Pending deferral is rechecked by activates. An installation edits the user's
-      // document and there is no putting it back, so the answer that would follow it is
-      // judged first, against the revision the install would leave showing. A candidate
-      // that could not be adopted, overtaken by a newer reading included, is dropped
-      // here, with the page still whole.
-      const following = activation?.activates() ? activation.revision : null;
-      if (!applicationState.canAdopt(state, following)) {
+      // Whether a newer revision installs now is asked here. An installation edits
+      // the user's document and there is no putting it back, so the answer that would
+      // follow it is judged first, against the revision the install would leave showing.
+      // A candidate that could not be adopted, overtaken by a newer reading included, is
+      // dropped here, with the page still whole.
+      const admitted = admit?.() ?? null;
+      if (!applicationState.canAdopt(state, admitted?.revision ?? null)) {
         await notifyChangedData();
         return;
       }
@@ -191,8 +191,7 @@ function buildStateApplication({
       // does: it captures the document the revision leaves, adoption makes that document
       // and the state that speaks for it current in one reading, and only then does the
       // patch draw the revision, so what it inserts draws once, from that reading.
-      const installed =
-        following !== null && activation ? await activation.install() : null;
+      const installed = await admitted?.install();
       const prior = installed?.document ?? readApplication().document;
       // Each message's widgets as this reading's wording authors them: an edit's
       // wording replaces what the wording before it captured, and the ids that wording

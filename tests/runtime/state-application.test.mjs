@@ -154,9 +154,8 @@ test("concurrent state admissions serialize and release the permit on failure", 
   const serialized = makeStateApplication({
     prepareActivation: async (state) => {
       const id = ++calls;
-      return {
+      return () => ({
         revision: state.active.revision,
-        activates: () => true,
         install: async () => {
           events.push(`start:${id}`);
           if (id === 1) {
@@ -167,7 +166,7 @@ test("concurrent state admissions serialize and release the permit on failure", 
           events.push(`done:${id}`);
           return null;
         },
-      };
+      });
     },
     accountPending: () => {},
   });

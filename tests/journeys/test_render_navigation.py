@@ -1491,7 +1491,10 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "And one on the prose above the patch.",
-            "anchor": {"element": "pr-scale-intro", "quote": "Risk is concentrated"},
+            "anchor": {
+                "element": "pr-scale-intro",
+                "quote": "Read the first two groups closely",
+            },
         },
     )
     told(page)

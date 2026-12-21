@@ -129,9 +129,9 @@
             million carts already in the cache could be found under their new names.
           </p>
           <p id="incident-cause-2">
-            Each cart goes back into the cache the first time it is read. Most carts are
-            read once per visit, though, so by the time one was cached its shopper had
-            gone.
+            Each cart goes back into the cache the first time it is read. But a shopper
+            usually needs their cart once a visit and comes back days later, so that
+            afternoon almost nobody got a second read.
           </p>
           <details id="incident-cause-key">
             <summary>The key, before and after</summary>
@@ -170,7 +170,6 @@ cart:8812004    →  cart:8812004:EUR</pre>
             class="gist"
           >
             <h3>How should 4.3 change the cache key?</h3>
-            <p>Neither leaves the cache empty.</p>
             <lf-options id="incident-fix-choice">
               <lf-option id="incident-fix-dual" label="Read both keys for a week"
                 ><strong>Read both keys for a week</strong> Two days of work. Old
@@ -186,8 +185,8 @@ cart:8812004    →  cart:8812004:EUR</pre>
             </lf-options>
           </lf-group>
           <p id="incident-fix-1">
-            Either way, the alert should compare with the previous release, so that p99
-            doubling sets it off at any speed. That change is already in review.
+            Either way, the alert should compare with the previous release, so that
+            doubling sets it off. That change is already in review.
           </p>
           <details id="incident-fix-ruled-out">
             <summary>Ruled out: a short cache lifetime during the rollout</summary>

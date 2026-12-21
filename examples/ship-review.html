@@ -40,14 +40,17 @@
                 <strong>Send the edits again</strong>
                 <span class="lf-tag">review · mobile</span> After 20 seconds the app
                 tries again; 500 forced stalls all recovered.
-                <lf-group id="off-workaround-decision" label="Ship with the resend?">
-                  <h3>Ship with the resend?</h3>
+                <lf-group
+                  id="off-workaround-decision"
+                  label="Is the resend good enough for now?"
+                >
+                  <h3>Is the resend good enough for now?</h3>
                   <lf-options id="off-workaround-review">
                     <lf-option id="off-workaround-approve" for="off-t-resync" selected>
-                      Ship with the resend, and keep asking the vendor for a fix.
+                      Yes. Keep asking the vendor for a fix.
                     </lf-option>
                     <lf-option id="off-workaround-revise" for="off-t-resync">
-                      Hold the patch until the vendor has fixed it.
+                      No. Hold the patch until the vendor has fixed it.
                     </lf-option>
                   </lf-options>
                 </lf-group>
@@ -83,8 +86,8 @@
         <dt>Cleared by the resend</dt>
         <dd>all 500 we forced</dd>
       </dl>
-      <lf-group id="off-release-decision" label="Ship it with the workaround?">
-        <h2>Ship it with the workaround?</h2>
+      <lf-group id="off-release-decision" label="Ship offline editing now?">
+        <h2>Ship offline editing now?</h2>
         <p>The vendor’s fix would go into a later release, once there is one.</p>
         <lf-options id="off-release">
           <lf-option id="off-release-hold" label="Hold the patch"

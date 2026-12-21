@@ -13,7 +13,7 @@
         <h1>Which alerts should still page?</h1>
         <p id="ar-legend">
           <lf-tally id="ar-left" for="ar-queue" next></lf-tally>
-          <span class="lf-tag warn">7 mostly noise</span>
+          <span class="lf-tag warn">7 noisy</span>
           <span class="lf-tag">2 wrong owner</span>
           <span class="lf-tag danger">5 caught incidents</span>
         </p>
@@ -23,7 +23,7 @@
         <lf-tab
           id="ar-canary"
           label="Canary health check"
-          group="Mostly noise"
+          group="Noisy"
           summary="0 of 47 pages real"
         >
           <lf-group id="ar-canary-decision" label="How should the canary probe page?">
@@ -103,7 +103,7 @@
         <lf-tab
           id="ar-latency"
           label="Checkout p99 latency"
-          group="Mostly noise"
+          group="Noisy"
           summary="1 of 31 pages real"
         >
           <lf-group
@@ -154,7 +154,7 @@
         <lf-tab
           id="ar-webhooks"
           label="Webhook queue depth"
-          group="Mostly noise"
+          group="Noisy"
           summary="2 of 22 pages real"
         >
           <lf-group
@@ -176,8 +176,9 @@
             </dl>
             <p>
               Twenty pages were one partner's bulk retries, which drained within ten
-              minutes each time. The two that mattered were Wednesday's stuck consumer:
-              the queue was short, but its oldest delivery was 40 minutes old.
+              minutes each time. The two that mattered were Wednesday's stuck consumer,
+              and they came late: by the time 5,000 had piled up, the oldest had been
+              waiting 40 minutes.
             </p>
             <lf-options id="ar-webhooks-choice">
               <lf-option
@@ -193,7 +194,7 @@
               <lf-option id="ar-webhooks-depth" label="Raise the depth to 20,000">
                 <small class="lf-tag">last week: 6 pages</small>
                 <strong>Raise the depth to 20,000</strong>
-                Fewer burst pages, and still blind to a stuck consumer on a short queue.
+                Fewer pages for bursts, and later ones for a stuck consumer.
               </lf-option>
               <lf-option id="ar-webhooks-keep" label="Keep paging at 5,000">
                 <small class="lf-tag">last week: 22 pages</small>
@@ -206,7 +207,7 @@
         <lf-tab
           id="ar-export"
           label="Ledger export lag"
-          group="Mostly noise"
+          group="Noisy"
           summary="0 of 18 pages real"
         >
           <lf-group
@@ -281,7 +282,7 @@
         <lf-tab
           id="ar-disk"
           label="Replica disk usage"
-          group="Mostly noise"
+          group="Noisy"
           summary="0 of 9 pages real"
         >
           <lf-group
@@ -321,7 +322,7 @@
         <lf-tab
           id="ar-settlement"
           label="Settlement job failed"
-          group="Mostly noise"
+          group="Noisy"
           summary="3 of 6 pages real"
         >
           <lf-group
@@ -341,7 +342,7 @@
             <p>
               The three pages nobody needed were first attempts that the scheduler
               retried successfully five minutes later. The other three were Friday's
-              expired bank credential, which failed every retry.
+              expired bank password, which no retry could fix.
             </p>
             <lf-options id="ar-settlement-choice">
               <lf-option
@@ -364,7 +365,7 @@
         <lf-tab
           id="ar-3ds"
           label="3-D Secure failure rate"
-          group="Mostly noise"
+          group="Noisy"
           summary="1 of 3 pages real"
         >
           <lf-group id="ar-3ds-decision" label="Should one issuer's outage page us?">
@@ -476,7 +477,7 @@
             label="Who should hear about ledger consumer lag?"
           >
             <h4>Who should hear about ledger consumer lag?</h4>
-            <p>Lag that goes on for longer than this does delay the ledger export.</p>
+            <p>If the lag lasts, the ledger export runs late.</p>
             <dl class="lf-facts">
               <dt>Rule</dt>
               <dd><code>ledger_events_consumer_lag</code></dd>

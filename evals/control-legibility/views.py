@@ -246,7 +246,7 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="comment-decision",
-                ask="Start a new comment on the box asking whether to ship with the resend",
+                ask="Start a new comment on the box asking whether the resend is good enough",
                 target="Comment",
             ),
             DiscoveryTask(

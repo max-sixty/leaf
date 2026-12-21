@@ -2124,7 +2124,10 @@ const Fleet = Html.component({
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   sections.map((section) => drawBand(section, shownRow)),
-                  sections.every((section) => section.pages.length === 0)
+                  sections.every(
+                    (section) =>
+                      section.pages.length === 0 && section.requests.length === 0,
+                  )
                     ? h.div
                         .class("lf-fleet-list-empty")
                         .attr("data-lf-voice", "leaf")

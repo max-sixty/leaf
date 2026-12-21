@@ -135,6 +135,9 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
     )
     asked = page.get_by_role("button", name=re.compile(PROMPT))
     expect(asked).to_have_count(0)
+    # A request row is a row of the list, so the list doesn't say it is empty.
+    empty = page.locator(".lf-fleet-list-empty")
+    expect(empty).to_have_count(0)
 
     # Undo takes a request back, and its row with it.
     with sending(page, "the undo"):
@@ -181,3 +184,4 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
     with sending(page, "the resolve"):
         page.get_by_role("button", name="Resolve").filter(visible=True).first.click()
     expect(row).to_have_count(0)
+    expect(empty).to_have_text("No other live pages")

@@ -71,7 +71,9 @@ def main(argv: list[str] | None = None) -> None:
         if request in answers:
             thread = answers[request]["thread"]
             if args.title or args.text or args.question:
-                parser.error(f"thread {thread} holds this request's answer: reply there")
+                parser.error(
+                    f"thread {thread} holds this request's answer: reply there"
+                )
         elif args.title and args.text:
             words = ["--title", args.title, "--text", args.text]
             question = ["--question"] if args.question else []

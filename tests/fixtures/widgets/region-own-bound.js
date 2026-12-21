@@ -1,5 +1,4 @@
-/* Compiled from region-own-bound.ts by build/typescript.mjs; edit that file. */ /* A widget that bounds a box with no inner box, so the box scrolls the bound itself;
- * nothing marks it a scroller. */
+/* Compiled from region-own-bound.ts by build/typescript.mjs; edit that file. */ /* A widget that bounds a box with no inner box, so the box scrolls the bound itself. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,

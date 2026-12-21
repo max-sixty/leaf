@@ -7,7 +7,6 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Kept } from "/runtime/effect-widget.js";
-import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { OpenThread } from "/runtime/threads.js";
 import {
   Activity,
@@ -120,8 +119,11 @@ test("paper shows the history as served, before it is ready and past held rows",
     // The rows link nowhere: a thread's row is a button, and no row names a widget.
     s.shared(ActivityHistory, { ready: false, current: served });
     s.shared(Standing, []);
-    // The list scrolls inside a bounded feed.
-    s.expectMount(ReadingRegion({ name: "" }));
+    // The list scrolls inside a bounded feed, marked as a scroll surface.
+    s.expect(Locator.className("lf-activity-list")).toHaveAttribute(
+      "data-lf-scroll",
+      "",
+    );
     const rows = Locator.className("lf-activity-row");
     // On screen, the feed stands as the tab kept it until the history is ready.
     s.expect(rows).toHaveCount(1);

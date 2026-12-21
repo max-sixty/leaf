@@ -34,7 +34,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { ReadingRegions } from "/runtime/effect-widget.js";
+import { asReadingRegion } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -751,69 +751,54 @@ export function Timeline     (h                             , props             
     .attr("style", `--lf-trace-zoom: ${zoom}`)
     .children(
       h.lazy(LaneNames, marks),
-      // The scroller's own Mount follows the window, so it holds its scroll edges from a
-      // part's layer beside that Mount.
-      ReadingRegions(h, {
-        key: "scroller",
-        view: (regions) =>
-          regions
-            .region(h.div, { name: "" })
-            .class("lf-trace-scroller")
-            .onMount(FollowTimeline({ duration: marks.duration, zoom, start, quoted }))
+      h.div
+        .key("scroller")
+        .pipe(asReadingRegion({ name: "" }))
+        .class("lf-trace-scroller")
+        .onMount(FollowTimeline({ duration: marks.duration, zoom, start, quoted }))
+        .children(
+          // A different recording, scope or time scale is a new drawing: its marks are
+          // replaced rather than carried to new positions.
+          h.div
+            .key(marks.signature)
+            .class("lf-trace-track")
+            .attr("style", `--lf-axis-edge: ${EDGE}px`)
             .children(
-              // A different recording, scope or time scale is a new drawing: its marks are
-              // replaced rather than carried to new positions.
+              h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
+              h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
+              marks.moments.length
+                ? h.lazy(MomentsLane, marks.moments, marks, zoom, width, font, moments)
+                : null,
+              marks.inputs.length
+                ? h.lazy(
+                    InputLane,
+                    marks.inputs,
+                    marks,
+                    zoom,
+                    width,
+                    font,
+                    action,
+                    props.at,
+                  )
+                : null,
+              marks.calls.length
+                ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
+                : null,
+              h.lazy(CapturesLane, marks.captures, marks, capture),
               h.div
-                .key(marks.signature)
-                .class("lf-trace-track")
-                .attr("style", `--lf-axis-edge: ${EDGE}px`)
+                .class("lf-trace-playhead lf-on-axis")
+                .attr("aria-hidden", "true")
+                .attr("style", `--lf-axis-at: ${at(time)}`)
                 .children(
-                  h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
-                  h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
-                  marks.moments.length
-                    ? h.lazy(
-                        MomentsLane,
-                        marks.moments,
-                        marks,
-                        zoom,
-                        width,
-                        font,
-                        moments,
-                      )
-                    : null,
-                  marks.inputs.length
-                    ? h.lazy(
-                        InputLane,
-                        marks.inputs,
-                        marks,
-                        zoom,
-                        width,
-                        font,
-                        action,
-                        props.at,
-                      )
-                    : null,
-                  marks.calls.length
-                    ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
-                    : null,
-                  h.lazy(CapturesLane, marks.captures, marks, capture),
-                  h.div
-                    .class("lf-trace-playhead lf-on-axis")
-                    .attr("aria-hidden", "true")
-                    .attr("style", `--lf-axis-at: ${at(time)}`)
-                    .children(
-                      h.span
-                        .class("lf-trace-playhead-handle")
-                        .attr(
-                          "title",
-                          quoted
-                            ? "Selected recorded time"
-                            : "Drag to scrub the recording",
-                        ),
+                  h.span
+                    .class("lf-trace-playhead-handle")
+                    .attr(
+                      "title",
+                      quoted ? "Selected recorded time" : "Drag to scrub the recording",
                     ),
                 ),
             ),
-      }),
+        ),
       h.div
         .class("lf-trace-overview")
         .pipe((overview) =>

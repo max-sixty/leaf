@@ -21,7 +21,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ActiveLeaf,
   FloatingPanelView,
@@ -136,8 +135,12 @@ const scene = (props, steps) =>
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
     s.expectMount(ActiveLeaf({ seated: false }));
-    // The row of filters scrolls sideways.
-    if (props.controls) s.expectMount(ReadingRegion({ name: "" }));
+    // The row of filters scrolls sideways, marked as a scroll surface.
+    if (props.controls)
+      s.expect(Locator.className("lf-fp-filters")).toHaveAttribute(
+        "data-lf-scroll",
+        "",
+      );
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 

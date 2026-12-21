@@ -1,5 +1,4 @@
-/* A widget that bounds a box with no inner box, so the box scrolls the bound itself;
- * nothing marks it a scroller. */
+/* A widget that bounds a box with no inner box, so the box scrolls the bound itself. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,

@@ -94,10 +94,10 @@ import {
 } from "/runtime/widget-api.js";
 import {
   Announce,
+  asReadingRegion,
   defineWidget,
   drawRoot,
   drawSource,
-  ReadingRegions,
   RecordAction,
 
   SourceElementRef,
@@ -1087,39 +1087,34 @@ export const Board = Html.component({
       });
     });
 
-    // The board's columns scroll sideways in its own `<lf-board>`, from a part's layer
-    // beside the board's own mount.
-    return ReadingRegions(h, {
-      key: "board",
-      view: (regions) =>
-        drawRoot(h, (root) =>
-          regions
-            .region(root, { name: "" })
-            .ref(BoardRoot)
-            .onMount(
-              MoveCards({
-                placement: exhibit ? null : placement,
-                follow: !drag?.pointer,
-              }),
-            )
-            .children(
-              columnViews,
-              pointer
-                ? h.div
-                    .key("label")
-                    .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
-                    .attr("aria-hidden", "true")
-                    .attr("inert", "")
-                    .style({
-                      "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
-                      "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
-                      "--lf-drag-width": `${pointer.hand.width}px`,
-                    })
-                    .children(titleOf(cards, pointer.card))
-                : null,
-            ),
+    // The board's columns scroll sideways in its own `<lf-board>`.
+    return drawRoot(h, (root) =>
+      root
+        .pipe(asReadingRegion({ name: "" }))
+        .ref(BoardRoot)
+        .onMount(
+          MoveCards({
+            placement: exhibit ? null : placement,
+            follow: !drag?.pointer,
+          }),
+        )
+        .children(
+          columnViews,
+          pointer
+            ? h.div
+                .key("label")
+                .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
+                .attr("aria-hidden", "true")
+                .attr("inert", "")
+                .style({
+                  "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
+                  "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
+                  "--lf-drag-width": `${pointer.hand.width}px`,
+                })
+                .children(titleOf(cards, pointer.card))
+            : null,
         ),
-    });
+    );
   },
 });
 

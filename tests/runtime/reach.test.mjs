@@ -1,12 +1,12 @@
-/* Reach reads the scroll surfaces their owners hold, through every nested shadow stage:
-   a box a view holds, and markup no view draws, which reach holds while it stands.
+/* Reach reads the boxes held as scroll surfaces, through every nested shadow stage: a
+   box a mark holds while the mark stands, and a reading region's body.
    happy-dom has no layout and delivers no sizes, so each test reads what is held as the
    script that holds it ends, and this checks style reading, not measured overflow. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { watchArrivalsIn } from "/runtime/dom/arrivals.js";
-import { reachReadingScroller, reachSurface } from "/runtime/dom/reach.js";
+import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { registry } from "/runtime/state/registry.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
@@ -22,7 +22,7 @@ test("a held surface in a nested declared shadow stage reads no ordinary content
   const outerRoot = outer.attachShadow({ mode: "open" });
   const inner = document.createElement(tag);
   const innerRoot = inner.attachShadow({ mode: "open" });
-  // A box a view draws wears the mark and holds itself from its Mount.
+  // A box a view draws wears the mark, which holds it.
   const surface = document.createElement("div");
   surface.setAttribute("data-lf-scroll", "");
   surface.style.overflow = "auto";
@@ -33,7 +33,6 @@ test("a held surface in a nested declared shadow stage reads no ordinary content
     contents.add(span);
     (index % 2 ? surface : outerRoot).append(span);
   }
-  const release = reachSurface(surface);
   innerRoot.append(surface);
   outerRoot.append(inner);
   document.body.append(outer);
@@ -50,12 +49,10 @@ test("a held surface in a nested declared shadow stage reads no ordinary content
     assert.equal(inspectedContents.size, 0, "ordinary content needs no style read");
     assert.equal(surface.getAttribute("data-lf-scrolls"), "");
   } finally {
-    // The view stops drawing the box's mark as its Mount lets go.
-    release();
+    // The view stops drawing the box's mark.
     surface.removeAttribute("data-lf-scroll");
     globalThis.getComputedStyle = computedStyle;
   }
-  // Let go as the releasing script ends.
   await delivered();
   assert.equal(surface.hasAttribute("data-lf-scrolls"), false);
   outer.remove();
@@ -174,8 +171,9 @@ test("a body two regions hold keeps its cues while either holds it", async () =>
     Object.defineProperty(body, name, { configurable: true, get: () => value });
   document.body.append(body);
   try {
-    const first = reachReadingScroller(body);
-    const second = reachReadingScroller(body);
+    const [first, second] = ["first", "second"].map((id) =>
+      registerReadingRegion({ id, host: body, body }),
+    );
     await delivered();
     assert.ok(body.hasAttribute("data-lf-more-below"));
     first();

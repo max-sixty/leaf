@@ -25,11 +25,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  asReadingRegion,
   Busy,
   declare,
   defineWidget,
   drawRoot,
-  ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -338,9 +338,9 @@ export const Diagram = Html.component({
     ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
   // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
-  // surface whose cut edges fade, held from a part beside the Mount that paints.
-  // The drawing takes focus and the host shows it (`data-lf-focus-face`), so the ring
-  // stands on the host's perimeter with the section's marks and outranks them there.
+  // surface whose cut edges fade. The drawing takes focus and the host shows it
+  // (`data-lf-focus-face`), so the ring stands on the host's perimeter with the section's
+  // marks and outranks them there.
   view: (h, model) =>
     drawRoot(h, (root) =>
       root
@@ -348,18 +348,15 @@ export const Diagram = Html.component({
         .attr("data-lf-focus-face", "")
         .children(
           !model.drawn && Busy(h, {}),
-          ReadingRegions(h, {
-            key: "drawing",
-            view: (regions) =>
-              regions
-                .region(h.div, { name: "" })
-                .class("lf-diagram-drawing")
-                .attr("data-lf-gen", "1")
-                .attr("data-lf-focus-face", "control")
-                .onMount(
-                  Paint({ source: sourceOf(h.props.value), idPrefix: h.id("drawing") }),
-                ),
-          }),
+          h.div
+            .key("drawing")
+            .pipe(asReadingRegion({ name: "" }))
+            .class("lf-diagram-drawing")
+            .attr("data-lf-gen", "1")
+            .attr("data-lf-focus-face", "control")
+            .onMount(
+              Paint({ source: sourceOf(h.props.value), idPrefix: h.id("drawing") }),
+            ),
         ),
     ),
 });

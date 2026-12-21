@@ -144,7 +144,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         Locator.attr("aria-label", tab),
         ReadingRegion({ name: "", bound: "start" }),
       );
-    s.expectMount(Locator.tag("pre"), ReadingRegion({ name: "" }));
+    s.expect(Locator.tag("pre")).toHaveAttribute("data-lf-scroll", "");
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))

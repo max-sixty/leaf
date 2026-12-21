@@ -19,7 +19,6 @@ import {
   VersionsListProps,
   versionsListView,
 } from "/runtime/panel/versions-list.js";
-import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 
 const VersionsList = Html.component({
   name: "VersionsListTestHost",
@@ -97,8 +96,11 @@ test("a failed save says what its check found, and no versions say the one shown
       token: "Draft",
     },
     (s) => {
-      // The check's words scroll in their own box.
-      s.expectMount(ReadingRegion({ name: "" }));
+      // The check's words scroll in their own box, marked as a scroll surface.
+      s.expect(Locator.className("lf-fp-failed-error")).toHaveAttribute(
+        "data-lf-scroll",
+        "",
+      );
       s.expect(Locator.text("Latest edit not shown")).toExist();
       s.expect(Locator.text("line 3: bad tag")).toExist();
       s.expect(Locator.text("Showing Draft")).toExist();

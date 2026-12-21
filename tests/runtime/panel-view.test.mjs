@@ -93,21 +93,22 @@ const baseProps = (overrides = {}) => ({
   ...overrides,
 });
 
-/** The panel's field holding the page's comment box (`PanelFieldProps`).
- *  @type {import("/runtime/panel/panel-view.js").PanelFieldProps} */
+/** The panel's field holding the page's comment box (panel/field.ts, `face`). */
 const pageField = {
-  page: {
+  thread: null,
+  threadId: null,
+  says: {
     label: "Comment on the page",
     hint: "Comment",
     hintParts: null,
     enters: null,
+    pips: null,
     closed: false,
     marks: {},
-    saves: { title: "save draft", does: "unavailable" },
   },
-  thread: false,
-  threadId: null,
-  reply: null,
+  hintLead: null,
+  reopens: false,
+  saves: { title: "save draft", does: "unavailable" },
 };
 
 /** @template T @param {object} props @param {(s: any) => T} steps */

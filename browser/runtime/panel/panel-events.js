@@ -53,13 +53,13 @@ export const PanelEvents = UiSchema.TaggedEnum({
   DismissedError: { id: Schema.NullOr(Schema.Number) },
   ThreadsEvent: { event: ThreadsListEvents },
   OnListEvent: { event: OnListViewEvents },
-  // The page's box: its words changed, a send, one of its keys, and the press at its
-  // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
-  // the user's message `id`, and the press at its field's end.
+  // The page's box: its words changed, a send, and its save key; the press at the
+  // field's end; and the open thread's reply box: a send, which the panel lands, and ↑
+  // to the user's message `id`.
   PageEdited: { value: Schema.String },
   PageSent: { raw: Schema.String },
-  PageKey: { command: Schema.String },
-  PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
+  PressedSave: {},
+  PressedFieldEnd: {},
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },

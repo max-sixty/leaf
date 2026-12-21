@@ -104,7 +104,6 @@ import { viewHeadingNodes } from "../records/thread/messages.js";
 import {
   landOn,
   walkKeys,
-  WalkStopsSchema,
   walkTarget,
 } from "../records/walk-position.js";
 import {
@@ -127,8 +126,7 @@ import {
   CommentSeat,
 } from "../annotations/composing/anchored-comment-box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField, RestPressSchema } from "../records/comment-field.js";
-import { HintWordsSchema } from "../records/field-frame.js";
+import { CommentField, } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 import type { PartCommands } from "../records/thread/message-part.js";
@@ -275,44 +273,8 @@ const MountViewSchema = strictRef<(view: HTMLElement) => () => void>(
   (value): value is (view: HTMLElement) => () => void => typeof value === "function",
 );
 
-// What a box in the field says beside its words (records/comment-field.js)
-// and the marks on its editor of whose reading its words are (field-controller.ts).
-const FieldWords = {
-  label: Schema.String,
-  hint: Schema.String,
-  hintParts: Schema.NullOr(HintWordsSchema),
-  enters: Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
-  pips: Schema.NullOr(WalkStopsSchema),
-  closed: Schema.Boolean,
-  marks: Schema.Record(Schema.String, Schema.String),
-};
-// The field's boxes (field-controller.ts): the page's own, and, while a thread's view
-// holds the field (`thread`), the open thread's reply, with the thread's id its outlet
-// names, where its thread stands.
-const PanelFieldProps = Schema.Struct({
-  page: Schema.Struct({
-    ...FieldWords,
-    // Mod+Shift+s's row on the page's box: what it does now, and whether it would.
-    saves: Schema.Struct({
-      title: Schema.String,
-      does: Schema.Literals(["runs", "unavailable"]),
-    }),
-  }),
-  thread: Schema.Boolean,
-  threadId: Schema.NullOr(Schema.String),
-  reply: Schema.NullOr(
-    Schema.Struct({
-      ...FieldWords,
-      thread: Schema.String,
-      hintLead: Schema.NullOr(HintWordsSchema),
-      // Whether the press at the field's end is the thread's Reopen, which the view
-      // presses as the head line's (`PressedReopen`).
-      reopens: Schema.Boolean,
-    }),
-  ),
-});
-export type PanelFieldProps = typeof PanelFieldProps.Type;
 
+type FieldFace = FloatingPanelProps["field"];
 type FloatingPanelProps = ReturnType<
   import("./panel.js").PanelDrawing["read"]
 >;
@@ -572,7 +534,7 @@ const threadScope = ({ head, stage, field }: FloatingPanelProps): KeyScope | nul
     title: "In a thread",
     stands: "around",
     rows: threadRows({
-      reply: field?.reply ? "runs" : "unavailable",
+      reply: field?.threadId ? "runs" : "unavailable",
       resolution: { reopen: resolution?.reopen ?? false, drawn: Boolean(resolution) },
       move: onPage ? "Show on page" : null,
       news: Boolean(head?.threadHead?.news),
@@ -581,109 +543,74 @@ const threadScope = ({ head, stage, field }: FloatingPanelProps): KeyScope | nul
 };
 const EditorsRef = Html.ref("FloatingPanel.editors", "div");
 
-// The field's box (`PanelFieldProps`): the page's comment box, or, while a thread's
-// view holds the field, the thread's reply box, in an outlet that stands for the thread
+// The field's box (field.ts, `face`): the page's comment box, or, while a thread's view
+// holds the field, the thread's reply box, in an outlet that stands for the thread
 // (records/thread/selectors.js, `threadPart`). The page's draft keeps its editing
 // session while its box stands aside, so the box drawn again as the thread's view goes
-// takes up its caret and history (field-controller.ts, `bind`). Each box
-// says what the panel's reading says of the field and tells the panel what the user
-// asked of it.
-const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | null) => {
-  const { page, reply } = field;
-  return [
-    field.thread
-      ? null
-      : h.div
-          .key("page")
-          .class("lf-fp-box")
-          .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
-          .children(
-            CommentField(h, {
-              key: PAGE_DRAFT,
-              props: {
-                draft: PAGE_DRAFT,
-                name: "comment",
-                label: page.label,
-                hint: page.hint,
-                hintParts: page.hintParts,
-                enters: page.enters,
-                pips: page.pips,
-                closed: page.closed,
-                cornerAtRest: false,
-                sends: "send",
-                sendClass: "lf-fp-send",
-                cuts: true,
-                marks: page.marks,
-                ring: "surface",
-                rows: [
-                  {
-                    command: "comment.page.draft",
-                    title: page.saves.title,
-                    keys: ["Mod+Shift+s"],
-                    does: page.saves.does,
-                  },
-                ],
-              },
-              onEmit: {
-                Edited: ({ value }) => emit(PanelEvents.PageEdited({ value })),
-                RequestedSend: ({ raw }) => emit(PanelEvents.PageSent({ raw })),
-                PressedKey: ({ command }) =>
-                  emit(PanelEvents.PageKey({ command })),
-                PressedRest: () =>
-                  emit(PanelEvents.PressedFieldEnd({ thread: null })),
-                PressedStop: ({ destination }) =>
-                  emit(PanelEvents.PressedWalkStop({ destination })),
-                RequestedUndoStroke: () => undefined,
-                RequestedRemoveDrawing: () => undefined,
-              },
-            }),
-          ),
-    field.thread
-      ? h.div
-          .key("reply")
-          .class("lf-fp-reply-outlet")
-          .attr("data-lf-thread", field.threadId ?? undefined)
-          .attr("data-lf-thread-view", field.threadId === null ? undefined : "")
-          .onMount(PresentView({ mountView: callbacks?.mountReplyOutlet ?? null }))
-          .children(
-            reply
-              ? ReplyBox(h, {
-                  key: reply.thread,
-                  props: {
-                    thread: reply.thread,
-                    label: reply.label,
-                    hint: reply.hint,
-                    hintParts: reply.hintParts,
-                    hintLead: reply.hintLead,
-                    enters: reply.enters,
-                    pips: reply.pips,
-                    closed: reply.closed,
-                    cornerAtRest: false,
-                    marks: reply.marks,
-                    ring: "surface",
-                  },
-                  onEmit: {
-                    Changed: () => undefined,
-                    EditLast: ({ id }) =>
-                      emit(PanelEvents.ReplyEditLast({ id })),
-                    Sent: () =>
-                      emit(PanelEvents.ReplySent({ thread: reply.thread })),
-                    PressedRest: () =>
-                      reply.reopens
-                        ? FloatingPanelMessage.PressedReopen()
-                        : emit(
-                            PanelEvents.PressedFieldEnd({
-                              thread: reply.thread,
-                            }),
-                          ),
-                    PressedStop: ({ destination }) =>
-                      emit(PanelEvents.PressedWalkStop({ destination })),
-                  },
-                })
-              : null,
-          )
-      : null,
-  ];
+// takes up its caret and history (panel.ts, `features`).
+const fieldBox = (
+  h: H,
+  { thread, threadId, says, hintLead, reopens, saves }: FieldFace,
+  callbacks: PanelCallbacks | null,
+) => {
+  const shared = { ...says, cornerAtRest: false, ring: "surface" } as const;
+  const PressedRest = () =>
+    reopens
+      ? FloatingPanelMessage.PressedReopen()
+      : emit(PanelEvents.PressedFieldEnd());
+  const PressedStop = ({ destination }: { destination: string }) =>
+    emit(PanelEvents.PressedWalkStop({ destination }));
+  return thread === null
+    ? h.div
+        .key("page")
+        .class("lf-fp-box")
+        .onMount(PresentView({ mountView: callbacks?.mountPageBox ?? null }))
+        .children(
+          CommentField(h, {
+            key: PAGE_DRAFT,
+            props: {
+              ...shared,
+              draft: PAGE_DRAFT,
+              name: "comment",
+              sends: "send",
+              sendClass: "lf-fp-send",
+              cuts: true,
+              rows: [
+                { ...saves, command: "comment.page.draft", keys: ["Mod+Shift+s"] },
+              ],
+            },
+            onEmit: {
+              Edited: ({ value }) => emit(PanelEvents.PageEdited({ value })),
+              RequestedSend: ({ raw }) => emit(PanelEvents.PageSent({ raw })),
+              PressedKey: () => emit(PanelEvents.PressedSave()),
+              PressedRest,
+              PressedStop,
+              RequestedUndoStroke: () => undefined,
+              RequestedRemoveDrawing: () => undefined,
+            },
+          }),
+        )
+    : h.div
+        .key("reply")
+        .class("lf-fp-reply-outlet")
+        .attr("data-lf-thread", threadId ?? undefined)
+        .attr("data-lf-thread-view", threadId === null ? undefined : "")
+        .onMount(PresentView({ mountView: callbacks?.mountReplyOutlet ?? null }))
+        .children(
+          threadId !== null
+            ? ReplyBox(h, {
+                key: thread,
+                props: { ...shared, thread, hintLead },
+                onEmit: {
+                  Changed: () => undefined,
+                  EditLast: ({ id }) => emit(PanelEvents.ReplyEditLast({ id })),
+                  Sent: () => emit(PanelEvents.ReplySent({ thread })),
+                  PressedRest,
+                  PressedStop,
+                },
+              })
+            : null,
+        );
 };
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
@@ -2290,7 +2217,7 @@ export const FloatingPanelView = (
         // A thread's reply is a box in the thread, so it stands in the question the thread
         // asks and leaves for the thread by its own Escape.
         .attr(KEY_SCOPE, thread ? (stage?.question ?? undefined) : undefined)
-        .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
+        .children(boxes ? fieldBox(h, boxes, props.callbacks) : null);
       // When flipped below a seat in a top header, place the comment row and list controls
       // first in both DOM and paint order so they stay pinned to the fixed top edge and
       // Tab order matches top-to-bottom reading; thread views keep the reply under messages.

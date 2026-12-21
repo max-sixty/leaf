@@ -30,6 +30,7 @@ import {
   commentSeat,
 } from "../annotations/composing/anchored-comment-box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
+import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -667,6 +668,11 @@ export function createPanelState(
   const openView = () =>
     box.nodes?.stage.querySelector<HTMLElement>(".lf-fp-view[data-lf-thread-view]") ??
     null;
+  // The editor the field stands, or the one in its part `seat`.
+  const input = (seat = "") =>
+    box.nodes?.editorSeat.querySelector<HTMLElementTagNameMap["leaf-text"]>(
+      `${seat} ${TEXT_FIELD}`,
+    ) ?? null;
   // Whether `node`, or the user, stands in the panel's box or on its Leaf icon, which may
   // stand in a page's `<lf-leaf-icon>`.
   const parts = () => [box.nodes?.host, drawnPanelLeaf()].filter((part) => part != null);
@@ -699,6 +705,7 @@ export function createPanelState(
     opening,
     shownView,
     openView,
+    input,
     underPanel,
     inPanel,
   };

@@ -279,7 +279,6 @@ import {
 
 
 
-
 } from "./panel-view.js";
 import {
   FOLD,
@@ -305,7 +304,7 @@ import {
   createOnListController,
 
 } from "./on-list-controller.js";
-import { createFieldController, passing, } from "./field-controller.js";
+import { createField, passing } from "./field.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeys } from "./keys.js";
 import { createLeaf } from "./leaf-press.js";
@@ -452,6 +451,12 @@ function panelCore({
 }              ) {
   const panel = createPanelNav(createPanelState(threadOpening));
   const menu = createMenu(panel);
+  const field = createField(panel, {
+    threadActions,
+    resumeDraft,
+    onMeLeads: onMe.leads,
+    showThread,
+  });
   const clearedAtom = createStateAtom(false, { registry: panel.registry });
   let clearedTimer                                       = null;
   let stopFlipWatch                      = null;
@@ -492,39 +497,22 @@ function panelCore({
       }
     });
   };
-  const hasPointerAtom = Atom.make((get) => get(panel.pointer.atom) !== "out");
-  const shownThreadAtom                           = Atom.make((get) => {
-    const key = panel.top(get)?.thread;
-    return key ? (threadNamed(key, get(threadStateAtom))?.id ?? null) : null;
-  });
   const panelCallbacks                 = {
     mountView: (view) => mountView(view),
     mountReplyOutlet: (outlet) => mountReplyOutlet(outlet),
-    mountPageBox: () => mountPageBox(),
+    mountPageBox: field.mountPageBox,
     partCommands: partCommands(messageCommands),
   };
   // What each event the view says does.
   const heard       = {
     ...menu.acts,
+    ...field.acts,
     PressedBack: () => panel.back(),
     PressedClose: panel.close,
     PressedNextUnread: ({ thread }) => firstUnread(thread),
     PressedNews: ({ thread }) => showNews(thread),
     OfferedUnread: () =>
       panel.dispatch({ _tag: "OfferUnread", opening: panel.opening().id }),
-    PageEdited: ({ value }) => {
-      savePage(value);
-      // An empty field folds the room a long draft took back (`expanded`).
-      if (!value) panel.dispatch({ _tag: "ClearFieldExpanded" });
-    },
-    PageSent: ({ raw }) => {
-      panel.dispatch({ _tag: "ClearFieldExpanded" });
-      sendPage(raw);
-    },
-    PageKey: ({ command }) => pressPageKey(command),
-    PressedFieldEnd: ({ thread }) =>
-      pressEnd(thread, thread ? readAtom(panelDrawnAtom(thread)) : null),
-    PressedWalkStop: ({ destination }) => jumpWalkStop(destination),
     // The user's turn lets go of the height a press held (`pressAt`), before the draw of
     // the sent turn that the view's landing scrolls to (`setReplyLanding`).
     ReplySent: ({ thread }) => {
@@ -591,7 +579,7 @@ function panelCore({
     const search = panel.search(get);
     const searchLabel = `Search ${search}`;
     const words = panel.hasFieldDraft(get);
-    const reading = get(fieldNow);
+    const reading = get(field.reading);
     const selection = !search && reading.says === "selection" && words;
     const { anchored, folded } = panel.row(get);
     const statusModel = panelStatus(get);
@@ -633,7 +621,7 @@ function panelCore({
       stage: top ? stageProps(top, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, get) : null,
       expanded,
-      field: fieldBoxes(top, get),
+      field: field.face(get),
       searchMode: search,
       searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
@@ -701,7 +689,7 @@ function panelCore({
   // Whether the draft in the field runs past three lines, read from the height of its
   // words, which a field capped by its room scrolls, as the field's size changes.
   const lengthWatch = sizeObserver(() => {
-    const input = fieldInput();
+    const input = panel.input();
     const lines = input
       ? (input.scrollHeight - 10) /
         Number.parseFloat(getComputedStyle(input).lineHeight)
@@ -711,51 +699,6 @@ function panelCore({
   // The beat of the moment the Leaf icon last answered (`gestureLeaf`).
   let answered = panel.registry.get(gestureAtom).beat;
   // ---------- one native editor per destination ----------
-  const field = createFieldController({
-    host: () => panel.box.nodes?.host ?? null,
-    threadActions,
-    getStatus: (get = readAtom) => panelStatus(get),
-    getTop: (get = readAtom) => panel.top(get),
-    isFolded: (get = readAtom) => panel.row(get).folded,
-    hasPointerAtom,
-    hasActiveSearch: (get = readAtom) => Boolean(panel.search(get)),
-    onMeLeads: onMe.leads,
-    streamSend: () => panel.motion()?.streamSend(),
-    showThread,
-    openPageField: panel.openPageField,
-    writeOnPage: panel.writeOnPage,
-    focusPageField: panel.focusPageField,
-    resumeDraft,
-  });
-  const {
-    reading: fieldNow,
-    pageFieldProps,
-    replyFieldProps,
-    pressEnd,
-    jumpWalkStop,
-    savePage,
-    sendPage,
-    pressPageKey,
-    pageField,
-    replyInput,
-    fieldInput,
-    pageComment,
-    mountPageBox,
-    bind: bindField,
-  } = field;
-  // The field's boxes as the panel's view draws them (panel-view.ts, `fieldBoxes`): the
-  // page's, and the open thread's reply, which says what the thread's view draws of it,
-  // held news included (records/thread/card.js, `panelDrawnAtom`).
-  function fieldBoxes(top                   , get          )                  {
-    const thread = top?.thread ? threadOf(top, get(threadStateAtom)) : null;
-    const drawn = thread ? get(panelDrawnAtom(thread.key)) : null;
-    return {
-      page: pageFieldProps(get),
-      thread: Boolean(top?.thread),
-      threadId: get(shownThreadAtom),
-      reply: thread && drawn ? replyFieldProps(thread.key, drawn, get) : null,
-    };
-  }
   // The way out between the field and the Leaf icon: a search's, or a mode's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
@@ -864,8 +807,8 @@ function panelCore({
     replyOutlet: () => panel.box.nodes?.host.querySelector(".lf-fp-reply-outlet") ?? null,
     threadActions,
     registerChromeThreadPresentation,
-    replyInput,
-    fieldInput,
+    replyInput: () => panel.input(".lf-fp-reply-outlet"),
+    fieldInput: () => (panel.search() ? null : panel.input()),
     holdThread: (height) => panel.motion()?.holdThread(height) ?? false,
     refit: () => panel.motion()?.refit(),
     observeThreadView: (view, outlet) =>
@@ -1125,8 +1068,8 @@ function panelCore({
     onCurrentLocation((node, _cause, left) => {
       // Entering the editable page comment field while a non-thread view stands open
       // closes that view so bare `Comment…` stands alone over the page (matching `g C`).
-      const field = pageField();
-      if (node && node === field && !field.readOnly && panel.trail().length > 0) {
+      const pageBox = panel.input(".lf-fp-box");
+      if (node && node === pageBox && !pageBox.readOnly && panel.trail().length > 0) {
         panel.clearRow();
       }
       const inside = panel.underPanel(node);
@@ -1355,7 +1298,7 @@ function panelCore({
     host.addEventListener("pointermove", pointerMoved);
     host.addEventListener("pointerleave", pointerLeft);
     lengthWatch.observe(at.field);
-    const stops = [bindField(at)];
+    const stops = [field.bind(at)];
     const moving = moveBox(at);
     panel.stand(moving);
     stops.push(bindThreadPresentation(at), bindOnList());
@@ -1429,7 +1372,7 @@ function panelCore({
     },
     yieldToMode,
     clearFor: keys.clearFor,
-    pageComment,
+    pageComment: field.pageComment,
     versionsShown: (get          ) => keys.doorShows("versions", get),
     showForSample,
     openThread,

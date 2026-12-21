@@ -10,7 +10,7 @@ import { threadLeading } from "../records/thread/workflow.js";
 import { onUserCountAtom } from "../state/on-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { isNews } from "../state/thread/model.js";
-import { passing, type createFieldController } from "./field-controller.js";
+import { passing, type createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import type { Panel } from "./panel-nav.js";
@@ -18,7 +18,7 @@ import { LEAF_PRESSES, type PanelDoor } from "./panel-routes.js";
 
 export function createLeaf(
   panel: Panel,
-  field: ReturnType<typeof createFieldController>,
+  field: ReturnType<typeof createField>,
   openDoor: (door: PanelDoor) => void,
 ) {
   // What the marks count: what waits on the user, the threads with news, and the drafts

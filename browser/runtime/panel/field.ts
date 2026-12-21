@@ -1,4 +1,4 @@
-/* Compiled from field-controller.ts by build/typescript.mjs; edit that file. */ /* Field reading, editors, and field-end presses for the floating panel
+/* Field reading, editors, and field-end presses for the floating panel
    (`panel.js`): what the panel's two comment boxes say and do, the page's own
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
@@ -11,15 +11,13 @@ import { hint } from "../records/field-frame.js";
 import {
   holdsDraft,
   writesIn,
-
-} from "../records/comment-field.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
+  } from "../records/comment-field.js";
 import {
   PAGE_CONTROL_RANK,
   readPageControls,
   registerPageControl,
 } from "../base/page-controls.js";
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -28,12 +26,10 @@ import {
   saidBy,
   voiceOf,
   voicedNodes,
-
+  type WordPart,
   wordsText,
 } from "../base/voice.js";
-import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
@@ -47,12 +43,12 @@ import {
   versionsAtom,
 } from "../features/version-picker.js";
 import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
-
+import type { createThreadActions } from "../records/thread/actions.js";
 import { actionName } from "../lib/icon-paths.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
-
-
+import type { Hint, HintView } from "../records/field-frame.js";
+import type { BoxPress } from "./field-readings.js";
 import {
   latestSavedPageDraft,
   loadDraft,
@@ -62,26 +58,29 @@ import {
   saveDraft,
 } from "../records/drafts.js";
 import {
-
   registerDraftHost,
   shownIn,
 } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft,                          } from "../records/draft-resume.js";
+import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-
+import { type Acts } from "./panel-events.js";
+import type { Panel } from "./panel-nav.js";
+import type { PanelNodes } from "./panel-state.js";
+import { panelStatus } from "./page-status.js";
+import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import {
   shownWalk,
   walkPosition,
-
+  type Walk,
   walkStops,
-
+  type WalkStops,
 } from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
-
+  type FieldPress,
   Notifications,
   noticeReadingAtom,
 } from "../transport/notifications.js";
@@ -94,23 +93,23 @@ import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
   statusNodes,
-
+  type StatusWord,
 } from "./panel-helpers.js";
 import {
   LATEST_VERSION_COMMAND,
-
   threadByKey,
-  threadOf,
   threadTitle,
 } from "./panel-routes.js";
 
-
-
+type ThreadActions = ReturnType<typeof createThreadActions>;
+type SelectedWords = { quote: string; comment: () => unknown };
 
 // The page's field's name where no selection is offered.
+// The page's box among the field's, and its name.
+const PAGE_BOX = ".lf-fp-box";
 const PAGE_FIELD_NAME = "Comment on the page";
 
-const REOPEN_THREAD             = {
+const REOPEN_THREAD: FieldPress = {
   action: "reopen",
   command: "thread.resolution.reopen",
 };
@@ -118,17 +117,17 @@ const REOPEN_THREAD             = {
 // The keys that would make the press's command from current focus, read through `get`
 // from the keyboard's reading (page-keys/touch-controls.ts, `pressesOf`). Keycap
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
-const pressKeys = (press            , get          ) =>
+const pressKeys = (press: FieldPress, get: AtomRead) =>
   press.command === null ? [] : pressesOf(get, press.command);
 // Whether a notice's press stands at the field's end now (`pressKeys`). A Resolve
 // chooses its Next thread as it resolves, before its landing moves the user on, so the
 // press stands only while the thread walk would take them anywhere (navigation.ts,
 // `threadWalkLeads`): not once the Resolve has moved them on to the last open thread.
-const noticeRuns = (press            , get          ) =>
+const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 &&
   (press.command !== NEXT_THREAD.command || threadWalkLeads(get));
 // Make the command `id`'s press, as its key would, wherever the caret stands.
-const pressCommand = (id        , binding                = null) => {
+const pressCommand = (id: string, binding: string | null = null) => {
   const at = addressOf(readAtom, id);
   if (at) askKey(at, binding);
 };
@@ -151,38 +150,30 @@ registerPageControl({
 // records/comment-field.js, `enters`): its action's word, its keys (`pressKeys`),
 // optional tone, and what it does (its own `run`, else the command it names).
 export const pressReading = (
-  press            ,
-  get           = readAtom,
-)                                    => ({
+  press: FieldPress,
+  get: AtomRead = readAtom,
+): BoxPress & { run: () => unknown } => ({
   word: actionName(press.action),
   keys: pressKeys(press, get),
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
   ...(press.tone ? { tone: press.tone } : {}),
 });
-/** What a field's end shows (`enters`), from what it offers there. */
-const endShown = (end                          )                            =>
-  end === null || typeof end === "string"
-    ? end
-    : {
-        word: end.word,
-        keys: end.keys,
-        ...(end.hint ? { hint: end.hint } : {}),
-        ...(end.tone ? { tone: end.tone } : {}),
-      };
 
-const NO_STANDING                      = new Set();
+const isPress = (end: FieldReading["end"]): end is BoxPress =>
+  end !== null && typeof end !== "string";
+const NO_STANDING: ReadonlySet<string> = new Set();
 // The facts the user watches happen on the page beside the folded Leaf icon, which its peek
 // would cover the page to repeat (transport/notifications.js, `about`): a thread closes
 // or opens again where they pressed it, and an edit goes, or stays marked on its
 // message. A page update flashes the blocks it changed while the Leaf icon sways. Where those
 // blocks are out of view the sway is the only sign, and "Updated to v4" would add
 // neither where the change is nor anything to press.
-const SHOWN_FOLDED                      = new Set(["resolution", "edit", "update"]);
+const SHOWN_FOLDED: ReadonlySet<string> = new Set(["resolution", "edit", "update"]);
 
 // The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
 // the current mode, or null where a mode other than the one the walk began in holds the
 // page.
-function activeWalk(get          , read = shownWalk) {
+function activeWalk(get: AtomRead, read = shownWalk) {
   const walk = read(get);
   if (!walk) return null;
   const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
@@ -191,7 +182,7 @@ function activeWalk(get          , read = shownWalk) {
 
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
-const fieldWalk = (get          , read = shownWalk) =>
+const fieldWalk = (get: AtomRead, read = shownWalk) =>
   activeWalk(get, read) ?? walkPosition(get, changeWalk);
 
 // A notice or the Go-to filter while its sequence waits for a key.
@@ -203,8 +194,8 @@ const fieldWalk = (get          , read = shownWalk) =>
 // so nothing there keeps a notice past its time (`held`). A walk over its list says its
 // place alone.
 function passingFacts(
-  says                     ,
-  get          ,
+  says: ReadonlySet<string>,
+  get: AtomRead,
   { pressless = false } = {},
 ) {
   const notice = get(noticeReadingAtom);
@@ -219,7 +210,7 @@ function passingFacts(
 }
 
 // Only the folded icon needs words for a walk. The open field has the strip.
-export function passing(get           = readAtom) {
+export function passing(get: AtomRead = readAtom) {
   return (
     passingWords(passingFacts(SHOWN_FOLDED, get, { pressless: true })) ??
     (get(answeringStepAtom) ? (activeWalk(get)?.text ?? null) : null)
@@ -228,9 +219,9 @@ export function passing(get           = readAtom) {
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
 // field draws before it (`fieldReading`).
+type FieldReading = ReturnType<typeof readField> & { readonly pips: WalkStops | null };
 
-
-const ABSENT               = Object.freeze({
+const ABSENT: FieldReading = Object.freeze({
   says: "absent",
   words: [],
   lead: [],
@@ -244,67 +235,26 @@ const ABSENT               = Object.freeze({
 // beside its target or in its card repeats and cuts short. A reply to a resolved thread
 // still says that it reopens it (events.md), since the Resolved that says so at rest
 // goes with the caret.
-const whereTo = (thread                              ) =>
+const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export function createFieldController({
-  host,
-  threadActions,
-  getStatus,
-  getTop,
-  isFolded,
-  hasPointerAtom,
-  hasActiveSearch,
-  onMeLeads,
-  streamSend,
-  showThread,
-  openPageField,
-  writeOnPage,
-  focusPageField,
-  resumeDraft,
-}                        ) {
-  const { registry } = documentRuntimeFor(document);
-  // Whether the user is in the panel, which holds no one while its box doesn't stand.
-  const inPanel = (get          ) => {
-    const at = host();
-    return at !== null && currentLocationIn(get, at);
-  };
-  // The draft of the box standing in the row now, the page's or the open thread's
-  // reply, which still shows its words while a search takes the keys, or none while a
-  // thread's view stands for a thread gone from the reading.
-  const standingDraft = (get           = readAtom) => {
-    const top = getTop(get);
-    return top?.thread
-      ? threadOf(top, get(threadStateAtom))
-        ? replyContext(top.thread)
-        : null
-      : PAGE_DRAFT;
-  };
-  const hasFieldDraft = (get           = readAtom) => {
-    const draft = standingDraft(get);
-    return draft !== null && holdsDraft(get, draft);
-  };
+export function createField(
+  panel: Panel,
+  {
+    threadActions,
+    resumeDraft,
+    onMeLeads,
+    showThread,
+  }: {
+    threadActions: ThreadActions;
+    resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
+    // Whether Next On Me leads from where the user is (on-list-walk.js).
+    onMeLeads: (get: AtomRead) => boolean;
+    // The thread a page comment starts, shown in the panel (threads.js).
+    showThread: (key: string) => unknown;
+  },
+) {
 
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
@@ -314,9 +264,9 @@ export function createFieldController({
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
   // that paint, and the Leaf icon's dot would be set and cleared in one task.
-  function sayable(get           = readAtom) {
-    if (isFolded(get)) return [];
-    if (hasFieldDraft(get) || hasActiveSearch(get) || standingDraft(get) === null)
+  function sayable(get: AtomRead = readAtom) {
+    if (panel.row(get).folded) return [];
+    if (panel.hasFieldDraft(get) || panel.search(get) || panel.standingDraft(get) === null)
       return [];
     return get(errorsAtom).filter(
       (error) =>
@@ -330,17 +280,12 @@ export function createFieldController({
   // the response surface offers them (annotations/composing/surface.js,
   // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
   // Null while none stand.
-  const selectedWords = createStateAtom                      (null, { registry });
+  const selectedWords = createStateAtom<SelectedWords | null>(null, { registry: panel.registry });
 
-  // Whether a mode stands, so the row is its (`modeName`) and the field takes no words
-  // (field-readings.js, `still`; `closed`), read from the keyboard's reading, so the
-  // field and the row's ✕ change together, and a command in the task that ends a mode,
-  // as a Go-to destination's after `g i`, finds the field open.
-  const modeHolds = (get          ) => modeSays(get) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
-  const fieldError = (get           = readAtom) => sayable(get)[0] ?? null;
+  const fieldError = (get: AtomRead = readAtom) => sayable(get)[0] ?? null;
 
 
   // Where the user stands on the page, which leads the page field's words for as long
@@ -356,10 +301,10 @@ export function createFieldController({
   // changing after them leaves them where they stand. Each part carries its separator
   // in its own speaker's face, so words all Leaf's keep the native placeholder
   // (`saying`). A mode is named in the row's mode chip (`modeName`).
-  const STANDING_PARTS
-
-
-      = [
+  const STANDING_PARTS: readonly [
+    string,
+    (get: AtomRead) => ReturnType<typeof leafSays> | null,
+  ][] = [
     [
       "version",
       (get) => {
@@ -384,7 +329,7 @@ export function createFieldController({
     ],
   ];
   const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
-  function standing(get          ) {
+  function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get))
       .filter((part) => part !== null)
       .map((part) => saidBy(part.voice, `${part.text} · `));
@@ -400,7 +345,7 @@ export function createFieldController({
   // so Close leaves the end. A finger, shown no keys, has the ✕ as its way out, so Close
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
-  function modeClose(get          )                  {
+  function modeClose(get: AtomRead): BoxPress | null {
     const held = keyReading(get)?.reading.mode;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
@@ -426,7 +371,7 @@ export function createFieldController({
   // at the field's end wears, read as a status. It names Versions' own `l`
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
-  const OPEN_LATEST             = {
+  const OPEN_LATEST: FieldPress = {
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
@@ -435,7 +380,7 @@ export function createFieldController({
   };
 
   // The forward action for the same walk as the pips.
-  function walkPress(get          , walk             )                  {
+  function walkPress(get: AtomRead, walk: Walk | null): BoxPress | null {
     if (walk?.press && walk.total > 1 && pressKeys(walk.press, get).length > 0)
       return pressReading(walk.press, get);
     return null;
@@ -451,18 +396,18 @@ export function createFieldController({
   // holds still under the user's aim"). A notice's press needs no such hold: it comes
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
-  const pageOfferAtom = Atom.make((get)                    =>
+  const pageOfferAtom = Atom.make((get): FieldPress | null =>
     latestOffered(get(versionsAtom))
       ? OPEN_LATEST
       : onMeLeads(get)
         ? NEXT_ON_ME
         : null,
   );
-  const heldOfferAtom = Atom.make((get)                    => {
-    if (!get(hasPointerAtom)) return get(pageOfferAtom);
-    let shown                    = get.once(pageOfferAtom);
+  const heldOfferAtom = Atom.make((get): FieldPress | null => {
+    if (get(panel.pointer.atom) === "out") return get(pageOfferAtom);
+    let shown: FieldPress | null = get.once(pageOfferAtom);
     let open = false;
-    const accept = (next                   ) => {
+    const accept = (next: FieldPress | null) => {
       if (next === shown) return;
       shown = next;
       Atom.batch(() => get.setSelf(next));
@@ -492,9 +437,9 @@ export function createFieldController({
   // stands in the panel, keeping a resolved margin card elsewhere from claiming `R` and
   // gating the control on panel focus (panel/field-readings.ts). The panel's view presses
   // it as it presses its head line's Reopen (panel-view.ts, `PressedReopen`).
-  const reopenPress = (get          )           => ({
+  const reopenPress = (get: AtomRead): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
-    keys: inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
+    keys: panel.inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
     reopens: true,
   });
 
@@ -503,10 +448,10 @@ export function createFieldController({
   // null) or an open thread's reply box. `drawn` is the thread as its view draws it,
   // which the reply box's words read (`replyFieldProps`).
   function fieldReading(
-    key               ,
-    drawn                     = null,
-    get           = readAtom,
-  )               {
+    key: string | null,
+    drawn: DrawnThread | null = null,
+    get: AtomRead = readAtom,
+  ): FieldReading {
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
@@ -535,7 +480,7 @@ export function createFieldController({
       keys: advertisesKeys(get),
       // While a search holds the field, no box takes the keys.
       writing:
-        !hasActiveSearch(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
+        !panel.search(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
       error: error && {
         message: error.message,
         press:
@@ -554,10 +499,10 @@ export function createFieldController({
         news: notice.news,
       },
       goTo,
-      still: modeHolds(get),
+      still: modeSays(get) !== null,
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => getStatus(get).summaryParts,
+      status: () => panelStatus(get).summaryParts,
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () =>
@@ -579,15 +524,15 @@ export function createFieldController({
   // (`drawn`), held news included, as its Resolve says it. The mode the user is in
   // stands in the mode chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
   function replyTurn(
-    drawn             ,
-    reading              ,
-    get          ,
-  )              {
+    drawn: DrawnThread,
+    reading: FieldReading,
+    get: AtomRead,
+  ): Hint | null {
     if (reading.says !== "turn") return null;
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    if (reading.pips && !inPanel(get)) return null;
+    if (reading.pips && !panel.inPanel(get)) return null;
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = drawn.resolved
       ? settled
@@ -599,13 +544,13 @@ export function createFieldController({
   // `replyTurn`): each drawing is one function for the panel's life, so a paint that
   // gives equal data draws nothing.
   const panelStatusNodes = (
-    h                                          ,
-    words                                    ,
+    h: Parameters<typeof statusNodes<never>>[0],
+    words: StatusWord | readonly StatusWord[],
   ) => statusNodes(h, words);
-  const standingNodes
-
-
-     = (h, { standing: lead, rest }) => [
+  const standingNodes: HintView<{
+    standing: readonly WordPart[];
+    rest: readonly StatusWord[];
+  }> = (h, { standing: lead, rest }) => [
     lead.length
       ? h.span
           .key("standing")
@@ -620,13 +565,13 @@ export function createFieldController({
   // reading changes in the same draw as the words (floating-panel.css). Words all one
   // speaker says, such as an error or Leaf's own state, mark the editor with that
   // voice, which its placeholder's part wears whole (`voiceOf`).
-  function saying(reading              ) {
-    const { says, words, offers } = reading;
-    const marks                         = { "data-lf-says": says };
+  function marks({ says, words, offers }: FieldReading): Record<string, string> {
     const voice = voiceOf(words);
-    if (voice) marks["data-lf-voice"] = voice;
-    if (offers) marks["data-lf-offers"] = "";
-    return { words: wordsText(words), marks };
+    return {
+      "data-lf-says": says,
+      ...(voice && { "data-lf-voice": voice }),
+      ...(offers && { "data-lf-offers": "" }),
+    };
   }
 
   // The empty words drawn as parts in the editor's light tree, in their speakers'
@@ -636,7 +581,7 @@ export function createFieldController({
   // where the user stands drawn apart before it, so the ink a status that asks wears
   // stays the status's (floating-panel.css). The editor draws them from their data
   // (`standingNodes`). Null, for no words, leaves the native placeholder.
-  function fieldHint({ says, words, lead }              )              {
+  function fieldHint({ says, words, lead }: FieldReading): Hint | null {
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
@@ -646,85 +591,67 @@ export function createFieldController({
     });
   }
 
-  // The page's own box, the field where no thread is open, which the panel's view keeps
-  // drawn for the panel's life, hidden while a thread's reply stands in the field
-  // (panel-view.ts): what it says, read through `get`.
-  function pageFieldProps(get          ) {
-    const reading = fieldReading(null, null, get);
-    const { words, marks } = saying(reading);
-    const closed = modeHolds(get);
+
+  // The field under the view standing now: the page's box, or the open thread's reply,
+  // whose thread reads as its view draws it, held news included (records/thread/card.js,
+  // `panelDrawnAtom`), and null where the thread is gone. The two never stand together,
+  // so one reading says what either does (panel-view.ts, `fieldBox`).
+  const drawnAtom = Atom.make((get) => {
+    const thread = panel.thread(get);
+    return thread && get(panelDrawnAtom(thread.key));
+  });
+  const reading = Atom.make((get) =>
+    fieldReading(panel.top(get)?.thread ?? null, get(drawnAtom), get),
+  );
+  // The error the field says, if it says one.
+  const said = Atom.make((get) =>
+    get(reading).says === "error" ? fieldError(get) : null,
+  );
+  function face(get: AtomRead) {
+    const now = get(reading);
+    const key = panel.top(get)?.thread ?? null;
+    const drawn = get(drawnAtom);
+    const closed = modeSays(get) !== null;
     return {
-      label:
-        reading.says === "selection" ? "Comment on the selection" : PAGE_FIELD_NAME,
-      hint: words,
-      hintParts: fieldHint(reading),
-      // The one press the moment offers at the field's end (field-readings.js, `end`).
-      enters: endShown(reading.end),
-      pips: reading.pips,
-      // While a mode stands the field takes no words (field-readings.js, `still`).
-      closed,
-      marks: { ...marks, "data-lf-command": "comment.page" },
+      thread: key,
+      threadId: panel.thread(get)?.id ?? null,
+      says: {
+              label: key
+                ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
+                : now.says === "selection"
+                  ? "Comment on the selection"
+                  : PAGE_FIELD_NAME,
+              hint: wordsText(now.words),
+              hintParts: fieldHint(now),
+              enters: now.end,
+              pips: now.pips,
+              closed,
+              marks: {
+                ...marks(now),
+                ...(!key && { "data-lf-command": "comment.page" }),
+        },
+            },
+      hintLead: drawn && replyTurn(drawn, now, get),
+      // Whether the press at the field's end is the thread's Reopen, which the view
+      // presses as the head line's (`PressedReopen`).
+      reopens: isPress(now.end) && "reopens" in now.end,
+      // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
-        does: closed ? ("unavailable"         ) : ("runs"         ),
+        does: closed ? ("unavailable" as const) : ("runs" as const),
       },
     };
   }
 
-  // A thread's reply is the reply box every thread card has (records/thread/replies.js),
-  // which the panel's view draws in its field apart from the thread's card, so ↑ to the
-  // user's last message, the draft's editing session and Send work as in a card. The
-  // panel says what the empty box reads, read from the thread as its view draws it
-  // (`drawn`), and a send leaves the user on the view, as in a card
-  // (records/thread/landing.js, `landSent`), landing the view at its end. A resolved
-  // thread keeps its reply box, whose empty field says Resolved before Reply, and a
-  // reply reopens the thread, as the user expects and as every thread card does.
-  // Rejected: a field that takes no words there and says only Resolved, so writing in a
-  // resolved thread takes Reopen first.
-  function replyFieldProps(key        , drawn             , get          ) {
-    const reading = fieldReading(key, drawn, get);
-    const { words, marks } = saying(reading);
-    return {
-      thread: key,
-      label: `Reply to ${threadTitle(key, get(threadStateAtom))}`,
-      hint: words,
-      hintParts: fieldHint(reading),
-      hintLead: replyTurn(drawn, reading, get),
-      // A notice passing over the thread's field offers its press at the field's end,
-      // as over the page's (field-readings.js, `end`).
-      enters: endShown(reading.end),
-      reopens:
-        reading.end !== null &&
-        typeof reading.end !== "string" &&
-        "reopens" in reading.end,
-      pips: reading.pips,
-      closed: modeHolds(get),
-      marks,
-    };
-  }
-  // The press at the field's end, as the field's reading offers it now.
-  function pressEnd(key               , drawn                     = null) {
-    const { end } = fieldReading(key, drawn);
-    if (end !== null && typeof end !== "string" && "run" in end) end.run();
-  }
-  // The list may have moved since the frame that drew this button.
-  function jumpWalkStop(destination        ) {
-    const walk = fieldWalk(readAtom, walkPosition);
-    const index = walk?.destinations?.indexOf(destination) ?? -1;
-    if (index >= 0) walk?.jump?.(index);
-  }
-
-  // The words the page's box holds go to the page's draft.
-  const savePage = (value        ) => saveDraft(PAGE_DRAFT, value);
   // A page comment starts a thread, keyed by the attempt that sent it, which the panel
   // opens, its reply in the same field, and the send lands the user on its view, as
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
-  function sendPage(raw        ) {
-    streamSend();
+  function sendPage(raw: string) {
+    panel.motion()?.streamSend();
     const viewing = sectionsInView();
-    let started                = null;
+    let started: string | null = null;
     const handle = sendMessage(
       PAGE_DRAFT,
       () => loadDraft(PAGE_DRAFT)?.text === raw,
@@ -740,9 +667,9 @@ export function createFieldController({
       // stands for the page again holding them, and the user who has done nothing since
       // in it (records/draft-delivery.js, `sendMessage`).
       () => {
-        const top = getTop();
+        const top = panel.top();
         if (top && top.thread !== started) return;
-        focusPageField();
+        panel.focusPageField();
       },
     );
     if (!handle) return;
@@ -751,17 +678,15 @@ export function createFieldController({
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.
-  function pressPageKey(command        ) {
-    if (command !== "comment.page.draft") return;
+  function savePage() {
     if (errorOver(readAtom, PAGE_DRAFT)) {
       getService(Errors).passErrorsAt(PAGE_DRAFT);
       return;
     }
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
-      if (!parkPageDraft(readCaret(pageField()))) return;
+      if (!parkPageDraft(readCaret(panel.input(PAGE_BOX)))) return;
       noticeDraftKept();
-      const at = host();
-      if (at) letGo(at);
+      if (panel.box.nodes) letGo(panel.box.nodes.host);
       return;
     }
     const saved = latestSavedPageDraft();
@@ -777,29 +702,13 @@ export function createFieldController({
   // (`mountPageBox`). Words a refusal gives back while a thread's view holds the field
   // wait there unshown, so only the box drawn holds them (records/draft-delivery.js,
   // `boxed`).
-  let pageBox = Promise.withResolvers      ();
+  let pageBox = Promise.withResolvers<void>();
   const mountPageBox = () => {
     pageBox.resolve();
     return () => {
-      pageBox = Promise.withResolvers      ();
+      pageBox = Promise.withResolvers<void>();
     };
   };
-  // The boxes the panel's view draws in its field: the page's, and the open thread's
-  // reply; the one standing in the row now, which still shows its words while a search
-  // takes the keys (`standingInput`); and the one the user writes in, which is none
-  // while search owns the field (`fieldInput`). Each is read through `get`, or once.
-  const pageField = () =>
-    host()?.querySelector                                    (
-      `.lf-fp-box ${TEXT_FIELD}`,
-    ) ?? null;
-  const replyInput = () =>
-    host()?.querySelector            (`.lf-fp-reply-outlet ${TEXT_FIELD}`) ?? null;
-  const standingInput = (get           = readAtom) => {
-    const draft = standingDraft(get);
-    return draft === null ? null : draft === PAGE_DRAFT ? pageField() : replyInput();
-  };
-  const fieldInput = (get           = readAtom) =>
-    hasActiveSearch(get) ? null : standingInput(get);
 
   // A press on the page's editor while words stand selected on the page comments on
   // them, as its placeholder says, rather than writing on the page (`selectedWords`).
@@ -817,40 +726,34 @@ export function createFieldController({
   // The words are kept against the press (dom/press.js, `pressing`), so a press that
   // never completes, cancelled or let go elsewhere, leaves none behind for a later
   // release.
-  const pressedWords = pressRecords               ();
-  const onPageField = (event       ) => {
-    const input = pageField();
+  const pressedWords = pressRecords<SelectedWords>();
+  const onPageField = (event: Event) => {
+    const input = panel.input(PAGE_BOX);
     if (!input || !event.composedPath().includes(input)) return false;
     const target = event.target;
     return !(
       target instanceof Element && target.closest(".lf-stop-press, .lf-compose-press")
     );
   };
-  const quotedWords = () =>
-    standingDraft() === PAGE_DRAFT &&
-    !hasActiveSearch() &&
-    fieldReading(null).says === "selection"
-      ? selectedWords.peek()
-      : null;
-
   // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
-  function bind(at                                           ) {
-    const { field } = at;
+  function bind({ host, field }: PanelNodes) {
+    const off = new AbortController();
+    const { signal } = off;
     // Holding the caret, the slot runs to the panel's edges and wears the ring there
     // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
     // focus the words hold.
-    const holdCaret = (event            ) => {
+    const holdCaret = (event: MouseEvent) => {
       if (event.target === event.currentTarget) event.preventDefault();
     };
-    const pressWords = (event              ) => {
+    const pressWords = (event: PointerEvent) => {
       if (!event.isPrimary || !onPageField(event)) return;
-      const words = quotedWords();
+      const words = readAtom(reading).says === "selection" && selectedWords.peek();
       if (!words) return;
       pressedWords.keep(event, words);
       event.preventDefault();
     };
-    const releaseWords = (event              ) => {
+    const releaseWords = (event: PointerEvent) => {
       const words = pressHolds(event) && pressedWords.kept();
       if (!words || !onPageField(event)) return;
       claimReleaseClick();
@@ -861,7 +764,7 @@ export function createFieldController({
     // pass waits for the edit's `input`: Firefox inserts typed words before it runs what
     // the `beforeinput` queued, and the repaint the pass makes would land before
     // CodeMirror reads the words, whose update throws away a DOM change it hasn't read.
-    let passing           = [];
+    let passing: number[] = [];
     const readPassing = () => {
       passing = sayable().map((error) => error.id);
     };
@@ -869,25 +772,22 @@ export function createFieldController({
       getService(Errors).passErrors(passing);
       passing = [];
     };
-    field.addEventListener("mousedown", holdCaret);
-    field.addEventListener("pointerdown", pressWords, true);
-    field.addEventListener("pointerup", releaseWords);
-    field.addEventListener("beforeinput", readPassing, { capture: true });
-    field.addEventListener("input", pass, { capture: true });
+    field.addEventListener("mousedown", holdCaret, { signal });
+    field.addEventListener("pointerdown", pressWords, { signal, capture: true });
+    field.addEventListener("pointerup", releaseWords, { signal });
+    field.addEventListener("beforeinput", readPassing, { signal, capture: true });
+    field.addEventListener("input", pass, { signal, capture: true });
+    const input = () => panel.input(PAGE_BOX);
     const unhost = registerDraftHost(PAGE_DRAFT, {
       destination: () => ({
-        where: pageField() ?? at.host,
-        input: pageField,
-        open: openPageField,
+        where: input() ?? host,
+        input,
+        open: panel.openPageField,
         present: () => pageBox.promise,
       }),
     });
     return () => {
-      field.removeEventListener("mousedown", holdCaret);
-      field.removeEventListener("pointerdown", pressWords, true);
-      field.removeEventListener("pointerup", releaseWords);
-      field.removeEventListener("beforeinput", readPassing, { capture: true });
-      field.removeEventListener("input", pass, { capture: true });
+      off.abort();
       unhost();
     };
   }
@@ -897,42 +797,36 @@ export function createFieldController({
   // press on it comments on (`offer`, `selectedWords`).
   const pageComment = Object.freeze({
     get box() {
-      return pageField();
+      return panel.input(PAGE_BOX);
     },
-    open: writeOnPage,
+    open: panel.writeOnPage,
     close: () => {},
-    offer(passage                      ) {
+    offer(passage: SelectedWords | null) {
       if (passage?.quote !== selectedWords.peek()?.quote) selectedWords.set(passage);
     },
   });
 
-  // What the field under the view standing now says, its thread as its record reads.
-  const readingAtom = Atom.make((get) =>
-    fieldReading(getTop(get)?.thread ?? null, null, get),
-  );
-  // The error the field says, if it says one.
-  const saidAtom = Atom.make((get) =>
-    get(readingAtom).says === "error" ? fieldError(get) : null,
-  );
-  return {
-    fieldReading,
-    modeHolds,
-    reading: readingAtom,
-    said: saidAtom,
-    hasFieldDraft,
-    pageFieldProps,
-    replyFieldProps,
-    pressEnd,
-    jumpWalkStop,
-    savePage,
-    sendPage,
-    pressPageKey,
-    pageField,
-    replyInput,
-    fieldInput,
-    standingInput,
-    pageComment,
-    mountPageBox,
-    bind,
-  };
+  const acts = {
+    PageEdited: ({ value }) => {
+      saveDraft(PAGE_DRAFT, value);
+      // An empty field folds the room a long draft took back (`expanded`).
+      if (!value) panel.dispatch({ _tag: "ClearFieldExpanded" });
+    },
+    PageSent: ({ raw }) => {
+      panel.dispatch({ _tag: "ClearFieldExpanded" });
+      sendPage(raw);
+    },
+    PressedSave: savePage,
+    PressedFieldEnd: () => {
+      const { end } = readAtom(reading);
+      if (isPress(end) && "run" in end) end.run();
+    },
+    // The list may have moved since the frame that drew the pip.
+    PressedWalkStop: ({ destination }) => {
+      const walk = fieldWalk(readAtom, walkPosition);
+      const index = walk?.destinations?.indexOf(destination) ?? -1;
+      if (index >= 0) walk?.jump?.(index);
+    },
+  } satisfies Partial<Acts>;
+  return { reading, said, face, acts, pageComment, mountPageBox, bind };
 }

@@ -16,7 +16,7 @@ import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { Errors, errorsAtom, type RaisedError } from "../transport/errors.js";
-import { pressReading } from "./field-controller.js";
+import { pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
 import type { MenuItem } from "./menu-view.js";
 import { openCommandReference } from "./page-keys/command-reference.js";

@@ -111,7 +111,7 @@ test("a location's press travels to its line in the linked diff, taking focus th
       .expectExact(
         Navigate.make({
           to: {
-            reference: "diff",
+            reference: "for",
             datum: key,
             success: "Opened app.py:2 in the exact patch",
             missing: "app.py:2 is not present in the exact patch",

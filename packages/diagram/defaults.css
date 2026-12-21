@@ -1,5 +1,4 @@
-/* The diagram package's presentation: the diagram's alignment and scrolling, and the
- * box an authored `data-height` holds before the drawing lands. */
+/* The diagram package's presentation: the diagram's alignment and scrolling. */
 
 /* Inherited palette aliases keep the generated SVG responsive to the live page's
  * scheme without redrawing its nodes or replacing Comment coordinates. */
@@ -15,19 +14,6 @@ lf-diagram {
   --pele-accent: var(--lf-accent);
   --pele-font: var(--lf-sans);
   --pele-font-mono: var(--lf-mono);
-  /* The authored `data-height`, which the drawing keeps as its least height (below). */
-  --lf-diagram-reserved: attr(data-height px, 0px);
-}
-/* Where the runtime runs, an authored `data-height` holds the diagram's box while its
- * code loads and until its drawing lands, so nothing below it moves as it draws. Paper
- * lays it out as it stands. The loading view is the `<tag>` that is both inert and
- * busy; an author's own `inert` alone leaves the drawn diagram its full height. */
-@media screen {
-  html[data-lf-interactive] lf-diagram[data-height][inert][aria-busy] {
-    box-sizing: border-box;
-    block-size: attr(data-height px);
-    overflow: clip;
-  }
 }
 /* The drawing is laid out for the box the page grants it and
  * centered there. One that still does not fit keeps its size, and safe alignment
@@ -48,11 +34,11 @@ lf-diagram {
  * minimum: overlay tracks cover the blank bottom padding, and a negative SVG margin
  * lets native classic tracks consume that padding, leaving 1px for strokes. A wider
  * classic track grows the box through native layout instead of clipping the drawing.
- * A declared reservation may hold more room without stretching the SVG. The renderer
+ * The renderer
  * supplies its dimensions; no measurement or later scroll-state query sizes the box. */
 @media screen {
   .lf-diagram-drawing[data-lf-scroll] {
-    min-block-size: max(var(--lf-diagram-height, 0px), var(--lf-diagram-reserved, 0px));
+    min-block-size: var(--lf-diagram-height, 0px);
   }
   /* `:last-child` outranks the layer's trim of a frame's last margin, which the
    * drawing is. */

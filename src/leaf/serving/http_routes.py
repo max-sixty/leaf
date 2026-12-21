@@ -419,18 +419,6 @@ def body_gate(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
-def live_files_gate(endpoint: RouteEndpoint) -> Response | None:
-    try:
-        view_revision = requested_view_revision(endpoint.query, endpoint.headers)
-    except ValueError as error:
-        return endpoint.refuse(str(error))
-    if not endpoint.source.writable or (
-        view_revision is not None and view_revision != endpoint.source.active_revision()
-    ):
-        return endpoint.refuse("This view cannot edit live files.", 403)
-    return None
-
-
 def same_origin_gate(endpoint: RouteEndpoint) -> Response | None:
     expected_origin = f"{endpoint.request.url.scheme}://{endpoint.request.url.netloc}"
     if endpoint.headers.get("Origin") != expected_origin:
@@ -595,7 +583,10 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 # Every POST a page answers, by path pattern. A route lists its gates in the
 # order they refuse; its body is already read when the first one runs. File
 # writes are mechanical editing, outside event admission and layer vocabulary,
-# so only the mutable, same-origin page writes them. A sample allocates an
+# so only the mutable, same-origin page writes them. Bound files stand outside
+# revisions (`page-storage.md`, `files.json`), so a tab yet to take in the
+# newest revision saves as any other does, and the file revision a save names
+# refuses a stale one. A sample allocates an
 # independent page from the frozen reading and writes nothing to its parent, so
 # a read-only preview creates one too.
 POST_ROUTES: Mapping[str, PostRoute] = {
@@ -606,7 +597,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (live_files_gate, same_origin_gate, body_gate),
+        (writable_gate, same_origin_gate, body_gate),
     ),
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),

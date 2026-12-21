@@ -25,11 +25,13 @@ from interact_support import (
     stamp_version,
 )
 
+from leaf.base.files import latest_revision
 from leaf.base.locations import PATH_LOCKS, path_lock_key
 from leaf.base.state import state_home
 from leaf.commands.cli import cli
 from leaf.log.construction import input_readings
 from leaf.records.page_data import cmd_data_clear, cmd_data_set
+from leaf.records.revisioning import activate_source
 from leaf.source.data import read_source, write_data
 from leaf.source.data_contracts import DataError
 from leaf.source.file_bindings import (
@@ -319,9 +321,10 @@ def test_two_pages_share_one_target_write_lock(tmp_path, monkeypatch):
     assert target.read_text() == "first\n"
 
 
-def test_http_file_door_requires_key_origin_and_current_revision(
-    server, page_dir, tmp_path
-):
+def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
+    """A save of a bound file needs the page's key and the page's own origin. Bound
+    files stand outside revisions, so a tab yet to take in the newest revision saves
+    as any other tab does."""
     target = tmp_path / "notes.txt"
     target.write_text("hello\n")
     bind_file(page_dir, "notes", target)
@@ -343,14 +346,16 @@ def test_http_file_door_requires_key_origin_and_current_revision(
         fetch(url, data=posted, headers={"Origin": "https://untrusted.example"})[0]
         == 403
     )
-    assert (
-        fetch(
-            url, data=posted, headers={"Origin": server, "Leaf-View-Revision": "999"}
-        )[0]
-        == 403
-    )
     assert fetch(url, data=b"[]", headers={"Origin": server})[0] == 400
-    status, raw = fetch(url, data=posted, headers={"Origin": server})
+    shown = latest_revision(page_dir)
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</main>", "<p>Later.</p></main>")
+    )
+    activation = activate_source(page_dir)
+    assert activation.error is None and activation.revision != shown, activation
+    status, raw = fetch(
+        url, data=posted, headers={"Origin": server, "Leaf-View-Revision": str(shown)}
+    )
     assert status == 200, raw
     assert json.loads(raw)["text"] == "edited\n"
     assert target.read_text() == "edited\n"
@@ -365,7 +370,6 @@ def test_http_file_door_requires_key_origin_and_current_revision(
         assert json.loads(raw)["error"].startswith("Could not access the bound file:")
         assert str(target.parent).encode() not in raw
 
-    from leaf.base.files import latest_revision
     from leaf.pages.hosting import LeafHTTPServer
     from leaf.pages.page_snapshot import capture_page_snapshot
     from leaf.serving.http import page_endpoint

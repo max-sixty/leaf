@@ -66,12 +66,13 @@ test("a connection returns the host response without publishing or retrying", as
   assert.equal(fetch.mock.callCount(), 2);
 });
 
-test("captured documents cannot use host connections", async (t) => {
+test("captured documents cannot use host connections or save files", async (t) => {
   applicationState.identify(1, null, false);
   const fetch = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected network access");
   });
   await assert.rejects(read("/items"), /live pages/);
+  await assert.rejects(save(), /live pages/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 

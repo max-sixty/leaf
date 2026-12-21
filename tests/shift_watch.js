@@ -19,6 +19,12 @@
 // here: where its motion is native, the general rule already credits it, and where it
 // is scripted, the sensor reports it.
 //
+// A runtime region whose contents rearrange inside it declares `data-lf-reflow` on the
+// box that owns the space: `text` where its labels may rewrap while its controls stay
+// put, `controls` where its own controls may repack inside the stationary box (as walk
+// pips in `slot="start"` do when stops join or leave), and `append` where it grows only
+// at its end. A nested region keeps every guarantee of the regions around it.
+//
 // Leaf's floating surfaces (floating.js) keep two credits for what their solver still
 // writes, until a native mechanism carries it: the inset an attachment limiter rewrites
 // as an anchored surface's target travels (`native_camera`), and a switch between the

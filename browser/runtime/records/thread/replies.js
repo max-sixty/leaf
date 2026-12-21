@@ -84,13 +84,13 @@ export const replyThreadKey = (node                ) => {
 // left by Tab, through `get`. Persisted words alone are no such reply.
 export const replyDraftsHold = (
   get          ,
-  retains                                         ,
+  intact                                         ,
 ) =>
   [...get(engagedAtom)].some(
     (context) =>
       isReply(context) &&
       activeDraft(get, context) !== null &&
-      !retains(sessions().field(context, get) ?? undefined),
+      !intact(sessions().field(context, get) ?? undefined),
   );
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.

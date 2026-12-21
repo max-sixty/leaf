@@ -9,7 +9,8 @@
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
    before them and the one fact that they have run its own (`runHeadScripts`). Compare
-   and `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
+   and a revision's plan (`planRevision`) locate live elements by the Source each was
+   drawn from (`drawnFrom`). */
 import {
   flushSubscription,
   walkSource,
@@ -17,11 +18,13 @@ import {
 } from "../readings/authored-tree.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
+  indexSourceById,
   PAGE_OUTPUT_SCOPE,
   pageScriptsRan,
   pageSourceAtom,
   pageSourceDrawn,
   sealed,
+  sourceKeysOf,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
@@ -30,14 +33,9 @@ import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
+import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
-import {
-  drawnAnew,
-  matchSourceElements,
-  reviseSource,
-  sameSource,
-  type Roots,
-} from "./source-revision.js";
+import { reviseSource, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
 
@@ -64,65 +62,13 @@ export function buildPageSource(root: ParentNode): readonly SourceNode[] {
   });
 }
 
-// ---------- retention check (for IME / comment box deferral) ----------
+// ---------- a revision's plan ----------
 
-const findPath = (
-  nodes: readonly SourceNode[],
-  target: SourceElement,
-): SourceElement[] | null => {
-  for (const node of nodes) {
-    if (typeof node === "string") continue;
-    if (node === target) return [node];
-    const sub = findPath(node.children, target);
-    if (sub) return [node, ...sub];
-  }
-  return null;
-};
-
-/** Whether drawing `after` in place of `before` leaves `node` intact for the user. */
-export function retains(
-  before: readonly SourceNode[],
-  after: readonly SourceNode[],
-  node: Node | null | undefined,
-  roots: Roots,
-): boolean {
-  if (!node?.isConnected) return false;
-  let at: Node | null = node;
-  let drawn: SourceElement | undefined;
-  while (at) {
-    const src = drawnFrom(at);
-    if (src) {
-      drawn = src;
-      break;
-    }
-    at = at.parentNode;
-  }
-  if (!drawn) return true;
-  const chain = findPath(before, drawn);
-  if (!chain) return false;
-  let prevChildren: readonly SourceNode[] = before;
-  let nextChildren: readonly SourceNode[] = after;
-  for (const step of chain) {
-    const matches = matchSourceElements(prevChildren, nextChildren, roots);
-    let next: SourceElement | undefined;
-    for (const [candidate, matched] of matches) {
-      if (matched === step) {
-        next = candidate;
-        break;
-      }
-    }
-    if (!next) return false;
-    if (sameSource(step, next, roots)) return true;
-    if (drawnAnew(step, next)) return false;
-    prevChildren = step.children;
-    nextChildren = next.children;
-  }
-  return node !== at;
-}
-
-/** The tree a revision from `currentNodes` to `nextNodes` draws, and whether drawing it
- *  keeps an element the page shows now. Effect UI keeps an element whose source node
- *  keeps its key, and the markup inside one whose source node is unchanged;
+/** The tree a revision from `currentNodes` to `nextNodes` draws, and what drawing it
+ *  leaves of the page shown now: whether it keeps an element (`keeps`), and whether a
+ *  node stands through it as the user has it (`intact`), which the revision's admission
+ *  asks of where the user works (features/version.js). Effect UI keeps an element whose
+ *  source node keeps its key, and the markup inside one whose source node is unchanged;
  *  `reviseSource` keeps a prior key only beneath kept ancestors. */
 export function planRevision(
   currentNodes: readonly SourceNode[],
@@ -130,30 +76,44 @@ export function planRevision(
   roots: Roots,
 ) {
   const nodes = reviseSource(currentNodes, nextNodes, roots);
-  const kept = new Set<SourceElement>();
-  const keys = new Set<unknown>();
-  const visit = (list: readonly SourceNode[]) => {
-    for (const node of list) {
-      if (typeof node === "string") continue;
-      kept.add(node);
-      keys.add(node.key);
-      visit(node.children);
-    }
-  };
-  visit(nodes);
-  const keeps = (element: Element) => {
-    for (
-      let at: Node | null = element;
-      at;
-      at = at instanceof ShadowRoot ? at.host : at.parentNode
-    ) {
+  const drawnByKey = sourceKeysOf(indexSourceById(nodes));
+  // The nearest element at or over `node` that Source drew, out through shadow roots.
+  const drawnOver = (node: Node) => {
+    for (let at: Node | null = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      if (src) return at === element ? keys.has(src.key) : kept.has(src);
+      if (src) return { at, src };
     }
-    return false;
+    return null;
   };
-  return { nodes, keeps };
+  const keeps = (element: Element) => {
+    const drawn = drawnOver(element);
+    if (!drawn) return false;
+    const next = drawnByKey.get(drawn.src.key);
+    return drawn.at === element ? next !== undefined : next === drawn.src;
+  };
+  // An element Source drew is intact where its Source is unchanged. What else stands
+  // inside one, drawn by a widget's module, a page script or the element's own markup,
+  // is intact where the revision keeps the element with its markup and its declared
+  // shadow root's unchanged, since a draw that changes either sets it whole. A node
+  // under no such element is Leaf's own.
+  const intact = (node: Node | null | undefined) => {
+    if (!node?.isConnected) return false;
+    const drawn = drawnOver(node);
+    if (!drawn) return true;
+    const { at, src } = drawn;
+    const next = drawnByKey.get(src.key);
+    if (next === src) return true;
+    return (
+      next !== undefined &&
+      at !== node &&
+      next.markup === src.markup &&
+      next.shadow?.markup === src.shadow?.markup
+    );
+  };
+  return { nodes, keeps, intact };
 }
+
+export type RevisionPlan = ReturnType<typeof planRevision>;
 
 /** Says which source the page shows (state/page-source.js, `pageSourceDrawn`) from each
  *  draw of the document's root, as that draw commits: the source the draw read. It

@@ -165,15 +165,17 @@ def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve)
     with sending(page, "the end request"):
         popover.get_by_role("button", name="End session").click()
 
-    # The press records one request naming the row's page, which asks for the
-    # agent's attention, and says where the answer arrives.
+    # The press records one request naming the row's page, which asks for the agent's
+    # attention, and stands in the list as a row of its own.
     expect(popover).to_be_hidden()
     ends = [
         (event["detail"], event["attention"])
         for event in events_model.read_events(serve.page_dir)
         if event.get("verb") == "end"
     ]
-    assert ends == [({"page_key": baffles}, True)]
-    expect(page.locator(".lf-chrome")).to_contain_text(
-        "Asked to end Fit the baffles. The answer arrives in Threads."
-    )
+    [(detail, attention)] = ends
+    assert (detail["page_key"], detail["title"]) == (baffles, "Fit the baffles")
+    assert attention
+    request = page.locator(".lf-fleet-row", has_text="End Fit the baffles")
+    expect(request).to_be_visible()
+    expect(request).to_contain_text("Requested")

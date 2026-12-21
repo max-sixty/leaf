@@ -35,8 +35,8 @@ export function createEngagement({
   boxAnchorAt: (get: AtomRead) => Anchor | null;
   selectModeOpen: (get: AtomRead) => boolean;
 }) {
-  // Admission supplies the install's native-node retention proof. A selected passage
-  // or anchored comment also needs its complete authored anchor scope kept, since
+  // Admission says what its install leaves as the user has it (`intact`). A selected
+  // passage or anchored comment needs its complete authored anchor scope kept, since
   // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
   // of the page the user has written in and stands in needs kept whole, as the one unit
   // a carry keeps or moves their words by (records/carry.js, `keepTyped`). Each fact
@@ -45,7 +45,7 @@ export function createEngagement({
   // one, and is read as the reading reads again.
   function midComposition(
     get: AtomRead,
-    retains: (node: Element | null | undefined) => boolean = () => false,
+    intact: (node: Element | null | undefined) => boolean = () => false,
   ) {
     const active = focused(get);
     const replyDraft = replyCompositionHasDraft(get, active);
@@ -56,21 +56,21 @@ export function createEngagement({
     );
     const keptPassages =
       anchors.length > 0 &&
-      anchors.every((anchor) => retains(elementById(anchor.element)));
+      anchors.every((anchor) => intact(elementById(anchor.element)));
     return Boolean(
       ((get(anchoredCommentBoxOpen.atom) || anchors.length > 0) && !keptPassages) ||
       selectModeOpen(get) ||
       dragHeld(get) ||
-      replyDraftsHold(get, retains) ||
+      replyDraftsHold(get, intact) ||
       (active?.matches(TEXT_BOX) &&
-        !retains(active) &&
+        !intact(active) &&
         (replyDraft === true ||
           heldWords(get, active) !== "" ||
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
       (active !== null &&
         typesText(active) &&
         getService(UserInputs).edited(active) &&
-        !retains(active)),
+        !intact(active)),
     );
   }
 

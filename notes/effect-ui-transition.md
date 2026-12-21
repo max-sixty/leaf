@@ -584,10 +584,19 @@ remaining uncertainties in isolation.
   `applied` event carries anything the state cannot say. Resolve the growth in
   `atom-pump`, `atom-read` and `hand-runtime` under the existing ratchet.
   Even removing the stale `lf-presentation` census entry goes through trigger 3.
-- **Install a held revision.** Independently test whether admission can read
-  what installation will retain without walking the page again. Compare the
-  answers for widgets, raw markup and changed images while the user writes.
-  Trace the refresh through completion when the hold ends (`features/version.ts`).
+- **Install a held revision: done (#10461).** A revision's admission and its install
+  share one plan (`records/leaf-root.ts`, `planRevision`). Admission makes the plan
+  against the page as it stands, the hold asks it whether what the user works in stands
+  through the draw as they have it (`intact`), and the install draws it. So a revision
+  waits while its draw would replace the field the user types in, wherever the field
+  stands: in the page's own tree, in a declared shadow root, or in a block Leaf draws
+  whole from its markup. A prepared revision is its admission, which answers the install
+  or, while the revision waits, null (`features/version.ts`, `prepareActivation`). The
+  end of a hold reads `/api/state` afresh: adopting an answer sets the page's clock by
+  it, so admitting the answer in hand again would move the clock back by the length of
+  the hold. It deleted admission's own walk and matching for each node (`retains`,
+  `findPath`, the `kept` family) and the walk of the revision's document at every
+  admission.
 
 **Full panel replacement trial.** In an isolated copy, start with
 `createFloatingPanel` (`panel/floating-panel.ts`) removed. Rebuild the panel

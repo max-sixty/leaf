@@ -1073,8 +1073,28 @@ ACTIONS_IN_FORCE = [
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
-    ("ab-fleet", "launch", {"prompt": "Fit the baffles", "repo": "~/aviary"}, {}),
-    ("ab-fleet", "end", {"page_key": "aviary-baffles"}, {}),
+    (
+        "ab-fleet",
+        "launch",
+        {
+            "request": "ab-launch",
+            "asked": "2026-06-01T09:00:00Z",
+            "prompt": "Fit the baffles",
+            "repo": "~/aviary",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "end",
+        {
+            "request": "ab-end",
+            "asked": "2026-06-01T09:05:00Z",
+            "page_key": "aviary-baffles",
+            "title": "Fit the baffles",
+        },
+        {},
+    ),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",

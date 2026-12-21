@@ -576,7 +576,7 @@ remaining uncertainties in isolation.
   `applied` event carries anything the state cannot say. Resolve the growth in
   `atom-pump`, `atom-read` and `hand-runtime` under the existing ratchet.
   Even removing the stale `lf-presentation` census entry goes through trigger 3.
-- **Install a held revision: done (#PRNUM).** A revision's admission and its install
+- **Install a held revision: done (#10461).** A revision's admission and its install
   share one plan (`records/leaf-root.ts`, `planRevision`). Admission makes the plan
   against the page as it stands, the hold asks it whether what the user works in stands
   through the draw as they have it (`intact`), and the install draws it. So a revision

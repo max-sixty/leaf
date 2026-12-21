@@ -5545,7 +5545,7 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     page.keyboard.press("Escape")
     fields.nth(0).click()
     expect(fields.nth(0)).to_be_focused()
-    fields.nth(0).press("End")
+    fields.nth(0).press(LINE_END)
     fields.nth(0).press_sequentially(" still editable")
     expect(fields.nth(0)).to_have_value("Changed live value. still editable")
 

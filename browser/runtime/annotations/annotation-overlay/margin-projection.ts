@@ -1225,10 +1225,6 @@ export function createMarginProjection({
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
-    // `card.close` notifies `onClose` inside this batch, where a reading more than one
-    // step from what the close wrote can still hold the pre-close state
-    // (base/state-atom.ts); refresh the highlight and open-mark state once committed.
-    previewChanged();
   }
   function retirePreviewDisclosure(
     previous: CardIntent | null,

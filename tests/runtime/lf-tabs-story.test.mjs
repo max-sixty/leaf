@@ -473,7 +473,7 @@ test("horizontal TabViews watches strip width", () =>
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(FollowStrip({ watchWidth: true }));
     for (const id of ["one", "two", "three"])
-      scene.expectMount(Locator.attr("id", id), ReadingRegion({ name: "" }));
+      scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
     assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
   }).pipe(Effect.scoped, Effect.runSync));
 

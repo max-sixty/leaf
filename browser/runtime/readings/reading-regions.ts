@@ -23,12 +23,12 @@
    laid out by a package's shadow reader belongs to that reader's region.
 
    A view states a region where it draws the box, with `asReadingRegion`. It draws the
-   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads, and
-   mounts `ReadingRegion`, which holds the box as a scroll surface whose edges reach
-   paints (dom/reach.js) and makes it a region's body, under the name its args give,
-   each for as long as the box stands. A view states a box that scrolls without being a
-   region the same way, with an empty name, and a bounded box with its `bound`, which
-   the Mount holds as `bounds.js` says.
+   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads and
+   which holds the box as a scroll surface whose edges reach paints (dom/reach.js), and
+   mounts `ReadingRegion`, which makes the box a region's body, under the name its args
+   give, for as long as the box stands. A view states a box that scrolls without being a
+   region the same way, with an empty name, which draws the mark alone, and a bounded
+   box with its `bound`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
    applies the same combinator from a layer of its own. An imperative owner no view
@@ -90,7 +90,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageScroller } from "../dom/scrolling.js";
-import { holdReach, reachReadingScroller, reachSurface } from "../dom/reach.js";
+import { holdReach, reachReadingScroller } from "../dom/reach.js";
 import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
@@ -707,12 +707,12 @@ function holdRegion(body: Element, name: string) {
 
 type RegionArgs = Parameters<typeof ReadingRegion>[0];
 
-/** Holds the box `asReadingRegion` marks as a scroll surface and, under a name, as a
- *  reading region, and announces the subject the region shows, no subject where the
- *  view names none. It holds a box its view bounds as bounds.js says. It needs no
- *  service, so it starts as the box is drawn (`beforeCommit`), before the page paints
- *  it, rather than waiting for a provider above the view to be built: a log bounded at
- *  its end then never shows its first entries before its newest. */
+/** Holds the box `asReadingRegion` marks as a reading region under a name, and
+ *  announces the subject the region shows, no subject where the view names none. It
+ *  holds a box its view bounds as bounds.js says. It needs no service, so it starts as
+ *  the box is drawn (`beforeCommit`), before the page paints it, rather than waiting for
+ *  a provider above the view to be built: a log bounded at its end then never shows its
+ *  first entries before its newest. */
 export const ReadingRegion = Mount.make(
   "leaf/ReadingRegion",
   {
@@ -736,48 +736,44 @@ export const ReadingRegion = Mount.make(
       const id = freeRegionId(body, "bound", body);
       return (box: Element) => registerReadingRegion({ id, host: body, body: box });
     };
-    // The box scrolls, named or not, for as long as it stands, and what the Mount holds
-    // goes with it. A bracket rather than a Scope, which a Mount that starts before its
-    // draw commits doesn't take from its context.
-    return Effect.acquireUseRelease(
-      Effect.sync(() => reachSurface(body)),
-      () =>
-        Stream.runForEach(changes, ({ name, subject, bound }) =>
-          Effect.sync(() => {
-            if (held?.name !== name) {
-              held?.hold?.stop();
-              held = { name, hold: holdRegion(body, name) };
-            }
-            if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
-            if (bounded?.bound !== bound) {
-              bounded?.stop();
-              bounded =
-                bound === undefined
-                  ? null
-                  : { bound, stop: holdBound(body, bound, boundRegion()) };
-            }
-          }),
-        ),
-      (letGo) =>
+    // What the Mount holds goes with the box.
+    return Stream.runForEach(changes, ({ name, subject, bound }) =>
+      Effect.sync(() => {
+        if (held?.name !== name) {
+          held?.hold?.stop();
+          held = { name, hold: holdRegion(body, name) };
+        }
+        if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
+        if (bounded?.bound !== bound) {
+          bounded?.stop();
+          bounded =
+            bound === undefined
+              ? null
+              : { bound, stop: holdBound(body, bound, boundRegion()) };
+        }
+      }),
+    ).pipe(
+      Effect.ensuring(
         Effect.sync(() => {
           held?.hold?.stop();
           bounded?.stop();
-          letGo();
         }),
-    ).pipe(Effect.as(Component.noop));
+      ),
+      Effect.as(Component.noop),
+    );
   },
 );
 
 /** The region an element's drawn attributes state, as a tree that draws authored
  *  elements passes it to `ReadingRegion`: the name its `data-lf-scroll` gives it and
- *  the bound it has, or none where they neither mark it a scroll surface nor bound it. */
+ *  the bound it has, or none where they neither name a region nor bound it. */
 export const regionArgs = (
   attrs: Readonly<Record<string, string>>,
 ): RegionArgs | undefined => {
   const name = attrs[BODY];
   const bound = attrs[BOUND];
   if (bound !== undefined) return { name: name ?? "", bound };
-  return name === undefined ? undefined : { name };
+  return name ? { name } : undefined;
 };
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
@@ -791,7 +787,9 @@ export const regionArgs = (
 export const asReadingRegion =
   (args: RegionArgs) =>
   <B extends View.ElementBuilder<any, any, any, any, any>>(box: B) =>
-    box.attr(BODY, args.name).attr(BOUND, args.bound).onMount(ReadingRegion(args));
+    args.name || args.bound !== undefined
+      ? box.attr(BODY, args.name).attr(BOUND, args.bound).onMount(ReadingRegion(args))
+      : box.attr(BODY, "");
 
 /** `asReadingRegion` for a box that carries a mount of its own: the `region` part
  *  holds the region from a layer of the box this component owns, so the region comes

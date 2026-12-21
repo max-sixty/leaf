@@ -50,7 +50,7 @@ from render_harness import (
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.render_check.page_code import run_page_code
-from leaf.pages.render_check.screens import save_screens, screens_dir
+from leaf.pages.render_check.screens import PageScreens, screens_dir
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
@@ -1228,32 +1228,66 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
     assert (folded, reading.failures) == ([], []), reading.findings
 
 
-def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
+def test_the_screens_in_firefox_show_both_schemes_of_a_page_holding_an_iframe(
     bidi_firefox, serve
 ):
     """Firefox WebDriver BiDi rejects `emulate_media` on pages holding an iframe, so
-    `save_screens` captures the alternate scheme in a fresh desktop context there and
-    produces both light and dark screens."""
+    the check opens a fresh desktop there for the scheme the reader doesn't prefer, and
+    saves both light and dark screens."""
     url = serve(
         leaf_page(
             "Dual iframe",
             '<p id="words">Words.</p><iframe srcdoc="<p>Inner</p>"></iframe>',
         )
     )
-    reading = render_check_model.render_revision(bidi_firefox.unwatched, url)
-    assert reading.failures == [], reading.findings
-    into, saved = save_screens(
-        bidi_firefox.unwatched,
-        url,
-        reading,
-        serve.page_dir,
-        render_probes_model.RENDER_VIEWPORT,
-        "light",
-    )
+    window = render_probes_model.RENDER_VIEWPORT
+    with PageScreens(serve.page_dir, window, "light") as shots:
+        reading = render_check_model.render_revision(
+            bidi_firefox.unwatched, url, screens=shots
+        )
+        assert reading.failures == [], reading.findings
+        into, saved = shots.save(bidi_firefox.unwatched, url)
     names = {shot.name for shot, _ in saved}
     assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
     assert lightness(into / "desktop-1280px-1.png") > 128
     assert lightness(into / "dark-1280px.png") < 128
+
+
+def test_a_page_of_one_scheme_that_asks_nothing_saves_neither_a_second_scheme_nor_a_walk(
+    browser, serve, monkeypatch
+):
+    """The check draws the other scheme only where the root declares both, and walks
+    the page's questions only where one waits on the user, so a page with neither loads
+    twice, once for the reading with the desktop's screens and once as a phone."""
+    words = '<p id="words">Words.</p>'
+    question = (
+        '<lf-group id="ask" label="Ship?"><h2 id="ask-h">Ship?</h2>'
+        '<lf-options id="ship"><lf-option id="yes">Yes</lf-option>'
+        '<lf-option id="no">No</lf-option></lf-options></lf-group>'
+    )
+    one_scheme = "<style>:root { color-scheme: light; }</style>"
+    monkeypatch.setattr(
+        render_command_model,
+        "run_in_browser",
+        lambda read, engine: (read(browser.unwatched), "the suite's browser"),
+    )
+
+    def saved(title, body, head=""):
+        serve(leaf_page(title, body, head=head))
+        report, _ = check_page(serve.page_dir, render=True)
+        assert report["status"] == 0, report
+        views = report["browser"]["screens"]["views"]
+        return [name for view in views for name in view["files"]]
+
+    plain = ["desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"]
+    assert saved("Plain", words, one_scheme) == plain
+    assert saved("Asks in both schemes", words + question) == [
+        "desktop-1280px-1.png",
+        "1280px-question-1.png",
+        "widest-1920px.png",
+        "dark-1280px.png",
+        "phone-390px-1.png",
+    ]
 
 
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(

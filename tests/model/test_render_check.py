@@ -265,14 +265,14 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
         gates,
         "Chrome",
         page_code=[],
-        render=render_check_model.RenderReading([stopped], []),
+        render=render_check_model.RenderReading([stopped]),
     )
     assert (unread.ran, unread.status) == (["page code"], 0)
     assert BrowserCheck(["page code"], "Chrome", page_code=[crashed]).ran == []
     # A thread the page can't open is the page's own failure, read once the browser
     # has read the rest, so it fails the render check rather than leaving it unread.
     undrawn = Finding("thread-not-drawn", values={"thread": "t1", "error": "no card"})
-    reading = render_check_model.RenderReading([undrawn], [])
+    reading = render_check_model.RenderReading([undrawn])
     drawn = BrowserCheck(gates, "Chrome", page_code=[], render=reading)
     assert (drawn.ran, drawn.status) == (gates, 1)
     # No browser at all reads the same way, and says what went unchecked for it.
@@ -302,12 +302,12 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     A reading of a ready page gets them."""
     stuck = Finding("not-ready", values={"stage": "arrived", "error": "never landed"})
     readings = [
-        render_check_model.RenderReading([], []),
-        render_check_model.RenderReading([stuck], []),
+        render_check_model.RenderReading([]),
+        render_check_model.RenderReading([stuck]),
     ]
     asked = []
 
-    def screens(*args):
+    def saved(*args):
         asked.append(args)
         return page_dir, []
 
@@ -319,7 +319,7 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     monkeypatch.setattr(
         render_check_command, "render_revision", lambda *args, **kwargs: readings.pop(0)
     )
-    monkeypatch.setattr(render_check_command, "save_screens", screens)
+    monkeypatch.setattr(render_check_screens.PageScreens, "save", saved)
 
     ready, _ = check_page(page_dir, render=True)
     assert (len(asked), ready["status"]) == (1, 0), ready
@@ -580,7 +580,7 @@ def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
     )
 
     def attempt(failures=(), notices=(), complete=True, advice=()):
-        reading = render_check_model.RenderReading([*failures, *advice], [], complete)
+        reading = render_check_model.RenderReading([*failures, *advice], complete)
         return reading, list(notices)
 
     def policy(*attempts):
@@ -588,7 +588,7 @@ def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
         monkeypatch.setattr(
             render_check_model,
             "_render_revision_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light": (
+            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light", screens=None: (
                 left.pop(0)
             ),
         )
@@ -664,7 +664,7 @@ def test_output_contract_failures_refuse_page_and_package_checks():
         "<lf-counter id=count> (package producer): output 'total' value is invalid "
         "for contract 'counts' at $.count: 'wrong' is not of type 'integer'"
     )
-    assert BrowserCheck(["render check"], render=RenderReading(found, [])).status == 1
+    assert BrowserCheck(["render check"], render=RenderReading(found)).status == 1
     assert WidgetQuality(1, findings=tuple(found)).status == 1
 
 
@@ -740,134 +740,6 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
-
-
-def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatch):
-    """`save_screens` captures no alternate-scheme screen unless the root declares both
-    `light` and `dark`, skips the question walk when `has_on_user` is false, emulates
-    the alternate scheme at desktop arrival on Chromium, and falls back to a fresh
-    desktop context on Firefox (whose BiDi rejects `emulate_media` with iframes)."""
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    page_dir = tmp_path / "page"
-    page_dir.mkdir()
-    desktop = {"width": 1280, "height": 720}
-    chromium = SimpleNamespace(browser_type=SimpleNamespace(name="chromium"))
-    firefox = SimpleNamespace(browser_type=SimpleNamespace(name="firefox"))
-    opened: list[tuple[str, str, bool]] = []
-    emulated: list[str] = []
-    walked = 0
-    schemes_to_return = ["light"]
-
-    class FakeContext:
-        def close(self):
-            pass
-
-    class FakePage:
-        def __init__(self, viewport):
-            self.viewport_size = dict(viewport)
-
-        def evaluate(self, script, *args):
-            if "colorScheme" in script:
-                return list(schemes_to_return)
-            if "scrollHeight" in script:
-                return self.viewport_size["height"]
-            return None
-
-        def emulate_media(self, *, color_scheme):
-            emulated.append(color_scheme)
-
-        def screenshot(self, *, path):
-            path.write_bytes(b"png")
-
-    def fake_open(browser, url, viewport, scheme, which, phone=False):
-        opened.append((scheme, which, phone))
-        return FakeContext(), FakePage(viewport)
-
-    def fake_questions(page, into):
-        nonlocal walked
-        walked += 1
-        assert page.viewport_size == desktop
-        shot = into / "1280px-question-1.png"
-        shot.write_bytes(b"png")
-        return [shot], False
-
-    monkeypatch.setattr(render_check_screens, "_open", fake_open)
-    monkeypatch.setattr(render_check_screens, "_questions_in_turn", fake_questions)
-    monkeypatch.setattr(render_check_screens, "rendered", lambda page: None)
-    monkeypatch.setattr(render_check_screens, "finish_at_top", lambda page: None)
-    monkeypatch.setattr(
-        render_check_screens,
-        "settle_at",
-        lambda page, w, h: page.viewport_size.update(width=w, height=h),
-    )
-    monkeypatch.setattr(render_check_screens, "evaluate_probe", lambda *a, **k: [])
-
-    _, saved = render_check_screens.save_screens(
-        chromium,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=False),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == []
-    assert walked == 0
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "widest-1920px.png",
-        "phone-390px-1.png",
-    ]
-
-    opened.clear()
-    schemes_to_return = ["light", "dark"]
-    _, saved = render_check_screens.save_screens(
-        chromium,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=True),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == ["dark", "light"]
-    assert walked == 1
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "1280px-question-1.png",
-        "widest-1920px.png",
-        "dark-1280px.png",
-        "phone-390px-1.png",
-    ]
-
-    opened.clear()
-    emulated.clear()
-    _, saved = render_check_screens.save_screens(
-        firefox,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_on_user=False),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("dark", "dark desktop screen", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == []
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "widest-1920px.png",
-        "dark-1280px.png",
-        "phone-390px-1.png",
-    ]
 
 
 @pytest.mark.parametrize(

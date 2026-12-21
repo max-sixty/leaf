@@ -80,8 +80,10 @@ Recorded by Leaf itself, as author `page`:
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An
   `opened` pickup that names owed work without a ref for it is a reminder of that work,
-  which may be a task of the agent's own (`delivery.reminded`). Recording the same step
-  again appends nothing, except a reminder. A pickup never means that work has begun.
+  which may be a task of the agent's own (`delivery.reminded`). Recording the same phase
+  again for the same event, session and turn appends nothing, except a reminder or a ref
+  the input lacked, so recovery may repeat a pickup. A pickup never means that work has
+  begun.
 - <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
   log through seq `through`. The greatest `through` is the acknowledgement cursor, which
   never goes back.
@@ -187,8 +189,8 @@ task stands on the thread it opened. Then it keeps its place with no words, and 
 longer an input: the agent owes it nothing, and it and its edits reopen nothing. An
 answer the agent already gave it still settles the inputs before it.
 
-The undo shortcut withdraws the newest of the user's events, passing over bookkeeping
-and what is already withdrawn, or does nothing. Where that event no longer sets anything
+The undo shortcut withdraws the user's newest event, leaving aside undos, events already
+withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
 on the page, such as a pick of an option that a later revision restated, the shortcut
 does nothing rather than reach past it to an older one. The server serves the list it
 walks (`served_state/document.py`), and the browser applies no rule of its own.
@@ -278,9 +280,10 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that marks an element
    `restated` removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest. Any other decision resting on it stops applying. No decision the
-   user had already replaced comes back. An action from a tab still showing the old
-   revision is read the same way when it arrives.
+   and keeps the rest, and restating the whole widget leaves the pick whole. Any other
+   decision resting on it stops applying. No decision the user had already replaced
+   comes back. An action from a tab still showing the old revision is read the same way
+   when it arrives.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
@@ -323,8 +326,8 @@ A thread closes and opens again by these rules:
 - The user's `resolve` takes the thread off their list and ends the questions asked in
   it. It settles nothing: the agent still owes what it owed, and its reply lands in that
   thread. The agent's own `resolve`, or the user's answer on a widget whose `resolves`
-  names the thread, does settle what the agent owed there, so it owes no reply until the
-  thread reopens.
+  names the thread, answers for the thread: the agent owes nothing there until it
+  reopens, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
   edit of a message, except as the next rule says. The user's reactions, progress
   messages, failure answers and `no_reply` don't.
@@ -397,7 +400,8 @@ serves.
   yet, and `thread_title` renames it.
 - **Summaries.** A summary covers the messages from `from` through `through`. It
   replaces every earlier summary it overlaps, whole, and an edit under it leaves it
-  standing. It answers, resolves and marks read nothing.
+  standing. One whose first or last message has left the thread no longer applies. It
+  answers, resolves and marks read nothing.
 - **Progress.** An agent's reply with `ephemeral: true` says how the work is going. It
   takes no part in turns. Where it is addressed to work the agent owes, it also carries
   `start`, so the message and the status line stay one fact. The agent's next message in

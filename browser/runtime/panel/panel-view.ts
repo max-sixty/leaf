@@ -109,8 +109,8 @@ import {
   VERSIONS_COMPARE_COMMAND,
   type PanelTabId,
 } from "./panel-routes.js";
-import { PageSearch } from "../state/page-search.js";
 import {
+  PageSearch,
   PageSearchAsks,
   PressPicker,
   SearchPage,

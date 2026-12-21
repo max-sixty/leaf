@@ -10,7 +10,8 @@ import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
+import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
@@ -496,10 +497,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
     '<lf-tab id="o1" label="Other"><p>nothing</p></lf-tab>' +
     "</lf-tabs>";
   document.body.append(main);
-  t.after(() => {
-    publishPageSearch(EMPTY_PAGE_SEARCH);
-    main.remove();
-  });
+  t.after(() => main.remove());
 
   const shadow = /** @type {HTMLElement} */ (
     main.querySelector("#t3-host")
@@ -534,10 +532,16 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   // An equal scope finds the same member, so a re-pick keeps the set's counts.
   assert.equal(TabSearch.family(scope(partsEl, ":scope > lf-tab")), partsAtom);
   const unsub = [
+    registry.mount(PageSearch.atom),
     registry.mount(partsAtom),
     registry.mount(innerAtom),
     registry.mount(otherAtom),
   ];
+  // What the page's search says, as Select mode's reading of its own state would say it
+  // (select-mode.js, `PageSearch`), set on the reading's node so the counts follow it.
+  /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
+  const showSearch = (state) =>
+    registry.getNodes().get(PageSearch.atom)?.setValue(state);
   t.after(() => unsub.forEach((stop) => stop()));
 
   const t1Text = /** @type {Node} */ (main.querySelector("#t1-p")?.firstChild);
@@ -552,7 +556,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   ];
 
   // First streaming slice: matches 0..3
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -569,7 +573,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active within tab-1 (match 2 -> 3) returns the exact same object reference.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -579,7 +583,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(innerAtom), innerAt2);
 
   // Second streaming slice appends shadow match in inactive tab-3.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: true,
@@ -591,7 +595,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
 
   // Third streaming slice appends match in inactive part-b (outside inner-tabs):
   // partsAtom updates while innerAtom keeps the exact same state reference.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: false,
@@ -607,7 +611,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active into part-b marks part-b active and clears active on inner-tabs.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "copper",
     finding: false,
@@ -626,7 +630,7 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   });
 
   // Closing search returns EMPTY_TAB_SEARCH everywhere.
-  publishPageSearch(EMPTY_PAGE_SEARCH);
+  showSearch(EMPTY_PAGE_SEARCH);
   assert.equal(registry.get(partsAtom), EMPTY_TAB_SEARCH);
   assert.equal(registry.get(innerAtom), EMPTY_TAB_SEARCH);
 });

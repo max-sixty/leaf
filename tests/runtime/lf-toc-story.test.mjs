@@ -15,7 +15,8 @@ import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
-import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
+import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   EMPTY_TOC_SEARCH,
@@ -194,8 +195,14 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   let nodes = parseNodes(baseMarkup);
   documentRuntime.registry.set(pageSourceAtom, nodes);
   const tree = mountTree(container, nodes);
+  // What the page's search says, as Select mode's reading of its own state would say it
+  // (select-mode.js, `PageSearch`), set on the reading's node so the outline follows it.
+  const stopSearch = documentRuntime.registry.mount(PageSearch.atom);
+  /** @param {import("/runtime/state/page-search.js").PageSearchState} state */
+  const showSearch = (state) =>
+    documentRuntime.registry.getNodes().get(PageSearch.atom)?.setValue(state);
   t.after(() => {
-    publishPageSearch(EMPTY_PAGE_SEARCH);
+    stopSearch();
     tree.close();
     container.remove();
     documentRuntime.registry.set(pageSourceAtom, []);
@@ -237,7 +244,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     );
 
   // Open search with no matches marks nothing.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "zzz",
     finding: false,
@@ -249,7 +256,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
 
   // First streaming slice publishes matches 0..1; second slice appends match 2.
   const firstSlice = matches.slice(0, 2);
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "alpha",
     finding: true,
@@ -259,7 +266,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   await drawSettled();
   assert.deepEqual(rowStates(), ["active", null, null]);
 
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "alpha",
     finding: false,
@@ -270,7 +277,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping within First (match 0 -> 1) keeps First active without changing rows.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "alpha",
     finding: false,
@@ -281,7 +288,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   assert.deepEqual(rowStates(), ["active", null, "match"]);
 
   // Stepping to match 2 moves active to Third.
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "alpha",
     finding: false,
@@ -332,7 +339,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
     endOffset: end,
     collapsed: false,
   });
-  publishPageSearch({
+  showSearch({
     open: true,
     query: "e",
     finding: false,
@@ -346,7 +353,7 @@ test("lf-toc reacts live to PageSearch updates and clears when search closes", a
   assert.deepEqual(rowStates(), [null, "active", "match", null]);
 
   // Closing search clears every match mark.
-  publishPageSearch(EMPTY_PAGE_SEARCH);
+  showSearch(EMPTY_PAGE_SEARCH);
   await drawSettled();
   assert.deepEqual(rowStates(), [null, null, null, null]);
 });

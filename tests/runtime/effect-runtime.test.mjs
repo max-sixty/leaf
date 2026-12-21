@@ -43,11 +43,8 @@ import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
-import {
-  EMPTY_PAGE_SEARCH,
-  PageSearch,
-  publishPageSearch,
-} from "/runtime/state/page-search.js";
+import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
+import { PageSearch, SelectMode } from "/runtime/annotations/composing/select-mode.js";
 import {
   documentContextFor,
   getService,
@@ -144,7 +141,7 @@ test("mountChrome provides the document AtomRegistry so UiAtom.share readers fol
   assert.equal(host.textContent, "42");
 });
 
-test("PageSearch is a read-only UiAtom that publishes match ranges per document without DOM equality walks", async (t) => {
+test("PageSearch is a read-only reading of the page's search, closed while no search stands", async (t) => {
   assert.equal(Atom.isWritable(PageSearch.atom), false);
   assert.equal("set" in PageSearch, false);
 
@@ -166,58 +163,14 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   });
 
   const host = document.createElement("div");
-  const p = document.createElement("p");
-  p.textContent = "alpha beta";
-  document.body.append(host, p);
+  document.body.append(host);
   const view = mountChrome(Reader, host, Atom.make({}));
   t.after(() => {
-    publishPageSearch(EMPTY_PAGE_SEARCH);
     view.close();
     host.remove();
-    p.remove();
   });
-
   assert.equal(host.textContent, "closed");
-
-  const text = /** @type {Text} */ (p.firstChild);
-  const range = {
-    startContainer: text,
-    startOffset: 0,
-    endContainer: text,
-    endOffset: 5,
-    collapsed: false,
-  };
-  publishPageSearch({
-    open: true,
-    query: "alpha",
-    finding: false,
-    active: 0,
-    matches: /** @type {any} */ ([range]),
-  });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "alpha:1/1");
-
-  // Publishing into an isolated document leaves this document's registry untouched.
-  const other = document.implementation.createHTMLDocument("other");
-  publishPageSearch(
-    {
-      open: true,
-      query: "other",
-      finding: false,
-      active: 0,
-      matches: /** @type {any} */ ([range]),
-    },
-    other,
-  );
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "alpha:1/1");
-
-  publishPageSearch(EMPTY_PAGE_SEARCH);
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(host.textContent, "closed");
+  assert.equal(documentRuntime.registry.get(PageSearch.atom), EMPTY_PAGE_SEARCH);
 });
 
 test("createStateAtom exposes a read-only Effect Atom that an unchanged write leaves still", (t) => {
@@ -346,7 +299,14 @@ const panelRoot = (panel) =>
           FloatingPanel.render(h, { key: "panel", props: {}, fallback: () => h.span }),
         ),
     })
-    .pipe(Component.provide(panel.features.panel));
+    .pipe(
+      Component.provide(
+        // No page search asks the panel for its field here (select-mode.js).
+        panel.features.panel.pipe(
+          Layer.provide(Layer.succeed(SelectMode, { tellsAsks: () => () => {} })),
+        ),
+      ),
+    );
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
   withLayoutRest(t, "column");

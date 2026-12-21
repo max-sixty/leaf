@@ -163,7 +163,7 @@
     "example": "<div id=\"timeline\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
   },
   "svg.lf-drawing": {
-    "description": "A schematic the page draws itself as inline SVG, such as a layout or a mechanism (typically inside a `<figure>` when captioned), with `role=\"img\"` and an `aria-label` stating its point for a reader who can't see it.",
+    "description": "A schematic you draw as inline SVG, such as a layout or a mechanism, in classes that follow the theme.",
     "instructions": "Use no `<title>`: the browser shows it as a tooltip over the whole drawing. Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and `.ok`, `.warn` and `.danger` fills. Text is muted; `.strong`, `.small` and `.mono` restyle it. Without a `width`, the drawing fills its container; give a thumbnail a `width`. For a mark particular to the subject, add a page-local class that uses the same tokens. Give the `<g>` around a shape and its label an `id`, and the user can comment on that part. Size the `viewBox` near the width the drawing shows at, so its labels stay legible.",
     "example": "<figure id=\"sidebar-width\">\n  <svg class=\"lf-drawing\" viewBox=\"0 0 320 120\" role=\"img\" aria-label=\"The sidebar takes 240px left of the column\">\n    <rect class=\"frame\" x=\"4\" y=\"4\" width=\"312\" height=\"112\" rx=\"6\"/>\n    <rect class=\"box hot\" x=\"16\" y=\"20\" width=\"72\" height=\"84\" rx=\"3\"/>\n    <rect class=\"line\" x=\"104\" y=\"24\" width=\"180\" height=\"6\" rx=\"3\"/>\n    <rect class=\"line soft\" x=\"104\" y=\"38\" width=\"150\" height=\"6\" rx=\"3\"/>\n    <text class=\"strong\" x=\"52\" y=\"66\" text-anchor=\"middle\">240</text>\n  </svg>\n  <figcaption>In a narrow window the sidebar returns to the column.</figcaption>\n</figure>"
   },
@@ -187,7 +187,7 @@
   ".lf-metric": {
     "description": "A metric tile: one figure under the label that names it, with an optional change beside the figure in a `<small>`, written as a one-term definition list.",
     "instructions": "A row of them goes in the page's own grid of equal cells, as the example's `style` writes it. It is set as type under a hairline rather than as a card; restyle it through the theme's tokens.",
-    "example": "<div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem\">\n  <dl class=\"lf-metric\" id=\"open-failures\">\n    <dt>open failures</dt>\n    <dd><strong>2</strong> <small>change: -1</small></dd>\n  </dl>\n  <dl class=\"lf-metric\" id=\"duration\">\n    <dt>sample duration</dt>\n    <dd><strong>4 min</strong></dd>\n  </dl>\n</div>"
+    "example": "<div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem\">\n  <dl class=\"lf-metric\" id=\"open-failures\">\n    <dt>open failures</dt>\n    <dd><strong>2</strong> <small>change: -1</small></dd>\n  </dl>\n  …\n</div>"
   },
   ".lf-compare": {
     "description": "Items side by side, such as an existing design beside proposed changes, whose matching rows (a header, a caption, an artifact, a footer) stay level when one item's row wraps to more lines.",
@@ -202,7 +202,7 @@
   "input, select": {
     "description": "A labeled field or choice for the page's own script.",
     "instructions": "On a themed page (such as the `reading` or `ui` theme), a text field and select wear the face of Leaf's own fields, matching its buttons, and a radio or checkbox written inside its `<label>` wears Leaf's choice: the label is the hit area and carries the focus ring, and the mark shows selection without a box around it. Group radios by name. Prefer inline radios or `button[aria-pressed]` toggles over `<select>` when there are only a few choices, so every option stays visible and reachable in one click; reserve `<select>` for lists too long to fit cleanly inline. A page without a Leaf theme keeps the browser's controls. Arrange the row in page CSS, which also outranks the face where a control is of the page's own design.",
-    "example": "<label><input type=\"radio\" name=\"detail\" value=\"summary\" checked>Summary</label>\n<label><input type=\"radio\" name=\"detail\" value=\"full\">Full detail</label>\n<label for=\"region\">Region</label>\n<select id=\"region\"><option>us-east-1</option><option>us-west-2</option><option>eu-west-1</option><option>eu-central-1</option><option>ap-southeast-1</option><option>ap-northeast-1</option></select>"
+    "example": "<label><input type=\"checkbox\" name=\"archived\"> Show archived</label>\n<label for=\"region\">Region</label>\n<select id=\"region\"><option>us-east-1</option><option>eu-west-1</option></select>"
   },
   "fieldset.lf-radio-group": {
     "description": "A native radio group drawn as a recessed segmented control, matching Leaf's own view switchers, with an optional `<legend>` above.",
@@ -215,7 +215,7 @@
     "example": "<table id=\"tiers\">\n  <caption>Ceilings per plan, and what each is counted against.</caption>\n  <thead><tr><th>Plan</th><th align=\"right\">A minute</th><th>Counted against</th></tr></thead>\n  <tbody>\n    <tr><th scope=\"row\">Free</th><td align=\"right\">60</td><td>the token</td></tr>\n    <tr><th scope=\"row\">Team</th><td align=\"right\">600</td><td>the token</td></tr>\n  </tbody>\n</table>"
   },
   "hgroup > p:first-child": {
-    "description": "The `<p>` that opens a heading group, before its heading: an eyebrow, the short label above the heading, set in small capitals on a themed page (such as the `reading` or `ui` theme); a page without a Leaf theme keeps the browser's paragraph. A `<p>` after the heading, a subtitle, keeps the body's face.",
+    "description": "An eyebrow: the short label above a heading, in small capitals on a themed page. A `<p>` after the heading is a subtitle, in the body’s face.",
     "example": "<hgroup>\n  <p>design proposal</p>\n  <h1>Widgets</h1>\n</hgroup>"
   },
   "details": {

@@ -118,7 +118,7 @@ import { pageSourceAtom } from "../state/page-source.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { browserScrolls } from "../dom/arrivals.js";
+import { browserScrolls, glidingTo } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
@@ -152,8 +152,7 @@ const boxStoodAt = (node         ) => {
 // the visibility check allows for opening panels. A row
 // scrolled out of a list of Leaf's own chrome, such as Threads, is still where they are
 // while the list shows: its arrows move on from that row into view, so it is the list
-// that must leave the screen. It reads the page as it stands, with no record of how
-// focus got there.
+// that must leave the screen. A walk keeps its destination current as it comes into view.
 export function focusPlace() {
   const node = focused(readAtom);
   if (!node || node === document.body) return null;
@@ -161,7 +160,7 @@ export function focusPlace() {
   if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (seenAtRest(shown) || slides(node)) return node;
+  if (seenAtRest(shown) || slides(node) || glidingTo(node)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&

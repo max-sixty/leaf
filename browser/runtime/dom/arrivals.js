@@ -481,6 +481,25 @@ export function setScroll(box         , to                                 ) {
   announceScroll(box);
   return true;
 }
+// A walk hands its vertical move to the browser. Keep the requested offset
+// with that scroll, so a second key can finish it before choosing the next
+// stop. After a wheel, leave any remaining motion to the browser.
+export function glideTo(box         , top        , focus                ) {
+  box.scrollTo({ top, behavior: "smooth" });
+  placed.delete(box);
+  sequenceIn(box).glide = { top, focus };
+  inSequence(box);
+}
+export function finishGlides() {
+  for (const [box, { glide }] of sequences)
+    if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
+}
+// The focused stop can still be offscreen until the last scroll paints,
+// especially a card the browser anchors to a moving passage.
+export function glidingTo(node         ) {
+  for (const { glide } of sequences.values()) if (glide?.focus === node) return true;
+  return false;
+}
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
 // moves with the write, but a box CSS anchors to that content, as a thread card is
@@ -521,6 +540,7 @@ export function stopWhereItStands(box         ) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
+  delete sequenceIn(box).glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -563,13 +583,13 @@ export function watchScrolls(listener                               ) {
   return () => scrollListeners.delete(listener);
 }
 
-// Each box's scroll sequence, from its first scroll until it ends: at its `scrollend`,
-// or, where none will come, after a quiet spell of SETTLE_MS and two rendering updates
-// with no scroll in the box. Chromium, Firefox and WebKit send one for every move that
+// A scroll sequence ends at `scrollend` or after SETTLE_MS without a scroll,
+// counted from the first rendering update after the input or last movement.
+// Chromium, Firefox and WebKit send `scrollend` for every move that
 // lands, a script's, a clamp's and an anchoring adjustment's included, but none for an
 // input that moves nothing, a box that leaves mid-scroll or Chromium's stop of a smooth
-// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell needs
-// both: Firefox's main thread hears its smooth scroll's frames late, and a busy page
+// scroll, nor for Playwright's wheel in Firefox and WebKit. The spell spans frames
+// because Firefox hears its smooth scroll's frames late, and a busy page
 // delays the updates that carry a scroll's events past any clock. A Firefox starved of
 // CPU can outlast both, applying a key's scroll well after the key and pausing
 // longer than the spell between its frames, so there the spell can end the reader's
@@ -590,8 +610,8 @@ const endListeners                              = new Set();
 
 
 
-// Each box whose sequence runs, with how many of its scrolls have been heard, when the
-// last one was, and where the box stood when the reader's input started it
+// Each box whose sequence runs, with how many of its scrolls have been heard
+// and where the box stood when the reader's input started it
 // (`startReaderScroll`).
 const sequences = new Map                   ();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
@@ -602,19 +622,23 @@ const heardAt                                                                   
   new WeakMap();
 function sequenceIn(box         )           {
   let sequence = sequences.get(box);
-  if (!sequence) sequences.set(box, (sequence = { heard: 0, at: performance.now() }));
+  if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
 }
 function inSequence(box         ) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
-  sequence.at = performance.now();
-  const quiet = () => {
-    if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-    if (performance.now() - sequence.at < SETTLE_MS) nextFrame(quiet);
-    else endSequence(box);
-  };
-  nextFrame(() => nextFrame(quiet));
+  // Count quiet from the first chance to draw. A busy keypress can outlast
+  // the whole spell before the browser starts a smooth scroll.
+  nextFrame(() => {
+    const drawn = performance.now();
+    const quiet = () => {
+      if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
+      if (performance.now() - drawn < SETTLE_MS) nextFrame(quiet);
+      else endSequence(box);
+    };
+    nextFrame(quiet);
+  });
 }
 function endSequence(box         ) {
   if (!sequences.has(box)) return;
@@ -670,7 +694,9 @@ export function startReaderScroll(
       }
     }
   }
-  sequenceIn(box).reader = found;
+  const sequence = sequenceIn(box);
+  if (wheel) delete sequence.glide;
+  sequence.reader = found;
   inSequence(box);
   return found;
 }

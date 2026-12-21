@@ -1655,6 +1655,30 @@ def test_thread_travel_into_a_bounded_log_scrolls_the_log_and_the_page_no_more(
     assert page.evaluate(placed, handles), "the passage stayed off the window"
 
 
+def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser, serve):
+    """A glide through rows of estimated height can miss the line entirely."""
+    page = open_page(
+        browser,
+        serve(
+            bounded_log_page(True),
+            anchored=[("deploy", "the deploy copied shard 3 to the new key format")],
+        ),
+    )
+    page.evaluate("""() => {
+      const log = document.querySelector("#log");
+      log.children[3].style.contentVisibility = "auto";
+      window.addEventListener("keydown", () => {
+        const line = log.children[3].getBoundingClientRect();
+        const box = log.getBoundingClientRect();
+        window.lineShown = line.top >= box.top && line.bottom <= box.bottom;
+      }, {once: true});
+    }""")
+    page.keyboard.press("t")
+    assert page.evaluate("window.lineShown")
+    scroll_settled(page)
+    expect(page.locator("#log p").nth(3)).to_be_in_viewport()
+
+
 def test_reading_keys_page_the_bounded_log_the_user_stands_in(browser, serve):
     """Focus inside a bounded block puts the user in that region, so d and u page the
     block, as they page a pane, and leave the page where it stands."""

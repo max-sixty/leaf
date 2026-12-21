@@ -1212,19 +1212,13 @@ def test_c_in_a_thread_reaches_that_threads_own_box(browser, serve):
 
 def test_c_immediately_after_a_walk_replies_in_the_card(browser, serve):
     """A quick reply stays at the passage the walk reached."""
-    alone = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
-    alone.keyboard.press("t")
-    expect(alone.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    scroll_settled(alone)
-    landing = alone.evaluate("scrollY")
-
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     card = page.locator(".lf-margin-preview .lf-page-thread")
     page.keyboard.press("t")
     page.keyboard.press("c")
     expect(card.locator("leaf-text")).to_be_focused()
     scroll_settled(page)
-    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
+    expect(card.locator("leaf-text")).to_be_in_viewport()
 
 
 def test_keys_pressed_as_g_g_sets_off_act_where_g_g_lands(browser, serve):

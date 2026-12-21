@@ -176,6 +176,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { scrollDrawn } from "../../dom/arrivals.js";
 import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
 import {
   type AtomRead,
@@ -1406,13 +1407,12 @@ export function createMarginCard({
                   const offFlow = declareOffFlowSurface(card, {
                     standing: () => {
                       const active = session;
-                      if (
-                        !active ||
-                        card.hasAttribute("data-lf-carried") ||
-                        !driver.resized()
-                      )
-                        return null;
-                      return placeNow(active) ? landed(active.threadKey) : null;
+                      if (!active || card.hasAttribute("data-lf-carried")) return null;
+                      if (driver.resized())
+                        return placeNow(active) ? landed(active.threadKey) : null;
+                      // Tab can finish a walk and enter its card in one task.
+                      // The CSS anchor follows the passage at the next layout.
+                      return scrollDrawn()?.then(() => session === active) ?? null;
                     },
                     bringBack: () => {
                       const shown = readAtom(shownCardAtom);

@@ -546,6 +546,20 @@ const scrolled = (/** @type {Element} */ box) => {
   box.dispatchEvent(new window.Event("scrollend"));
 };
 
+test("time spent handling input cannot settle a scroll before its first draw", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const box = document.createElement("div");
+  startReaderScroll(box);
+  now += 1000;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), true);
+  now += 1000;
+  await renderFrame();
+  assert.equal(readerScrolls(box), false);
+});
+
 test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {
   /** @param {number} low @param {number} high @param {number} at */
   const scroller = (low, high, at) => {

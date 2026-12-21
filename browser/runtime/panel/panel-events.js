@@ -96,15 +96,19 @@ export const PanelAct = UiSchema.TaggedEnum({
 export class PanelActs extends Context.Service                                    ()(
   "leaf/FloatingPanel.acts",
 ) {}
-/** The panel's acts for as long as the Layer stands, handed to `tells`, which tells
- *  them until what it returns lets go (panel.js, `tellView`). */
-export const panelActs = (tells                                               ) =>
+/** A channel the view hears (`service`), for as long as the Layer stands, handed to
+ *  `tells`, which publishes to it until what it returns lets go: the panel's acts
+ *  (panel.js, `tellView`), and the page search's asks (select-mode.js, `tellsAsks`). */
+export const heardChannel =       (
+  service                                  ,
+  tells                                           ,
+) =>
   Layer.effect(
-    PanelActs,
+    service,
     Effect.gen(function* () {
-      const acts = yield* PubSub.unbounded          ();
-      yield* Effect.addFinalizer(() => PubSub.shutdown(acts));
-      yield* registered(() => tells(acts));
-      return acts;
+      const channel = yield* PubSub.unbounded   ();
+      yield* Effect.addFinalizer(() => PubSub.shutdown(channel));
+      yield* registered(() => tells(channel));
+      return channel;
     }),
   );

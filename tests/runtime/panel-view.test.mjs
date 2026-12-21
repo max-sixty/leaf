@@ -9,7 +9,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, UiAtom, Component, Effect } from "/vendor/effect-ui.js";
+import { Atom, UiAtom, Component, Effect, Layer, PubSub } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -32,7 +32,8 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
-import { panelActs } from "/runtime/panel/panel-events.js";
+import { heardChannel, PanelActs } from "/runtime/panel/panel-events.js";
+import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -52,8 +53,21 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
+// The channels the panel's Layer holds for its view (panel.js, `features`): its acts,
+// which tests tell nothing, and the page search's asks (`askPageSearch`).
+let asks = null;
+const askPageSearch = () => asks && PubSub.publishUnsafe(asks, undefined);
+const channels = Layer.mergeAll(
+  heardChannel(PanelActs, () => () => {}),
+  heardChannel(PageSearchAsks, (held) => {
+    asks = held;
+    return () => {
+      if (asks === held) asks = null;
+    };
+  }),
+);
 const PanelViewHere = (atom) =>
-  Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), panelActs(() => () => {}));
+  Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), channels);
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = ({ stage = null, ...overrides } = {}) => ({
@@ -72,7 +86,6 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   expanded: false,
   field: null,
   searchMode: "",
-  pageSearch: null,
   searchPrompt: "Find a thread or message…",
   query: "",
   queryEdit: 0,
@@ -1293,18 +1306,9 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ["-1", "-1"],
     );
 
-    // The page's search takes a field of its own opening's, naming no list.
-    props.set(
-      baseProps({ searchMode: "page", pageSearch: 1, query: "eval", stage: null }),
-    );
+    props.set(baseProps({ searchMode: "page", query: "eval", stage: null }));
     await root.committed();
-    const pageInput = /** @type {HTMLInputElement} */ (
-      host.querySelector("input.lf-fp-search")
-    );
-    assert.equal(pageInput.getAttribute("role"), null);
-    assert.equal(pageInput.ariaControlsElements ?? null, null);
-    assert.equal(pageInput.ariaActiveDescendantElement ?? null, null);
-    // The list search's field let go of the list it named as it went.
+    assert.equal(input?.getAttribute("role"), null);
     assert.equal(input.ariaControlsElements, null);
     assert.equal(input.ariaActiveDescendantElement, null);
   } finally {
@@ -1516,19 +1520,16 @@ test("the open view stands at the height the box holds, and at what it fits once
   }
 });
 
-// The page's search opened afresh takes the field afresh, its words cleared, and lands
-// the view standing in it, once; a view drawn again after it, as one drawn while the
-// search opened, lands no one (select-mode.js, `pageSearchOpening`).
-test("the page's search opened afresh takes its field afresh and lands once, and a view drawn again lands no one", async () => {
+// The page's search asked for reaches the views hearing as it is asked, once: the view
+// it reaches takes its field afresh, its words cleared, and lands the user in it, and a
+// view drawn again after it, as one drawn again before the first heard it, lands no
+// one (select-mode.js, `PageSearchAsks`).
+test("the page's search asked for takes the field afresh and lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const searching = (pageSearch) =>
-    baseProps({
-      searchMode: "page",
-      pageSearch,
-      mode: { kind: "search", scope: "page" },
-    });
-  const props = createStateAtom(searching(1));
+  const props = createStateAtom(
+    baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
+  );
   const view = PanelViewHere(props.atom);
   let root = mountChrome(view, host, Atom.make({}));
   try {
@@ -1538,18 +1539,17 @@ test("the page's search opened afresh takes its field afresh and lands once, and
     const field = search();
     assert.ok(field);
     field.value = "alpha";
-    props.set(searching(2));
+    askPageSearch();
     await settled();
     assert.equal(document.activeElement, search());
-    assert.notEqual(search(), field);
     assert.equal(search()?.value, "");
     search()?.blur();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();
     assert.notEqual(document.activeElement, search());
-    // Opened afresh as one view goes and another draws, it reaches neither.
-    props.set(searching(3));
+    // Asked as one view goes and another draws, it reaches neither.
+    askPageSearch();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();

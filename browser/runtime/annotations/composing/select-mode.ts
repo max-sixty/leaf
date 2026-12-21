@@ -23,6 +23,7 @@ import {
   Html,
   Layer,
   ListNavigation,
+  PubSub,
   Schema,
   Stream,
   UiAtom,
@@ -210,13 +211,15 @@ const canChoose = (get: AtomRead) => anchoringIsReady(get);
 /** Whether the page's search stands, which takes the floating panel's field
  *  (panel/panel-view.js). */
 export const pageSearchOpen = (get: AtomRead) => pickerShows(get) === "search";
-// The page's search, by its opening: a fresh one each time the search is asked for,
-// standing or not. The floating panel keys the field the search's words are typed in by
-// it, so each opening takes the field afresh, its words cleared, and the panel lands the
-// user in it once the page's name and prompt are drawn, so a reader hearing the focus
-// event learns which search opened (panel/panel-view.js, `shownAnew`).
-const searchOpening = createStateAtom(0);
-export const pageSearchOpening = (get: AtomRead) => get(searchOpening.atom);
+/** The page's search asked for, each time, standing already or not, which the floating
+ *  panel's view hears while it stands to take its field afresh, its words cleared, and
+ *  land the user in it once the page's name and prompt are drawn, so a reader hearing
+ *  the focus event learns which search opened (panel/panel-view.js, `SearchAsked`).
+ *  The panel's Layer holds it and hands it to Select mode to tell (`tellsAsks`). */
+export class PageSearchAsks extends Context.Service<
+  PageSearchAsks,
+  PubSub.PubSub<void>
+>()("leaf/PageSearchAsks") {}
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -814,7 +817,7 @@ export function createSelectMode({
   function setPageSearch(on: boolean) {
     pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     if (on) {
-      searchOpening.set(searchOpening.peek() + 1);
+      if (asks) PubSub.publishUnsafe(asks, undefined);
       publishSearch();
       getService(Notifications).announce("Search the page.");
     } else {
@@ -1369,6 +1372,15 @@ export function createSelectMode({
       document.addEventListener(LAYOUT, refreshMatchWalk, { signal });
     }),
   );
+  // Where the search's asks go, while the panel that hears them stands
+  // (`PageSearchAsks`).
+  let asks: PubSub.PubSub<void> | null = null;
+  const tellsAsks = (held: PubSub.PubSub<void>) => {
+    asks = held;
+    return () => {
+      if (asks === held) asks = null;
+    };
+  };
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
   function pressRow(
     command: string,
@@ -1427,6 +1439,7 @@ export function createSelectMode({
     search,
     closeSelectMode,
     layer,
+    tellsAsks,
     pressRow,
   };
 }

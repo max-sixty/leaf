@@ -258,7 +258,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
-import { pageSearchOpening } from "../annotations/composing/select-mode.js";
 import { registered } from "../lib/effect-helpers.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -338,7 +337,8 @@ import { clearedAtom, followGestures } from "./leaf-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { PanelAct, panelActs } from "./panel-events.js";
+import { heardChannel, PanelAct, PanelActs } from "./panel-events.js";
+import { PageSearchAsks, SelectMode } from "../annotations/composing/select-mode.js";
 import {
   CommentOnItem,
   LandOnReply,
@@ -578,9 +578,6 @@ function panelCore({
       expanded,
       field: field.face(get),
       searchMode: search,
-      // The page's search, by its opening, which keys the field its words are typed in
-      // (annotations/composing/select-mode.js, `pageSearchOpening`).
-      pageSearch: search === "page" ? pageSearchOpening(get) : null,
       searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
       queryEdit: state.queryEdit,
@@ -1148,7 +1145,19 @@ export function createPanel(options: PanelOptions) {
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),
-    ).pipe(Layer.provide(panelActs(drawing.tellsView))),
+    ).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          heardChannel(PanelActs, drawing.tellsView),
+          Layer.unwrap(
+            Effect.gen(function* () {
+              const picker = yield* SelectMode;
+              return heardChannel(PageSearchAsks, picker.tellsAsks);
+            }),
+          ),
+        ),
+      ),
+    ),
     icon: LeafIconFeature.toLayer(LeafIcon.pipe(Component.provide(drawing.commands))),
   };
   return { ...asked, features, reading };

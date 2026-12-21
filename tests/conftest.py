@@ -1,5 +1,6 @@
 """Shared fixtures, and the address the suite starts a leaf process at."""
 
+import argparse
 import ast
 import contextlib
 import gc
@@ -224,18 +225,20 @@ def initialized_page(_page_templates, tmp_path):
     return make
 
 
+def _shard(value):
+    """`--shard`'s K and N, from `K/N` with K counted from 1."""
+    shard, shards = map(int, value.split("/"))
+    if not 1 <= shard <= shards:
+        raise argparse.ArgumentTypeError(f"{value}: K runs from 1 to N")
+    return shard, shards
+
+
 def pytest_addoption(parser):
     parser.addoption(
         "--run-main",
         action="store_true",
         default=False,
-        help="Also run the `main` tier, as a push to main does",
-    )
-    parser.addoption(
-        "--run-nightly",
-        action="store_true",
-        default=False,
-        help="Run every tier, as the daily schedule and a manual dispatch do",
+        help="Run every tier, as a push to main does",
     )
     parser.addoption(
         "--changed-since",
@@ -247,8 +250,14 @@ def pytest_addoption(parser):
         choices=("chromium", "firefox"),
         default="chromium",
         help="The engine the `browser` fixture lends; firefox runs only the tests it "
-        "reaches that have no Firefox case of their own, as the nightly `test-firefox` "
-        "job does",
+        "reaches that have no Firefox case of their own, as CI's `test-firefox` job does",
+    )
+    parser.addoption(
+        "--shard",
+        metavar="K/N",
+        type=_shard,
+        help="Run the Kth of N even parts of the selection, as each runner of CI's "
+        "split jobs does",
     )
 
 
@@ -311,18 +320,18 @@ def pytest_runtest_call(item):
 
 
 # A test's directory under `tests/` is its tier, which says when CI runs it. The
-# first tier, None, runs in every selection: a pull request, `wt merge`, and broad
-# discovery. A `main` test can land without running and runs on each push to main
-# (`--run-main`); a `nightly` one runs only in the daily schedule and a manual
-# dispatch (`--run-nightly`), which run every tier. `leaf_dev.commands.suite.profile.BUDGETS`
-# holds what a test in each directory may cost.
+# `gate` tier runs in every selection: a pull request, `wt merge`, and broad
+# discovery. A `main` test can land without running, and runs on each push to main and
+# in a manual dispatch (`--run-main`), which run both tiers.
+# `leaf_dev.commands.suite.profile.BUDGETS` holds what a test in each directory may
+# cost.
 TESTS = Path(__file__).parent
 TIERS = {
-    "model": None,
-    "process": None,
-    "smoke": None,
+    "model": "gate",
+    "process": "gate",
+    "smoke": "gate",
     "browser": "main",
-    "journeys": "nightly",
+    "journeys": "main",
 }
 
 
@@ -338,18 +347,18 @@ def run_tier(item):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Broad discovery runs the tests whose `run_tier` is the first and the tiers its
-    flags reach; explicit selections run what they name. Tests marked `network`
-    require an explicit selection or the nightly run, even when their source changes.
+    """Broad discovery runs the `gate` tier (`run_tier`), and every tier with
+    `--run-main`; explicit selections run what they name. Tests marked `network`
+    require an explicit selection or `--run-main`, even when their source changes.
     So without external network access, after setup, this runs every tier but those,
     with uv kept on its cache; the suite still needs loopback sockets:
 
-        UV_OFFLINE=1 uv run pytest tests --run-nightly -m 'not network'
+        UV_OFFLINE=1 uv run pytest tests --run-main -m 'not network'
 
     A change that moves a browser behaviour usually edits the test that holds it, so both
-    landing gates add the tests of either later tier whose own source the change
-    touches (`--changed-since`): those run before it lands, and CI's `test` job runs
-    the rest of each tier when that tier's event comes.
+    landing gates add the `main` tests whose own source the change touches
+    (`--changed-since`): those run before it lands, and CI's `test` job runs the rest
+    once it is on main.
 
     Selecting by the code a change touches would catch more, but this design makes
     that map coarse. Browser tests reach code through a served page, not imports, so
@@ -358,7 +367,7 @@ def pytest_collection_modifyitems(config, items):
     recent commits, would select close to the complete suite, and coverage cannot say
     which CSS rules a test relied on.
 
-    So the selection misses any later-tier test whose own function is unchanged while
+    So the selection misses any `main` test whose own function is unchanged while
     something it depends on changed:
     - the product code it reaches, as above;
     - a fixture or helper it calls, in a `conftest.py`, `render_harness.py`,
@@ -370,20 +379,45 @@ def pytest_collection_modifyitems(config, items):
     Accounting for these precisely would need dependency tracking (fixture graphs, call
     graphs, data references). A coarser rule, such as running every test in a changed
     module, would catch some of them at the price of selecting far more, and every miss
-    still runs once the change lands, in the push run or the daily one. The user judged
-    that catching these before landing is not worth that complication."""
+    still runs once the change lands, in the push run. The user judged that catching
+    these before landing is not worth that complication."""
     if config.getoption("--browser") == "firefox":
         _deselect(config, items, _firefox_adds(items))
+    _select_tiers(config, items)
+    if part := config.getoption("--shard"):
+        _deselect(config, items, _in_shard(items, *part))
+
+
+def _in_shard(items, shard, shards):
+    """The items `--shard` runs. Dealing them out in collection order spreads one
+    test's cases, which cost about the same, over every shard, so the shards take
+    about as long as each other. An xdist group stays whole, since its tests share one
+    worker's fixtures."""
+    names = [
+        group.kwargs["name"]
+        if (group := item.get_closest_marker("xdist_group"))
+        else item.nodeid
+        for item in items
+    ]
+    dealt = {name: n % shards for n, name in enumerate(dict.fromkeys(names))}
+    return {
+        item
+        for item, name in zip(items, names, strict=True)
+        if dealt[name] == shard - 1
+    }
+
+
+def _select_tiers(config, items):
+    """Keep what the tiers and flags reach, unless the run names its own tests
+    (`pytest_collection_modifyitems`)."""
     selected = (
         config.getoption("keyword")
         or config.getoption("markexpr")
         or config.getoption("lf")
         or any(_names_tests(Path(arg.split("::", 1)[0])) for arg in config.args)
     )
-    if config.getoption("--run-nightly") or selected:
+    if config.getoption("--run-main") or selected:
         return
-    tiers = [run_tier(item) for item in items]
-    reached = {"main"} if config.getoption("--run-main") else set()
     changed = None
     if since := config.getoption("--changed-since"):
         changed = _base_sources(config.rootpath, since)
@@ -392,9 +426,9 @@ def pytest_collection_modifyitems(config, items):
         items,
         {
             item
-            for item, tiered in zip(items, tiers, strict=True)
+            for item in items
             if not item.get_closest_marker("network")
-            and (tiered is None or tiered in reached or _touches(item, changed))
+            and (run_tier(item) == "gate" or _touches(item, changed))
         },
     )
 

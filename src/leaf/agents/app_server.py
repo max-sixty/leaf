@@ -125,10 +125,10 @@ def private_app_server(
 
     The server runs in a session of its own and never exits by itself, and a block
     on a daemon thread, as a page server's title request is, never reaches its
-    `finally` when the process exits. So each running server is also stopped by an
-    exit handler (`stop_private_app_servers`), which runs on a SIGTERM or SIGHUP too
-    (`leases.release_on_termination`) and as a page server ends itself
-    (`server_lifetime.exit_serving`). A SIGKILL leaves one running.
+    `finally` when the process exits. So each running server is also stopped at
+    exit (`stop_private_app_servers`), on a SIGTERM or SIGHUP in a process that
+    turns them into an exit (`leases.release_on_termination`), and as a page server
+    ends itself (`server_lifetime.exit_serving`). A SIGKILL leaves one running.
     """
     if log_path is not None:
         log_path.parent.mkdir(parents=True, exist_ok=True)

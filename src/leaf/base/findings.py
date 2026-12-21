@@ -775,7 +775,7 @@ _TEXT = {
     ),
     "no-browser": _Unread(
         lambda at, v: (
-            f"{v['error']}; the browser checks did not run, so a failure only they"
+            f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),

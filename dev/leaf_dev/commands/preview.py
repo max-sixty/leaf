@@ -683,7 +683,7 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
             *source_manifest_candidates(source),
             manifest or DEFAULT_PACKAGES,
             # A pinned copy's bytes change only with its pin, which is followed
-            # instead, and it sits under `.tmp`, which no subscription may cover.
+            # instead.
             *(() if media.is_relative_to(ASSETS_CACHE) else media.rglob("*")),
             *([checkout / ASSETS_LOCK] if checkout is not None else []),
             # The nearer of these two directories is the one the page's images come

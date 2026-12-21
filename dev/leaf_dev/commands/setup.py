@@ -5,6 +5,10 @@ pipeline and its success. A machine-wide lock serializes callers because browser
 system packages are shared, and concurrent installs in one checkout would replace
 each other's node_modules. A foreground caller waits, then refreshes against warm
 caches; there is no separate readiness record to invalidate.
+
+The pinned assets come after that lock is released. They land in a cache the machine's
+checkouts share (`leaf_dev.leaf_assets`), so a slow download holds only the setups that
+need the same revision, each with its other dependencies already installed.
 """
 
 import os
@@ -38,7 +42,6 @@ def setup() -> None:
     lock.parent.mkdir(parents=True, exist_ok=True)
     try:
         with flocked(lock):
-            click.echo(f"✓ {pinned_assets()}")
             # Installing system packages refreshes every apt package list first,
             # which needs sudo and the network, so setup installs the browsers'
             # packages only where one is missing. The dry run asks apt without
@@ -62,6 +65,7 @@ def setup() -> None:
                 privilege = () if os.geteuid() == 0 else ("sudo",)
                 run(*privilege, "apt-get", "install", "-y", "fonts-dejavu")
             run("pnpm", "install", "--frozen-lockfile")
+        click.echo(f"✓ {pinned_assets()}")
     except subprocess.CalledProcessError as error:
         raise click.ClickException(
             f"{shlex.join(error.cmd)} exited with status {error.returncode}"

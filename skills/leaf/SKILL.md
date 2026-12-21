@@ -75,7 +75,8 @@ where it applies. Leaf runs this check again itself on the page you hand over an
 if anything fails, so run it a second time only to see an edit that rearranged the page.
 
 What you press on the served page is recorded as the user's. To try controls you scripted,
-drive a copy that needs no server, with the Playwright in Leaf's own Python:
+drive a copy that needs no server, where everything works but Submit, with the Playwright
+in Leaf's own Python:
 
 ```bash
 leaf page export <page> --draft --runtime -o try.html

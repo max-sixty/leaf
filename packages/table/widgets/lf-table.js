@@ -477,6 +477,8 @@ const Table = Html.component({
       return drawSource(h, node, {
         attrs: {
           "data-lf-standing": row.standing,
+          "aria-description":
+            [row.answer, SAYS[row.standing]].filter(Boolean).join(", ") || "No answer",
           ...(!exhibit && { ...keys.field, tabindex: row === stop ? "0" : "-1" }),
         },
         children: [

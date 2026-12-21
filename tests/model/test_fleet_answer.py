@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
+import threading
 
 import pytest
+from interact_support import STATED_TIMEOUT, lock_contention
 
 from leaf.base.state import PLUGIN_ROOT
 
@@ -20,14 +21,19 @@ LOG = [
 
 
 @pytest.fixture
-def answer(monkeypatch, tmp_path):
-    """Runs the script over a page holding `LOG`, and gives the data it left and the
-    threads it opened."""
+def script(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     spec = importlib.util.spec_from_file_location("fleet_answer", SCRIPTS / "answer.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def answer(monkeypatch, tmp_path, script):
+    """Runs the script over a page holding `LOG`, and gives the data it left and the
+    threads it opened."""
     sources: dict = {}
     opened: list = []
 
@@ -41,13 +47,12 @@ def answer(monkeypatch, tmp_path):
         sources["fleet-answers"] = {"value": json.loads(stdin)}
         return ""
 
-    monkeypatch.setattr(module, "leaf", leaf)
-    monkeypatch.setattr(module, "fleet_listing", lambda _page: ({"url": "u"}, []))
-    monkeypatch.setattr(module, "fetch", lambda _u, _p: {"data": {"sources": sources}})
+    monkeypatch.setattr(script, "leaf", leaf)
+    monkeypatch.setattr(script, "fleet_listing", lambda _page: ({"url": "u"}, []))
+    monkeypatch.setattr(script, "fetch", lambda _u, _p: {"data": {"sources": sources}})
 
     def run(*arguments):
-        monkeypatch.setattr(sys, "argv", ["answer.py", str(tmp_path), *arguments])
-        module.main()
+        script.main([str(tmp_path), *arguments])
         return sources["fleet-answers"]["value"]["answers"], opened
 
     return run
@@ -86,3 +91,28 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
     assert "needs --title and --text" in refused("a1", "Started")
     answer("a1", "Started", *message)
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)
+
+
+def test_answers_given_at_once_each_stand(answer, script, monkeypatch, tmp_path):
+    """The second starts while the first is opening its thread, and waits its turn."""
+    message = ("--title", "Survey", "--text", "Ended it.")
+    second = threading.Thread(target=answer, args=("a2", "Ended", *message))
+    waiting = lock_contention(
+        monkeypatch, script.state_file(tmp_path).with_suffix(".answers-lock")
+    )
+    create = script.leaf
+
+    def leaf(*arguments, **options):
+        if arguments[0] == "thread" and second.ident is None:
+            second.start()
+            assert waiting.wait(STATED_TIMEOUT), "the second never waited its turn"
+        return create(*arguments, **options)
+
+    monkeypatch.setattr(script, "leaf", leaf)
+    answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
+    second.join(STATED_TIMEOUT)
+    answers, _ = answer("a1", "Started")
+    assert {request: held["line"] for request, held in answers.items()} == {
+        "r1": "Started",
+        "r2": "Ended",
+    }

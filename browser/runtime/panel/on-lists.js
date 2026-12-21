@@ -826,6 +826,7 @@ export function createOnLists(
           panel.registry.set(chosenGrouping, value                                    );
         else panel.registry.set(agentLayout, value                                  );
         if (value === "summary") panel.dispatch({ _tag: "SetOpenItem", key: null });
+        panel.dispatch({ _tag: "ShowFromTop" });
       });
       panel.motion()?.refit();
     },

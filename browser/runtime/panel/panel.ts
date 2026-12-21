@@ -648,12 +648,9 @@ function panelCore({
     const state = get(panel.atom);
     return {
       openingKey: state.opening,
-      // The view's own node, drawn afresh, from its top, as On turns to its other list or
-      // to another arrangement of the one standing.
-      viewKey:
-        route.view === "on-list"
-          ? `${state.opening}:${state.onListTab}:${onLists.arrangement(get).current}`
-          : state.opening,
+      // The view's own node, drawn afresh, from its top, as the user asks for that
+      // (`fromTop`).
+      viewKey: `${state.opening}:${state.fromTop}`,
       route: route.view,
       entry: route.thread ? null : state.entry,
       room: panel.room(get),

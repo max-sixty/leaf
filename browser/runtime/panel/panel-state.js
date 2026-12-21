@@ -89,6 +89,11 @@ import {
 
 
 
+
+
+
+
+
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
@@ -140,6 +145,7 @@ import {
 
 
 
+
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
 
@@ -159,6 +165,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   under: null,
   left: null,
   openItem: null,
+  fromTop: 0,
   copyRefused: false,
   entry: null,
 });
@@ -299,11 +306,14 @@ export function reducePanel(state              , action             )           
         : {
             ...state,
             onListTab: action.tab,
+            fromTop: state.fromTop + 1,
             openItem: null,
             entry: action.entry
               ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
               : null,
           };
+    case "ShowFromTop":
+      return { ...state, fromTop: state.fromTop + 1 };
     case "ToggleExpand": {
       const top = state.trail.at(-1);
       return top?.view === "thread"

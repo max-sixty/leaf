@@ -47,18 +47,19 @@
 # uv is the one program Leaf can't start without. A harness keeps the PATH it
 # started with, so this also looks where uv's installer, which the refusal names,
 # puts uv: retrying after installing it then works without restarting the harness.
-# Every hook of a harness fails without uv, and Codex shows each failure as "hook
-# exited with code 1" and never why. So a hook says why once, as the session starts,
-# in the field Codex shows its user (`systemMessage`), and otherwise says nothing.
-# Claude Code's pages follower fails instead, which its hooks module reports once,
-# offering a retry.
+# Every hook of a harness fails without uv, so where a session hears of it another
+# way, its hooks say nothing. Claude Code's hears from the pages follower, which its
+# hooks module reports once, offering a retry. Codex shows a failed hook as "hook
+# exited with code 1" and never why, so its hooks give the reason once, as the
+# session starts, in the field it shows its user (`systemMessage`).
 #
 # Leaf's first run downloads some 60 MB, and a Python too where the host's is too old,
 # which takes longer than a hook's 20 s on a line slower than about 25 Mbit/s. A hook
-# with nothing to do until its session holds a page (`--if-claimed`) holds the user's
-# turn while it runs, so it exits at once until a Leaf has run for this user and made
-# the state home, which keeps every claim. The launches nothing waits on (the pages
-# follower, Codex's MCP server) and the agent's own commands make that first run.
+# holds the user's turn while it runs, and until a Leaf has run for this user and made
+# the state home, which keeps every session and claim, it has nothing to act on. So
+# it exits at once, and leaves that first run to the pages follower, which holds up
+# nothing, Codex's MCP server, and the agent's own commands. A claim made in that
+# session opens its own turn (`sessions.ensure_session`), as after any missed hook.
 #
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
@@ -80,17 +81,13 @@ fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
-case "$*" in
-"hook --harness "*" --if-claimed")
-    [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0
-    ;;
-esac
 uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
     why="Leaf needs uv and can't find it. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
     "hook "*" --pages") ;;
-    "hook "*)
+    "hook --harness claude-code"*) exit 0 ;;
+    "hook --harness codex"*)
         case "$(cat)" in
         *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;
         esac
@@ -100,4 +97,8 @@ if [ -z "$uv" ]; then
     echo "$why" >&2
     exit 127
 fi
+case "$*" in
+"hook "*" --pages") ;;
+"hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+esac
 exec "$uv" run -q --no-dev --project "$root" python -P -m leaf "$@"

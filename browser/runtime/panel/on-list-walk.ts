@@ -269,6 +269,18 @@ export function chooseGrouping(name: string) {
   const grouping = ON_ME_GROUPINGS.find((one) => one === name);
   if (grouping) documentRuntime.registry.set(chosenGrouping, grouping);
 }
+export const AGENT_LAYOUTS = Object.freeze(["list", "summary"] as const);
+// How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
+export const agentLayout = preference({
+  key: "lf-on-agent-layout",
+  schema: Schema.Literals(AGENT_LAYOUTS),
+  defaultValue: () => "list" as const,
+});
+/** The layout the user chooses for On <agent>, one of `AGENT_LAYOUTS` by its name. */
+export function layOutAgentList(name: string) {
+  const layout = AGENT_LAYOUTS.find((one) => one === name);
+  if (layout) documentRuntime.registry.set(agentLayout, layout);
+}
 export const groupingLabel = (grouping: Grouping, agent: string) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;

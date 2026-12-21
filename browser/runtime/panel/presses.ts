@@ -14,11 +14,10 @@ import { messageWithId } from "../records/thread/selectors.js";
 import { walkPosition } from "../records/walk-position.js";
 import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
-import { boxMotion } from "./box-motion.js";
+import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { layOutAgentList } from "./on-lists.js";
-import { chooseGrouping } from "./on-list-walk.js";
+import { chooseGrouping, layOutAgentList } from "./on-list-walk.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -26,7 +25,6 @@ import {
   closePanel,
   closeThreadSearch,
   fieldExit,
-  findThreads,
   goBack,
   openPanel,
   putAwayThen,
@@ -37,6 +35,7 @@ import {
   clearFieldExpanded,
   dropErrors,
   offerUnread,
+  openThreadsSearch,
   panelNow,
   panelShows,
   refuseCopy,
@@ -67,7 +66,7 @@ export const ToggleExpand = Command.make(
   "FloatingPanel.expand",
   {},
   runs(() => {
-    if (panelShows("thread")) boxMotion()?.fitView();
+    if (panelShows("thread")) fitView();
     toggleExpand();
   }),
 );
@@ -75,10 +74,7 @@ export const ToggleExpand = Command.make(
 export const SetQuery = Command.make(
   "FloatingPanel.query",
   { args: { value: Schema.String } },
-  runs(({ value }) => {
-    boxMotion()?.refit({ instant: true });
-    setQuery(value);
-  }),
+  runs(({ value }) => setQuery(value)),
 );
 // The ✕ between the field and the Leaf icon (panel-nav.js, `fieldExit`).
 export const PressExit = Command.make(
@@ -102,14 +98,14 @@ export const FindThreads = Command.make(
   "FloatingPanel.findThreads",
   {},
   runs(() => {
-    if (panelShows("threads")) findThreads();
+    if (panelShows("threads")) openThreadsSearch();
   }),
 );
 // Threads' search press opens its search, or closes the one standing.
 export const ToggleFind = Command.make(
   "FloatingPanel.toggleFind",
   {},
-  runs(() => (panelNow().searching ? closeThreadSearch() : findThreads())),
+  runs(() => (panelNow().searching ? closeThreadSearch() : openThreadsSearch())),
 );
 /** A turn to one of the On view's tabs, which settles Threads' list as it goes
  *  (threads.js, `settle`). An arrow from the list enters the list turned to, as a key
@@ -278,7 +274,7 @@ export const EditLastReply = Command.make(
 
 // ---------- On ----------
 // A press on a line opens its card, or folds it; the view keeps its height where the
-// list allows (on-lists.js, `fitOpened`).
+// list allows (on-lists.js, `fitter`).
 export const ToggleItem = Command.make(
   "FloatingPanel.item",
   { args: { key: Schema.String } },
@@ -295,7 +291,6 @@ export const Arrange = Command.make(
       else layOutAgentList(value);
       if (value === "summary") setOpenItem(null);
     });
-    boxMotion()?.refit();
   }),
 );
 // A choice of a card's question answers it, as the widget's own control would.

@@ -16,6 +16,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,
   FloatingPanelView,
@@ -307,7 +308,7 @@ test("renders Errors view inline and emits its events directly", () => {
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ mountView: null }));
+      s.expectMount(PresentView({ opening: "1", route: "errors" }));
       s.click(HtmlLocator.role("button", { name: `Retry: Save failed, ${said}` }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.error", { id: 7 }]]);
       s.click(HtmlLocator.role("button", { name: `Dismiss: Save failed, ${said}` }));
@@ -340,7 +341,7 @@ test("renders Versions view inline and emits its events directly", () =>
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ mountView: null }));
+      s.expectMount(PresentView({ opening: "2", route: "versions" }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.version", { version: 1, current: false, active: false }],
@@ -437,7 +438,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ mountView: null }));
+      s.expectMount(PresentView({ opening: "3", route: "on-list" }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.turnTab", { tab: "user", enters: false }],
@@ -613,7 +614,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ mountView: null }));
+      s.expectMount(PresentView({ opening: "5", route: "menu" }));
       s.expectMount(
         WatchCopy({
           value: "/tmp/page",
@@ -662,7 +663,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ mountView: null }));
+      s.expectMount(PresentView({ opening: "6", route: "threads" }));
       s.click(Locator.attr("data-lf-key", "t-1"));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.thread", { key: "t-1" }]]);
       s.click(Locator.attr("data-lf-band", ""));
@@ -672,25 +673,14 @@ test("renders Menu and Threads views inline and emits their events directly", as
     },
   );
   // Mounted root renders an open view and the notice of joining threads, whose press
-  // settles Threads' list as the notice says (`SettleThreads`), and runs PresentView's
-  // mountView cleanup.
+  // settles Threads' list as the notice says (`SettleThreads`), and the view stands for
+  // its opening while it stands (`PresentView`).
   const host = document.createElement("div");
-  let mountedViews = 0;
-  let unmountedViews = 0;
-  const callbacks = {
-    mountView: () => {
-      mountedViews += 1;
-      return () => {
-        unmountedViews += 1;
-      };
-    },
-  };
   const props = createStateAtom(
     baseProps({
       thread: openThread("t-1", {
         controls: { resolved: true, news: null, resolution: null, unread: null },
       }),
-      callbacks,
       joinedNotice: {
         text: "1 new",
         label: "1 thread resolved",
@@ -719,8 +709,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
     Atom.make({}),
   );
   try {
-    assert.equal(mountedViews, 1);
-    assert.equal(unmountedViews, 0);
+    assert.equal(viewStanding()?.opening, "4");
     assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
     const joined = host.querySelector(".lf-fp-joined .lf-thread-news");
     assert.equal(joined?.textContent, "1 new");
@@ -730,7 +719,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
-        callbacks,
         stage: {
           openingKey: "5",
           route: "on-list",
@@ -752,8 +740,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       }),
     );
     await root.committed();
-    assert.equal(mountedViews, 2);
-    assert.equal(unmountedViews, 1);
+    assert.equal(viewStanding()?.opening, "5");
     assert.equal(host.querySelector("time")?.textContent, "2m");
   } finally {
     root.close();

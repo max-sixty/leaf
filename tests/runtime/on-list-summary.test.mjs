@@ -29,7 +29,7 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
 }
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/on-lists.js");
+  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
   documentRuntime.registry.set(agentLayout, "summary");
   t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
@@ -96,7 +96,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
 });
 
 test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/on-lists.js");
+  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
   documentRuntime.registry.set(agentLayout, "list");
   const running = {
     id: "run-1",

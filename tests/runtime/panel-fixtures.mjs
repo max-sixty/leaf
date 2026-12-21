@@ -23,12 +23,12 @@ export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) 
 }
 
 /** The panel's box standing around the view `view` (box-motion.js), until the test ends:
- *  its host, and its motion. */
+ *  its host, and the box's work around each draw of the root (`before`, `after`). */
 export async function standingBox(
   /** @type {any} */ t,
   /** @type {Element} */ view = document.createElement("div"),
 ) {
-  const { boxMotion, standBox } = await import("/runtime/panel/box-motion.js");
+  const { standBox } = await import("/runtime/panel/box-motion.js");
   const { standNodes } = await import("/runtime/panel/panel-nodes.js");
   const part = () => document.createElement("div");
   const [host, card, stage] = [part(), part(), part()];
@@ -41,14 +41,14 @@ export async function standingBox(
   const nodes = { host, card, stage, field, editorSeat, restBox: host };
   const unstand = standNodes(nodes);
   documentRuntime.registry.set(primaryAtom, host);
-  const release = standBox(nodes);
+  const box = standBox(nodes, (atom) => documentRuntime.registry.get(atom));
   t.after(() => {
-    release();
+    box.release();
     documentRuntime.registry.set(primaryAtom, null);
     unstand();
     host.remove();
   });
-  return { host, motion: boxMotion() };
+  return { host, box };
 }
 
 /** Versions over `rows`, each named by its version, offering `offered` to compare with. */

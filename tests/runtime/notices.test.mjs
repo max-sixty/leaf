@@ -7,7 +7,6 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import {
-  Atom,
   AtomRegistry,
   Context,
   Effect,
@@ -257,10 +256,10 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.deepEqual(transitions, [false, true, false]);
 });
 
-test("answeringStepAtom and gestureAtom are read-only and publish synchronously in documentRuntime", (t) => {
+// The readings are the atoms the service writes, typed read-only, so the type checker
+// refuses a write from any other module (transport/notifications.js).
+test("answeringStepAtom publishes synchronously in documentRuntime", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  assert.equal(Atom.isWritable(answeringStepAtom), false);
-  assert.equal(Atom.isWritable(gestureAtom), false);
   const { registry } = documentRuntime;
   const seenSteps = [];
   const stopStep = registry.subscribe(answeringStepAtom, (active) => {

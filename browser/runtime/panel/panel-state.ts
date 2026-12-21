@@ -12,8 +12,8 @@
    whether the clipboard refused a copy (`menu.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
-     preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
-     seating), preserving the empty `trail` reference on no-op closes, allocating a new
+     preserving parent `PanelRoute` object identity (for the place kept in each list a
+     view opens over, panel-nav.js, `places`, and On Me seating), preserving the empty `trail` reference on no-op closes, allocating a new
      `unfolded` Set on change, advancing `openingId` iff the top route key changes, and
      resetting opening-scoped fields when `openingId` advances.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
@@ -23,7 +23,7 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
-import { panelNodes } from "./panel-nodes.js";
+import { panelNodes, viewStanding } from "./panel-nodes.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
@@ -45,7 +45,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
 import { hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
-  createOpening,
   ON_VIEW,
   panelRouteKey,
   panelRouteOver,
@@ -53,7 +52,6 @@ import {
   type PanelRoute,
   type OnListTab,
   threadOf,
-  type Opening,
 } from "./panel-routes.js";
 
 export interface PanelUiState {
@@ -698,17 +696,7 @@ export const listArrived = (view: PanelRoute["view"], get: AtomRead = readAtom) 
     ? get(threadStateAtom).collection.phase === "ready"
     : view !== "on-list" || get(onListsAtom).phase === "ready";
 
-// The record of the view's opening, a fresh one each time the store opens another.
-let standingOpening = createOpening(panelNow().opening);
-export function panelOpening(): Readonly<Opening> {
-  const id = panelNow().opening;
-  if (standingOpening.id === id) return standingOpening;
-  standingOpening.markShown();
-  return (standingOpening = createOpening(id));
-}
-/** The view of the panel's opening stands, which its own mount says. */
-export function openingStands() {
-  panelOpening();
-  standingOpening.drawn = true;
-  standingOpening.markShown();
-}
+/** Whether the view of the panel's opening stands, which the view's own mount says
+ *  (panel-nodes.js, `standView`). */
+export const viewStands = (get: AtomRead) =>
+  viewStanding(get)?.opening === get(panelAtom).opening;

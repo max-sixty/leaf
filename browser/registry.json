@@ -220,10 +220,10 @@
     "description": "A grid of labels and values for summary facts, written as a definition list.",
     "example": "<dl class=\"lf-facts\">\n  <dt>Owner</dt><dd>payments</dd>\n  <dt>Rollout</dt><dd>behind a flag</dd>\n</dl>"
   },
-  ".lf-stat": {
-    "description": "A stat tile: one figure under the label that names it, with an optional change beside the figure in a `<small>`, written as a one-term definition list.",
+  ".lf-metric": {
+    "description": "A metric tile: one figure under the label that names it, with an optional change beside the figure in a `<small>`, written as a one-term definition list.",
     "instructions": "A row of them goes in the page's own grid of equal cells, as the example's `style` writes it. It is set as type under a hairline rather than as a card; restyle it through the theme's tokens.",
-    "example": "<div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem\">\n  <dl class=\"lf-stat\" id=\"open-failures\">\n    <dt>open failures</dt>\n    <dd><strong>2</strong> <small>change: -1</small></dd>\n  </dl>\n  <dl class=\"lf-stat\" id=\"duration\">\n    <dt>sample duration</dt>\n    <dd><strong>4 min</strong></dd>\n  </dl>\n</div>"
+    "example": "<div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem\">\n  <dl class=\"lf-metric\" id=\"open-failures\">\n    <dt>open failures</dt>\n    <dd><strong>2</strong> <small>change: -1</small></dd>\n  </dl>\n  <dl class=\"lf-metric\" id=\"duration\">\n    <dt>sample duration</dt>\n    <dd><strong>4 min</strong></dd>\n  </dl>\n</div>"
   },
   ".lf-compare": {
     "description": "Items side by side, such as an existing design beside proposed changes, whose matching rows (a header, a caption, an artifact, a footer) stay level when one item's row wraps to more lines.",
@@ -247,7 +247,7 @@
   },
   "table": {
     "description": "Rows of one shape compared column by column, such as runs per configuration.",
-    "instructions": "On a themed page (such as the `reading` or `ui` theme), a bare `<th>` draws a column heading as a small muted label, `<th scope=\"row\">` names a row in bold at the body's size, and inline `<code>` inside cells wraps at word boundaries rather than mid-word. Columns size to their content, and a table wider than its container wraps its cells or scrolls sideways inside itself (`display: block`), keeping its `<caption>` and leading `<th scope=\"row\">` column in view — so set no widths or wrapping on it or its cells unless opting into a full-width native `display: table`. A page without a Leaf theme keeps the browser's table. Add a `<caption>` when the section's heading doesn't say what the columns mean. For a few headline figures, put each figure in its own `.lf-stat` in a row of equal cells instead, and alternatives the user picks between in a widget that asks for the pick.",
+    "instructions": "On a themed page (such as the `reading` or `ui` theme), a bare `<th>` draws a column heading as a small muted label, `<th scope=\"row\">` names a row in bold at the body's size, and inline `<code>` inside cells wraps at word boundaries rather than mid-word. Columns size to their content, and a table wider than its container wraps its cells or scrolls sideways inside itself (`display: block`), keeping its `<caption>` and leading `<th scope=\"row\">` column in view — so set no widths or wrapping on it or its cells unless opting into a full-width native `display: table`. A page without a Leaf theme keeps the browser's table. Add a `<caption>` when the section's heading doesn't say what the columns mean. For a few headline figures, put each figure in its own `.lf-metric` in a row of equal cells instead, and alternatives the user picks between in a widget that asks for the pick.",
     "example": "<table id=\"tiers\">\n  <caption>Ceilings per plan, and what each is counted against.</caption>\n  <thead><tr><th>Plan</th><th align=\"right\">A minute</th><th>Counted against</th></tr></thead>\n  <tbody>\n    <tr><th scope=\"row\">Free</th><td align=\"right\">60</td><td>the token</td></tr>\n    <tr><th scope=\"row\">Team</th><td align=\"right\">600</td><td>the token</td></tr>\n  </tbody>\n</table>"
   },
   "hgroup > p:first-child": {

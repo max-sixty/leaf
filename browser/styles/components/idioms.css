@@ -155,7 +155,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A stat tile: one figure under the label naming it, with an optional change beside
+  /* A metric tile: one figure under the label naming it, with an optional change beside
      the figure, written as a one-term definition list. It is type and a hairline above,
      not a card, so a row of them reads as figures; a page restyles it through the
      tokens it reads. The figure and its change each go to a new line whole, and a figure
@@ -165,34 +165,34 @@
      tracks (subgrid), so peer figures align however many lines a neighbour's label wraps to.
      Other content keeps its natural rows: a shared two-row span would overlap a third
      block, such as an authored baseline note. */
-  dl.lf-stat {
+  dl.lf-metric {
     margin: 0;
     padding-block-start: var(--lf-sp-2);
     border-block-start: 1px solid var(--lf-rule);
     display: grid;
     row-gap: 0;
   }
-  dl.lf-stat:has(> dt:first-child + dd:last-child) {
+  dl.lf-metric:has(> dt:first-child + dd:last-child) {
     grid-row: span 2;
     grid-template-rows: subgrid;
   }
-  dl.lf-stat dt {
+  dl.lf-metric dt {
     color: var(--lf-muted);
     font: var(--lf-font-compact);
   }
-  dl.lf-stat dd {
+  dl.lf-metric dd {
     margin: var(--lf-sp-1) 0 0;
     font: 600 var(--lf-t-2) / 1.2 var(--lf-sans);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
-  dl.lf-stat dd > :is(strong, small) {
+  dl.lf-metric dd > :is(strong, small) {
     display: inline-block;
   }
-  dl.lf-stat dd > strong {
+  dl.lf-metric dd > strong {
     font-weight: inherit;
   }
-  dl.lf-stat dd small {
+  dl.lf-metric dd small {
     color: var(--lf-muted);
     font: var(--lf-font-status);
   }

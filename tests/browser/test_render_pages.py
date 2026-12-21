@@ -2281,7 +2281,7 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
     on one line whichever labels wrap and whichever figures carry a change beside them.
     A label wrapping to a second line could set its own figure a line lower."""
     tile = (
-        '<dl id="{}" class="lf-stat"><dt>{}</dt><dd><strong>{}</strong>{}</dd></dl>'
+        '<dl id="{}" class="lf-metric"><dt>{}</dt><dd><strong>{}</strong>{}</dd></dl>'
     )
     page = open_page(
         request.getfixturevalue(engine),
@@ -2301,7 +2301,7 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
                 '<div id="custom-metrics"><div class="metric" id="custom-metric">'
                 '<div>Pages per month</div><div class="number">37</div>'
                 "<small>Today’s configuration</small></div>"
-                '<dl class="lf-stat" id="qualified-metric"><dt>Error rate</dt>'
+                '<dl class="lf-metric" id="qualified-metric"><dt>Error rate</dt>'
                 "<dd><strong>0.42%</strong></dd><small>Baseline 0.31%</small></dl></div>",
                 head=CELLS
                 + """<style>

@@ -409,9 +409,7 @@ def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv)
         (["page", "list"], True),
     ],
 )
-def test_no_turn_waits_for_leafs_first_download(
-    tmp_path, monkeypatch, arguments, waits
-):
+def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, waits):
     """Leaf's first run downloads its environment, which on an ordinary line takes
     longer than a hook has. A hook that would act only for a page held leaves that to
     the other launches, until a Leaf has made the state home, which keeps every

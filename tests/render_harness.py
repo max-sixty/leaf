@@ -2252,13 +2252,13 @@ def field_press(page):
 def mode_exit(page):
     """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
     as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
-    names the mode (panel/floating-panel.js, `fieldExit`)."""
+    names the mode (panel/panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/field-controller.ts, `OPEN_LATEST`)."""
+    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`)."""
     return field_press(page).filter(has_text="Open latest")
 
 
@@ -2313,7 +2313,7 @@ def fresh_taps():
     states its own count, but a touch tap takes Chromium's. So two taps a test sends
     back to back near one spot are a double tap wherever the page answers fast
     enough, and the floating panel presses nothing for a run's later press on a
-    control its first press drew there (panel/floating-panel.js, its `mousedown` listener): a test that
+    control its first press drew there (panel/panel.js, its `mousedown` listener): a test that
     taps the menu open and then the row that opened under the finger would pass only on
     a host slow enough to space them. So each tap through `Locator.tap` or
     `Touchscreen.tap`, the suite's Playwright tap routes, waits until `TAP_RUN_S` has
@@ -2421,11 +2421,11 @@ def panel_menu(page, at=None, *, touch=False):
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
-    The menu is the On view's first tab (panel/floating-panel.js, `VIEWS.menu`), which
+    The menu is the On view's first tab (panel/panel.js, `VIEWS.menu`), which
     `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
-    holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
+    holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
     so a reading of it is a reading of the moment it opened. A mouse's press on
     the Leaf icon that opens the menu leaves the user in the menu's search."""
@@ -2492,7 +2492,7 @@ def expect_panel_offers(page, key, *, offered=True, at=None):
 def selection_field(page):
     """Return the page comment's box in the panel's field while it offers the words
     selected on the page: its placeholder quotes them, and a press on it comments on
-    them (panel/field-controller.ts, `selectedWords`). Nothing matches while no words are
+    them (panel/field.ts, `selectedWords`). Nothing matches while no words are
     offered, so the locator reads as hidden then."""
     return page.locator(
         '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]'
@@ -2503,7 +2503,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
+    (panel/field.ts, `face`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the Leaf icon."""
     unfold_row(page)

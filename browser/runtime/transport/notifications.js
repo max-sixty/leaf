@@ -34,7 +34,7 @@
      and something new on On Me, a failed answer included, is its count
      (host/semantic-news.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
-     the facts it shows (panel/field-controller.ts, `passingFacts`). The page field's
+     the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
      the notice offers a press, which those words don't. The folded Leaf icon's peek covers
      part of the page and offers no press, so it leaves out what the user watched
@@ -57,7 +57,7 @@
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
-   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
+   included (panel/leaf-gestures.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
 import {
@@ -200,7 +200,7 @@ function premisesHold(
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
 // from under a hand on its way there. The folded Leaf icon's peek draws no press, so it drops
-// the notice on its time (`held`; panel/field-controller.ts, `passingFacts`). The user's
+// the notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending
 // its notice. News passes on its time,

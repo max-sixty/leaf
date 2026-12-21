@@ -1,4 +1,4 @@
-/* The floating panel (runtime/panel/floating-panel.js): Leaf's chrome, one box over the foot
+/* The floating panel (runtime/panel/panel.js): Leaf's chrome, one box over the foot
    of the page, which keeps no room for it (base.css).
 
    The panel stands on the page's own ground, set off by a hairline and the faintest
@@ -67,7 +67,7 @@
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion-controller.ts`,
+     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
      pose a tone holds settles in as long. */
   .lf-floating-panel {
@@ -83,7 +83,7 @@
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
-     measurement after DOM commit (`panel/box-motion-controller.ts`). On column pages the
+     measurement after DOM commit (`panel/box-motion.ts`). On column pages the
      panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
      the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
   .lf-floating-panel {
@@ -175,7 +175,7 @@
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `on-list-controller.ts` stamps `[data-lf-proxied]` so the card
+     obscures the stop, `on-lists.ts` stamps `[data-lf-proxied]` so the card
      carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
@@ -266,13 +266,13 @@
   }
   /* While the agent is away the Leaf icon droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/box-motion-controller.ts, `MOTIONS`), and under reduced motion it stands without settling
+     (panel/box-motion.ts, `MOTIONS`), and under reduced motion it stands without settling
      in (state.css). The user picked it. */
   .lf-fp-leaf[data-lf-tone="away"] > svg[data-lf-icon="leaf"] {
     rotate: 18deg;
     scale: 0.92;
   }
-  /* An error waiting unseen in the Leaf menu (panel/field-controller.ts, `errorsWaiting`):
+  /* An error waiting unseen in the Leaf menu (panel/field.ts, `errorsWaiting`):
      one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
      the dotted Leaf icon opens to is the one it marks. */
   .lf-fp-error-dot {
@@ -404,7 +404,7 @@
   .lf-fp-actions .lf-icon-action {
     --lf-icon-action-face: calc(var(--lf-line) - 2 * var(--lf-clear));
   }
-  /* Expanding the panel (panel/floating-panel.js, `expandedNow`): in a thread view,
+  /* Expanding the panel (panel/panel-state.js, `panelExpanded`): in a thread view,
      Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
      hidden at narrow widths where the panel already spans the window), widening the panel
      to 61 of the message face's ems and unlocking full viewport headroom while keeping an
@@ -584,7 +584,7 @@
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
      field's place while its anchored comment box is open and no view is open above the row
-     (panel/floating-panel.js, `responseSeat`). While the field offers words selected on the
+     (panel/panel-view.js, `lf-fp-response`). While the field offers words selected on the
      page (`data-lf-offers`), the field stands there instead, so the finger that selected
      them has its route to them, and the box comes back with its draft once they go. */
   .lf-fp-response {
@@ -626,7 +626,7 @@
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
   }
-  /* While widening or narrowing plays (`box-motion-controller.ts`), let `.lf-fp-inner`
+  /* While widening or narrowing plays (`box-motion.ts`), let `.lf-fp-inner`
      and (in a bare row, or while resizing the reply row) the compose chain fill the
      animated card cleanly so top controls follow `card.top` and foot controls ride `card.bottom`. */
   .lf-floating-panel[data-lf-expand-motion] .lf-fp-inner {
@@ -699,7 +699,7 @@
      the word and key that enter the field after them keep their quiet face and stand
      still. Whose reading the words are is the
      editor's own `data-lf-says`, written in the paint that writes the words
-     (panel/field-controller.ts, `saying`), so no face stands over another reading's words
+     (panel/field.ts, `saying`), so no face stands over another reading's words
      for a frame, as the notice's weight would over the status, carrying it sideways.
 
      Once the caret is in, the field's word stands dim with the key that sends them and
@@ -785,7 +785,7 @@
     .lf-compose-placeholder-words {
     color: var(--lf-fp-asks);
   }
-  /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
+  /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
      own choices ask nothing of them. Under the working sheen it takes the status's face,
      since the sheen's mask would dim the quiet ink a second time. */
@@ -1043,14 +1043,14 @@
   }
 
   /* The way out of a search or a mode, between the field and the Leaf icon
-     (panel/floating-panel.js, `fieldExit`), a symbol (controls.css) a line tall and the
+     (panel/panel-nav.js, `fieldExit`), a symbol (controls.css) a line tall and the
      Leaf icon's width, so its ✕ stands as close to the field's end as the Leaf icon does. */
   .lf-fp-row > .lf-fp-exit {
     --lf-icon-action-face: var(--lf-line);
     flex: none;
   }
-  /* A view's Close at the end of its head line or its tabs (panel/floating-panel.js,
-     `viewClose`) is a symbol a press tall, as the presses before it are. A thread's
+  /* A view's Close at the end of its head line or its tabs (panel/panel-view.js,
+     `viewCloseButton`) is a symbol a press tall, as the presses before it are. A thread's
      Expand sits beside Resolve and hides when the viewport is too narrow to widen. */
   :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close,
   .lf-fp-head-expand {
@@ -1204,7 +1204,7 @@
   .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
     display: none;
   }
-  /* The head line, over what the view holds, in two parts (panel/floating-panel.js,
+  /* The head line, over what the view holds, in two parts (panel/panel.js,
      **Opened**): the view's name, after a ‹ alone at the line's start where there is a
      way back, on the words' edge, a thread's facts after it; then the view's presses,
      ending in its Close in the top-right corner. A list, whose name is the tab its foot
@@ -1306,7 +1306,7 @@
   /* What Threads holds while the user reads it stands on a line over its rows,
      starting where their marks do, as a list's heading does (controls.css,
      `.lf-rows-head`) and a view's title does. The line grows the box upward from the
-     row it stands on, so no row moves (panel/threads-controller.ts, `threadsListing`). */
+     row it stands on, so no row moves (panel/threads.ts, `threadsListing`). */
   .lf-fp-head:has(> .lf-fp-joined) {
     min-height: 32px;
     padding: 6px var(--lf-thread-pad) 0 var(--lf-fp-text-edge);
@@ -1936,7 +1936,7 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/floating-panel.js, `commits`), stands
+  /* A commit among the answers, a group's Done (panel/on-list-view.js, `choiceView`), stands
      as tall as the answers beside it, inside its one-pixel contour. */
   .lf-fp-answers > .lf-fp-commit {
     padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
@@ -1947,7 +1947,7 @@
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words (panel/floating-panel.js,
+     takes the line, its name over two lines at most of those words (panel/on-list-view.js,
      `data-lf-told`). */
   .lf-fp-answer[data-lf-told] {
     flex: 1 0 100%;
@@ -2278,7 +2278,7 @@
   /* ---------- anchored to a page-owned `<lf-leaf-icon>` seat ---------- */
   /* The active `<lf-leaf-icon>` owns the seat's outer box (`idioms.css`,
      `panel/leaf-icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
-     the real `.lf-fp-leaf` button (`panel/panel-host.js`, `LeafIcon`), so the button
+     the real `.lf-fp-leaf` button (`panel/panel.js`, `LeafIcon`), so the button
      sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */

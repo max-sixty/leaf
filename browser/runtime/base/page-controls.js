@@ -1,5 +1,5 @@
 /* Compiled from page-controls.ts by build/typescript.mjs; edit that file. */ /* The page's controls as the lines of a menu, which the floating panel's menu draws
- * (panel/floating-panel.js) without naming any of them.
+ * (panel/panel.js) without naming any of them.
  *
  * A module registers each control it offers once, as one row: its `label` (for a row
  * that copies, the text it copies named as it reads mid-sentence, such as "link", which a

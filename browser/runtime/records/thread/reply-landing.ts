@@ -138,7 +138,7 @@ const headLine = (scroller: Element) =>
 // lines come back where they stood though turns above them grew, folded or arrived
 // since. History keeps it for each entry (records/history.js), the panel's
 // hold of where the user stepped in from, and a revision's handoff of the panel's view
-// (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
+// (panel/panel.js, `captureCurrentLocation`). A card holding its transcript through
 // one placement keeps the offset it reads and writes within that fit instead
 // (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held: Element): ThreadReading | null {
@@ -247,7 +247,7 @@ export function scrollThreadIntoView(
 // anything, for the landing the surface takes once it has drawn the sent turn
 // (`landSend`). Each surface that draws a reply box lands the sends it draws: the
 // thread's card in the run that draws the sent turn (card.ts, `CardWork`), the floating
-// panel's view as its card draws it (panel/panel-thread-controller.js, `drawn`), and a
+// panel's view as its card draws it (panel/thread.js, `drawn`), and a
 // package's reader, whose sent turn is a message part it paints, in the paint that
 // draws it (primary-reader.js, `sends`). The box the user sent from
 // was under their aim, and Send and the caret stood at its foot. In flow,

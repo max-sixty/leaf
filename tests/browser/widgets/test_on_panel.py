@@ -1,6 +1,7 @@
 """On Me in the floating panel: the cards that name each open and answered question, their
 identity, grouping and order, and what an answered one says."""
 
+import json
 import re
 
 import pytest
@@ -1049,6 +1050,37 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     # Scroll anchoring restores the offset to the scroller's subpixel precision.
     after = read.bounding_box()
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
+
+
+def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, serve):
+    """The agent's first plan that names a question groups On Me by its goals, where it
+    grouped by place. The reader did not ask for that, so the card they read stays where
+    it stood on screen. Their own choice of a grouping shows the list from its top."""
+    page = open_page(browser, serve(WALKED_PAGE))
+    resized(page, 1000, 560)
+    view = open_on_me(page)
+    chooser = page.get_by_role("combobox", name="Group On Me")
+    expect(chooser).to_have_value("place")
+    read = on_card(page, "widget:pick-5")
+    view.evaluate("view => { view.scrollTop = 298; }")
+    before = read.bounding_box()
+    steps = [
+        {"depth": 0, "title": "Settle the release"},
+        {"depth": 1, "item": "widget:pick-2"},
+    ]
+    planned = CliRunner().invoke(
+        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
+    )
+    assert planned.exit_code == 0, planned.output
+    told(page)
+    expect(chooser).to_have_value("plan")
+    expect(view.locator(".lf-rows-head").first).to_contain_text("Settle the release")
+    after = read.bounding_box()
+    assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
+
+    chooser.select_option("kind")
+    expect(view.locator(".lf-rows-head").first).to_contain_text("Options")
+    assert view.evaluate("view => view.scrollTop") == 0
 
 
 KIT_PAGE = leaf_page(

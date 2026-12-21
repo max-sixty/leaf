@@ -47,10 +47,11 @@ import {
   Exit,
   Fiber,
   Layer,
+  Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
-import { documentRuntime } from "./runtime/base/effect-runtime.js";
+import { documentRuntime, syncScheduler } from "./runtime/base/effect-runtime.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
@@ -177,27 +178,33 @@ async function boot() {
 
     const baseAndEnv = Context.merge(coreContext, envContext);
     const app = mountApplication({ initialDocument, annotationRenderer });
-    const withSeats = Layer.mergeAll(
-      app.layer,
-      seatLayer.pipe(Layer.provide(app.layer)),
-    );
     // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
-    // the page's annotations, which draws threads and so needs what the app provides,
-    // the seats of their messages' widgets included, and none elsewhere. Each branch of
-    // a Feature's choice is held to providing it, which a union of the two would hide.
+    // the page's annotations, which draws threads, and none elsewhere. Each branch of a
+    // Feature's choice is held to providing it, which a union of the two would hide.
     const margin = (
-      app.overlay ? app.overlay.chrome.pipe(Layer.provide(withSeats)) : noMarginChrome
+      app.overlay ? app.overlay.chrome : noMarginChrome
     ) satisfies Layer.Layer<MarginChrome, never, unknown>;
     // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-    // the icon draws the panel's props and tells the panel's controller of its press
-    // (panel/panel-host.js, `panelFeatures`).
+    // the icon draws the panel's reading and presses the panel's Leaf icon
+    // (panel/panel.js, `features`).
     const icon = (
       offlineInteractive ? hiddenLeafIconLayer : app.leafIcon
     ) satisfies Layer.Layer<LeafIconFeature, never, unknown>;
-    // The floating panel (panel/panel-host.js, `panelFeatures`), which draws threads and
-    // the comment box and so needs what the app provides.
-    const panel = app.panel.pipe(Layer.provide(app.layer));
-    const rootLayer = Layer.mergeAll(withSeats, margin, panel, AgeElement, icon).pipe(
+    // The views the root draws from Features: the widgets' seats, the margin's chrome,
+    // the floating panel and Leaf's icon, which draw threads, the comment box and
+    // widgets, and so need what the application provides. A Feature's Subscriptions,
+    // Mounts and Commands run on the Scheduler of the context its Layer is built in,
+    // rather than of the root that draws it, so the views are built on Effect UI's sync
+    // Scheduler, as the root draws: a seat holds its region from the flush that first
+    // draws it (host/widget-seat.js, `makeSeatLayer`), and what the user types in a
+    // field reaches its draft in the task they type in. The application's own services,
+    // built outside it, keep the document's async Scheduler (base/effect-runtime.js).
+    const views = Layer.mergeAll(margin, app.panel, icon).pipe(
+      Layer.provideMerge(seatLayer),
+      Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
+      Layer.provide(app.layer),
+    );
+    const rootLayer = Layer.mergeAll(app.layer, views, AgeElement).pipe(
       Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
     );
     const { floatingPanel } = app;

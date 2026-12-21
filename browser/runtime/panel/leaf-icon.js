@@ -1,5 +1,5 @@
 /* Compiled from leaf-icon.ts by build/typescript.mjs; edit that file. */ /* `lf-leaf-icon`: the page-owned seat for the Leaf icon, the floating panel's button,
-   rendered inside the single document Effect UI root (`panel/panel-host.ts`, `LeafIcon`).
+   rendered inside the single document Effect UI root (`panel/panel.ts`, `LeafIcon`).
 
    The page places `<lf-leaf-icon>` in document flow and styles its outer box. This
    module tracks connected seats via `whenChanges` (`drawn` and `shownRect`, excluding

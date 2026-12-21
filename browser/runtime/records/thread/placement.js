@@ -69,7 +69,7 @@ import {
 // walk the prose they are about: the thread on the lede is the first one, the thread on
 // the punch list is the last, and t/T and the marks out on the page say the same order.
 // Threads, the panel's list, answers a different question, what changed last, and reads
-// newest first (panel/threads-controller.ts, `threadsListing`).
+// newest first (panel/threads.ts, `threadsListing`).
 //
 // Where a thread stands is where the anchor pass resolved its passage to (`placed`) — the
 // same resolution the marks are drawn from, so the walk and the page cannot disagree

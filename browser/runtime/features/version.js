@@ -480,7 +480,7 @@ const comparisonLoad = Atom.make((get) => {
     Effect.tap((n) =>
       Effect.sync(() => {
         // A notice about the comparison, which the page field's standing words say as it
-        // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
+        // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
         // they don't, as on the folded Leaf icon, and while this comparison stands.
         getService(Notifications).notice(
           n
@@ -738,7 +738,7 @@ export function createVersionController({
   patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
-  // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
+  // Whether the chrome's Versions stands open (panel/panel.js, `versionsShown`).
   versionsShown,
 }
 

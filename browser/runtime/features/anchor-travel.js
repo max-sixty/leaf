@@ -8,7 +8,7 @@
  * module's `Navigate` to the part its reference names (`navigateToDatum`). Every route shares three
  * steps: `revealAddressed` draws the part (`revealAnchor` each part an anchor names),
  * `reveal` opens what holds it and what takes focus, and `clearFor` puts away a surface that would stand
- * over it where it lands (panel/floating-panel.js). Each
+ * over it where it lands (panel/panel.js). Each
  * route says where it lands, what takes focus and how to scroll; `arrive` then does
  * the reveal, clearing, painting, focus and scrolling, and no route does them itself.
  * Wait for the revealed view to draw before measuring the landing. A box

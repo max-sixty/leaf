@@ -129,12 +129,6 @@ landed. "Completed items" lists the PRs.
 - Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
   released the box, rather than in the seat's reading before; 3c, which owns where a
   thread can be drawn, moves it into the seat's reading.
-- About's Show on page carries the element to show and the press's intent through a
-  message, an event, a message of the root's and a Command's args (`elementRef`,
-  `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
-  `document-root.ts`, `ShowRequested`, `ShowOnPage`). 3a weighs keeping both in a host
-  record of the opening, as a `Leaving` is kept, so the messages name only the opening
-  and `ShowOnPage` reads the record.
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
   observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps its
   root.
@@ -300,23 +294,10 @@ Every landing keeps these rules:
 
 The landings, in order:
 
-- **3a. Floating panel** (`panel/`), from the trial `bf2d4ae1e9`. Each panel module
-  exports the facts and acts it owns, in place of the controller every factory was
-  handed. It provides Effect UI's sync Scheduler once, where the composition reaches the
-  view services, in place of each Layer's own (`panel.ts`, `margin-card.ts`,
-  `host/widget-seat.ts`, `destination.ts`), and checks the separately mounted primary
-  reader still gets it. It cuts the `Emit → Heard → HearPanel` forwarding layer. With
-  3b it settles page search: opening and query are state that widgets read directly,
-  with no second published copy (`state/page-search.ts`). The panel's own fields take
-  focus with `HtmlCommand`'s focus after commit. Calls the maintainer may reverse: `?`
-  lists the panel's commands in a new order and Fold moves in menu search; the list box
-  keeps growing and shrinking with its content (a fixed viewport for lists would remove
-  58 lines); comments and list search keep sharing one field (a field of its own would
-  remove a net 28–48, and more if it also ends the cross-area search request). Checks:
-  page search over a half-written reply, a repeated search request, Escape over a draft,
-  focus moving elsewhere before the field appears, caret and undo after Escape in the
-  panel, and a widget in a thread message
-  (`test_package_answer_summary_waits_for_widget_completion`).
+- **3a. Floating panel: done (#10488).** Each module of `panel/` writes its own state
+  through named acts and each press runs its Command (`panel/presses.ts`); page search
+  reads Select mode's own state (`PageSearch`); the root's views take the sync Scheduler
+  once (`browser/leaf.ts`). `readThreadsFrom` and `destination.ts`'s Scheduler are 3c's.
 - **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
   onto 3a. Each piece of the box's state is private to the module that writes it,
   readers get a read-only `StateReading`, and the box's second copy of the draft

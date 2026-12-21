@@ -1,5 +1,5 @@
 /* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, drawn by the chrome (document-root.js, `PageStatus`) and read by the
- * floating panel (floating-panel.js) through `statusEntryAtom`.
+ * floating panel's parts through `panelStatus`.
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
  * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
@@ -26,6 +26,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { leafSays } from "../base/voice.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
@@ -235,3 +236,17 @@ export const PageStatus = Html.component({
       .onMount(PaintTab({ tone }));
   },
 });
+
+// What the status says before the page has one (page-status.js, `statusEntryAtom`).
+export const CONNECTING = {
+  tone: "",
+  summary: "Connecting…",
+  summaryParts: [leafSays("Connecting…")],
+  explanation: "Connecting…",
+  explanationParts: [leafSays("Connecting…")],
+  adds: "",
+  addsParts: [],
+  asks: false,
+};
+/** The page's status as the panel says it. */
+export const panelStatus = (get          ) => get(statusEntryAtom)?.model ?? CONNECTING;

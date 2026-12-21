@@ -76,7 +76,7 @@
    the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
    pointer resting on Resolve or a message's control is not where the user is, so that
    news may carry the control from under it, as the floating panel's growth does
-   (panel/floating-panel.js, the user's choice).
+   (panel/panel.js, the user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI
@@ -171,7 +171,6 @@ import {
   Mount,
   Queue,
   Schema,
-  Scheduler,
   Stream,
   UiAtom,
   UiSchema,
@@ -259,7 +258,6 @@ import { draftIn } from "../../records/draft-editors.js";
 import { MarginChrome } from "../margin-chrome.js";
 import { contents } from "../../lib/effect-helpers.js";
 import type { createMarginRail } from "./margin-rail.js";
-import { syncScheduler } from "../../base/effect-runtime.js";
 import {
   resolveCard,
   type CardIntent,
@@ -1663,11 +1661,9 @@ export function createMarginCard({
   // (`follows`), and the beacon toward a comment box a scroll carried away
   // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
   // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other.
-  // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
-  // layer is built in rather than of the root that draws it, so it brings Effect UI's
-  // sync Scheduler, as the widget seats' does (host/widget-seat.js, `seatLayer`): what
-  // the user types in the card's reply reaches its draft in the task they type in.
+  // which paints over the other. The entry module builds it on Effect UI's sync
+  // Scheduler, with the root's other views (leaf.js, `views`): what the user types in
+  // the card's reply reaches its draft in the task they type in.
   const chrome = (
     rail: RailView,
     follows: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
@@ -1696,7 +1692,7 @@ export function createMarginCard({
           follows,
         ),
       ),
-    ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+    );
   };
 
   function show({

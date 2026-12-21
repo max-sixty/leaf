@@ -58,7 +58,7 @@
    thread's place but no view of it, a route that travels lands on the place and the
    thread closes. A route to the primary alone (`reader: "primary"`) returns the user to
    a thread they had there, as a live revision carrying the panel's view across does
-   (panel/panel-thread-controller.js, `restoreCurrentLocation`), and keeps the thread there
+   (panel/thread.js, `restoreCurrentLocation`), and keeps the thread there
    once the page could draw it. A route to a card (`reader: "card"`) returns the user to
    a thread they had read beside its passage, as Back to such an entry does
    (records/thread/address.js): it tries the page's drawing first regardless of the

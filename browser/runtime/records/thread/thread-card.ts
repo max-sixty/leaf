@@ -65,7 +65,7 @@
    as a card's transcript does (margin-card.js), leaves it be. An answer the end
    followed into sight that grows afterwards, as a picture in it loads, is placed again
    by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
-   of the floating panel's growth with it (panel/floating-panel.js, which records it); the
+   of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
 

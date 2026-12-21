@@ -93,7 +93,7 @@ header lists what it credits.
   typing may expand a text field without moving it.
 - **Place a box's controls on the edge the box keeps fixed as its content changes**, or
   keep the box's size fixed while those controls act; each box's header specifies that
-  edge (`panel/floating-panel.js`, **Opened**;
+  edge (`panel/panel.js`, **Opened**;
   `annotations/annotation-overlay/margin-card.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.
@@ -107,7 +107,7 @@ header lists what it credits.
   may move a box's secondary controls, such as Resolve, out from under a resting
   pointer; the draft words the user is writing and their Send button stay put (the
   user's choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
-  `records/thread/held-news.js`, and `threadsListing` in `panel/threads-controller.ts`
+  `records/thread/held-news.js`, and `threadsListing` in `panel/threads.ts`
   for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
   keeps it, so a render keeps the nodes it doesn't change, and Leaf turns anchoring off
@@ -336,7 +336,7 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
   motion.
 - **The Leaf icon has a personality, and the user is still evolving it.** It answers
-  moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion-controller.ts`),
+  moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion.ts`),
   and a change that adds a moment the user notices asks whether the Leaf icon should answer
   it (`gesture` in `runtime/transport/notifications.js`).
 

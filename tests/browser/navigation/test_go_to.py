@@ -1182,7 +1182,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     presses it. Each tab's chip stands on the tab's words rather than on its box's
     corner, in the padding it shares with the tab before it. The ✕ and the field's Close
     that end Go-to wear none, since each would only do what Escape does
-    (panel/floating-panel.js, `heldByMode`)."""
+    (panel/panel.js, `heldByMode`)."""
     page = open_page(
         browser,
         serve(

@@ -48,7 +48,7 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // The floating panel these roots draw in its slot: none, as a story stands in for a
-// Feature's implementation (panel/panel-host.js, `FloatingPanel`).
+// Feature's implementation (panel/panel.js, `FloatingPanel`).
 const noPanel = FloatingPanel.toLayer(
   Html.component({
     name: "NoPanel",
@@ -79,7 +79,7 @@ const unframed = {
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
-import { FloatingPanel } from "/runtime/panel/panel-host.js";
+import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
 import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";

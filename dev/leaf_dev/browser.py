@@ -578,13 +578,13 @@ def scroll_settled(page, scroller=None, axis="y"):
 
 # The floating panel's row ends in the Leaf icon, which counts what waits on the user
 # on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and opens
-# the On view on the tab those marks point at (panel/floating-panel.js, `leafOpens`).
+# the On view on the tab those marks point at (panel/panel.js, `leafOpens`).
 # While a mode or search stands, its way out (`.lf-fp-row > .lf-fp-exit`) stands
 # before it. A view's Close (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another
 # view's head line instead.
 LEAF = ".lf-fp-leaf"
 
-# The floating panel (runtime/panel/floating-panel.js) is Leaf's one chrome: a row of the
+# The floating panel (runtime/panel/panel.js) is Leaf's one chrome: a row of the
 # field and the Leaf icon, with a view opened above it, the Leaf menu among them. Its
 # state stands on its host as attributes: `data-lf-open` names the open view (menu,
 # versions, group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"`
@@ -640,9 +640,9 @@ def mouse_press(control: Locator) -> None:
 
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
-    its row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the
+    its row alone would hide (panel/panel.js, `giveWay`), with a press on the
     Leaf icon. When On Me items wait on the user, that press opens On Me in the same
-    step (panel/floating-panel.js, `pressLeaf`)."""
+    step (panel/panel.js, `pressLeaf`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))

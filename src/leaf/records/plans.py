@@ -46,7 +46,7 @@ task, `detail`, the words a finished task's end gave, `waiting_on`, its `steps`,
 question a later revision removed reads as dropped.
 
 The floating panel's On <agent> shows the plan above its list while one stands, and On
-Me can group its items under the goals whose steps name them (`panel/floating-panel.js`,
+Me can group its items under the goals whose steps name them (`panel/panel.js`,
 `panel/on-list-walk.js`). `conversation-loop.md`, "When to write", asks an agent for a plan
 when its work runs to several steps and past the turn it is in.
 

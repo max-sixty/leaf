@@ -5,12 +5,16 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Component, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
+import { heardChannel, PanelActs } from "/runtime/panel/panel-events.js";
+import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView, PanelActs } from "/runtime/panel/panel-view.js";
+import { versionPicker } from "/runtime/features/version-picker.js";
+import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 
 // The keyboard the document's root hosts, which the panel's own root reports to.
 await hostKeyboard({ after });
@@ -22,8 +26,8 @@ const baseProps = (overrides = {}) => ({
   offers: false,
   asks: false,
   corner: false,
-  resolved: false,
   head: null,
+  thread: null,
   joinedNotice: null,
   stage: null,
   controls: null,
@@ -38,20 +42,9 @@ const baseProps = (overrides = {}) => ({
   leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
+  keys: [],
   callbacks: null,
   ...overrides,
-});
-const control = (key) => ({
-  kind: "control",
-  key,
-  row: key,
-  label: key,
-  value: "",
-  shortcut: [],
-  command: null,
-  urgent: false,
-  opens: false,
-  disabled: false,
 });
 // The menu standing open over `keys`, one row each, under the words `query`.
 const menu = (keys, query = "", searching = true) =>
@@ -69,16 +62,9 @@ const menu = (keys, query = "", searching = true) =>
     stage: {
       openingKey: "menu",
       route: "menu",
-      threadId: null,
-      rises: false,
       body: {
         kind: "menu",
-        props: {
-          status: null,
-          rows: keys.map(control),
-          searchQuery: null,
-          observeFeedback: null,
-        },
+        props: menuOf(keys.map((key) => menuControl(key))),
       },
     },
   });
@@ -89,15 +75,17 @@ async function panel(props) {
   const host = document.createElement("div");
   document.body.append(host);
   const state = createStateAtom(props);
-  const emitted = /** @type {any[]} */ ([]);
-  // Told nothing from outside the view (panel-host.js, `PanelActs`).
   const view = Component.provide(
-    FloatingPanelView,
-    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+    FloatingPanelView(
+      UiAtom.share(state.atom, { name: "FloatingPanel.props" }),
+      shownAnew(state.atom),
+    ),
+    Layer.mergeAll(
+      heardChannel(PanelActs, () => () => {}),
+      heardChannel(PageSearchAsks, () => () => {}),
+    ),
   );
-  const root = mountChrome(view, host, state.atom, {
-    onEmit: (event) => emitted.push(event),
-  });
+  const root = mountChrome(view, host, Atom.make({}));
   await settled();
   // The keys an element of the view says it takes, `<leaf-floating-panel>` where
   // `selector` is null.
@@ -112,7 +100,6 @@ async function panel(props) {
   return {
     host,
     keysOf,
-    emitted,
     /** Draw `next` and let the keyboard read it. */
     async draw(next) {
       state.set(next);
@@ -189,49 +176,47 @@ const versions = () =>
     stage: {
       openingKey: "versions",
       route: "versions",
-      threadId: null,
-      rises: false,
       body: {
         kind: "versions",
-        props: {
-          failed: null,
-          token: "v3",
-          latest: true,
-          rows: [1, 2, 3].map((version) => ({
-            key: `v${version}`,
+        props: versionsReading(
+          [1, 2, 3].map((version) => ({
             version,
             active: version === 3,
-            name: `v${version}`,
-            note: null,
             current: version === 3,
-            at: version === 2,
             comparable: version < 3,
-            comparing: false,
           })),
-        },
+          { token: "v3", offered: 2, latest: { shown: "v3", disabled: false } },
+        ),
       },
     },
   });
 
-test("Versions' digits, `l` and `v` send what a click on its rows sends, `v` for the row the user is on", async () => {
+test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for the row the user is on", async () => {
+  const shown = /** @type {any[]} */ ([]);
+  const release = versionPicker.configure({
+    activate: ({ version, current, active }) =>
+      shown.push(["activate", { version, current, active }]),
+    compare: (version) => shown.push(["compare", version]),
+    latest: () => shown.push(["latest"]),
+  });
   const view = await panel(versions());
   try {
-    await view.focus('[data-lf-walk-key="v1"]');
+    await view.focus('[data-lf-walk-key="version:1"]');
     assert.ok(view.keysOf(null).includes("v") && view.keysOf(null).includes("1"));
     await press("v");
     await press("2");
     await press("l");
-    await view.focus('[data-lf-walk-key="v3"]');
+    await view.focus('[data-lf-walk-key="version:3"]');
     await press("v");
-    const sent = view.emitted.map(({ event }) => event);
-    assert.deepEqual(sent, [
-      { _tag: "RequestedCompare", version: 1 },
-      { _tag: "RequestedShow", version: 2, current: false, active: false },
-      { _tag: "RequestedLatest" },
+    assert.deepEqual(shown, [
+      ["compare", 1],
+      ["activate", { version: 2, current: false, active: false }],
+      ["latest"],
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.
     assert.ok(!view.keysOf(null).includes("v"));
   } finally {
     view.close();
+    release();
   }
 });

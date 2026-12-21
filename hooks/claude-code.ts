@@ -121,7 +121,7 @@
  * read. These are the marks the panel makes, the Leaf icon's count and its dot
  * for an unread reply; the panel makes no mark of the open threads, since On Me
  * lists each thread message that waits on the user, which the user chose
- * (`panel/floating-panel.js`, "The row"). The user ranked
+ * (`panel/panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
  * short keeps them in that order. While anything is On the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the

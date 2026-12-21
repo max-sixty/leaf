@@ -837,7 +837,7 @@ function heardWrite(
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
 // draft is about. Threads lists the drafts under Drafts (`draftsAtom`;
-// panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
+// panel/threads.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move when
@@ -1126,7 +1126,7 @@ export const draftContexts = () => [...draftCache.keys()];
 // The page's own draft isn't listed: the floating panel's field shows it and no view of
 // drafts does, so listing it would repaint every view of drafts as the field's words
 // start and end. It is the one list every view of drafts reads: Threads' Drafts band and the
-// Leaf icon's dot (panel/floating-panel.js), and each draft's margin entry. It publishes when
+// Leaf icon's dot (panel/leaf-press.js, `marks`), and each draft's margin entry. It publishes when
 // a draft starts or stops holding something or what it is about changes, so a
 // keystroke in a draft already listed costs one comparison and repaints nothing; a
 // view reads the draft's words where it draws them (`draftAtom`).

@@ -17,7 +17,7 @@
    changes `h` walks, as `g T` and `g M` open the lists `t` and `m` walk. Hiding it is
    no mode, though it lasts until the user shows it again: it changes what the page
    shows, not what a key or the panel's field does. So the field keeps taking words, and
-   its standing words say the layer is hidden ("Annotations hidden", panel/field-controller.ts,
+   its standing words say the layer is hidden ("Annotations hidden", panel/field.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
    This module alone sets the atom, an entry of the tab's store (state/storage.js,

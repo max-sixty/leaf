@@ -128,11 +128,11 @@ export const windowHoldsCardWith = (get          ) => {
 // The header a Layout sticks over its body, as a workspace does where the window is
 // too small to be its screen (layouts.css, "Workspace"): what the body stands under is
 // the header's height, which no CSS can read, so it is written here for the body's
-// sticky-header slot (`--lf-top`, theme.css) to add. Which header sticks is the
+// sticky-header slot (`--lf-top`, tokens.css) to add. Which header sticks is the
 // stylesheet's to say; this reads its computed position.
 const HEAD = "--lf-layout-head-h";
 // Read off the box's children rather than by `:scope >`, which walks every element under
-// the box to find one of its children (passages.js, `partsOf`).
+// the box to find one of its children (passages.js, `layoutBoxesIn`).
 const layoutHeader = () => {
   const viewsMain = pageDocument()?.querySelector("main[data-lf-layout-shell='views']");
   const viewsHead = viewsMain

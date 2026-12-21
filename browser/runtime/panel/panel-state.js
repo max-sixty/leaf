@@ -332,7 +332,6 @@ export function reducePanel(state              , action             )           
 
 
 
-
 // The reading of where the open thread is drawn, as the panel takes it
 // (records/thread/destination.js): where it is drawn, the move away from the primary
 // the page has taken on (`handedOn`), and whether the panel is the primary reader.
@@ -456,7 +455,7 @@ export function createPanelStore(
   const dispatch = (action             )                      => {
     const prev = peek();
     const next = reducePanel(prev, action);
-    if (next === prev) return { prev, next, changed: false };
+    if (next === prev) return { next, changed: false };
     const thread = prev.trail.at(-1)?.thread ?? null;
     const dropped = thread !== null && next.trail.at(-1)?.thread !== thread;
     const before = acted.peek();
@@ -473,7 +472,7 @@ export function createPanelStore(
       if (thread && dropped) letGo(thread);
       acted.set({ ...next, trail, under: dropped ? null : prev.under, left });
     });
-    return { prev, next: peek(), changed: true };
+    return { next: peek(), changed: true };
   };
   const arrive = (
     thread        ,

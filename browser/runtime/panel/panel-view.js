@@ -108,6 +108,7 @@ import {
 import {
   LATEST_VERSION_COMMAND,
   LEAF,
+  ON_TABS,
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
@@ -197,7 +198,7 @@ const PanelHeadProps = Schema.Struct({
 });
 
 
-const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
+const TabId = Schema.Literals(ON_TABS);
 
 
 const PanelTabProps = Schema.Struct({
@@ -1827,8 +1828,6 @@ const entered = (
     : { at: stops.length ? "view" : "control", reveal: null };
 };
 
-// A list holding no rows, as Errors' does, lands a key on its first control, which no
-// ref names, else on the list itself.
 // A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
 // reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
 // the view lands once it has drawn it (`Resolving`); null with no open thread.
@@ -1850,6 +1849,8 @@ const resolutionPress = (props                    , reopen         ) => {
       );
 };
 
+// A list holding no rows, as Errors' does, lands a key on its first control, which no
+// ref names, else on the list itself.
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -2419,7 +2420,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-cleared": badges.cleared ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-unfocused": props.unfocused ? "" : undefined,
-        [KEY_SCOPE]: "panel",
+        [KEY_SCOPE]: PANEL_SCOPE,
         "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
       })
       .onMount(PanelFocus({}))

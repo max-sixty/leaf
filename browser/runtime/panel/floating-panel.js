@@ -1004,8 +1004,9 @@ export function createFloatingPanel({
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `quiet` where something in view already says it, so the heading names it to
   //   assistive tech alone, as On's tabs do.
-  // - `row`: the menu leads to it by a row of the page's controls, which the panel then
-  //   opens itself, those rows leading the menu in this order.
+  // - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
+  //   and asking for it again where it shows hands the user back to the Leaf icon, as
+  //   the menu's own close does.
   // - `listed`: whether what it lists has arrived with the page's state. Until then it
   //   fits what it shows without holding that height (`holdRoom`), so the rows that
   //   arrive, after a wait or a failed read and its retry, set the height it holds.

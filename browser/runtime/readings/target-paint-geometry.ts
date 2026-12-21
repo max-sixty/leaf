@@ -362,7 +362,7 @@ const visibilityOf = (framed: boolean) =>
 /** A stand of a set a view draws (`paintHomes`): its key, the plane it stacks in
  *  (`data-lf-paint-plane`), the keys of the frames that cut it, outermost first, and the
  *  boxes standing in it, by their keys, in paint order. */
-export type PaintHome = Readonly<{
+type PaintHome = Readonly<{
   key: string;
   plane: string;
   frames: readonly string[];

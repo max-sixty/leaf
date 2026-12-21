@@ -12,6 +12,7 @@
  * mark, margin row or page order, and travel to it opens the message. */
 
 import { shownParts } from "../dom/geometry.js";
+import { hasArea } from "../lib/rect.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 import { segmentsIn } from "./passages.js";
 import { rangeOf, segmentLines, segmentsBox } from "./passage-geometry.js";
@@ -184,10 +185,7 @@ export function rangeGeometry(range       ) {
     range,
     contextNode: rangeContext(range),
     box: range.getBoundingClientRect(),
-    attachment:
-      segmentLines(segmentsIn(range)).find(
-        (rect) => rect.width > 0 && rect.height > 0,
-      ) ?? null,
+    attachment: segmentLines(segmentsIn(range)).find(hasArea) ?? null,
   };
 }
 
@@ -212,7 +210,7 @@ export function passageGeometry(resolved                                   ) {
     range,
     contextNode: first.node,
     box: segmentsBox(segments),
-    attachment: lines.find((rect) => rect.width > 0 && rect.height > 0) ?? null,
+    attachment: lines.find(hasArea) ?? null,
   };
 }
 

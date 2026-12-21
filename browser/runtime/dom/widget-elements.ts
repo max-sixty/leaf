@@ -172,9 +172,9 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // everything that has to wait for the hand asks here: `dragHeld` is whether any stands.
 // The hand holds back what would replace or take back the nodes under it. A new
 // revision waits for it in `midComposition` (annotations/composing/engagement.js),
-// which `activates` (features/version.js) reads beside the pending gestures; an undo
-// waits in `unaccountedGesture` (records/undo.js), as the undo of an action still in
-// the ledger does (`travelling`). Every other widget goes on drawing. An element that holds only its own drawing, as
+// which `admitted` (features/version.js, `prepareActivation`) reads beside the pending
+// gestures; an undo waits in `unaccountedGesture` (records/undo.js), as the undo of an
+// action still in the ledger does (`travelling`). Every other widget goes on drawing. An element that holds only its own drawing, as
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //

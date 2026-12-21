@@ -29,6 +29,7 @@ from render_harness import (
     nudge,
     open_page,
     open_threads,
+    reopen_news,
     reported_browser_errors,
     round_trip,
     said,
@@ -642,15 +643,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     # for news shows. Hidden and shown, the page asks for its news through the route.
     page.route("**/api/state*", crossed_state)
     page.route("**/api/news*", said_news)
-    page.evaluate("""() => {
-      let visibility = 'hidden';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => visibility,
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-      visibility = 'visible';
-      document.dispatchEvent(new Event('visibilitychange'));
-    }""")
+    reopen_news(page)
     holding(page, asked, 1, "the crossed state read")
     holding(page, agreed, 2, "a second stream after the origin agreed")
     asked[0].fulfill(json=stale["state"])

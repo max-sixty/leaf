@@ -91,10 +91,11 @@ export const FailureRef = Schema.Struct({
 
 
 /** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
- *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), `"loading"`
- *  while the loading view stands in the widget's place, the `failed` failure while the
- *  failure view stands there, and each `busy` report of a `Busy` the widget's view
- *  places while its work draws. A `busy` report carries the id of the `Busy` that
+ *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), what it drew
+ *  in the last draw the seat knew to have committed (`committed`), `"loading"` while the
+ *  loading view stands in the widget's place, the `failed` failure while the failure
+ *  view stands there, and each `busy` report of a `Busy` the widget's view places while
+ *  its work draws. A `busy` report carries the id of the `Busy` that
  *  reports it, so the seat gives each its own rendering hold and one producer's landing
  *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([

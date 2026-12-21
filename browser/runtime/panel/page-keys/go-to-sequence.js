@@ -38,9 +38,9 @@
    assigned here, over the complete map, rather than by the session.
 
    Lowercase `g`, `j`, `k`, and `p` retain their structural meanings, while `f`, `h`, `m`,
-   and `t` name filters; `i` resumes writing, `b` goes back to the last thread
-   (records/thread/destination.js), `v` restores selection and `z` aligns the current
-   item at the top; these are excluded from the generated alphabet. `g g` and
+   and `t` name filters; each destination's owner names the letter that opens it, as
+   `b` goes back to the last thread (records/thread/destination.js). Every key a row of
+   the sequence's own binds is kept out of the generated alphabet (`ownKeys`). `g g` and
    `g G` take what `u` and `d` move, a workspace's pane as well as the page, to its
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open

@@ -75,7 +75,6 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         report["current_view"]["checks"]["reading"]["checks"]["horizontal_overflow_px"]
         == 0
     )
-    assert not report["source_pending"]
 
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()

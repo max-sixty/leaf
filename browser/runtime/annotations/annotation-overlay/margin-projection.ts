@@ -442,9 +442,8 @@ export function createMarginProjection({
     );
   }
   // The inventory the card's place was last decided against (`followCard`), which the
-  // card resolves its place in. A step the card takes to the next thread at its passage
-  // moves the opening on from the thread it showed (margin-card.js, `setIntent`),
-  // which only that inventory still holds once Resolve has taken it from the page's.
+  // card resolves its place in, so the place and the inventory it stands in commit
+  // together.
   const cardInventory = createStateAtom<readonly Entry[]>([]);
   const card = createMarginCard({
     inventory,
@@ -1226,8 +1225,9 @@ export function createMarginProjection({
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
-    // `card.close` notifies `onClose` inside this batch while `shownCardAtom` still reads
-    // the pre-close selection; refresh the highlight and open-mark state once committed.
+    // `card.close` notifies `onClose` inside this batch, where a reading more than one
+    // step from what the close wrote can still hold the pre-close state
+    // (base/state-atom.ts); refresh the highlight and open-mark state once committed.
     previewChanged();
   }
   function retirePreviewDisclosure(

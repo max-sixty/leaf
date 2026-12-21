@@ -2,11 +2,7 @@
    browser application owner; this module owns only POST, retry, and queue progress.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
-   user is told when one cannot get through. A gesture stands in this document alone
-   until its request is out, so leaving the page asks first (`beforeunload`) while any
-   waits behind another or between tries, as it does over draft words no write carries
-   (records/drafts.js). A request that is out may still land once the page has gone
-   (`keepalive`), so leaving behind it asks nothing. A kind `$events` declares `bookkeeping`
+   user is told when one cannot get through. A kind `$events` declares `bookkeeping`
    never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
@@ -119,8 +115,6 @@ function createDelivery({
 
 
  ) {
-  // The attempt whose request is out, or null between tries.
-  let out                = null;
   const attemptOnce = (
     entry       ,
     retrying                                           ,
@@ -135,9 +129,7 @@ function createDelivery({
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
       const notSaved = (reason        ) =>
         `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${reason}`;
-      out = event.attempt;
       const answered = yield* serverClient.postEventEffect(event, held).pipe(
-        Effect.ensuring(Effect.sync(() => (out = null))),
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -299,9 +291,7 @@ function createDelivery({
     );
   };
 
-  const stranded = () => ledger.sending().some((attempt) => attempt !== out);
-
-  return { drain, drainEffect, stranded };
+  return { drain, drainEffect };
 }
 
 // Send one bookkeeping event and apply the state its answer carries. Resolves
@@ -351,19 +341,12 @@ export class Delivery extends Context.Service                           ()(
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const runDrain = yield* FiberHandle.makeRuntime                    ();
-        const { drain, drainEffect, stranded } = createDelivery({
+        const { drain, drainEffect } = createDelivery({
           ...options,
           serverClient,
           errors,
           runDrain,
         });
-        const onBeforeUnload = (event                   ) => {
-          if (stranded()) event.preventDefault();
-        };
-        window.addEventListener("beforeunload", onBeforeUnload);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
-        );
         return {
           drain,
           drainEffect,

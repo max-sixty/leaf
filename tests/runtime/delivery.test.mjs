@@ -356,11 +356,7 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
 // A reading that logs a gesture takes it off the application's ledger before its sender
 // has the answer that reading came with. Its attempt names it until the sender has it,
 // or a second gesture under the same attempt would take the first one's answer.
-// The page asks before it is left when this returns false.
-const leave = () =>
-  window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-
-test("a send abandoned with its server goes again, and leaving asks while a gesture has no request out", async (t) => {
+test("a send abandoned with its server goes again, and the gesture behind it follows", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   const posted = [];
   let answers = false;
@@ -385,21 +381,17 @@ test("a send abandoned with its server goes again, and leaving asks while a gest
     });
   });
 
-  assert.equal(leave(), true);
   const first = ledger.enqueue({ kind: "comment", text: "one" });
+  const second = ledger.enqueue({ kind: "comment", text: "two" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       yield* Effect.promise(() => setImmediate());
-      // The request that is out outlives the page (`keepalive`), so leaving asks nothing.
-      assert.equal(leave(), true);
-      const second = ledger.enqueue({ kind: "comment", text: "two" });
-      assert.equal(leave(), false);
+      assert.deepEqual(posted, [first.event.attempt]);
 
       getService(ServerClient).abandonRequests();
       yield* Effect.promise(() => setImmediate());
       assert.match(readAtom(errorsAtom)[0]?.message, /^Lost the connection/u);
-      assert.equal(leave(), false);
 
       answers = true;
       yield* TestClock.adjust(2000);
@@ -411,7 +403,6 @@ test("a send abandoned with its server goes again, and leaving asks while a gest
       ]);
     }).pipe(Effect.provide(TestClock.layer())),
   );
-  assert.equal(leave(), true);
 });
 
 test("an attempt stays taken until its sender has its answer, after a reading logs it", (t) => {

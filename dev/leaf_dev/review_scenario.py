@@ -37,10 +37,16 @@ REQUEST = definition("delivery_eval")["prompts"]["initial"]
 # once in its section of `examples/triage-board.html`, and no two steps touch the
 # same words.
 COMMENTS = {
-    "mid-turn": ("triage-why", "In this section, change “a no-op” to “harmless”."),
+    "mid-turn": (
+        "triage-why",
+        "In this section, change “does nothing” to “is harmless”.",
+    ),
     "restart": ("triage-lede", "Anything else I should check before we ship?"),
     "reconnect": ("triage-lede", "Is the same review still connected?"),
-    "escape": ("triage-why", "In this section, change “exits non-zero” to “fails”."),
+    "escape": (
+        "triage-why",
+        "In this section, change “any warning” to “every warning”.",
+    ),
     "resume": ("triage-why", "Did resuming the check change anything?"),
     "unload": ("triage-lede", "Who signs off once the migration is fixed?"),
     "held-escape": (
@@ -49,7 +55,7 @@ COMMENTS = {
     ),
     "woken": (
         "triage-lede",
-        "In this paragraph, change “Once 0042 ships” to “When 0042 ships”.",
+        "In this paragraph, change “pays out” to “hands out”.",
     ),
     "after-wake": (
         "triage-why",
@@ -57,33 +63,31 @@ COMMENTS = {
     ),
     "dropped": (
         "triage-why",
-        "In this section, change “it pays twice” to “it pays out twice”.",
+        "In this section, change “credit them again” to “credit them twice”.",
     ),
     "deferred": (
         "triage-lede",
-        "In this paragraph, change “the same failure” to “that same failure”.",
+        "In this paragraph, change “runs again” to “reruns”.",
     ),
     "first-wake": (
         "triage-lede",
-        "In this paragraph, change “ship differently” to “ship another way”.",
+        "In this paragraph, change “decide differently” to “choose differently”.",
     ),
     "boundary": (
         "triage-why",
-        "In this section, change “by waiting a week” to “if it waits a week”.",
+        "In this section, change “in a week” to “within a week”.",
     ),
     "first": (
         "triage-lede",
-        "In this paragraph, change “Today that is harmless.” to “Today that does no "
-        "harm.”",
+        "In this paragraph, change “hold the release” to “block the release”.",
     ),
     "ending": (
         "triage-why",
-        "In this section, change “has few reports” to “has few reports so far”.",
+        "In this section, change “The other six” to “The other six bugs”.",
     ),
     "compacting": (
         "triage-lede",
-        "In this paragraph, change “the only release blocker” to “the one release "
-        "blocker”.",
+        "In this paragraph, change “on every deploy” to “at every deploy”.",
     ),
     # A question answered by reading the page's source, sent while the session runs
     # the user's own turn, which the user asks the session to give a fork of itself,

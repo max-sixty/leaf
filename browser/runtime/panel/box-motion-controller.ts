@@ -163,7 +163,6 @@ export interface BoxMotionControllerOptions {
   openView: () => HTMLElement | null;
   shownView: () => HTMLElement | null;
   readCorner: () => void;
-  onRoomHeld: () => void;
   isAnchored: () => boolean;
   isFlipped: () => boolean;
   isFolded: () => boolean;
@@ -180,7 +179,6 @@ export function createBoxMotionController({
   openView,
   shownView,
   readCorner,
-  onRoomHeld,
   isAnchored,
   isFlipped,
   isFolded,
@@ -727,7 +725,7 @@ export function createBoxMotionController({
   // the rows in sight would move every row in sight by the row's height.
   // The frame a refit takes its room in, which the box going cancels.
   let refitting = 0;
-  function holdRoom({ fit = true } = {}): boolean {
+  function holdRoom(): boolean {
     const top = getTop();
     const opening = getOpening();
     if (!top || top.thread || opening.room !== null || refitting) return false;
@@ -738,7 +736,6 @@ export function createBoxMotionController({
     if (height === null) return false;
     opening.room = height;
     syncRoom(view);
-    if (fit) onRoomHeld();
     return true;
   }
 

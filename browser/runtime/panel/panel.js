@@ -230,6 +230,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
+import { createOnLists } from "./on-lists.js";
 import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
@@ -287,22 +288,17 @@ import {
   ON_VIEW,
 
 
-
   tabLabel,
   threadByKey,
   threadOf,
   } from "./panel-routes.js";
 import { createPanelNav } from "./panel-nav.js";
-import { createPanelState,                                     } from "./panel-state.js";
+import { createPanelState,                 } from "./panel-state.js";
 import { createBoxMotionController } from "./box-motion-controller.js";
 import { createMenu, } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import {            hear, PanelEvents } from "./panel-events.js";
-import {
-  createOnListController,
-
-} from "./on-list-controller.js";
 import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createLeaf } from "./leaf-press.js";
@@ -446,6 +442,13 @@ function panelCore({
     threadOpening,
     firstUnread,
   });
+  const onLists = createOnLists(panel, {
+    onListActions,
+    withdraw,
+    onMe,
+    commentOnTarget,
+    hasPrimaryReader: thread.hasPrimaryReader,
+  });
   const field = createField(panel, {
     threadActions,
     resumeDraft,
@@ -467,29 +470,20 @@ function panelCore({
     panel.flipped.set(readFlipped());
     stopFlipWatch ??= whenChanges(readFlipped, panel.flipped.set, [host]);
   };
-  // Follows panel store transitions to sync On Me seating and track reply exits, while
-  // the box stands (`bind`).
-  const followStore = (editorSeat             ) => {
-    let observedState = panel.peek();
-    return panel.registry.subscribe(panel.atom, (next) => {
-      const prev = observedState;
-      observedState = next;
-      if (next.trail !== prev.trail) {
-        onOnListTransition(
-          prev.trail.at(-1),
-          next.trail.at(-1),
-          prev.trail,
-          next.trail,
-        );
-        if (
-          prev.trail.at(-1)?.thread &&
-          !next.trail.at(-1)?.thread &&
-          editorSeat.querySelector(".lf-fp-reply-outlet") &&
-          currentLocationIn(readAtom, editorSeat) &&
-          !panel.search()
-        )
-          panel.leavingReply.intent = retainUserIntent();
-      }
+  // Follows the user leaving a thread's reply for no view, while the box stands (`bind`).
+  const followReply = (editorSeat             ) => {
+    let thread = panel.top()?.thread;
+    return panel.registry.subscribe(panel.atom, () => {
+      const was = thread;
+      thread = panel.top()?.thread;
+      if (
+        was &&
+        !thread &&
+        editorSeat.querySelector(".lf-fp-reply-outlet") &&
+        currentLocationIn(readAtom, editorSeat) &&
+        !panel.search()
+      )
+        panel.leavingReply.intent = retainUserIntent();
     });
   };
   const panelCallbacks                 = {
@@ -504,6 +498,7 @@ function panelCore({
     ...field.acts,
     ...thread.acts,
     ...threads.acts,
+    ...onLists.acts,
     PressedBack: () => panel.back(),
     PressedClose: panel.close,
     ToggledExpand: () => {
@@ -528,18 +523,15 @@ function panelCore({
     PressedTab: ({ tab }) => {
       panel.motion()?.refit();
       threads.settle(false);
-      onTab(tab);
+      panel.turnTo(tab);
     },
     // An arrow from the list enters the list turned to, as a key opening it does
     // (panel-view.js, `entered`); one on the strip stays on the strip, where the view
     // focuses the tab itself.
     TurnedTab: ({ tab, fromStrip }) =>
-      onTab(tab, fromStrip ? undefined : panel.entering()),
-    SelectedArrangement: ({ value }) => selectArrangement(value),
+      panel.turnTo(tab, fromStrip ? undefined : panel.entering()),
     ToggledFind: () =>
       panel.peek().searching ? panel.closeThreadSearch() : panel.findThreads(),
-    ToggledGroup: ({ key }) => panel.toggleFoldGroup(key),
-    OnListEvent: ({ event }) => heardOnList(event),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -715,7 +707,7 @@ function panelCore({
       case "threads":
         return { kind: "threads"         , props: threads.list(get) };
       case "on-list":
-        return { kind: "on-list"         , props: onListProps(get) };
+        return { kind: "on-list"         , props: get(onLists.list) };
       case "thread":
         return {
           kind: "thread"         ,
@@ -727,6 +719,12 @@ function panelCore({
     const state = get(panel.atom);
     return {
       openingKey: state.opening,
+      // The view's own node, drawn afresh, from its top, as On turns to its other list or
+      // to another arrangement of the one standing.
+      viewKey:
+        route.view === "on-list"
+          ? `${state.opening}:${state.onListTab}:${onLists.arrangement(get).current}`
+          : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
       body: stageBody(route, get),
@@ -743,7 +741,6 @@ function panelCore({
       openView: () => panel.openView(),
       shownView: () => panel.shownView(),
       readCorner,
-      onRoomHeld: () => fitOpened(),
       isAnchored: isPanelAnchored,
       isFlipped: panel.flipped.peek,
       isFolded: () => panel.row().folded,
@@ -753,55 +750,6 @@ function panelCore({
   // or On's card, whose question it draws as a part of the thread (on-list-view.js,
   // `askedMessage`).
   // ---------- On: questions answered where they are read ----------
-  const {
-    chooseOnListTab,
-    openOnList,
-    panelLists,
-    visibleOpenItem,
-    afterCommit: afterOnListCommit,
-    fitOpened,
-    foldItem,
-    showTask,
-    selectArrangement,
-    onListControlsAux,
-    onTransition: onOnListTransition,
-    onListProps,
-    heardOnList,
-    bind: bindOnList,
-  } = createOnListController({
-    stage: () => panel.box.nodes?.stage ?? null,
-    onListActions,
-    withdraw,
-    onMe,
-    commentOnTarget,
-    getOnListTab: (get = readAtom) => get(panel.atom).onListTab,
-    selectOnListTab: (tab, entry) =>
-      panel.dispatch({ _tag: "SelectOnListTab", tab, ...(entry ? { entry } : {}) })
-        .changed,
-    entering: panel.entering,
-    getOpenItem: (get = readAtom) => get(panel.atom).openItem,
-    toggleOpenItem: (key) => {
-      panel.dispatch({ _tag: "ToggleOpenItem", key });
-    },
-    setOpenItem: (key) => {
-      panel.dispatch({ _tag: "SetOpenItem", key });
-    },
-    getUnfolded: (get = readAtom) => get(panel.atom).unfolded,
-    toggleFoldGroup: panel.toggleFoldGroup,
-    getTop: () => panel.top(),
-    getOpening: panel.opening,
-    showingOnList: () => panel.showing("on-list"),
-    shownView: panel.shownView,
-    hasPrimaryReader: thread.hasPrimaryReader,
-    open: panel.open,
-    close: panel.close,
-    openRow: (key        ) => thread.acts.PressedThread({ _tag: "PressedThread", key }),
-    refit: () => panel.motion()?.refit(),
-    extendViewMotion: () => panel.motion()?.extendViewMotion(),
-    syncRoom: () => panel.motion()?.syncRoom(),
-    playPendingHeight: panel.playHeight,
-    tell: panel.tell,
-  });
   // The On view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
@@ -810,7 +758,7 @@ function panelCore({
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function onTabsProps(current            , get          )                             {
-    const lists = panelLists(get);
+    const lists = onLists.lists(get);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(onListsAtom).phase === "ready";
@@ -831,20 +779,6 @@ function panelCore({
       command: current === tab || tab === "menu" ? null : ON_DOORS[tab],
     }));
   }
-  // A tab keeps the user on it, as turning between the lists always has, so the press
-  // that stands Threads in the list's place leaves focus on the Threads tab.
-  function onTab(tab            , entry                ) {
-    Atom.batch(() => {
-      if (tab === "menu" || tab === "threads") {
-        panel.dispatch({ _tag: "SetQuery", query: "" });
-        panel.open({ view: tab }, { replace: true, focus: false, entry });
-        return;
-      }
-      chooseOnListTab(tab, entry);
-      if (!panel.showing("on-list"))
-        panel.open({ view: "on-list" }, { replace: true, focus: false, entry });
-    });
-  }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside ON_VIEW has no foot.
   function controlsProps(
@@ -863,7 +797,7 @@ function panelCore({
       top.view === "threads"
         ? { kind: "find", pressed: state.searching }
         : top.view === "on-list"
-          ? onListControlsAux(get)
+          ? onLists.arrangement(get)
           : null;
     return {
       tabs: onTabsProps(current, get),
@@ -875,24 +809,10 @@ function panelCore({
     committedOpening = panel.peek().opening;
     panel.leavingReply.intent = null;
     panel.motion()?.syncRoom();
-    panel.motion()?.holdRoom({ fit: false });
+    panel.motion()?.holdRoom();
     syncFlip();
     panel.playHeight();
-    afterOnListCommit();
-  }
-  // A door to one of the panel's views, as the Leaf icon opens the one its marks point at and
-  // Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
-  // search words standing, turns On to the list it names (`openOnList`), or puts the
-  // view away where it already stands, so the press that opened it closes it.
-  function openDoor(door           ) {
-    Atom.batch(() => {
-      panel.dispatch({ _tag: "SetQuery", query: "" });
-      if (door === "user" || door === "agent") openOnList(door);
-      else {
-        if (door === "threads") panel.motion()?.refit();
-        panel.open({ view: door });
-      }
-    });
+    onLists.fitOpened();
   }
   // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.
@@ -972,8 +892,8 @@ function panelCore({
       () => (panel.trail().length > 0 ? panel.close() : panel.setRest("mark")),
     );
   // ---------- keyboard, doors, and cover give-way ----------
-  const leaf = createLeaf(panel, field, openDoor);
-  const keys = createPanelKeys(panel, leaf, { visibleOpenItem, foldItem }, onMe);
+  const leaf = createLeaf(panel, field);
+  const keys = createPanelKeys(panel, leaf, onLists, onMe);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.
@@ -1106,7 +1026,7 @@ function panelCore({
     const stops = [field.bind(at)];
     const moving = moveBox(at);
     panel.stand(moving);
-    stops.push(thread.bind(at), bindOnList());
+    stops.push(thread.bind(at), onLists.bind());
     holdPagePlace(heldWhileIn);
     host.addEventListener("pointerdown", holdFromPointer, true);
     setLeafHandlers(leafHandlers);
@@ -1114,7 +1034,7 @@ function panelCore({
       followLocation(),
       putAwayFrom(host),
       keys.giveWayAt(),
-      followStore(at.editorSeat),
+      followReply(at.editorSeat),
       followGestures(),
       followSize(),
     );
@@ -1181,7 +1101,7 @@ function panelCore({
     versionsShown: (get          ) => keys.doorShows("versions", get),
     showForSample: thread.showForSample,
     openThread: thread.openThread,
-    showTask,
+    showTask: onLists.showTask,
     captureCurrentLocation: thread.captureCurrentLocation,
     restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
@@ -1212,7 +1132,7 @@ function panelCore({
     putThreadAway: (list                   , from               ) => {
       const top = panel.top();
       const route = list && ({ view: list.view }              );
-      if (list?.tab) chooseOnListTab(list.tab);
+      if (list?.tab) panel.turn(list.tab);
       if (
         threadOf(top, readAtom(threadStateAtom)) &&
         route &&

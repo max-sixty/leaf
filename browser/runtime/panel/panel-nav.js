@@ -35,8 +35,7 @@ import {
 
 
   tabLabel,
-  threadTitle,
-} from "./panel-routes.js";
+  threadTitle,                                                 } from "./panel-routes.js";
 
 import { PanelAct } from "./panel-view.js";
 
@@ -386,6 +385,47 @@ export function createPanelNav(state            ) {
     focusDestination(view, "return");
   }
 
+  // The On list named `tab` turned to where On stands on the other, saying whether it
+  // turned; its view is then drawn afresh, from its top (`viewKey`).
+  function turn(tab           , entry                ) {
+    const { changed } = state.dispatch({
+      _tag: "SelectOnListTab",
+      tab,
+      ...(entry ? { entry } : {}),
+    });
+    if (changed) moving?.refit();
+    return changed;
+  }
+  // A tab keeps the user on it, as turning between the lists always has, so the press
+  // that stands Threads in the list's place leaves focus on the Threads tab. The menu and
+  // Threads are views of their own, so turning to or from either stands the other view in
+  // its place.
+  function turnTo(tab            , entry                ) {
+    const listed = tab === "user" || tab === "agent";
+    Atom.batch(() => {
+      if (listed) turn(tab, entry);
+      else state.dispatch({ _tag: "SetQuery", query: "" });
+      if (!listed || !state.showing("on-list"))
+        open(
+          { view: listed ? "on-list" : tab },
+          { replace: true, focus: false, entry },
+        );
+    });
+  }
+  // A door to one of the panel's views, as the Leaf icon opens the one its marks point at
+  // and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
+  // search words standing, turns On to the list it names, or puts the view away where it
+  // already stands, so the press that opened it closes it.
+  function openDoor(door           ) {
+    Atom.batch(() => {
+      state.dispatch({ _tag: "SetQuery", query: "" });
+      if (door !== "user" && door !== "agent") {
+        if (door === "threads") moving?.refit();
+        open({ view: door });
+      } else if (!turn(door, entering()) || !state.showing("on-list"))
+        open({ view: "on-list" });
+    });
+  }
   // A list's search cleared, its field kept.
   function clearQuery() {
     moving?.refit();
@@ -424,6 +464,9 @@ export function createPanelNav(state            ) {
     findThreads,
     closeThreadSearch,
     clearQuery,
+    turn,
+    turnTo,
+    openDoor,
   };
 }
 /** The panel as each of its parts reads it and acts on it: where it stands

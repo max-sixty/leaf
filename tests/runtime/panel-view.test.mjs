@@ -49,6 +49,7 @@ import {
   menuControl,
   menuOf,
   menuRule,
+  onListItem,
   openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
@@ -64,7 +65,7 @@ const PanelViewHere = (atom) =>
   );
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
-const baseProps = (overrides = {}) => ({
+const baseProps = ({ stage = null, ...overrides } = {}) => ({
   rest: "row",
   flipped: false,
   long: false,
@@ -75,7 +76,7 @@ const baseProps = (overrides = {}) => ({
   head: null,
   thread: null,
   joinedNotice: null,
-  stage: null,
+  stage: stage && { viewKey: stage.openingKey, ...stage },
   controls: null,
   expanded: false,
   field: null,
@@ -411,15 +412,12 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "OnListEvent", event: { _tag: "PressedPlanOnMe" } });
+      s.emitted({ _tag: "TurnedTab", tab: "user", fromStrip: true });
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
       ]);
       s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
-      s.emitted({
-        _tag: "OnListEvent",
-        event: { _tag: "ToggledGroup", key: "done:user" },
-      });
+      s.emitted({ _tag: "ToggledGroup", key: "done:user" });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
@@ -871,29 +869,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
-  const onListItem = (key, list, card) => ({
-    key,
-    list,
-    card,
-    opened: card,
-    questionId: null,
-    walked: false,
-    where: "",
-    kind: "task",
-    heading: { kind: "text", text: key },
-    name: { kind: "text", text: key },
-    title: key,
-    prompt: "",
-    message: null,
-    carried: [],
-    canShow: false,
-    answered: false,
-    answers: { kind: "none" },
-    discussThreadKey: null,
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  });
   const onListStage = (doneOpen) => ({
     openingKey: "q-1",
     route: "on-list",
@@ -908,7 +883,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             folds: false,
             open: true,
             count: 2,
-            items: [onListItem("q-1", "user", true), onListItem("q-2", "agent", false)],
+            items: [onListItem("q-1", { list: "user", card: true, opened: true }), onListItem("q-2", { list: "agent", card: false, opened: false })],
           },
           {
             key: "done",
@@ -916,7 +891,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             folds: true,
             open: doneOpen,
             count: 1,
-            items: [onListItem("q-3", "done", false)],
+            items: [onListItem("q-3", { list: "done", card: false, opened: false })],
           },
         ],
         empty: null,
@@ -1326,29 +1301,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     host,
     Atom.map(props.atom, landing),
   );
-  const onListItem = (key, list, card) => ({
-    key,
-    list,
-    card,
-    opened: card,
-    questionId: null,
-    walked: false,
-    where: "",
-    kind: "task",
-    heading: { kind: "text", text: key },
-    name: { kind: "text", text: key },
-    title: key,
-    prompt: "",
-    message: null,
-    carried: [],
-    canShow: false,
-    answered: false,
-    answers: { kind: "none" },
-    discussThreadKey: null,
-    end: { kind: "none" },
-    runningLine: null,
-    previewAt: null,
-  });
   const stages = [
     {
       openingKey: "c-menu",
@@ -1412,8 +1364,8 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               open: true,
               count: 2,
               items: [
-                onListItem("q-1", "user", true),
-                onListItem("q-2", "agent", false),
+                onListItem("q-1", { list: "user", card: true, opened: true }),
+                onListItem("q-2", { list: "agent", card: false, opened: false }),
               ],
             },
             {
@@ -1422,7 +1374,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: true,
               open: true,
               count: 1,
-              items: [onListItem("q-3", "done", false)],
+              items: [onListItem("q-3", { list: "done", card: false, opened: false })],
             },
           ],
           empty: null,

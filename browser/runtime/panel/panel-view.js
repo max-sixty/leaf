@@ -136,7 +136,7 @@ import {
   statusNodes,
   StatusWord,
   } from "./panel-helpers.js";
-import { OnListViewEvents, onListView, onListWalkStops } from "./on-list-view.js";
+import { onListView, onListWalkStops } from "./on-list-view.js";
 import {
   threadsListView,
   threadsSearchStops,
@@ -365,8 +365,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
 const emit = (event             ) => FloatingPanelMessage.Emit({ event });
 
 // Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
-const onOnListEvent = (event                  ) =>
-  emit(PanelEvents.OnListEvent({ event }));
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -1141,7 +1139,7 @@ const stageView = (
   // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
   // landing inside it scrolls the view rather than the page beneath the fixed panel.
   const base = regions
-    .region(h.div.key(stage.openingKey), { name: "panel-view" })
+    .region(h.div.key(stage.viewKey), { name: "panel-view" })
     .ref(ViewRef)
     .class("lf-fp-view")
     .attr("tabindex", "-1")
@@ -1174,7 +1172,7 @@ const stageView = (
     );
   if (body.kind === "on-list")
     return base.children(
-      onListView(h, body.props, onOnListEvent, callbacks?.partCommands ?? null),
+      onListView(h, body.props, emit, callbacks?.partCommands ?? null),
     );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
@@ -1911,9 +1909,11 @@ export const FloatingPanelView = (
               );
         return after ? step.run(after) : step;
       },
+      // A turn from the strip, or from a step of the plan that waits on the user, keeps
+      // them on the tab it turns to.
       Emit: ($, { event }) =>
-        event._tag === "OnListEvent" && event.event._tag === "PressedPlanOnMe"
-          ? $.emit(event).run(HtmlCommand.focus(TabRef.at("user"), noop))
+        event._tag === "TurnedTab" && event.fromStrip
+          ? $.emit(event).run(HtmlCommand.focus(TabRef.at(event.tab), noop))
           : $.emit(event),
       // The field is a controlled input bound to `props.query`. Typing changes the
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
@@ -2122,7 +2122,7 @@ export const FloatingPanelView = (
         .children(
           stage
             ? ReadingRegions(h, {
-                key: stage.openingKey,
+                key: stage.viewKey,
                 // Each kind of view the stage draws asks for what its own parts need.
                 view: (
                   regions,

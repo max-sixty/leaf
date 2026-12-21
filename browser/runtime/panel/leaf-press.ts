@@ -14,12 +14,11 @@ import { passing, type createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import type { Panel } from "./panel-nav.js";
-import { LEAF_PRESSES, type PanelDoor } from "./panel-routes.js";
+import { LEAF_PRESSES } from "./panel-routes.js";
 
 export function createLeaf(
   panel: Panel,
   field: ReturnType<typeof createField>,
-  openDoor: (door: PanelDoor) => void,
 ) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the Leaf icon's unread dot turns grey for drafts
@@ -78,14 +77,14 @@ export function createLeaf(
     if (anchored) {
       if (leafCloses) panel.setRest("mark");
       else if (folded && unfolds(readAtom)) panel.setRest("row");
-      else openDoor(door);
+      else panel.openDoor(door);
     } else if (folded)
       Atom.batch(() => {
         panel.registry.set(panel.restAtom, "row");
-        if (door === "user") openDoor(door);
+        if (door === "user") panel.openDoor(door);
       });
     else if (leafCloses) panel.putAway();
-    else openDoor(door);
+    else panel.openDoor(door);
   }
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
@@ -120,5 +119,5 @@ export function createLeaf(
           : { name, counts, status: folded ? status.explanationParts : null },
     };
   }
-  return { marks, opens, press, face, openDoor };
+  return { marks, opens, press, face };
 }

@@ -1,7 +1,6 @@
 /* Compiled from panel-events.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's views say, each event a press or an edit the user made there
    (panel-view.js and the lists it draws), which the panel's acts answer (panel.js). */
 import { Schema, UiSchema } from "/vendor/effect-ui.js";
-import { OnListViewEvents } from "./on-list-view.js";
 
 export const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
 
@@ -52,7 +51,13 @@ export const PanelEvents = UiSchema.TaggedEnum({
   // An error's press, and one error dismissed, or all of them (`id` null).
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },
-  OnListEvent: { event: OnListViewEvents },
+  // On's items: a line, whose press opens its card or folds it; and a card's presses,
+  // Comment on the element `target`, Show, Undo, and a choice of its question's.
+  ToggledItem: { key: Schema.String },
+  PressedComment: { key: Schema.String, target: Schema.String },
+  PressedShow: { key: Schema.String },
+  PressedUndo: { key: Schema.String },
+  PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
   // field's end; and the open thread's reply box: a send, which the panel lands, and ↑
   // to the user's message `id`.

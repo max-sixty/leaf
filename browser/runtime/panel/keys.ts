@@ -37,7 +37,7 @@ import { offlineInteractive } from "../state/context.js";
 import { agentName } from "../state/semantic-state.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createLeaf } from "./leaf-press.js";
-import type { createOnListController } from "./on-list-controller.js";
+import type { createOnLists } from "./on-lists.js";
 import type { createOnListWalk } from "./on-list-walk.js";
 import type { Panel } from "./panel-nav.js";
 import {
@@ -58,10 +58,7 @@ const announce = (words: string) => getService(Notifications).announce(words);
 export function createPanelKeys(
   panel: Panel,
   leaf: ReturnType<typeof createLeaf>,
-  onList: Pick<
-    ReturnType<typeof createOnListController>,
-    "visibleOpenItem" | "foldItem"
-  >,
+  onLists: ReturnType<typeof createOnLists>,
   onMe: ReturnType<typeof createOnListWalk>["onMe"],
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
@@ -109,10 +106,10 @@ export function createPanelKeys(
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
-    const item = onList.visibleOpenItem(get);
+    const item = get(onLists.open);
     const host = panel.box.nodes?.host;
     if (item && panel.showing("on-list", get) && host && currentLocationIn(get, host))
-      return step("panel.item.collapse", "collapse card", () => onList.foldItem(item));
+      return step("panel.item.collapse", "collapse card", () => onLists.foldItem(item));
     return step(
       "panel.view.close",
       `close ${panel.titleOf(top, get)}`,
@@ -150,7 +147,7 @@ export function createPanelKeys(
               ? runs(shows || versionsOffered(get))
               : "pending",
       },
-      () => leaf.openDoor(opens),
+      () => panel.openDoor(opens),
     ];
   }
   // Versions' own `l` and `v` (panel-view.ts), which `g V` reaches from the page: the

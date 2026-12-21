@@ -541,7 +541,6 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
 
   const opening = createOpening(1);
   opening.drawn = true;
-  let roomHeldCalls = 0;
   const controller = createBoxMotionController({
     restBox: host,
     host,
@@ -555,20 +554,16 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
     shownView: () => view,
     readCorner: () => {},
     onNewsPress: () => {},
-    onRoomHeld: () => {
-      roomHeldCalls += 1;
-    },
   });
   t.after(controller.release);
 
   // Initial hold locks the list's natural height without needing a follow-up paint.
-  assert.equal(controller.holdRoom({ fit: false }), true);
+  assert.equal(controller.holdRoom(), true);
   assert.equal(opening.room, 240);
   assert.equal(view.style.height, "240px");
-  assert.equal(roomHeldCalls, 0);
 
   // Refitting clears opening.room; syncRoom() clears the inline height so the view
-  // measures at its new natural height on the next frame and invokes onRoomHeld.
+  // measures at its new natural height on the next frame.
   naturalHeight = 140;
   controller.refit({ instant: true });
   assert.equal(opening.room, null);
@@ -579,7 +574,6 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   assert.equal(opening.room, 140);
   assert.equal(view.style.height, "140px");
-  assert.equal(roomHeldCalls, 1);
 });
 
 // A press in a thread's view is judged as the draw it causes commits, which the panel
@@ -627,7 +621,6 @@ test("a press in a thread's view is judged by the draw it causes, and one that d
     openView: () => view,
     shownView: () => view,
     readCorner: () => {},
-    onRoomHeld: () => {},
     isAnchored: () => false,
     isFlipped: () => false,
     isFolded: () => false,

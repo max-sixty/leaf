@@ -34,9 +34,8 @@ export const shownView = () =>
   panelNodes()?.stage.querySelector<HTMLElement>(".lf-fp-view") ?? null;
 /** The view standing open where it is a thread's. */
 export const threadView = () =>
-  panelNodes()?.stage.querySelector<HTMLElement>(
-    ".lf-fp-view[data-lf-thread-view]",
-  ) ?? null;
+  panelNodes()?.stage.querySelector<HTMLElement>(".lf-fp-view[data-lf-thread-view]") ??
+  null;
 /** The editor the field stands, or the one in its part `seat`. */
 export const fieldEditor = (seat = "") =>
   panelNodes()?.editorSeat.querySelector<HTMLElementTagNameMap["leaf-text"]>(

@@ -214,12 +214,12 @@ export function createPanelThread(
   // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
   // While the thread holds news, its Resolve and the field's words say the thread as
   // its view draws it, held news included, as a card's do, so the three change together
-  // when the user shows the news (panel.js, `headProps`). Rejected: Resolve and
+  // when the user shows the news (`head`). Rejected: Resolve and
   // the field saying the thread as it stands, which shows Reopen and "Reply to reopen"
   // beside a notice still holding the agent's Resolve.
   // The press holds the view's height and reads the messages drawn before the news shows,
   // since the card draws what it held in the press's own task: the view lands at the
-  // first message the news showed (`setNewsLanding`), and the presses beside the notice
+  // first message the news showed (`visit`), and the presses beside the notice
   // stay under the pointer (box-motion.ts, header).
   function showNews(id        ) {
     const view = threadView();

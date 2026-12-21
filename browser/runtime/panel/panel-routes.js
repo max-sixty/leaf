@@ -35,7 +35,7 @@ export const ON_VIEW                                  = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (`leafOpens`), by the name its label and tooltip give it.
+// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
   user: "On Me",
@@ -44,7 +44,7 @@ export const LEAF_PRESSES = Object.freeze({
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
-// The Leaf icon's press by key (`pressLeaf`); the icon itself is the finger's route to it.
+// The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
 export const LEAF = "panel.floating.leaf";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
@@ -129,7 +129,7 @@ export const threadTitle = (key        , state             ) => {
 };
 
 // What one opening of the view over the row keeps, from the change that opens it to
-// the one that puts it away, by its route's key (`transition`): a change of key,
+// the one that puts it away, by its route's key (panel-nav.js, `transition`): a change of key,
 // closing included, starts a fresh opening, so nothing one view held reaches the
 // next, and a change that keeps the key keeps the opening. Within it, a field goes
 // back only where what it holds lapses while the view stands: the user's turn, a

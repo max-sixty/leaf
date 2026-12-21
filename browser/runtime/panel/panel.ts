@@ -28,7 +28,7 @@
  *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
  *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
  *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it
- *   (and opens On Me in the same press when `leafOpens` points to On Me), and either
+ *   (and opens On Me in the same press when `opens` (leaf-press.js) points to On Me), and either
  *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
@@ -38,7 +38,7 @@
  * - **The row**: the comment field, and at its end the Leaf icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
- *   opens the On view on the tab those marks point at (`leafOpens`), so the Leaf icon is
+ *   opens the On view on the tab those marks point at (leaf-press.js, `opens`), so the Leaf icon is
  *   both the way to the menu and to what waits on the user. The user chose this over
  *   the Leaf icon at the row's start and an On Me mark at its end, two marks opening one
  *   view's tabs, and over a Leaf icon that always opens the menu, which put On Me two
@@ -155,12 +155,12 @@
  *   `declareCover`).
  *
  * The Leaf menu is the On view's first tab, beside On Me, On <agent> and Threads,
- * and the Leaf icon opens the view on it where its marks point at no list (`leafOpens`): the
+ * and the Leaf icon opens the view on it where its marks point at no list (leaf-press.js, `opens`): the
  * full status over the rest of the page's
  * controls, each one line, with its key where it has one, and a chevron on a row that
  * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
  * list opens over the menu, its way back returning there. While the menu stands, the
- * field is its search (`menuProps`, menu.js), narrowing the rows to the words typed, with the
+ * field is its search (menu.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
  * own over the Leaf icon, which reaches neither On Me nor Threads and, with
@@ -220,7 +220,7 @@
  * it. A landing on what the draw puts up runs `HtmlCommand.focus`; one on what may
  * already stand looks its node up after the draw commits, in a Command. What waits on
  * a draw for another reason waits on the mount of what the draw puts up: a view's
- * arrival (`arrival`), and a landing the user's request for a thread asks
+ * arrival (`viewArrival`), and a landing the user's request for a thread asks
  * (`focusThread`) after it, on the view's (`Opening.shown`); Resume writing's arrival
  * on the page's box (field.js, `mountPageBox`). What needs no draw waits on
  * none.
@@ -680,7 +680,7 @@ function panelCore({
   // The On view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
-  // in its place (`onTab`). The user chose the menu as the first tab,
+  // in its place (`turnPanelTab`). The user chose the menu as the first tab,
   // over a menu of its own standing over the Leaf icon, which reaches neither list nor
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
@@ -928,7 +928,7 @@ function panelCore({
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
-    // back, which returns the list as the panel kept it (`back`); else the list opens,
+    // back, which returns the list as the panel kept it (`goBack`); else the list opens,
     // or stays, as after a reload, which forgets the views the panel stood, On on the
     // tab it stood at, and stands on the row the record names,
     // the one the user left by, else on the row of `from`, the thread the user was in,
@@ -942,7 +942,7 @@ function panelCore({
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
     // Leaf icon, and nothing while a search holds the field. Read from the dispatcher, as
-    // `modeHolds` is, so it answers in the task that arms a mode, before the row
+    // `modeSays` is, so it answers in the task that arms a mode, before the row
     // draws it. Go-to, itself a mode, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.
     heldByMode: (element: Element) =>
@@ -1153,7 +1153,7 @@ export function createPanel(options: PanelOptions) {
     },
   });
   // The page's box goes while a thread's view holds the field, and comes back as that
-  // view goes (panel-view.js, `fieldBoxes`), so the panel keeps the page draft's editing
+  // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
   // last held (records/editor-sessions.js), as the comment surface keeps the comment's.
   // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this

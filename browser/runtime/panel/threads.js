@@ -61,7 +61,7 @@ export function createThreads(
       ? [openingId, searching, query, unfolded.has("resolved")].join("\0")
       : null;
   });
-  // The open threads, then the resolved ones folded under Resolved (`settledHeading`),
+  // The open threads, then the resolved ones folded under Resolved,
   // as what left On Me stands under Done, each unread row marked. The user chose this,
   // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
   // which a second row of tabs would have to hold. Each group reads newest first
@@ -153,7 +153,7 @@ export function createThreads(
   // The list reads the drafts list (records/drafts.js, `draftsAtom`), which repaints
   // it when a draft starts or stops holding words, not per keystroke. While the list
   // stands, a draft that joins it, as one another tab writes or a refusal hands back,
-  // waits behind the notice that holds new threads (`joinedNoticeProps`), and its press
+  // waits behind the notice that holds new threads (`notice`), and its press
   // draws it. The user asked for Drafts, in place of unsent words following the next
   // Comment to another target, and for its rows to hold still as Threads' do; Drafts as
   // a filter was rejected with the other filters, which a second row of tabs would have

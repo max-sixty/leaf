@@ -78,7 +78,7 @@ const rowKey = (row: HTMLElement) =>
   null;
 // Where the user stands in the open list: the row focus is on, or on a
 // control of, as an On line's Discuss is of its item, where that row stands in the
-// list (`rowTop`), and how far the list is scrolled. Its way back (`back`) and
+// list (`rowTop`), and how far the list is scrolled. Its way back (`goBack`) and
 // history's record of the entry (`listShown`) both keep it.
 export const listPlace = (): ListPlace | null => {
   const view = shownView();
@@ -155,7 +155,7 @@ export const viewTitle = (route: PanelRoute, get: AtomRead = readAtom) =>
   viewOf(route).title(route, get);
 export const viewIsQuiet = (route: PanelRoute) => Boolean(viewOf(route).quiet?.(route));
 // ---------- navigation ----------
-// Where the user stood in each list a view opened over (`placeOf`), which its way back
+// Where the user stood in each list a view opened over (`listPlace`), which its way back
 // returns them to (`goBack`).
 const places = new WeakMap<PanelRoute, ListPlace>();
 const raisePanel = () => {

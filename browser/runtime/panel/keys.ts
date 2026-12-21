@@ -336,7 +336,7 @@ export function createPanelKeys(
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: the view closes where it stands over the place (above), and where the row
   // would still hide all of it, the panel folds to the Leaf icon as `.` folds it. It stays
-  // folded until the user unfolds it or asks to write (`clearRow`). "All of it" is cut
+  // folded until the user unfolds it or asks to write (`clearPanelRow`). "All of it" is cut
   // by the rule every reading of what the user sees takes (dom/geometry.js, `uncovered`),
   // which gives the row every column of a place it reaches into, so a control mostly
   // beside the row folds it too, as the let-go would otherwise read it out of sight.

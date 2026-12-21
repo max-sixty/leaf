@@ -230,7 +230,7 @@ const emptyListText = (name        , get           = readAtom) => {
 
 // The stop the `m` walk stands on while the field shows it (records/walk-position.js,
 // `shownWalk`): its row in On Me wears the ring a focused row wears, and the list brings
-// it into view as the walk reaches it (`landWalked`), so the list follows the walk
+// it into view as the walk reaches it (on-list-view.js, `WalkedCard`), so the list follows the walk
 // rather than standing where it was.
 const walkedStop = (get           = readAtom) => {
   const walk = shownWalk(get);

@@ -98,7 +98,7 @@ export interface PanelUiState {
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
- *  that the user stood in as they left it. A way back (`back`) returns them to the row
+ *  that the user stood in as they left it. A way back (`goBack`) returns them to the row
  *  they stood on in the list (`row`), else the one leading to the view they left
  *  (`left`, by its route's key), else to the list, or to the Leaf icon where they left a
  *  reply for nothing else (`leaf`). */
@@ -360,7 +360,7 @@ export interface PanelStore {
   /** The thread `thread` arrives in the view (panel.js, `arrive`), a fresh
    *  opening of it unless the view already stands for it (`again`): the lists standing
    *  under it are the ones it stands over from now on, so its going takes them with it,
-   *  and Expand stays as it stood where a view (`open`) stood as it arrived. */
+   *  and Expand stays as it stood where a view stood as it arrived. */
   arrive(thread: string, options: { open: boolean; again: boolean }): void;
 }
 
@@ -571,7 +571,7 @@ export const restSeated = (rest: ChromeRest) => anchoredRest.set(rest);
 // The panel's view of a thread is the thread the reading of where the open thread is
 // drawn puts in the primary, while the panel is the primary, or one the reading has
 // moved to the page until the user has landed there (records/thread/destination.js,
-// `drawnAtom`, `handedOn`; panel-state.js, `shownOver`). Its trail holds the lists the
+// `drawnAtom`, `handedOn`). Its trail holds the lists the
 // view opened over. The panel's own way back, Close and doors taking the view away
 // from a thread let go of it: the editing session of its reply ends, keeping the
 // draft, since the field no longer draws that reply, and the thread closes unless the

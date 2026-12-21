@@ -139,7 +139,7 @@ const pressCommand = (id        , binding                = null) => {
 };
 
 // Shows `comment.create`'s `c` where `c` runs, and `comment.page`'s own `g C` where only
-// that does, as while a mode locks the field (menu.ts, `menuControlRow`).
+// that does, as while a mode locks the field (menu.ts, `controlRow`).
 registerPageControl({
   key: "command:comment.page",
   rank: PAGE_CONTROL_RANK.comment,
@@ -451,7 +451,7 @@ export function createField(
   // What the empty field says and what its end offers, as field-readings.js orders the
   // readings, from the moment's facts for the field asked about: the page's (`key`
   // null) or an open thread's reply box. `drawn` is the thread as its view draws it,
-  // which the reply box's words read (`replyFieldProps`).
+  // which the reply box's words read (`face`).
   function fieldReading(
     key               ,
     drawn                     = null,

@@ -37,11 +37,20 @@
  * before it for unread threads (`lf-fleet.ts`). Either can show without the other. A
  * number that counted unread threads whenever nothing waited on the user would keep its
  * figure, with a new meaning, after the user answered the page's last question. Unread
- * threads also put a row in the Needs attention band (`urgencyRank`). */
+ * threads also put a row in the Needs attention band (`urgencyRank`).
+ *
+ * What the user asks of Fleet's agent, a new session or the end of one, stands in the
+ * rail as a row of its own from the press until the thread that answers it is resolved
+ * (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a notice, which is gone
+ * before an answer that takes the agent a minute). Requests lead the rail in a band of
+ * their own, and one that failed or waits on the user leads Needs attention instead
+ * (`withRequests`), moving by the same rule as a page's row. */
 import type {
+  DataFleetAnswers,
   DataFleetOrder,
   ServedLivePage,
 } from "../../../browser/types/contract.js";
+import type { WidgetState } from "../../../browser/types/domain.js";
 
 export type HostBase = Readonly<{
   protocol: string;
@@ -116,6 +125,28 @@ export type RailSection = Readonly<{
   open: boolean;
   showInlineUnpark: boolean;
 }>;
+
+/** What the user asked of Fleet's agent, as its row says it: the agent's `line` once it
+ *  has answered (null until then), and the `thread` holding the answer. */
+export type FleetRequest = Readonly<{
+  id: string;
+  title: string;
+  asked: string;
+  line: string | null;
+  failed: boolean;
+  thread: string | null;
+  onUser: boolean;
+  unread: boolean;
+}>;
+
+/** How each of the page's threads stands, by its id. */
+export type ThreadStandings = Readonly<
+  Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
+>;
+
+/** A section of the rail with the requests that lead it. */
+export type RequestSection = RailSection &
+  Readonly<{ requests: readonly FleetRequest[] }>;
 
 export type PriorityCounter = Readonly<{
   kind: "terminal" | "onme" | "stranded";
@@ -617,6 +648,103 @@ export function dedupedUnreadThreads(
       .filter((id): id is string => id !== null),
   );
   return page.unread_threads.filter((thread) => !onMeThreads.has(thread.id));
+}
+
+const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
+
+/** A launch's name: its prompt's first line of words. */
+const promptTitle = (prompt: string) =>
+  prompt
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
+
+/** The user's requests whose answer stands unresolved or is still to come, newest
+ *  first. */
+export function fleetRequests(
+  state: WidgetState | undefined,
+  data: DataFleetAnswers | null | undefined,
+  threads: ThreadStandings,
+): readonly FleetRequest[] {
+  const requests = ["launch", "end"].flatMap((verb): readonly FleetRequest[] => {
+    const reading = state?.[verb];
+    if (!reading || !("units" in reading)) return [];
+    return Object.entries(reading.units).flatMap(([id, { detail }]) => {
+      const answer = data?.answers[id];
+      const thread = answer && threads[answer.thread];
+      if (thread?.resolved) return [];
+      return [
+        {
+          id,
+          title:
+            verb === "launch"
+              ? promptTitle(String(detail.prompt))
+              : `End ${detail.title}`,
+          asked: String(detail.asked),
+          line: answer?.line ?? null,
+          failed: answer?.failed ?? false,
+          thread: thread ? answer.thread : null,
+          onUser: thread?.onUser ?? false,
+          unread: thread?.unread ?? false,
+        },
+      ];
+    });
+  });
+  return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
+}
+
+/** Whether a request stands in Needs attention: it failed, or waits on the user. */
+export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
+
+/** The rail's sections with the user's requests at their head: those that need the user
+ *  in Needs attention, and the rest in a band of their own, which holds them all where
+ *  the rail groups by repository. `held` says which side a request stood on as the
+ *  reader entered the sidebar, where it stays until they leave. */
+export function withRequests(
+  sections: readonly RailSection[],
+  requests: readonly FleetRequest[],
+  options: {
+    readonly group: RailGroup;
+    readonly search: string;
+    readonly held: Readonly<Record<string, boolean>>;
+  },
+): readonly RequestSection[] {
+  const needle = options.search.trim().toLowerCase();
+  const shown = requests.filter(
+    ({ title, line }) =>
+      title.toLowerCase().includes(needle) ||
+      (line ?? "").toLowerCase().includes(needle),
+  );
+  const inAttention = (request: FleetRequest) =>
+    options.group === "attention" &&
+    (options.held[request.id] ?? requestNeedsUser(request));
+  const attention = shown.filter(inAttention);
+  const asked = shown.filter((request) => !inAttention(request));
+  const led = (id: string, label: string, list: readonly FleetRequest[]) => ({
+    id,
+    label,
+    pages: [],
+    requests: list,
+    count: list.length,
+    toggleId: null,
+    open: true,
+    showInlineUnpark: false,
+  });
+  return [
+    ...(asked.length > 0 ? [led("requests", "Requests", asked)] : []),
+    ...(attention.length > 0 && !sections.some(({ id }) => id === "needs_attention")
+      ? [led("needs_attention", "Needs attention", attention)]
+      : []),
+    ...sections.map((section) =>
+      section.id === "needs_attention"
+        ? {
+            ...section,
+            requests: attention,
+            count: section.count + attention.length,
+          }
+        : { ...section, requests: [] },
+    ),
+  ];
 }
 
 /** What waits on the user from a row: `>_` for a question in the agent's terminal, else

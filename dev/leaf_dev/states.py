@@ -3951,11 +3951,12 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
     }
 
 
-def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
-    """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
-    answers each news stream that asks for the list with that list alone, as one
-    `pages` event (`serving/news.py`). The stream ends there, and the page asks again
-    a tick later and hears the same list, which changes nothing (host/live-pages.js)."""
+def serve_fleet_listing(page: Page, pages: list[dict], *, requests: int = 0) -> None:
+    """Reloads Fleet reading `pages` as the machine's other live pages, beside the
+    `requests` its log already holds: the fixture answers each news stream that asks for
+    the list with that list alone, as one `pages` event (`serving/news.py`). The stream
+    ends there, and the page asks again a tick later and hears the same list, which
+    changes nothing (host/live-pages.js)."""
     listing = json.dumps({"reading": "fixture", "pages": pages})
 
     def news(route):
@@ -3974,7 +3975,7 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    expect(page.locator(".lf-fleet-row")).to_have_count(len(pages))
+    expect(page.locator(".lf-fleet-row")).to_have_count(len(pages) + requests)
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -3998,6 +3999,69 @@ def fleet_row_marks(page: Page) -> None:
         fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2, state="idle"),
     ]
     serve_fleet_listing(page, pages)
+
+
+# What Fleet's agent answers a launch with: its message, the row's words, and whether
+# the launch failed.
+STARTED = (
+    "Started a Claude Code session in `~/workspace/leaf` with your prompt.",
+    "Started · Claude Code in leaf",
+    False,
+)
+FAILED = (
+    "Claude Code won't start in `~/work` until you trust the folder. Open it there "
+    "once, and tell me when it's done.",
+    "Couldn't start: folder untrusted",
+    True,
+)
+
+
+def fleet_requests(page: Page) -> None:
+    """What the user asked of Fleet's agent, at the head of Fleet's rail: a new session
+    and the end of one it has yet to answer, a session it started, and a launch that
+    failed and waits on the user, in Needs attention."""
+    served = served_page.get()
+    client = PageClient(served.address)
+    now = datetime.now().astimezone()
+    answers = {}
+    for minutes, verb, detail, answer in (
+        (9, "launch", {"prompt": "Find why the bench test flakes on CI"}, FAILED),
+        (6, "launch", {"prompt": "Reword the docs"}, STARTED),
+        (1, "end", {"page_key": "survey", "title": "Feeder survey notes"}, None),
+        (0, "launch", {"prompt": "Port the importer to the new API"}, None),
+    ):
+        request = f"stills-request-{minutes}"
+        asked = (now - timedelta(minutes=minutes)).isoformat()
+        client.post(
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": verb,
+                "detail": {"request": request, "asked": asked, **detail},
+                "attempt": request,
+            }
+        )
+        if answer is None:
+            continue
+        words, line, failed = answer
+        question = ["--question"] if failed else []
+        opened = served.leaf(
+            "thread",
+            "create",
+            str(served.directory),
+            *("--title", detail["prompt"], "--text", words, *question),
+            session="stills-agent",
+        )
+        thread = json.loads(opened.stdout)["id"]
+        answers[request] = {"thread": thread, "line": line, "failed": failed}
+    value = json.dumps({"answers": answers})
+    as_agent("data", "set", "fleet-answers", "--text", value)
+    origin = page.evaluate("location.origin")
+    serve_fleet_listing(
+        page,
+        [fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1)],
+        requests=4,
+    )
 
 
 def fleet_row_popover(page: Page) -> None:
@@ -4069,6 +4133,7 @@ class State:
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
     State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State("fleet-requests", "fleet", fleet_requests, region=".lf-fleet-list"),
     State(
         "fleet-row-popover",
         "fleet",

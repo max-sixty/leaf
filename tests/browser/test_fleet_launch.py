@@ -1,22 +1,26 @@
 """Fleet's New session dialog: what the user writes there is the `launch` verb's draft
 until they send it, a picture pasted under the prompt included, and a send records one
-`launch` action carrying what they filled in, which asks for the agent's attention."""
+`launch` action carrying what they filled in, which asks for the agent's attention. The
+request stands in the sidebar as a row from the send until the user resolves the thread
+the agent answers it in."""
 
 import base64
 import re
 
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
 from render_harness import allow_clipboard, open_page, sending, stored_drafts, write
 
 from leaf.log import event_log as events_model
+from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import text_field
 
 FLEET = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     "<title>Fleet</title></head><body>"
-    '<main class="layout-workspace"><lf-fleet id="fleet"></lf-fleet></main>'
+    '<main class="layout-workspace"><lf-fleet id="fleet" answers="fleet-answers"></lf-fleet></main>'
     "</body></html>"
 )
 PROMPT = "Fix the flaky bench test"
@@ -72,9 +76,23 @@ def test_new_session_keeps_its_words_until_sent_and_records_one_launch(browser, 
     expect(repo).to_have_value("~/work/repo")
     expect(harness).to_have_value("codex")
 
-    # Return in a field sends, as in a form.
+    # Return in a field sends, as in a form, and closes the dialog. A refusal opens it
+    # again on what it held.
+    page.route(
+        "**/api/event",
+        lambda route: route.fulfill(
+            json={"ok": False, "final": True, "error": "Refused for the test"}
+        ),
+    )
+    with sending(page, "the refused launch"):
+        repo.press("Enter")
+    expect(dialog).to_be_visible()
+    expect(prompt).to_have_js_property("value", PROMPT)
+    expect(repo).to_have_value("~/work/repo")
+    page.unroute("**/api/event")
     with sending(page, "the launch"):
         repo.press("Enter")
+    expect(dialog).to_be_hidden()
 
     [(detail, attention)] = [
         (event["detail"], event["attention"])
@@ -86,11 +104,77 @@ def test_new_session_keeps_its_words_until_sent_and_records_one_launch(browser, 
         detail.pop("prompt"),
     )
     assert image and (serve.page_dir / image[1].lstrip("/")).is_file()
+    assert detail.pop("request") and detail.pop("asked")
     assert (detail, attention) == ({"repo": "~/work/repo", "harness": "codex"}, True)
+    new.click()
     expect(prompt).to_have_js_property("value", "")
     expect(picture).to_have_count(0)
     expect(repo).to_have_value("")
     expect(harness).to_have_value("")
-    expect(dialog.get_by_role("status")).to_have_text(
-        "Asked for a new session. The answer arrives in Threads."
+    page.keyboard.press("Escape")
+
+
+def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serve):
+    page = open_page(browser, serve(FLEET, packages=["ui", "fleet"], reading=False))
+    dialog = page.get_by_role("dialog", name="New session")
+    row = page.locator(".lf-fleet-row", has_text=PROMPT)
+
+    def launched(prompt):
+        page.get_by_role("button", name="New session").click()
+        write(text_field(dialog, "Prompt", exact=True), prompt)
+        with sending(page, "the launch"):
+            page.keyboard.press("Enter")
+
+    launched(PROMPT)
+    launched("Reword the docs")
+    # Each request is a row of its own, newest first, with nothing to open yet.
+    expect(page.locator(".lf-fleet-row")).to_have_text(
+        [re.compile("^Reword the docs.*Requested"), re.compile(f"^{PROMPT}.*Requested")]
     )
+    expect(row.get_by_role("button")).to_have_count(0)
+
+    # Undo takes a request back, and its row with it.
+    with sending(page, "the undo"):
+        page.keyboard.press("ControlOrMeta+z")
+    expect(page.locator(".lf-fleet-row")).to_have_text(re.compile(f"^{PROMPT}"))
+
+    # The agent's answer, a question here, puts its words on the row and, with the user's
+    # pointer and focus out of the sidebar, the row in Needs attention, where it opens
+    # the answer.
+    page.mouse.move(900, 400)
+    page.get_by_role("button", name="New session").blur()
+    [request, *_] = [
+        event["detail"]["request"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "launch"
+    ]
+    thread = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "title": "Bench flake",
+            "text": "Is ~/work trusted?",
+            "question": True,
+        },
+    )["id"]
+    line = "Couldn’t start: ~/work isn’t trusted"
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "fleet-answers",
+        {"answers": {request: {"thread": thread, "line": line, "failed": True}}},
+    )
+    attention = page.locator(".lf-fleet-band", has_text="Needs attention")
+    expect(attention.locator(".lf-fleet-row")).to_have_text(
+        re.compile(f"^{PROMPT}.*{re.escape(line)}")
+    )
+    row.click()
+    panel = page.locator(f'[data-lf-thread="{thread}"]').filter(visible=True)
+    expect(panel.first).to_contain_text("Is ~/work trusted?")
+
+    # Resolving the answer puts the request away.
+    with sending(page, "the resolve"):
+        page.get_by_role("button", name="Resolve").filter(visible=True).first.click()
+    expect(row).to_have_count(0)

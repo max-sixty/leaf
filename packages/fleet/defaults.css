@@ -296,7 +296,13 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
-  .lf-fleet-mark[data-lf-mark-kind="terminal"] {
+  /* A request Fleet's agent has yet to answer. */
+  .lf-fleet-mark[data-lf-mark-kind="asked"] {
+    background: transparent;
+    border: 1.5px solid var(--lf-accent);
+  }
+
+  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -498,6 +504,16 @@ lf-fleet {
   @media (pointer: coarse) {
     .lf-fleet-row {
       padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
+    /* A request has no ···, so its second line runs to the row's edge, while its marks
+     * keep the column every row's stand in. */
+    .lf-fleet-request > .lf-fleet-row {
+      padding-inline-end: var(--lf-sp-2);
+    }
+
+    .lf-fleet-request .lf-fleet-row-main {
+      padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1) - var(--lf-sp-2));
     }
 
     .lf-fleet-more-slot {
@@ -863,13 +879,6 @@ lf-fleet {
 
   .lf-fleet-composer-field > :is(input, select) {
     inline-size: 100%;
-  }
-
-  .lf-fleet-composer-status {
-    margin: var(--lf-sp-3) 0 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-style: italic;
   }
 }
 

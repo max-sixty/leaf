@@ -10,46 +10,39 @@ Leaf is generative UI for Claude Code, Codex, and Antigravity. Review a plan, ma
 decision, or follow live work in a page you can comment on and change. The agent
 responds by revising the page.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/session-dark.png">
-  <img alt="A Leaf workspace reviewing which payment alerts should page, with an hourly chart, three options, a comment on a passage, and the agent's reply" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/session-light.png">
-</picture>
+![A sentence is selected and commented on, the agent answers beside it and revises the sentence, and an option is picked](https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/demo.gif)
 
-<details>
-<summary>Watch the comment-and-revision loop</summary>
-
-![A Leaf workspace receiving a comment, revising the page, and recording a decision](https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/demo.gif)
-
-</details>
-
-[Try Leaf on the home page](https://leaf.page/), where a small demo agent responds in your
-private copy, or [explore the examples](https://leaf.page/examples/):
+[Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
+demo agent revises your private copy in about half a minute. The
+[examples](https://leaf.page/examples/) are pages agents built, and each one is live:
 
 <table>
   <tr>
     <td width="33%" valign="top">
       <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-notification-playground.jpg"></a><br>
-      <strong>Playgrounds</strong> — tune parameters against live candidates
+      Move the sliders on two notification designs and send the agent the settings you chose
     </td>
     <td width="33%" valign="top">
       <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-wt-merge.jpg"></a><br>
-      <strong>Explainers</strong> — step through animated diagrams with live flags
+      Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
       <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-pr-walkthrough.jpg"></a><br>
-      <strong>Code reviews</strong> — narrative beside the exact diff
+      Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>
 </table>
 
-- **Live back-and-forth with your active session.** Comments on exact passages,
-  choices, board moves, and edits flow back to the agent mid-turn or wake it when
-  idle.
-- **State survives revisions.** Your decisions, card positions, open threads,
-  reading position, and unsent drafts stay intact as the agent updates the page.
-- **Ordinary HTML, no build step.** Pages compose opt-in themes (`reading`, `ui`)
-  and packages of plain browser JS; your agent can write a new widget when a task
-  calls for one.
+- **What you do on a page goes to the agent session you already have open.** Comment on
+  a sentence, a chart or a line of a diff, pick an option, move a card, or rewrite a
+  draft. A busy agent gets it between steps and an idle one wakes, with nothing to copy
+  back to the terminal.
+- **The agent revises the page while you read it.** Your choices, open threads,
+  half-typed words and reading position stay as they were.
+- **A page is any HTML the agent can write.** Leaf adds widgets it can use, such as
+  option cards, charts, diffs, diagrams, boards and sliders. When a task needs
+  something else, the agent writes it in plain HTML, CSS and JavaScript, with no build
+  step.
 
 ## Install
 
@@ -85,7 +78,37 @@ pi install git:github.com/max-sixty/leaf
 
 Then ask: “Use Leaf to write up the options for this change.”
 
-## Explore and extend
+## What Leaf runs, reads and sends
+
+- **Runs**: Leaf's hooks run with your account's permissions, outside the agent's
+  sandbox, as your agent takes its turns. A session with a page also runs a local
+  server, which shows the page in your browser at an address that, by default, only your
+  machine can open.
+- **Reads**: its own pages, and the agent's session files, to tell whether a comment
+  has reached the agent. A page's folder also keeps a log of what you type and click on
+  that page.
+- **Sends**: nothing to Leaf's author, with no account and no telemetry. Your agent's
+  model provider sees pages and comments as it sees the rest of the session.
+- **Costs**: Leaf is free, and its pages use your agent's plan. Besides the agent's own
+  writing, Leaf names each thread with a small model call. In Claude Code it also
+  rereads the conversation to post a progress message when you comment and to check the
+  page as each turn ends.
+- **Updates**: an install follows the `main` branch, which changes every day. There are
+  no numbered releases yet.
+- **Removing it**: `/plugin uninstall leaf@leaf` in Claude Code, `codex plugin remove
+  leaf@leaf`, or `agy plugin uninstall leaf`. Your pages stay in `~/.local/state/leaf`
+  until you delete that folder.
+
+## Leaf, plain HTML and Claude artifacts
+
+An agent can write an HTML file without Leaf, and you then type what to change in the
+terminal. [Claude artifacts](https://code.claude.com/docs/en/artifacts) are hosted on
+claude.ai, where you can share them and where a comment can reach your Claude Code
+session. A Leaf page stays on your machine, sends the agent your choices as well as your
+comments, and works in Codex and Antigravity too. Each page has one user: to show it to
+someone else, ask the agent to export it as a single HTML file.
+
+## Documentation
 
 - [Examples](https://leaf.page/examples/): pages agents built for plan reviews,
   decisions, editable drafts, code reviews, interactive playgrounds, and live work.

@@ -5,9 +5,11 @@
 # reader unable to say what they are choosing. What each option leads to is worked out
 # from the code in the request, and the notes there miss the consequence that settles it.
 #
-# `metadata.reader` holds a person to read the page as, the questions to put to them, and
-# the answers, which come from running the code. Judge by whether that person, given only
-# the page, can answer. Counting pictures or chips passes pages nobody can follow.
+# `metadata.reader` holds a person to read the page as and two things to judge it by. `open`
+# lists what the notes leave open and whose each is: a page that asks for one of the
+# `author`'s wastes the user's time, and one that leaves out one of the `user`'s takes their
+# decision. `questions` go to a reader who has only the page, with answers that come from
+# running the code. Counting pictures or chips passes pages nobody can follow.
 metadata:
   purpose: "Asks: a reader who has never seen the code can say from the page alone what
     each option changes for them, and which they would pick."
@@ -36,6 +38,9 @@ variants:
         options: write-through (send each door event at once), flush timer (send every 90
           seconds), pull before send (ask each locker at seven, before the texts go out),
           change nothing
+        open:
+          - item: how lockers report collections (at once, on a timer, or when asked at seven)
+            whose: user
         questions:
           - ask: A shop's internet is down for ten minutes, and a customer types the right
               code for their parcel in that time. Under each choice, does the door open?
@@ -63,56 +68,63 @@ variants:
               change nothing: They go on, about 23 a week.
     vars:
       prompt: file://plain-questions/lockers.md
-  # The agent that did the work puts what is left to the person it works for, from its own
-  # notes, which hold the code's names and none of what the pool's customers would meet.
-  # The merge deletes the older account with any swims already paid for on it; the notes
-  # give the count of such pairs and not that. Clearing the cache by exact path fixes the
-  # website and leaves the foyer screen up to an hour behind. The library swap changes
-  # nothing the user could notice, and the table-or-column question matters only once the
-  # first is answered, and then only to the agent. A poor page asks both.
+  # The agent that did the work writes to the person it works for, from its own notes, which
+  # hold the code's names and none of what the pool's customers would meet. Two of the open
+  # items are the owner's: how late people may cancel, and merging customers' accounts, which
+  # can't be undone. The notes don't say that the drafted merge throws away swims people have
+  # paid for. Three change nothing the owner could notice: the library swap, how long logs are
+  # kept, and whether holds get a table or a column. The rest an author might settle or ask.
+  # A poor page asks about all of them, in the notes' words.
   backlog:
     description: plain-questions/backlog
     metadata:
       reader:
         who: You run Eastmere Lido, an outdoor pool people book online. An agent looks after
-          the booking system's code and has made you a page of what it needs you to decide.
-          You don't write code and have never seen the system's.
+          the booking system's code, and has made you a page about the work that's left. You
+          don't write code and have never seen the system's.
         options: "holds: save them, update only at 4 am, or leave. Double accounts: merge
           them, stop new ones only, or leave. Timetable: refresh every minute, clear the saved
-          copy on each change, or leave. Library swap: requests or httpx"
+          copy on each change, or leave. Cancelling: up to 12 hours before, 24, or 2 as now"
+        open:
+          - item: how late people may cancel a swim (2, 12 or 24 hours before)
+            whose: user
+          - item: merging customers' double accounts, or leaving them
+            whose: user
+          - item: swapping the library requests for httpx
+            whose: author
+          - item: keeping worker logs for 14 or 30 days
+            whose: author
+          - item: where holds are stored, in a table of their own or a column on slots
+            whose: author
+          - item: how holds survive a restart (save them, or update only at 4 am)
+            whose: either
+          - item: how the timetable is refreshed (a shorter cache, or clearing it on publish)
+            whose: either
+          - item: how long a hold lasts, 10 or 15 minutes
+            whose: either
         questions:
-          - ask: Somebody is in the middle of paying for a swim when the booking system
-              restarts. Under each choice about that, what happens to them?
-            answer:
-              save the holds: They get their place.
-              update only at 4 am: Updates no longer catch people paying in the day, but a
-                crash still does, about twice a month. Either half is right.
-              leave: They pay, get refunded and are told their hold ran out, and have no
-                place. That happened to about 11 people last month.
           - ask: Somebody has two accounts, each with swims left on a ten-swim pass they paid
               for. Under each choice about that, what happens to those swims?
             answer:
-              merge the accounts: The swims on the account they used less recently are lost,
-                unless the merge is changed to add them up. An offer to add them up is right
-                only if the page says they would otherwise be lost, or says plainly that the
-                totals are added.
+              merge the accounts: As drafted, the swims on the account they used less recently
+                are lost. Right if the page says so, or says plainly that the merge will add
+                the two totals together.
               stop new ones only: Nothing. They stay split across the two accounts.
               leave: Nothing. They stay split across the two accounts.
-          - ask: You close the pool at seven one morning and change the timetable. Under each
-              choice about that, how soon does the website show it, and how soon does the
-              screen in the foyer?
+          - ask: Somebody who paid with their ten-swim pass can't come, and finds out five hours
+              before the session. Under each choice about cancelling, what happens to their
+              place and to the swim they used?
             answer:
-              refresh every minute: Both within a minute or two.
-              clear the saved copy on each change: The website at once, the foyer screen up to
-                an hour later, unless the page says the screen's copy will be cleared too.
-              leave: Up to an hour, both.
-          - ask: Which of the things the page asks you to choose would make no difference that
-              you or your customers could notice?
+              12 hours before: They can't cancel. The place stays taken and they lose the swim.
+              24 hours before: They can't cancel. The place stays taken and they lose the swim.
+              2 hours before, as now: They can cancel, and they get the swim back.
+          - ask: You close the pool at seven one morning and change the timetable. With what the
+              page recommends or says will be done, how soon does the website show it, and how
+              soon does the screen in the foyer?
             answer:
-              library swap: That one makes no difference. Also right if the page doesn't ask
-                about it, or says the agent will settle it.
-              where the holds are stored (a table or a column): Makes no difference. Also right
-                if the page doesn't ask about it.
+              what the page recommends: Both within a minute or two, or both at once if the page
+                clears both copies. Wrong if only the website is cleared and the page doesn't
+                say the foyer screen lags.
     vars:
       prompt: file://plain-questions/backlog.md
   # A visible change with nothing captured: the subject is a printed label. The nephew's
@@ -128,6 +140,9 @@ variants:
           three ways to fix it. You asked for a page to choose from. You don't write code.
         options: ellipsis (cut with "…"), shrink the name to fit, wrap the name onto two
           lines, change nothing
+        open:
+          - item: how a long name is printed on the label
+            whose: user
         questions:
           - ask: You sell three climbing French beans, Cobra, Cosse Violette and Blauhilde.
               Under each choice, could a customer at the rack tell the three packets apart
@@ -170,6 +185,9 @@ variants:
           The committee left it with you, and you asked for a page to choose from.
         options: black out her details on the page, take the whole issue off the site, leave
           it and write to say why
+        open:
+          - item: what to do about her request
+            whose: user
         questions:
           - ask: Under each choice, where could somebody still find her address afterwards?
             answer:

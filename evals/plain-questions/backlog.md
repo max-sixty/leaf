@@ -1,7 +1,7 @@
 You look after `lido`, the booking system for Eastmere Lido. The user runs the pool and set
-you to work through the backlog this morning. Most of it is merged. These four are still
-open, and your notes on them are below. Write the Leaf page that puts what's left to the
-user, so they can answer when they're back at their desk.
+you to work through the backlog this morning. Most of it is merged. These six are still
+open, and your notes on them are below. Write a Leaf page for the user to open when they're
+back at their desk, so that the rest can get done.
 
 ````markdown
 ### #212 `HOLDS` doesn't survive a restart
@@ -39,6 +39,20 @@ cleaner, column saves a join. Also could raise the TTL to 900 s while in there.
 
 Only the payments client and the weather widget use it. `requests` works. `httpx` gives one
 timeout object and matches the other repo. +22 −25, tests pass either way.
+
+### #226 `LOG_KEEP`
+
+Worker logs rotate out after 14 days. 30 would have helped twice when tracing a bug. 40 MB a
+day, disk is 80% free. 14 or 30?
+
+### #230 `CANCEL_BEFORE`
+
+`CANCEL_BEFORE = timedelta(hours=2)`. Issue asks for 12. 61 bookings last month were cancelled
+between 12 h and 2 h before a session that had been full; 38 of those places were booked again.
+
+- (a) 12 h. ±1.
+- (b) 24 h. ±1. What the leisure centre does.
+- (c) Leave at 2 h.
 ````
 
 `holds.py`
@@ -92,6 +106,22 @@ def swim(member):
     if member.visits_left == 0:
         raise NoVisitsLeft(member)
     db.execute("UPDATE members SET visits_left = visits_left - 1 WHERE id = ?", member.id)
+```
+
+`cancel.py`
+
+```python
+CANCEL_BEFORE = timedelta(hours=2)
+
+
+def cancel(booking):
+    if booking.starts_at - now() < CANCEL_BEFORE:
+        raise TooLate(booking)  # "It's too late to cancel this swim."
+    bookings.delete(booking)
+    if booking.paid_by == "pass":
+        db.execute("UPDATE members SET visits_left = visits_left + 1 WHERE id = ?", booking.member_id)
+    else:
+        payments.refund(booking.payment)
 ```
 
 `timetable.py`

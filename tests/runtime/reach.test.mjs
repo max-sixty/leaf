@@ -1,12 +1,12 @@
-/* Reach reads the scroll surfaces their owners hold, through every nested shadow stage:
-   a box a view holds, and markup no view draws, which reach holds while it stands.
+/* Reach reads the boxes held as scroll surfaces, through every nested shadow stage: a
+   box a mark holds while the mark stands, and a reading region's body.
    happy-dom has no layout and delivers no sizes, so each test reads what is held as the
    script that holds it ends, and this checks style reading, not measured overflow. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { watchArrivalsIn } from "/runtime/dom/arrivals.js";
-import { reachReadingScroller } from "/runtime/dom/reach.js";
+import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { registry } from "/runtime/state/registry.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
@@ -171,8 +171,9 @@ test("a body two regions hold keeps its cues while either holds it", async () =>
     Object.defineProperty(body, name, { configurable: true, get: () => value });
   document.body.append(body);
   try {
-    const first = reachReadingScroller(body);
-    const second = reachReadingScroller(body);
+    const [first, second] = ["first", "second"].map((id) =>
+      registerReadingRegion({ id, host: body, body }),
+    );
     await delivered();
     assert.ok(body.hasAttribute("data-lf-more-below"));
     first();

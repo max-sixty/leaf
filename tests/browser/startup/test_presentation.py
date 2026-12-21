@@ -766,8 +766,7 @@ def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
 
 def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve):
     """A bounded box a widget draws with no inner box scrolls the bound itself, so it
-    starts its own sticky-header slot and fades each edge it holds more beyond, though
-    nothing marks it a scroller."""
+    starts its own sticky-header slot and fades each edge it holds more beyond."""
     page = open_page(browser, widget_page(serve, "region-own-bound"))
     own = page.locator("#own")
     expect(own).to_have_attribute("data-lf-scrolls", re.compile(".*"))

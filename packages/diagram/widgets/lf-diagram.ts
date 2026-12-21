@@ -338,9 +338,9 @@ export const Diagram = Html.component({
     ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
   // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
-  // surface whose cut edges fade.
-  // The drawing takes focus and the host shows it (`data-lf-focus-face`), so the ring
-  // stands on the host's perimeter with the section's marks and outranks them there.
+  // surface whose cut edges fade. The drawing takes focus and the host shows it
+  // (`data-lf-focus-face`), so the ring stands on the host's perimeter with the section's
+  // marks and outranks them there.
   view: (h, model) =>
     drawRoot(h, (root) =>
       root

@@ -563,16 +563,16 @@ remaining uncertainties in isolation.
   Follow a panel action back to its own view. Try deleting the controller round
   trip and the second description of the same state in props together.
 - **Measure a scroll box: done (#10459).** Reach keeps one record for each box that
-  scrolls, and one paint reads and writes what the box wears, as the script that changed
-  something ends (`dom/reach.ts`, header). A hold or its end, Leaf's scroll or the
-  browser's, a widget's layout signal, a change in what the box holds, its size and the
-  styles around it all ask for that paint. The box's `data-lf-scroll` mark holds it. A
-  box that scrolls without being a region carries the mark alone; only a region's name
-  or a bound mounts `ReadingRegion` (`readings/reading-regions.ts`, `asReadingRegion`).
-  It deleted reach's other tables of boxes, four of its five end-of-script requests, its
-  reading a frame later, the hold the Mount took beside the mark's (`reachSurface`), and
-  the layers that held a region part for the board, a diagram's drawing and the trace
-  timeline's scroller.
+  scrolls, and one function reads and writes what the boxes wear, as the script that
+  asked for it ends (`dom/reach.ts`, header). A hold or its end, Leaf's scroll or the
+  browser's, a widget's layout signal, a change in what a box holds, its size and the
+  styles around it all ask for it. The box's `data-lf-scroll` mark holds it. A box that
+  scrolls without being a region carries the mark alone; only a region's name or a bound
+  mounts `ReadingRegion` (`readings/reading-regions.ts`, `asReadingRegion`). It deleted
+  reach's other tables of boxes, four of its five end-of-script requests, its reading a
+  frame later, the hold the Mount took beside the mark's (`reachSurface`), reach's count
+  of the regions on a body, and the layers that held a region part for the board, a
+  diagram's drawing and the trace timeline's scroller.
 - **Present a widget update.** Try tracking only unfinished work across the
   producer, consumers and page check. Exercise G above, a replacement, a
   disconnection, a custom task and a wait excluding an unrelated busy widget.

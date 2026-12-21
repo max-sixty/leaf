@@ -27,7 +27,7 @@
    holds the box as a scroll surface whose edges reach paints (dom/reach.js), and mounts
    `ReadingRegion`, which makes the box a region's body, under the name its args give,
    for as long as the box stands. A box that scrolls without being a region takes an
-   empty name, which draws the mark alone and mounts nothing, and a bounded box its
+   empty name, which draws the mark alone and mounts nothing. A bounded box takes its
    `bound`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
@@ -210,12 +210,12 @@ export function registerReadingRegion({
     width: null,
     away: false,
   };
-  const stopReaching = reachReadingScroller(body);
   regions.set(id, region);
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
   sizes.observe(host);
   near.observe(body);
+  reachReadingScroller(body, true);
   return () => {
     if (regions.get(id) === region) regions.delete(id);
     const onHost = (byHost.get(host) ?? []).filter((other) => other !== region);
@@ -226,8 +226,8 @@ export function registerReadingRegion({
     if (!onBody.length) {
       near.unobserve(body);
       nearby.delete(body);
+      reachReadingScroller(body, false);
     }
-    stopReaching();
   };
 }
 
@@ -778,7 +778,7 @@ export const regionArgs = (
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
  *  paints its edges. An empty `name` marks a box that scrolls without being a region:
- *  Leaf paints its edges alone, and the box takes no Mount for it.
+ *  Leaf paints its edges alone, and without a `bound` the box takes no Mount for it.
  *  `subject` names what the region shows, once the draw that shows it has committed.
  *  `bound`, `start` or `end`, bounds the box as the registry's `bound` does a widget.
  *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of

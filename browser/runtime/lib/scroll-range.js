@@ -14,7 +14,7 @@
 
    What the user, rather than a script, can scroll is read here too: an axis whose
    computed overflow is `auto` or `scroll` (`userScrollport`), which edge marks
-   (dom/reach.js, `paintSlot`) and the render probes read, and a box holding more than it
+   (dom/reach.js, `readStyles`) and the render probes read, and a box holding more than it
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
 // The positions a box's scroll takes on each axis, as the browser clamps a write: from

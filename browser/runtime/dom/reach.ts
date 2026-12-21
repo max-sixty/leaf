@@ -8,11 +8,11 @@
    and a package writes on a box a dependency builds. A reading region holds its body
    too, marked or not, for the body's vertical cues (`reachReadingScroller`).
 
-   Each box held has one record (`surfaces`), and one paint reads and writes what the
-   boxes wear (`paint`). Whatever may change that asks for the paint: a hold or its end,
-   a scroll, the runtime's or the browser's, a widget's layout signal, a change in what a
-   box holds, in its size or in the styles around it. Everything one script asks for is
-   painted once, as that script ends, so a box let go and held again within a script, as
+   Each box held has one record (`surfaces`), and one function reads and writes what the
+   boxes wear (`paint`). Whatever may change that asks for it: a hold or its end, a
+   scroll, the runtime's or the browser's, a widget's layout signal, a change in what a
+   box holds, in its size or in the styles around it. It answers every request made so
+   far as the script that asked ends, so a box let go and held again within a script, as
    one a script moves is, keeps what it wore.
 
    Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
@@ -34,14 +34,13 @@ import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy } from "./geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
 import { afterScript } from "../base/rendering.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   SIDEWAYS_BLOCK_TAGS,
   sidewaysBlock,
 } from "../base/page-paint.js";
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
-import { declaredRoot } from "./shadow.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { eventSource } from "../base/pointer.js";
 import { keeps } from "../lib/keeps.js";
@@ -56,9 +55,8 @@ const SCROLL_SURFACE = ".lf-scroll, [data-lf-scroll]";
 type Surface = {
   /** Whether a mark holds the box. */
   marked: boolean;
-  /** How many reading regions hold it, since two may share a body, as a bound and a
-   *  named region do, or a region handing its box to another. */
-  regions: number;
+  /** Whether it is a reading region's body, which wears the vertical cues. */
+  region: boolean;
   /** Whether its styles let the user scroll it sideways. */
   sideways: boolean;
   /** Whether what it holds is watched (`follow`). */
@@ -72,7 +70,7 @@ function surfaceOf(el: Element) {
   if (!surface) {
     surface = {
       marked: false,
-      regions: 0,
+      region: false,
       sideways: false,
       followed: false,
       waiting: false,
@@ -82,16 +80,11 @@ function surfaceOf(el: Element) {
   return surface;
 }
 
-/** Hold `el` as a reading region's body, which wears the vertical cues, until the
- *  returned release, which its caller calls once. */
-export function reachReadingScroller(el: Element) {
-  const surface = surfaceOf(el);
-  surface.regions += 1;
-  oweReading(el);
-  return () => {
-    surface.regions -= 1;
-    owePaint([el]);
-  };
+/** Hold `el` as a reading region's body, or let go of it. */
+export function reachReadingScroller(el: Element, holds: boolean) {
+  surfaceOf(el).region = holds;
+  if (holds) oweReading(el);
+  else owePaint([el]);
 }
 
 // A composition change, such as a view holder switching, puts each reading region's place
@@ -121,10 +114,6 @@ function oweReading(root: Element) {
   afterScript(paint);
 }
 
-// The trees reach reads under a root: the document's and every stage (dom/arrivals.js,
-// `stageOf`). The boxes in them are found by walking what they hold, so a reading costs
-// what its subtree does.
-const readStage = (host: Element) => declaredRoot(host) ?? stageOf(host);
 function paint() {
   // A root another root holds is read with it.
   const roots = [...restyled].filter((root) => {
@@ -134,9 +123,11 @@ function paint() {
   const due = [...owed, ...roots];
   owed.clear();
   restyled.clear();
+  // The boxes under a root, in every stage there too, are found by walking what it
+  // holds, so a reading costs what its subtree does.
   const unread = new Set<Element>();
   for (const root of roots)
-    for (const tree of treesUnder(root, readStage))
+    for (const tree of treesUnder(root, stageOf))
       for (const el of elementsIn(tree, "*")) if (surfaces.has(el)) unread.add(el);
   // A box's overflow can change with what it holds, so each box around a changed node is
   // read too, slots included; a box elsewhere holds nothing that changed.
@@ -152,9 +143,10 @@ function paint() {
   const containers = new Set<Element>();
   for (const el of boxes) {
     const surface = surfaces.get(el)!;
-    if (!surface.marked && !surface.regions) {
+    if (!surface.marked && !surface.region) {
       surfaces.delete(el);
       unfollow(el, surface);
+      slots.push([el, null]);
       continue;
     }
     // A box that isn't drawn keeps what it last wore: measuring one in skipped content
@@ -176,7 +168,7 @@ function paint() {
       surface.waiting = false;
       slots.push([el, readStyles(el, surface, containers)]);
     }
-    if (surface.sideways || surface.regions) follow(el, surface);
+    if (surface.sideways || surface.region) follow(el, surface);
     else unfollow(el, surface);
   }
   // Every style is read before the first slot mark is written, since a mark dirties the
@@ -243,9 +235,9 @@ function readStyles(el: Element, surface: Surface, containers: Set<Element>) {
 //
 // The cues are paint (controls.css, [data-lf-more-before/after]) and move no box, so
 // writing them from a size delivery cannot feed itself. A box nothing holds any longer
-// wears none, and no slot mark. `scrollLeft` follows the inline direction: it starts at
-// zero and becomes negative in a right-to-left scroller. A pixel of tolerance keeps a
-// fade drawn for sub-pixel rounding from promising more with nothing behind it.
+// wears none. `scrollLeft` follows the inline direction: it starts at zero and becomes
+// negative in a right-to-left scroller. A pixel of tolerance keeps a fade drawn for
+// sub-pixel rounding from promising more with nothing behind it.
 type Cue = readonly [name: string, value: string | null];
 function cuesOf(el: Element, surface: Surface | undefined): Cue[] {
   const cue = (name: string, worn: boolean): Cue => [name, worn ? "" : null];
@@ -257,12 +249,12 @@ function cuesOf(el: Element, surface: Surface | undefined): Cue[] {
     cue(PAGE_PAINT_ATTRIBUTE.moreBefore, cut && position > SCROLL_SLACK),
     cue(PAGE_PAINT_ATTRIBUTE.moreAfter, cut && position < maximum - SCROLL_SLACK),
   ];
-  if (!surface) cues.push([PAGE_PAINT_ATTRIBUTE.scrolls, null]);
-  else if ([...changing].some((owner) => under(el, owner))) return cues;
-  const down = surface?.regions && userScrollport(getComputedStyle(el).overflowY);
+  if (surface && [...changing].some((owner) => under(el, owner))) return cues;
+  const down =
+    surface?.region === true && userScrollport(getComputedStyle(el).overflowY);
   cues.push(
-    cue(PAGE_PAINT_ATTRIBUTE.moreAbove, Boolean(down) && el.scrollTop > SCROLL_SLACK),
-    cue(PAGE_PAINT_ATTRIBUTE.moreBelow, Boolean(down) && !atScrollEnd(el)),
+    cue(PAGE_PAINT_ATTRIBUTE.moreAbove, down && el.scrollTop > SCROLL_SLACK),
+    cue(PAGE_PAINT_ATTRIBUTE.moreBelow, down && !atScrollEnd(el)),
   );
   return cues;
 }
@@ -347,10 +339,8 @@ function watchStyles(el: Element) {
 // Overflow may change at a breakpoint without changing a surface's own dimensions, so a
 // container whose size changes, like the window, has the boxes in it read again. Each
 // container is held with the size its queries last read, an inline size or both, taken
-// from its first observation. It is observed from the next frame, not as a paint finds
-// it, since a paint can follow a size delivery.
+// from its first observation.
 const queried: Map<Element, { both: boolean; size: string | null }> = new Map();
-const unobserved = new Set<Element>();
 function noteQueries(el: Element) {
   const kinds = getComputedStyle(el).containerType.split(" ");
   const both = kinds.includes("size");
@@ -360,12 +350,7 @@ function noteQueries(el: Element) {
   }
   if (queried.get(el)?.both === both) return;
   queried.set(el, { both, size: null });
-  if (!unobserved.size) nextRender(observeQueried);
-  unobserved.add(el);
-}
-function observeQueried() {
-  for (const el of unobserved) if (queried.has(el)) queries.observe(el);
-  unobserved.clear();
+  queries.observe(el);
 }
 const queries = sizeObserver(
   (entries) => {

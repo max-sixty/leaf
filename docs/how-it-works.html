@@ -105,6 +105,11 @@
         }
       }
 
+      #timing-table th,
+      #harness-support-table th {
+        white-space: nowrap;
+      }
+
       /* Each step of the exchange, with its line of the log. */
       .exchange {
         padding: 0;
@@ -208,7 +213,7 @@
         </div>
         <div class="ways">
           <p class="way">writes the HTML</p>
-          <p class="way back">gets your input</p>
+          <p class="way back">hands over your input</p>
         </div>
         <div class="part">
           <strong>The page’s folder</strong>
@@ -216,7 +221,7 @@
         </div>
         <div class="ways">
           <p class="way">shows each save</p>
-          <p class="way back">records what you do</p>
+          <p class="way back">sends what you do</p>
         </div>
         <div class="part">
           <strong>Your browser</strong>
@@ -228,8 +233,8 @@
         <h2>What happens to a comment</h2>
         <p id="comment-try">
           This is a page an agent might write, running live. Pick an option, or select
-          “then dropped” and press <kbd>c</kbd> to comment. No agent is watching this copy,
-          so nothing answers.
+          “then dropped” and press <kbd>c</kbd>, or tap the comment field. No agent is
+          watching this copy, so nothing answers.
         </p>
         <lf-sample id="retries" label="webhook retries, before the comment">
           <template id="retries-page" data-sample>
@@ -343,44 +348,46 @@
         <p id="here-how">
           This page is a Leaf page too. If you are reading it on leaf.page, comment on any
           sentence, and a small hosted agent answers in a copy that no other visitor sees.
-          Everything you and it do is listed here:
+          Show activity lists what you and it have done.
         </p>
         <lf-activity id="here-activity"></lf-activity>
       </section>
 
       <section id="timing">
         <h2>When the agent is busy, idle or closed</h2>
-        <table id="timing-table">
-          <thead>
-            <tr>
-              <th scope="col">The agent is</th>
-              <th scope="col">Your comment</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr id="timing-busy">
-              <th scope="row">Working</th>
-              <td>
-                Arrives as soon as the agent’s current command finishes. The agent
-                decides whether to answer now or carry on first.
-              </td>
-            </tr>
-            <tr id="timing-idle">
-              <th scope="row">Waiting for you</th>
-              <td>Starts a new turn in the same session.</td>
-            </tr>
-            <tr id="timing-closed">
-              <th scope="row">Closed</th>
-              <td>
-                Waits. The page’s server stops when its session closes. A tab left open
-                still shows the page, and sends what you write there once the server is
-                back. Resume the session and send it any prompt: Leaf serves the page at
-                the same address and hands over whatever is still unanswered. Another
-                session can also take the page over.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div>
+          <table id="timing-table">
+            <thead>
+              <tr>
+                <th scope="col">The agent is</th>
+                <th scope="col">Your comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="timing-busy">
+                <th scope="row">Working</th>
+                <td>
+                  Arrives as soon as the agent’s current command finishes. The agent
+                  decides whether to answer now or carry on first.
+                </td>
+              </tr>
+              <tr id="timing-idle">
+                <th scope="row">Waiting for you</th>
+                <td>Starts a new turn in the same session.</td>
+              </tr>
+              <tr id="timing-closed">
+                <th scope="row">Closed</th>
+                <td>
+                  Waits. The page’s server stops when its session closes. A tab left open
+                  still shows the page, and sends what you write there once the server is
+                  back. Resume the session and send it any prompt: Leaf serves the page at
+                  the same address and hands over whatever is still unanswered. Another
+                  session can also take the page over.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section id="revisions">
@@ -518,43 +525,45 @@
 
       <section id="harnesses">
         <h2>Supported agents</h2>
-        <table id="harness-support-table">
-          <thead>
-            <tr>
-              <th scope="col">Agent</th>
-              <th scope="col">What differs</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr id="harness-claude-code" data-harness="claude-code">
-              <th scope="row">Claude Code</th>
-              <td>
-                A line above the prompt lists your pages and the questions waiting on you.
-                Needs version 2.1.275 or later, with hooks modules, which Claude Code
-                offers as early access.
-              </td>
-            </tr>
-            <tr id="harness-codex" data-harness="codex">
-              <th scope="row">Codex</th>
-              <td>
-                In the desktop app, the page opens beside the task. In the CLI, a comment
-                that wakes an idle task appears there as a message from you.
-              </td>
-            </tr>
-            <tr id="harness-antigravity" data-harness="antigravity">
-              <th scope="row">Antigravity</th>
-              <td>
-                In the desktop app, pages open in a side panel. When the command-line
-                app, <code>agy</code>, runs in its terminal sandbox, a comment can’t wake
-                it and waits for your next prompt.
-              </td>
-            </tr>
-            <tr id="harness-pi" data-harness="pi">
-              <th scope="row">Pi</th>
-              <td>An experiment. Comments reach a busy session and wake an idle one.</td>
-            </tr>
-          </tbody>
-        </table>
+        <div>
+          <table id="harness-support-table">
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">What differs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="harness-claude-code" data-harness="claude-code">
+                <th scope="row">Claude Code</th>
+                <td>
+                  A line above the prompt lists your pages and the questions waiting on you.
+                  Needs version 2.1.275 or later, with hooks modules, which Claude Code
+                  offers as early access.
+                </td>
+              </tr>
+              <tr id="harness-codex" data-harness="codex">
+                <th scope="row">Codex</th>
+                <td>
+                  In the desktop app, the page opens beside the task. In the CLI, a comment
+                  that wakes an idle task appears there as a message from you.
+                </td>
+              </tr>
+              <tr id="harness-antigravity" data-harness="antigravity">
+                <th scope="row">Antigravity</th>
+                <td>
+                  In the desktop app, pages open in a side panel. When the command-line
+                  app, <code>agy</code>, runs in its terminal sandbox, a comment can’t wake
+                  it and waits for your next prompt.
+                </td>
+              </tr>
+              <tr id="harness-pi" data-harness="pi">
+                <th scope="row">Pi</th>
+                <td>An experiment. Comments reach a busy session and wake an idle one.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p id="harness-sandbox">
           If your agent sandboxes commands, it asks your permission before running Leaf’s
           commands outside the sandbox.

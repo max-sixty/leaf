@@ -594,23 +594,28 @@ export function createPanelState(
       threadOpening.leave(key);
     },
   });
-  const trail = (get: AtomRead = readAtom) => get(store.atom).trail;
-  const top = (get: AtomRead = readAtom) => trail(get).at(-1);
+  // What a reading reads by where no atom reads it: now, the panel's own state from its
+  // store, which an `Atom.batch` under way has already changed where the derived atom
+  // stands as it did before it (`peek`).
+  const now: AtomRead = <A>(atom: Atom.Atom<A>): A =>
+    atom === (store.atom as Atom.Atom<unknown>) ? (store.peek() as A) : readAtom(atom);
+  const trail = (get: AtomRead = now) => get(store.atom).trail;
+  const top = (get: AtomRead = now) => trail(get).at(-1);
   // Whether `view` stands over the row.
-  const showing = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
+  const showing = (view: PanelRoute["view"], get: AtomRead = now) =>
     top(get)?.view === view;
   // Whether the On view stands on any of its tabs, itself or under a view it leads to,
   // such as a thread opened from Threads or a list from the menu, so the Leaf icon that
   // opened it closes it.
-  const onViewStands = (get: AtomRead = readAtom) =>
+  const onViewStands = (get: AtomRead = now) =>
     trail(get).some(({ view }) => ON_VIEW.has(view));
   // The thread the view stands for.
-  const thread = (get: AtomRead = readAtom) => threadOf(top(get), get(threadStateAtom));
+  const thread = (get: AtomRead = now) => threadOf(top(get), get(threadStateAtom));
   // While the menu stands the field is its search, so the Leaf icon opens a list the user
   // narrows by typing; Threads' search opens on `/` or its press; and the page's is
   // select mode's, which takes the field from either. The user chose the menu's search,
   // with the menu as the On view's first tab.
-  const search = (get: AtomRead = readAtom): SearchMode =>
+  const search = (get: AtomRead = now): SearchMode =>
     pageSearchOpen(get)
       ? "page"
       : showing("menu", get)
@@ -618,7 +623,7 @@ export function createPanelState(
         : get(store.atom).searching && showing("threads", get)
           ? "threads"
           : "";
-  const row = (get: AtomRead = readAtom) => {
+  const row = (get: AtomRead = now) => {
     const anchored = get(panelAnchoredAtom);
     const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
     const inMode = modeSays(get) !== null;
@@ -634,18 +639,18 @@ export function createPanelState(
   };
   // Where the words in the field go: the page's draft, or the open thread's reply, none
   // where its thread is gone.
-  const standingDraft = (get: AtomRead = readAtom) => {
+  const standingDraft = (get: AtomRead = now) => {
     const key = top(get)?.thread;
     return !key ? PAGE_DRAFT : thread(get) ? replyContext(key) : null;
   };
-  const hasFieldDraft = (get: AtomRead = readAtom) => {
+  const hasFieldDraft = (get: AtomRead = now) => {
     const draft = standingDraft(get);
     return draft !== null && holdsDraft(get, draft);
   };
   // Whether the panel stands widened: a thread view widens on its head's Expand press
   // (and stays wide across replies and thread switches until the panel closes), and a
   // long draft widens on the box's More room mark while it holds words.
-  const expanded = (get: AtomRead = readAtom) => {
+  const expanded = (get: AtomRead = now) => {
     const { threadExpanded, fieldExpanded } = get(store.atom);
     const view = top(get)?.view;
     return (
@@ -667,7 +672,7 @@ export function createPanelState(
   const held = createStateAtom<{ opening: string; height: number } | null>(null, {
     registry,
   });
-  const room = (get: AtomRead = readAtom) => {
+  const room = (get: AtomRead = now) => {
     const at = get(held.atom);
     return at?.opening === get(store.atom).opening ? at.height : null;
   };
@@ -689,12 +694,12 @@ export function createPanelState(
   const parts = () => [box.nodes?.host, drawnPanelLeaf()].filter((part) => part != null);
   const underPanel = (node: Node | null) =>
     node !== null && parts().some((part) => renderedUnder(node, part));
-  const inPanel = (get: AtomRead = readAtom) =>
+  const inPanel = (get: AtomRead = now) =>
     parts().some((part) => currentLocationIn(get, part));
   // Whether what the list `view` shows has arrived with the page's state. Until then it fits
   // what it shows without holding that height (box-motion.js, `holdRoom`), so the rows
   // that arrive, after a wait or a failed read and its retry, set the height it holds.
-  const listed = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
+  const listed = (view: PanelRoute["view"], get: AtomRead = now) =>
     view === "threads"
       ? get(threadStateAtom).collection.phase === "ready"
       : view !== "on-list" || get(onListsAtom).phase === "ready";

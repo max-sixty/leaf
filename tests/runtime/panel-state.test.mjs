@@ -516,6 +516,20 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   }
 });
 
+// Effect rebuilds a derived atom once a batch ends, so an act inside one reads the
+// panel's state from its store (`createPanelState`, `now`).
+test("an act inside a batch reads the view it has just opened, and none it has closed", async () => {
+  const panel = await standingPanel();
+  panel.registry.get(panel.atom);
+  Atom.batch(() => {
+    panel.dispatch({ _tag: "Open", route: { view: "menu" } });
+    assert.equal(panel.top()?.view, "menu");
+    assert.equal(panel.showing("menu"), true);
+    panel.dispatch({ _tag: "Close" });
+    assert.equal(panel.top(), undefined);
+  });
+});
+
 test("a list holds the height it fits as it is drawn, and a refit holds the height it fits next", async (t) => {
   const panel = await standingPanel();
   const view = document.createElement("div");

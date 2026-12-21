@@ -640,7 +640,7 @@ def mouse_press(control: Locator) -> None:
 
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
-    its row alone would hide (panel/panel.js, `giveWay`), with a press on the
+    its row alone would hide (panel/keys.js, `giveWay`), with a press on the
     Leaf icon. When On Me items wait on the user, that press opens On Me in the same
     step (panel/leaf-press.js, `press`)."""
     host = page.locator(PANEL)

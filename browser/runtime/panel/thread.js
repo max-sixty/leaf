@@ -305,7 +305,7 @@ export function createPanelThread({
   // Opening a thread in the view shows what the card the view draws holds back, as
   // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
   // the page's primary reader; a seat drawing the same thread keeps what it holds back.
-  // The view's arrival does this once it stands (panel.js, `arrival`).
+  // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {
     const id = presentation?.primary ? drawnThreadId(threadView()) : null;
     if (id) showHeld(id, [PANEL]);
@@ -364,8 +364,8 @@ export function createPanelThread({
   // editor in the field (a thread's reply for the page's comment, or back) is declined
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
-  // of the user's. It answers once what it shows has arrived (panel.js,
-  // `arrival`): the thread's view, or Threads.
+  // of the user's. It answers once what it shows has arrived (panel-nav.js,
+  // `viewArrival`): the thread's view, or Threads.
   const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }                            ) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;

@@ -336,7 +336,7 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
   motion.
 - **The Leaf icon has a personality, and the user is still evolving it.** It answers
-  moments with a brief gesture (`MOTIONS` in `runtime/panel/leaf-gestures.ts`),
+  moments with a brief gesture (`MOTIONS` in `runtime/panel/box-motion.ts`),
   and a change that adds a moment the user notices asks whether the Leaf icon should answer
   it (`gesture` in `runtime/transport/notifications.js`).
 
@@ -668,10 +668,10 @@ it derives where it reads them, and a message carries only what `update` decides
 reactive query, a Subscription and a Mount. In Leaf:
 
 - An act done once is a Command that `init` or `update` returns: one of Leaf's services
-  for an act beyond the component's own nodes (`LeafServices` in
-  `runtime/host/leaf-services.js`), `HtmlCommand` on its own nodes, or else its own
-  `Command.make` calling Leaf's functions, such as `holdPlace` or `focusDestination`, on
-  them. A service standing for such a function would be a second name for it.
+  for an act beyond the component's own nodes (`runtime/effect-widget.js`, "Services"),
+  `HtmlCommand` on its own nodes, or else its own `Command.make` calling Leaf's
+  functions, such as `holdPlace` or `focusDestination`, on them. A service standing for
+  such a function would be a second name for it.
 - A value a widget publishes to sibling consumers by `id` is reported to its `Seat` via
   `WidgetOutput` (`outputs` in `registry.json`), and shared state inside a subtree uses
   Effect UI `shares` / `reads` / `$.send` / `collects`, never a custom element property

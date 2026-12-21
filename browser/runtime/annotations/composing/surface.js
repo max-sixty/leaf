@@ -524,10 +524,10 @@ export function createResponseSurface({
     const onSubject = returnPlaces(anchorNow()).includes(hostIn(at, document));
     putAway(heldAt() || onSubject ? landingFor([], at) : null);
   }
-  // A send lands the user itself, on the conversation it opens (selection.js, `send`),
-  // so the box its settlement takes down hands on no one. The call it returns lets go of
-  // a user the send landed nowhere, while they still stand in the box and no other
-  // anchor has taken it.
+  // A send lands the user itself, on the conversation it opens (selection.js,
+  // `sendComment`), so the box its settlement takes down hands on no one. The call it
+  // returns lets go of a user the send landed nowhere, while they still stand in the
+  // box and no other anchor has taken it.
   function takeDownBox() {
     showBox(null);
     return () => {

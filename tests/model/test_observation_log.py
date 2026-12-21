@@ -171,7 +171,9 @@ def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkey
     assert commands[-1]["stdoutBytes"] == len(invalid.stdout_bytes) == 0
 
 
-def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_path):
+def test_required_transport_is_validated_once_and_unreadable_lines_are_skipped(
+    tmp_path,
+):
     valid = observation(
         1,
         "custom_observation",
@@ -207,8 +209,11 @@ def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_pat
     [admitted] = append_observations(tmp_path, client_records("good", "/", [valid]))
     with (tmp_path / OBSERVATIONS_FILE).open("ab") as stream:
         stream.write(b'{"source": "client", "text": "\xc3\n')
+    # A row from a Leaf whose browser rows name their tab another way.
+    foreign = {("session" if k == "tab" else k): v for k, v in admitted.items()}
+    append_observations(tmp_path, [foreign])
     append_observations(tmp_path, [admitted])
-    assert read_observations(tmp_path, tab="good") == [admitted]
+    assert read_observations(tmp_path) == [admitted]
 
 
 def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):

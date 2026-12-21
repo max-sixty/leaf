@@ -548,8 +548,7 @@ test("data readiness does not wait for an unrelated widget region", async () => 
   await scene();
   const { attachApplicationPresentation } =
     await import("/runtime/state/semantic-state.js");
-  const unrelated = attachApplicationPresentation("widget:unrelated:render");
-  const held = unrelated.present();
+  const release = attachApplicationPresentation("widget:unrelated:render");
   let ready = false;
   const data = notifyDataSubscribers().then(() => {
     ready = true;
@@ -557,9 +556,8 @@ test("data readiness does not wait for an unrelated widget region", async () => 
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const beforeRelease = ready;
-  held.resolve();
-  await Promise.all([held.ready, data]);
-  unrelated.disconnect();
+  release();
+  await data;
   assert.equal(beforeRelease, true);
 });
 
@@ -878,8 +876,9 @@ function answeringConsumer() {
   };
 }
 
-// The producer's seat reopens its region as it publishes (host/widget-seat.ts,
-// `PublishOutputs`), so the consumer's later claim joins before the wait ends.
+// The consumer's seat is behind from the step its producer publishes until its place has
+// reported again after its draw of the value committed (host/widget-seat.ts, `settle`),
+// by when the `Busy` its answer places stands.
 test("the page stands presented after a publication only once a consumer that answers it a flush later has drawn", async () => {
   await scene();
   const producer = rowsProducer();

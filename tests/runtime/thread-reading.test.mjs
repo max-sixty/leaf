@@ -917,44 +917,90 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
   workspace.remove();
 });
 
+// A widget's held region whose source holds still as the first answer applies takes
+// that answer's data as its baseline, so the next change it would move the reader with
+// is held rather than shown whole.
 test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
-  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { Html, Mount, Schema, UiAtom, UiSchema } =
+    await import("/vendor/effect-ui.js");
+  const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
+  const { defineTestWidget } = await import("./test-widgets.mjs");
+  await import("./boot.mjs");
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { mountTree } = await import("./mount-tree.mjs");
+  const { adoptRegistry } = await import("/runtime/state/registry.js");
+  const { markStateApplied, stateApplied } =
+    await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
+  assert.equal(stateApplied(), false, "no answer has applied before this test");
   const phase = readApplication().phase;
   // An answer's phase turns ready before its data reaches the widgets.
   applicationState.setPhase("ready");
-  const region = document.body.appendChild(document.createElement("section"));
-  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
-  let asked = 0;
-  const ask = () => (asked += 1);
-  const reading = (changed = ask) => new HeldReading(region, () => [region], changed);
-  // A widget whose wake throws is reported alone; the readings after it still hear.
-  const failing = reading(() => {
-    throw new Error("a widget's wake failed");
+  const value = createStateAtom("authored");
+  const Value = UiAtom.share(value.atom, {
+    name: "TestFirstAnswerValue",
+    schema: Schema.String,
   });
-  // Disposing a reading that shares another's callback leaves the other's wake.
-  const gone = reading();
-  const held = reading();
-  gone.dispose();
-  const reported = [];
-  const report = (event) => reported.push(event.error?.message);
-  window.addEventListener("error", report);
-  assert.equal(held.hold("authored"), "authored");
-  assert.equal(asked, 0);
-  markStateApplied({ reading: "first", taken: 1, activity: {} });
-  window.removeEventListener("error", report);
-  assert.deepEqual(reported, ["a widget's wake failed"]);
-  assert.equal(asked, 1);
-  assert.equal(held.hold("served"), "served");
-  assert.equal(held.hold("grown"), "served");
-  const later = reading();
-  markStateApplied({ reading: "second", taken: 2, activity: {} });
-  assert.equal(asked, 1);
-  for (const each of [failing, held, later]) each.dispose();
-  region.remove();
-  applicationState.setPhase(phase);
+  const Tag = "lf-test-first-answer-hold";
+  adoptRegistry({
+    $layer: { identity: "first-answer-hold" },
+    $modules: { [Tag]: `widgets/${Tag}.js` },
+    [Tag]: {},
+  });
+  const Hold = HoldReading(
+    { current: Schema.String },
+    { current: ({ current }) => current },
+  );
+  const Held = UiSchema.TaggedEnum({ Held: { shown: Schema.String } });
+  defineTestWidget(
+    Tag,
+    Html.component({
+      name: "TestFirstAnswerHost",
+      props: Schema.Struct(widgetProps),
+      model: Schema.String,
+      message: Held,
+      reads: { current: Value },
+    }).make({
+      init: () => value.peek(),
+      update: { Held: ($, { shown }) => $.set(shown) },
+      view: (h, shown) =>
+        drawRoot(h, (root) =>
+          root.children(
+            h.div
+              .attr("data-shown", shown)
+              .onMount(
+                Hold({ current: h.reads.current }).pipe(
+                  Mount.map(({ shown }) => Held.Held({ shown })),
+                ),
+              ),
+          ),
+        ),
+    }),
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  const template = document.createElement("template");
+  template.innerHTML = `<${Tag} id="first-answer-host"></${Tag}>`;
+  const tree = mountTree(container, walkSource(template.content));
+  try {
+    await afterTask();
+    const box = container.querySelector("[data-shown]");
+    assert.ok(box);
+    box.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+    // Before the answer, the region shows each reading whole.
+    value.set("served");
+    await afterTask();
+    assert.equal(box.getAttribute("data-shown"), "served");
+    markStateApplied({ reading: "first", taken: 1, activity: {} });
+    await afterTask();
+    value.set("grown");
+    await afterTask();
+    assert.equal(box.getAttribute("data-shown"), "served");
+  } finally {
+    tree.close();
+    container.remove();
+    applicationState.setPhase(phase);
+  }
 });
 
 const flushMicrotasks = async () => {

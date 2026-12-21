@@ -1178,8 +1178,9 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
 ):
     """Current widget preparation holds readiness; a removed owner's work retires.
 
-    The pure coordinator tests cover ticket supersession. This browser case protects
-    its integration with captured widgets, native removal, and the readiness facade.
+    `tests/runtime/framework-presentation.test.mjs` covers work that ends as other work
+    on its region begins. This browser case protects its integration with captured
+    widgets, native removal, and the readiness facade.
     """
     page = open_page(
         browser,

@@ -5,12 +5,12 @@
    the log sequence. Readings of page sources read the data `deliverData` delivers, not
    the accepted data in `applicationState`. A delivery sets `data-lf-data-version` once
    every member that joined it stands drawn at what it reads (`joinDataDelivery`):
-   every seat whose tag declares inputs, which records the readings it placed its
-   widget with once it owes nothing, and every task announced in such a widget and
-   piece of work that finishes its drawing (`FinishDrawing`), which never stands drawn
-   and leaves as it ends. A seat falls behind in the step that changes its readings,
-   so however late it says what it drew, the mark never names data the page hasn't
-   drawn. A consumer of a widget's output falls behind only as the producer publishes,
+   every seat whose tag declares inputs, by the reading of it the page's presentation
+   follows too (host/widget-seat.js, `makeSeatLayer`), and every task announced in such a
+   widget and piece of work that finishes its drawing (`FinishDrawing`), which never
+   stands drawn and leaves as it ends. A seat falls behind in the step that changes its
+   readings, so however late it says what it drew, the mark never names data the page
+   hasn't drawn. A consumer of a widget's output falls behind only as the producer publishes,
    so the wait rests on a producer publishing no later than the task in which it stands
    drawn, which `data-subscriptions.test.mjs` guards.
 
@@ -32,8 +32,8 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { immutable, sameFields } from "../base/snapshot.js";
-import { createStateAtom,                               } from "../base/state-atom.js";
+import { immutable } from "../base/snapshot.js";
+import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { valueDigest } from "../lib/digest.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
@@ -60,51 +60,22 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-/** What a seat stands drawn at: the readings it placed its widget with, and its reading
- *  of its inputs (`external`, host/widget-seat.js), through which the delivery tells
- *  whether they are still the ones it reads. */
+// What the data version waits on: each member's reading of whether it stands drawn.
+const members = createStateAtom(HashSet.empty                    ());
 
-
-
-
-
-
-
-// The members the data version waits on, each one's own state in an atom of its own,
-// so a member that says what it drew changes no other.
-const members = createStateAtom(HashSet.empty        ());
-
-// Whether every member stands drawn at the readings it now reads. A seat whose readings
-// a delivery or a publication changes falls behind in the step that changes them.
 const settled = Atom.make((get) => {
-  for (const member of get(members.atom)) {
-    const drawn = get(member.atom);
-    if (!drawn || !sameFields(get(drawn.external).inputProps, drawn.readings))
-      return false;
-  }
+  for (const stands of get(members.atom)) if (!get(stands)) return false;
   return true;
 });
 
-/** What one member of the data delivery says of its drawing, until it leaves. */
-
-
-
-
-
-
-/** Joins the members each delivery waits on, standing drawn at nothing yet. */
-export function joinDataDelivery()             {
-  const member         = Equal.byReferenceUnsafe(
-    createStateAtom                      (null),
-  );
-  members.set(HashSet.add(members.peek(), member));
-  return {
-    drew: (drawn) => void member.set(drawn),
-    leave: () => {
-      members.set(HashSet.remove(members.peek(), member));
-      member.dispose();
-    },
-  };
+/** Joins the members each delivery waits on, until the returned leave. A seat gives its
+ *  reading of whether it stands drawn at what it reads (host/widget-seat.js,
+ *  `makeSeatLayer`). Work with none to give never stands drawn, and leaves as it ends. */
+export function joinDataDelivery(
+  stands                     = Atom.make(false),
+)             {
+  members.set(HashSet.add(members.peek(), stands));
+  return () => void members.set(HashSet.remove(members.peek(), stands));
 }
 
 /** Delivers the accepted data to its readings, and marks its version once every member

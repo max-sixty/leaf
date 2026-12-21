@@ -743,10 +743,7 @@ export const widgetReadingIn = (root              , descriptor                  
 
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
-  onBegin,
 }
-
-
 
   = {}) {
   // The parts of the root `derive` folds into `effective`.
@@ -1088,7 +1085,7 @@ export function createSemanticApplication({
   // Publish non-fold root fields (`reach`, `data`) without running `derive`.
   function publishMeta(changes                                                 ) {
     const prior = publisher.peek();
-    return publisher.publish({ ...prior, ...changes }                  , onBegin);
+    return publisher.publish({ ...prior, ...changes }                  );
   }
 
   // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
@@ -1106,8 +1103,8 @@ export function createSemanticApplication({
       for (const attempt of drawn) if (!active.has(attempt)) drawn.delete(attempt);
     }
     next.effective = derive(next);
-    // A publication that moves nothing calls neither `onBegin` nor subscribers.
-    return publisher.publish(next, onBegin);
+    // A publication that moves nothing tells no subscriber.
+    return publisher.publish(next);
   }
 
   // An answer taken, read through, or activated before the one already adopted.

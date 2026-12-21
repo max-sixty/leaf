@@ -220,36 +220,8 @@ const setup = (extraDescriptors = [], extraAuthored = []) => {
 const outcomeOf = (state) => state?.decide.detail.outcome ?? null;
 const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
 
-test("semantic publication calls onBegin before subscribers hear the new root", () => {
-  const events = [];
-  let begins = 0;
-  const app = createSemanticApplication({
-    registry,
-    onBegin() {
-      events.push(["begin", begins++]);
-    },
-  });
-
-  let nested = false;
-  app
-    .select((root) => root.phase)
-    .subscribe((phase) => {
-      events.push(["phase", phase]);
-      if (phase !== "offline" || nested) return;
-      nested = true;
-      app.acceptData({ version: "empty", sources: {} }, 1);
-    });
-
-  events.length = 0;
-  app.setPhase("offline");
-  assert.deepEqual(events, [
-    ["begin", 0],
-    ["phase", "offline"],
-    ["begin", 1],
-  ]);
-
-  // Transport-only adoption still opens a fresh presentation boundary without moving
-  // semantic state, while a no-op write skips `onBegin`.
+test("a publication of the page's reach alone moves no semantic reading", () => {
+  const app = createSemanticApplication({ registry });
   let semanticMoves = 0;
   const stopSemantic = app
     .select((root) => ({
@@ -262,11 +234,9 @@ test("semantic publication calls onBegin before subscribers hear the new root", 
       semanticMoves += 1;
     });
   const beforeReach = semanticMoves;
-  events.length = 0;
   app.setReach({ reach: "unreachable" });
   app.setReach({ reach: "unreachable" });
   assert.equal(semanticMoves, beforeReach);
-  assert.deepEqual(events, [["begin", 2]]);
   stopSemantic();
 });
 

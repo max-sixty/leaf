@@ -90,8 +90,8 @@ export const FailureRef = Schema.Struct({
 });
 export type Failure = typeof FailureRef.Type;
 
-/** What a seated widget's subtree reports to its `Seat`: `mounted` while the seat
- *  places the widget, with the readings of its inputs it places it with, `"loading"`
+/** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
+ *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), `"loading"`
  *  while the loading view stands in the widget's place, the `failed` failure while the
  *  failure view stands there, and each `busy` report of a `Busy` the widget's view
  *  places while its work draws. A `busy` report carries the id of the `Busy` that
@@ -99,18 +99,12 @@ export type Failure = typeof FailureRef.Type;
  *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literal("loading"),
-  Schema.Struct({ mounted: Schema.Record(Schema.String, Schema.Unknown) }),
+  Schema.Struct({ drew: Schema.Any }),
+  Schema.Struct({ committed: Schema.Any }),
   Schema.Struct({ busy: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
 ]);
 export type PresentationReport = typeof PresentationReport.Type;
-
-/** The readings the seat places the widget with, while it places it. */
-export const mountedWith = (reports: readonly PresentationReport[]) =>
-  reports.find(
-    (report): report is { readonly mounted: Readonly<Record<string, unknown>> } =>
-      typeof report === "object" && "mounted" in report,
-  )?.mounted;
 
 /** The ids of the `Busy`s standing among `reports`. */
 export const busyReports = (reports: readonly PresentationReport[]) =>

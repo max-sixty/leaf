@@ -6,6 +6,7 @@
    draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
+  Atom,
   type AtomRegistry,
   Command as UiCommand,
   Component,
@@ -38,6 +39,7 @@ import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
+import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -650,7 +652,12 @@ export type HeldReadingState<T> = {
 export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   args: In,
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
-): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
+): Mount.Factory<
+  UiCommand.ArgsOf<In>,
+  HeldReadingState<T>,
+  Element,
+  AtomRegistry.AtomRegistry
+> {
   type Args = UiCommand.ArgsOf<In>;
   const { current, shown: readShown, release: readRelease, regions, moves } = options;
   const hasShown = readShown !== undefined;
@@ -659,7 +666,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     `HoldReading:${++nextHoldReading}`,
     { args },
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
-      Stream.callback<HeldReadingState<T>>((queue) =>
+      Stream.callback<HeldReadingState<T>, never, AtomRegistry.AtomRegistry>((queue) =>
         Effect.gen(function* () {
           let latest = initial;
           let lastRelease = readRelease?.(initial);
@@ -673,8 +680,8 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
               createHeldReading<T>(
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
-                (reason) => {
-                  evaluate(latest, reason === "show");
+                () => {
+                  evaluate(latest, true);
                 },
                 hasShown ? undefined : rememberedBy.get(owner),
               ),
@@ -717,6 +724,12 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
+          // Read again as the page applies its first answer, so the reading of that
+          // answer's data becomes the baseline even where the source held still.
+          yield* Atom.toStream(stateAppliedAtom).pipe(
+            Stream.runForEach(() => Effect.sync(() => evaluate(latest, false))),
+            Effect.forkScoped,
+          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);

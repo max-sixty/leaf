@@ -41,9 +41,9 @@
      records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
-     presentation (host/presentation-claims.js), the readings it stands drawn at where
-     its tag declares inputs (host/data.js, `joinDataDelivery`, `StandDrawn`), and Leaf's
-     Command services. None of it depends on the widget's element, so a page script that
+     presentation (host/presentation-claims.js), whether it stands drawn at what it reads
+     (`StandDrawn`), which that presentation and, where its tag declares inputs, the data
+     version (host/data.js, `joinDataDelivery`) wait on, and Leaf's Command services. None of it depends on the widget's element, so a page script that
      takes the element out changes nothing.
    - Shows a failure beside the widget's drawing, marks the widget failed and tells the
      page once for as long as the failure stands (`failureBeside`, drawn by `drawRoot`):
@@ -63,6 +63,7 @@
 import {
   AsyncResult,
   Atom,
+  AtomRegistry,
   Cause,
   Command,
   Component,
@@ -96,7 +97,6 @@ import {
   SourceNodes,
 } from "../readings/authored-tree.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { SeatFeature } from "../readings/seat.js";
 import {
   InlineContributions,
@@ -110,7 +110,6 @@ import {
   failureIn,
   FailureRef,
   HostMarks,
-  mountedWith,
   PresentationReport,
   WidgetOutput,
   busyReports,
@@ -160,7 +159,6 @@ import {
   joinDataDelivery,
   NO_READING,
   seatInput,
-  type DataMember,
   type InputReading,
 } from "./data.js";
 import {
@@ -207,13 +205,11 @@ const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Hand every seated widget an equal copy of its state, as the render check does to find
  *  one whose drawing builds on its last, and wait until the page stands presented with
- *  what they drew. The wait starts past the flush that draws the copies, since a widget
- *  can claim its region a flush later, as one whose `onPropsChange` issues a Command
- *  that places a `Busy` does, or one among more than a hundred whose Commands Effect UI
- *  starts after the first hundred. */
+ *  what they drew: each seat stands behind its copy until the commit of its draw of it,
+ *  by when a `Busy` the widget's answer to the copy places holds its region. */
 export async function replayWidgets(): Promise<void> {
   documentRuntime.registry.update(replaysAtom, (n) => n + 1);
-  await afterDraw(whenApplicationPresented);
+  await whenApplicationPresented();
 }
 
 // ---------- Derived external + kept atom families ----------
@@ -468,13 +464,20 @@ const SeatKeptFamily = UiAtom.family(
 
 // ---------- Per-seat service, host mount, and components ----------
 
+// What a seat says of its drawing (`StandDrawn`): its reading of what its widget draws
+// from, what that reading held as the widget's place last drew, and whether the place
+// has more to draw for it (`settle`).
+type SeatDrawing = Readonly<{
+  external: Atom.Atom<DerivedExternal>;
+  drew: DerivedExternal;
+  owes: boolean;
+}>;
+
 type SeatHostService = {
   // What the seat owes the page's presentation, until its scope closes.
   readonly claims: PresentationClaims;
-  // Holds or settles the seat's presentation region synchronously from `StandDrawn`.
-  readonly owe: (owes: boolean) => void;
-  // What the seat says of its drawing to data deliveries, where its tag declares inputs.
-  readonly delivery: DataMember | null;
+  // Takes what the seat says of its drawing.
+  readonly say: (drawing: SeatDrawing) => void;
 };
 
 class SeatHost extends Context.Service<SeatHost, SeatHostService>()("leaf/SeatHost") {}
@@ -484,15 +487,10 @@ class PublishOutputs extends Command.Service<PublishOutputs>()(
   { args: { reports: Schema.Array(Schema.Any) } },
 ) {}
 
-// Stands the seat drawn at `readings` in each data delivery it joined, or at nothing
-// (host/data.js, `joinDataDelivery`), and holds or settles the seat's presentation
-// region (`owes`) in the flush that drew the seat.
+// Says what the seat's place drew, once the flush that drew it has committed, since
+// Effect UI starts a flush's Commands after its commit.
 class StandDrawn extends Command.Service<StandDrawn>()("leaf/SeatStandDrawn", {
-  args: {
-    external: Schema.Any,
-    readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-    owes: Schema.Boolean,
-  },
+  args: { external: Schema.Any, drew: Schema.Any, owes: Schema.Boolean },
 }) {}
 
 // A seat's identity and the presentation region it claims: the widget's own, by its
@@ -507,57 +505,64 @@ const seatKey = (node: SourceElement, drawing: string | null): SeatKey => {
   });
 };
 
-// What a seat's widget tells Leaf, and what Leaf does for it, for the seat's life. Its
-// region of the presentation stands from the seat's first draw, unfinished while any claim
-// on it is held.
+// What a seat's widget tells Leaf, and what Leaf does for it, for the seat's life.
 const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
   const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
   const { inputs = {}, outputs } = registry[identity.tag] ?? {};
 
   const seatHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
-    let releaseOwes: ((phase: "settle" | "cancel") => void) | null = null;
-    const endOwes = (phase: "settle" | "cancel") => {
-      if (!releaseOwes) return;
-      const end = releaseOwes;
-      releaseOwes = null;
-      end(phase);
+    const atoms = yield* AtomRegistry.AtomRegistry;
+    // Whether the seat stands drawn at what it now reads, which the page's presentation
+    // and the data version (host/data.js) both wait on. The seat is behind from its
+    // start until it has said what it drew, and again from the step that changes its
+    // reading, such as a publication or a producer's output. A change back to an equal
+    // reading brings it level with no draw, since Effect UI draws nothing for one.
+    const said = Atom.make<SeatDrawing | null>(null);
+    const stands = Atom.make((get) => {
+      const drawing = get(said);
+      return (
+        drawing !== null &&
+        !drawing.owes &&
+        Equal.equals(get(drawing.external), drawing.drew)
+      );
+    });
+    if (Object.keys(inputs).length)
+      yield* Effect.acquireRelease(
+        Effect.sync(() => joinDataDelivery(stands)),
+        (leave) => Effect.sync(leave),
+      );
+    let held: ReturnType<PresentationClaims["hold"]> | null = null;
+    const follow = (drawn: boolean) => {
+      if (!drawn) held ??= claims.hold({ region: true });
+      else {
+        held?.("settle");
+        held = null;
+      }
     };
-    yield* Effect.addFinalizer(() => Effect.sync(() => endOwes("cancel")));
-    const owe = (owes: boolean) => {
-      if (owes) releaseOwes ??= claims.hold({ region: true });
-      else endOwes("settle");
+    yield* Effect.acquireRelease(
+      Effect.sync(() => atoms.subscribe(stands, follow, { immediate: true })),
+      (stop) =>
+        Effect.sync(() => {
+          stop();
+          held?.("cancel");
+        }),
+    );
+    const service: SeatHostService = {
+      claims,
+      say: (drawing) => atoms.set(said, drawing),
     };
-    const delivery = Object.keys(inputs).length
-      ? yield* Effect.acquireRelease(Effect.sync(joinDataDelivery), (member) =>
-          Effect.sync(member.leave),
-        )
-      : null;
-    const service: SeatHostService = { claims, owe, delivery };
     return service;
   });
 
   return Layer.mergeAll(
     leafServicesLayer(identity),
-    // A publication that reached its consumers reopens the seat's region, which
-    // presents again a microtask later, so a consumer that claims a flush after
-    // taking the value, as one whose update answers it with a Command that places a
-    // `Busy` does, joins before a whole-app wait reads the page presented. Nothing
-    // tells the seat such a claim is coming. A data delivery needs no hold: each
-    // consumer falls behind as it publishes (host/data.js).
     PublishOutputs.toLayer(
       Effect.gen(function* () {
-        const { claims } = yield* SeatHost;
         const publish =
-          outputs && identity.id ? yield* outputProducer(identity) : () => false;
+          outputs && identity.id ? yield* outputProducer(identity) : () => {};
         return ({ reports }: { readonly reports: readonly unknown[] }) =>
-          Effect.suspend(() => {
-            if (!publish(Object.assign({}, ...reports))) return Effect.void;
-            return claims.during(
-              { region: true },
-              Effect.promise(() => afterDraw(() => {})),
-            );
-          });
+          Effect.sync(() => publish(Object.assign({}, ...reports)));
       }),
     ),
     // Work that finishes what the widget drew holds the seat's region, and, where the
@@ -566,15 +571,15 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
       FinishDrawing,
       Effect.map(
         SeatHost,
-        ({ claims, delivery }) =>
+        ({ claims }) =>
           (work) =>
             claims.during(
               { region: true, rendering: true },
-              delivery
+              Object.keys(inputs).length
                 ? Effect.acquireUseRelease(
-                    Effect.sync(joinDataDelivery),
+                    Effect.sync(() => joinDataDelivery()),
                     () => work,
-                    (member) => Effect.sync(member.leave),
+                    (leave) => Effect.sync(leave),
                   )
                 : work,
             ),
@@ -583,12 +588,9 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
     StandDrawn.toLayer(
       Effect.map(
         SeatHost,
-        ({ owe, delivery }) =>
-          ({ external, readings, owes }) =>
-            Effect.sync(() => {
-              owe(owes);
-              delivery?.drew(readings && { external, readings });
-            }),
+        ({ say }) =>
+          (drawing) =>
+            Effect.sync(() => say(drawing)),
       ),
     ),
     seatTripsLayer(identity),
@@ -603,6 +605,8 @@ const SeatMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no
   // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
+  // The draw in which the seat's place reported `drew` has committed (`StandDrawn`).
+  Committed: { drew: Schema.Any },
   // The widget drew a thread outlet with no id for a thread to name it by
   // (records/thread/outlets.js, `SeatOutlets`).
   Unnamed: {},
@@ -618,6 +622,8 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
+  // What the seat's place drew in the last draw known to have committed (`StandDrawn`).
+  committed: Schema.NullOr(ExtRef),
   // The failed try the page last heard of, while one stands: a failure view that
   // stands for an equal one tells the page nothing more (`SeatFailure`).
   told: Schema.NullOr(FailureRef),
@@ -626,10 +632,24 @@ const SeatModel = Schema.Struct({
 });
 type SeatModel = typeof SeatModel.Type;
 
+// What the seat's reading held as the widget's place last drew, once it has drawn.
+const drewWith = (reports: readonly PresentationReport[]) =>
+  reports.find(
+    (report): report is { readonly drew: DerivedExternal } =>
+      typeof report === "object" && "drew" in report,
+  )?.drew;
+
+// The draw the seat knew to have committed as its place last drew.
+const committedWith = (reports: readonly PresentationReport[]) =>
+  reports.find(
+    (report): report is { readonly committed: DerivedExternal | null } =>
+      typeof report === "object" && "committed" in report,
+  )?.committed;
+
 // Whether the widget stands drawn in its place: the seat places it, its code has
 // arrived, and no failure view stands there.
 const widgetDrawn = (reports: readonly PresentationReport[]) =>
-  mountedWith(reports) !== undefined &&
+  drewWith(reports) !== undefined &&
   !reports.includes("loading") &&
   !failureIn(reports);
 
@@ -1027,8 +1047,7 @@ const SeatInner = Html.component({
     },
     presentation: {
       provider: WidgetPresentation,
-      report: (_m, props) =>
-        props.ext.waitingData ? null : { mounted: props.ext.inputProps },
+      report: (_m, props) => ({ drew: props.ext }),
     },
   },
 }).make({
@@ -1147,9 +1166,8 @@ type SeatUpdate = Component.Update<
 // keeps the failed try the page last heard of, which its failure view tells from its
 // `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
 // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
-// beside the drawing is told from the box that shows it (`drawRoot`). It stands drawn in
-// each data delivery at the readings its widget drew once it owes nothing, presents
-// the page as the widget first stands rendered.
+// beside the drawing is told from the box that shows it (`drawRoot`). It says what its
+// place drew and whether the place has more to draw for it (`StandDrawn`).
 const settle = ($: SeatUpdate) => {
   const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
@@ -1162,16 +1180,26 @@ const settle = ($: SeatUpdate) => {
   });
   const before = seatPhase($.model, external, reports, host, refused).status;
   const phase = seatPhase(next.model, external, reports, host, refused);
-  const drawn = next.run(
-    StandDrawn.make({
-      external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
-      readings: phase.owes ? null : (mountedWith(reports) ?? null),
-      owes: phase.owes,
-    }),
-  );
+  // The seat owes the page a draw while its widget is still drawing (`seatPhase`). It
+  // also owes one until its place has reported again after the draw committed: the seat
+  // keeps the last committed draw in its Model (`committed`) and reports it, so each
+  // committed draw brings that second report. A widget may answer the draw with a
+  // Command whose answer places a `Busy`. Effect UI starts Commands in the order they
+  // were issued, the widget's ahead of the seat's, and answers one that ends without
+  // waiting before it starts the next, so the second report includes that `Busy`.
+  const drew = drewWith(reports);
+  const said = drew
+    ? next.run(
+        StandDrawn.make({
+          external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
+          drew,
+          owes: phase.owes || !Equal.equals(committedWith(reports), drew),
+        }).pipe(Command.map(() => SeatMsg.Committed({ drew }))),
+      )
+    : next;
   return before !== phase.status && phase.status === "rendered"
-    ? drawn.run(PlaceAgain.make())
-    : drawn;
+    ? said.run(PlaceAgain.make())
+    : said;
 };
 
 // The seat draws no element: its widget's place draws the widget's `<tag>` from what
@@ -1192,6 +1220,7 @@ const SeatRoot = Html.component({
     },
     presentation: {
       provider: WidgetPresentation,
+      report: ({ committed }) => ({ committed }),
       onChange: () => SeatMsg.PresentationChanged(),
     },
     host: {
@@ -1205,9 +1234,11 @@ const SeatRoot = Html.component({
     },
   },
 }).make({
-  init: () => ({ rendered: false, told: null, unnamed: false }),
+  init: () => ({ rendered: false, committed: null, told: null, unnamed: false }),
   update: {
     PresentationChanged: settle,
+    Committed: ($, { drew }) =>
+      $.model.committed === drew ? $ : $.evolve({ committed: () => drew }),
     Unnamed: ($) => $.combine(($) => $.evolve({ unnamed: true }), settle),
   },
   view: (h, model) => {
@@ -1338,9 +1369,9 @@ const Seat = Html.component({
 /** Document layer providing `SeatFeature` to page and chrome roots.
  *  A seat's layer, Commands and Subscriptions run on the Scheduler of the context this
  *  layer is built in, not of the root that draws the seat, so the layer brings Effect
- *  UI's sync Scheduler rather than the document's async one: a seat that owes the page
- *  a draw claims its region in the flush that drew it, before data delivery or
- *  presentation reads the region (`makeSeatLayer`, `StandDrawn`). */
+ *  UI's sync Scheduler rather than the document's async one: a seat holds its region
+ *  from the flush that first draws it, before the data version's wait or the
+ *  presentation's reads whether it stands drawn (`makeSeatLayer`). */
 export const seatLayer = SeatFeature.toLayer(Seat).pipe(
   Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
 );

@@ -361,8 +361,8 @@ function createApplication({
   });
 
   function afterEnqueue(entry: DeliveryHandle) {
-    // Enqueue has already published and claimed its presentation, whose coordinator
-    // reports any failed paint. The entry's answer describes the server's durable
+    // Enqueue has already published, and each owner that draws what it published reports
+    // a failed draw of its own. The entry's answer describes the server's durable
     // decision, so a local announcement failure is reported here rather
     // than turning an accepted gesture into an apparent refusal, and it cannot strand
     // the gesture before transport or leave later sends behind an unanswered entry.

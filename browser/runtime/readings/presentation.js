@@ -21,12 +21,13 @@
    Beside them, `data-lf-reading` names the `/api/state` answer the page last applied
    (`markStateApplied`): its log, data, status, versions and presence adopted, its
    document's presentation pass finished, and every data subscriber told. A drag may
-   still hold a region that pass reached; the coordinator, not this stamp, says so.
+   still hold a region that pass reached; the page's unfinished work
+   (base/presentation.js), not this stamp, says so.
 
    Do not merge these stamps. A document can finish upgrading while its first state read
    is pending, or the answer can wait unapplied while upgrades finish. A later semantic
    publication or same-epoch renderer replacement leaves `data-lf-presented` set while
-   the presentation coordinator reopens. A reader outside the page does not combine
+   the page has it to draw. A reader outside the page does not combine
    them itself: `pageReadiness` names the first of these facts, and of those below,
    still outstanding, and the entry script hands it to every such reader as
    `lfReadiness`, beside `arrivalsOutstanding` as `lfArrivalsOutstanding`.
@@ -61,6 +62,7 @@
    steps, such as presenting each document a closed tab draws
    (records/projection/data.js). */
 
+import { Atom } from "/vendor/effect-ui.js";
 import { applicationPresented } from "../state/semantic-state.js";
 import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
@@ -201,29 +203,29 @@ export function onAllNear(hear            ) {
 
 // The `/api/state` answer this page last applied: the reading that names it, the moment
 // the server took it, and the moment its activity could next change with no file
-// moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
-// compares these with the answer a reader holds.
-let appliedState                                                            = null;
-// Dispatches `applied` as the page applies its first answer. A listener that throws is
-// reported through the window's `error` event, like any other, and the rest still hear.
-export const firstAnswer = new window.EventTarget();
+// moving (`activityTransitionAt`), all on the server's clock, or null before the first.
+// The `state` stage below compares these with the answer a reader holds.
+const applied = createStateAtom
+
+
+
+         (null);
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
 export function markStateApplied(state             ) {
-  const first = appliedState === null;
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
-  appliedState = {
+  applied.set({
     reading: state.reading,
     taken: state.taken,
     lapses: activityTransitionAt(state),
-  };
-  if (first) firstAnswer.dispatchEvent(new Event("applied"));
+  });
 }
 
 /** Whether the page has applied an answer, so its widgets hold the server's reading and
  *  data rather than their authored ones. */
-export const stateApplied = () => appliedState !== null;
+export const stateAppliedAtom = Atom.make((get) => get(applied.atom) !== null);
+export const stateApplied = () => applied.peek() !== null;
 
 const stamp = (name                                   ) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);
@@ -237,12 +239,15 @@ const READINESS
   ["log", () => stamp("applied") !== null],
   [
     "state",
-    (held) =>
-      !held ||
-      (appliedState !== null &&
-        (appliedState.taken >= held.taken ||
-          (appliedState.reading === held.reading &&
-            held.taken * 1000 < appliedState.lapses))),
+    (held) => {
+      const last = applied.peek();
+      return (
+        !held ||
+        (last !== null &&
+          (last.taken >= held.taken ||
+            (last.reading === held.reading && held.taken * 1000 < last.lapses)))
+      );
+    },
   ],
   ["presented", () => pagePresented() && applicationPresented()],
   ["arrived", () => arriving.size === 0],
@@ -254,9 +259,10 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
     it may read its final boxes and press its keys.
 
     The stages: `upgraded`; `log`, some log coverage applied; `state`, the answer the
-    reader holds applied; `presented`, the initial milestone and the coordinator's
-    current reading; `arrived`, nothing deferred past presentation still outstanding;
-    `rendering`, no finite preparation or queued rendering update remains. A reading is a digest with no
+    reader holds applied; `presented`, the initial milestone, and no unfinished work on
+    the page's presentation now; `arrived`, nothing deferred past presentation still
+    outstanding; `rendering`, no finite preparation or queued rendering update remains.
+    A reading is a digest with no
     order, and the server may move past the answer held — a source rewritten, a claim
     aged, a neighbour started — so a page that applied an answer the server took later
     has caught up with it too. A reading names files and presence, not the activity the

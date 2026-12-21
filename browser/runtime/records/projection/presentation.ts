@@ -22,16 +22,15 @@ import { Effect, Layer } from "/vendor/effect-ui.js";
 export const projectionStamp = Layer.effectDiscard(
   Effect.gen(function* () {
     // The stamp keeps the last complete coverage. It waits only for the widgets whose
-    // events it covers (both owner and member unit) to paint. A seat that stands settled
-    // claims nothing and draws its origin marks in the root's flush, which the publication
-    // queues as the seat's reads hear it, in the task this subscriber hears it in; the
-    // wait's answer reaches the stamp a microtask after its look, so behind that flush.
-    // A live revision keeps that reading until its next projection completes. Current
-    // document readiness belongs to the presentation coordinator, whose document:revision
-    // region holds the revision (features/version.js), rather than to erasing and
-    // restoring this count. The selection compares coverage records structurally
-    // (`Equal.equals`), so a presentation that moves no widget event, such as a thread's
-    // repaint, waits for nothing and walks no log.
+    // events it covers (both owner and member unit) to paint: each such seat holds its
+    // region from the publication that moves its origin marks until it has drawn them
+    // (host/widget-seat.js, `makeSeatLayer`). A live revision keeps that reading until
+    // its next projection completes. Current document readiness belongs to the page's
+    // presentation, whose document:revision region holds the revision
+    // (features/version.js), rather than to erasing and restoring this count. The
+    // selection compares coverage records structurally (`Equal.equals`), so a
+    // presentation that moves no widget event, such as a thread's repaint, waits for
+    // nothing and walks no log.
     const covered = selectPart((root) =>
       root.phase === "waiting" || root.authoritative === null
         ? null

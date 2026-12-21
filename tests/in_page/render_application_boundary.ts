@@ -49,20 +49,18 @@ export function countMoves(): void {
 }
 
 /** Where the page's application stands: its reading's phase, how often the reading
- *  has moved since `countMoves`, whether its publication has sealed, the regions it
- *  has yet to present, and whether it stands presented. */
+ *  has moved since `countMoves`, the regions it has yet to present, and whether it
+ *  stands presented. */
 export function standing(): {
   phase: string;
   moves: number;
-  sealed: boolean;
   pending: string[];
   presented: boolean;
 } {
-  const { sealed, pending } = readApplicationPresentation();
+  const { pending } = readApplicationPresentation();
   return {
     phase: readApplication().phase,
     moves,
-    sealed,
     pending: [...pending],
     presented: applicationPresented(),
   };

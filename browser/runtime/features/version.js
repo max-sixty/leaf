@@ -874,14 +874,13 @@ export function createVersionController({
           doc.documentElement.getAttribute("data-lf-layout"),
         );
         authoredHeadNodes = activateHead(doc, target, authoredHeadNodes);
-        // The revision's region presents once the root says it has drawn the revision's
+        // The revision holds its region until the root says it has drawn the revision's
         // source (`pageSourceDrawn`). The wait resumes on Effect UI's sync Scheduler, in
         // the task of the root's flush, so `placeAgain` and the restores below put the
         // reader back before that draw paints; Effect's default Scheduler resumes in a
         // later task, and a frame between shows the revised page out of place.
-        const region = attachApplicationPresentation("document:revision");
+        const release = attachApplicationPresentation("document:revision");
         yield* Effect.gen(function* () {
-          const ticket = region.present();
           documentRuntime.registry.set(
             authoredRootAtom,
             authoredRootOf(doc.documentElement),
@@ -891,11 +890,9 @@ export function createVersionController({
             Stream.filter((drawn) => drawn === plan.nodes),
             Stream.runHead,
           );
-          ticket.resolve();
-          yield* Effect.promise(() => ticket.ready);
           placeAgain();
         }).pipe(
-          Effect.ensuring(Effect.sync(() => region.disconnect())),
+          Effect.ensuring(Effect.sync(release)),
           Effect.provideService(Scheduler.Scheduler, syncScheduler),
         );
         restoreSelection();

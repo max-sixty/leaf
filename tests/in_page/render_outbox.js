@@ -5,7 +5,6 @@ import {
   NOTICE_MS,
   dispatchWidget,
   readApplication,
-  readApplicationPresentation,
   watchSemantic,
 } from "/runtime/check-api.js";
 import { applicationPresented } from "./widget_preparation.js";
@@ -20,9 +19,9 @@ let rejection                      = null;
 
 /** Record the page's presentation in the first task after the publication that takes
  *  the page's last thread away, as a refused first message does, as a reader outside
- *  the page first sees it, for `rejectionPresentation`: whether the publication had
- *  sealed, whether the page read as presented, and whether `thread`, a selector for the
- *  view of the thread the refusal took away, still matches. */
+ *  the page first sees it, for `rejectionPresentation`: whether the page read as
+ *  presented, and whether `thread`, a selector for the view of the thread the refusal
+ *  took away, still matches. */
 export function watchRejection(thread        )       {
   const threads = () => readApplication().effective.thread.collection.threads.length;
   let previous = threads();
@@ -31,7 +30,6 @@ export function watchRejection(thread        )       {
     if (previous > 0 && count === 0)
       setTimeout(() => {
         rejection = {
-          sealed: readApplicationPresentation().sealed,
           presented: applicationPresented(),
           shown: document.querySelector(thread) !== null,
         };

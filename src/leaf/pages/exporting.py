@@ -401,9 +401,8 @@ def export_document(
     The import map is an address table: every module is the exact
     captured module with its parsed local imports rebound to ``leaf:`` names.
     The shared resource allocator gives each embedded module one object URL.
-    The normal application publisher, widgets, and presentation coordinator boot
-    against the embedded authoritative reading, so the file opens offline wherever the
-    page itself names no other server.
+    The normal application publisher and widgets boot against the embedded authoritative
+    reading, so the file opens offline wherever the page itself names no other server.
     """
     # The reading leaves out the values, which the data file holds (the module header).
     values = {

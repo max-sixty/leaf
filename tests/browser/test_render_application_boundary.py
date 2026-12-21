@@ -556,7 +556,6 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     render_application_boundary.count_moves(page)
     waiting = render_application_boundary.standing(page)
     assert waiting["phase"] == "waiting"
-    assert waiting["sealed"] is True
     assert waiting["pending"] == []
     assert waiting["presented"] is True
 
@@ -567,7 +566,6 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     ready = render_application_boundary.standing(page)
     assert ready["phase"] == "ready"
     assert ready["moves"] > waiting["moves"]
-    assert ready["sealed"] is True
     assert ready["pending"] == []
 
 
@@ -778,15 +776,13 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
     # Said from inside the widget, the work is its preparation.
     button = page.locator("#page-local button")
 
-    # Each piece of work said from inside one widget holds the page, so a later one
-    # joins the earlier rather than superseding it.
+    # Each piece of work said from inside one widget holds the widget's region, so a
+    # later one joins the earlier rather than superseding it.
     widget_preparation.prepare(button, "first")
     widget_preparation.prepare(button, "second")
     widget_preparation.watch_presented(page, None)
     pending = widget_preparation.presentation_pending(page)
-    assert (
-        len(pending) == widget_preparation.drawings_pending(page, "page-local") == 2
-    ), pending
+    assert pending == ["widget:page-local:render:task"], pending
     widget_preparation.finish(page, "first")
     assert widget_preparation.presented_since(page, None) is False
     widget_preparation.finish(page, "second")

@@ -184,7 +184,7 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { firstAnswer, stateApplied } from "../../readings/presentation.js";
+import { stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { threadReading,                                       } from "./thread-card.js";
@@ -1002,8 +1002,6 @@ const watchGrowth = (nodes                    , show            ) =>
 
 
 
-
-
 const defaultMoves =    (shown   , current   ) => shown !== current;
 // Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
 // remain valid accepted baselines (e.g. an empty worktree placeholder).
@@ -1017,22 +1015,22 @@ const UNSET = Symbol("unset");
  *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
  *  the remembered baseline. For the implicit form preparation lasts until the page has
  *  applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `markStateApplied`); for the explicit-baseline form, whose
+ *  (readings/presentation.js, `stateAppliedAtom`); for the explicit-baseline form, whose
  *  caller already draws its baseline, until the page's state is ready, since a caller
  *  holding the log against what its tab kept, as the activity feed does, has its log
- *  with that state and would otherwise show its first reading whole. As the first
- *  answer applies the reading calls `changed("ready")` once, so its owner reads again and
- *  its first reading of that data becomes the baseline even where the source held
- *  still. Once ready, `decide` returns `current` when `released` is true, if there is no
- *  baseline yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  with that state and would otherwise show its first reading whole. The owner reads
+ *  again as the first answer applies (`HoldReading`, effect-widget.js), so the reading
+ *  of that data becomes the baseline even where the source held still. Once ready,
+ *  `decide` returns `current` when `released` is true, if there is no baseline yet
+ *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
  *  region. When growth would no longer move what the reader sees, the reading calls
- *  `changed("show")` so the owner (`HoldReading`) admits the committed reading with
+ *  `changed()` so the owner (`HoldReading`) admits the committed reading with
  *  `released: true`.
  *
  *  Disconnecting pauses its viewport watch and reconnecting resumes it. `dispose()` stops
- *  the watch, the wake at the first answer, and the connection subscription. */
+ *  the watch and the connection subscription. */
 export class HeldReading    {
   #region;
   #changed;
@@ -1043,7 +1041,7 @@ export class HeldReading    {
   constructor(
     owner         ,
     region                          ,
-    changed                            ,
+    changed            ,
     initial                        ,
   ) {
     this.#region = region;
@@ -1060,15 +1058,7 @@ export class HeldReading    {
         if (this.#watch) this.#watch.stop = null;
       },
     });
-    // A listener of its own, which another reading's `changed` can't stand for.
-    const woken = new AbortController();
-    if (!stateApplied())
-      firstAnswer.addEventListener("applied", () => changed("ready"), {
-        once: true,
-        signal: woken.signal,
-      });
     this.dispose = () => {
-      woken.abort();
       this.#stop();
       unwatch();
     };
@@ -1132,7 +1122,7 @@ export class HeldReading    {
   }
 
   show = () => {
-    this.#changed("show");
+    this.#changed();
   };
 
   #stop() {
@@ -1144,7 +1134,7 @@ export class HeldReading    {
 export function createHeldReading   (
   owner         ,
   region                          ,
-  changed                            ,
+  changed            ,
   initial                        ,
 )                       {
   const reading = new HeldReading   (owner, region, changed, initial);

@@ -60,20 +60,30 @@ It prints the page's `url`, how many questions it puts to the user (`on_user`), 
 line as soon as this returns, before you run anything else: they can read while you
 review, and each save after this one shows in their tab.
 
-**3. Look at it, once.**
+**3. Look at it once, and fix what you see.**
 
 ```bash
 leaf page check <page> --render
 ```
 
-It opens the page in a browser, prints each fault it finds, and saves screens of it under
-`browser.screens`. View the ones for the window the user will read in, as they would: does
-the first screen show what they came for, and does anything overlap, wrap badly or run
-off? Fix each `error` and what you saw in one edit; `advice` is yours to weigh, and its
-`widths` say where it applies. Leaf reads the page again itself once you hand it over, and
-wakes you if it finds a failure, so check again only where an edit moved the layout. A
-quick page the user reacts to once and drops needs no look at all, and one that will
-outlast the conversation gets the longer review in `references/page-checkpoints.md`.
+This opens the page in a browser, prints each fault it finds, and saves screens of it under
+`browser.screens`. It is the slowest step here, so run it once. View the screens for the
+window the user will read in, as they would: does the first one show what they came for,
+and does anything overlap, wrap badly or run off? Fix each `error` and what you saw in one
+edit, which their tab shows as you save. `advice` is yours to weigh, and its `widths` say
+where it applies. Leaf runs this check again itself on the page you hand over and wakes you
+if anything fails, so run it a second time only to see an edit that rearranged the page.
+
+What you press on the served page is recorded as the user's. To try controls you scripted,
+drive a copy that needs no server, with the Playwright in Leaf's own Python:
+
+```bash
+leaf page export <page> --draft --runtime -o try.html
+"$(leaf --root)/.venv/bin/python" -I try.py   # opens file://…/try.html
+```
+
+A quick page the user reacts to once and drops needs neither look. One that will outlast
+the conversation gets the longer review in `references/page-checkpoints.md`.
 
 **4. Hand it over.** The final reply says what you found and what the user can do on the
 page, with its exact URL, as does every later final reply while you hold the page. Then

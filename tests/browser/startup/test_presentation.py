@@ -864,20 +864,22 @@ def widget_page(serve, name, content=""):
 def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
     """Words that grow past a scroller's width, without resizing the scroller or any box
     it holds, mark the edge they pass: words a widget's view draws anew, the line of a
-    `pre` a revision lengthens, and text a page's script adds to a line."""
+    `pre` a revision lengthens, text a page's script adds to a line, and text it adds
+    while a closed disclosure hides the line, once the disclosure opens."""
 
     def content(line):
-        return "".join(
+        code, scripted, folded = (
             f'<pre id="{id}" style="width:200px;white-space:pre">{text}</pre>'
-            for id, text in (("code", line), ("scripted", "short"))
+            for id, text in (("code", line), ("scripted", "short"), ("folded", "short"))
         )
+        return f"{code}{scripted}<details open><summary>Log</summary>{folded}</details>"
 
     url = widget_page(serve, "region-widen", content=content("short"))
     page = open_page(browser, live_url(url))
     box, code = page.locator("#box"), page.locator("#code")
-    scripted = page.locator("#scripted")
+    scripted, folded = page.locator("#scripted"), page.locator("#folded")
     rendered(page)
-    for scroller in (box, code, scripted):
+    for scroller in (box, code, scripted, folded):
         expect(scroller).not_to_have_attribute("data-lf-more-after", "")
 
     page.get_by_role("button", name="Widen").click()
@@ -893,13 +895,19 @@ def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
     )
     wait_for_revision(page, 2)
     expect(code).to_have_attribute("data-lf-more-after", "")
-    scripted.evaluate(
-        """pre => { const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
-          let last = null;
-          while (words.nextNode()) last = words.currentNode;
-          last.appendData(' and more words'.repeat(30)); }"""
-    )
+    lengthen = """pre => {
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      let last = null;
+      while (words.nextNode()) last = words.currentNode;
+      last.appendData(' and more words'.repeat(30)); }"""
+    scripted.evaluate(lengthen)
     expect(scripted).to_have_attribute("data-lf-more-after", "")
+    summary = page.get_by_text("Log", exact=True)
+    summary.click()
+    folded.evaluate(lengthen)
+    rendered(page)
+    summary.click()
+    expect(folded).to_have_attribute("data-lf-more-after", "")
 
 
 def test_a_box_a_view_rebounds_and_names_keeps_both_its_regions(browser, serve):

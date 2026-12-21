@@ -158,12 +158,16 @@ function paint() {
       continue;
     }
     // A box that isn't drawn keeps what it last wore: measuring one in skipped content
-    // would force that content's style, and a box on no screen shows no edge. It waits
-    // for the size delivery that says it is drawn, which only an observation begun while
-    // it isn't is sure to bring. So does a body registered before its card is placed, and
-    // one its holder keeps while it stands outside the page.
+    // would force that content's style, and a box on no screen shows no edge. It is read
+    // once a size delivery says it is drawn, for which it is observed afresh: a box shown
+    // again at the size an observation last gave brings that observation nothing. A body
+    // registered before its card is placed waits so too, and one its holder keeps while
+    // it stands outside the page.
     if (!el.isConnected || skipped(el)) {
-      if (!surface.waiting) sizes.observe(el);
+      if (!surface.waiting) {
+        sizes.unobserve(el);
+        sizes.observe(el);
+      }
       surface.waiting = true;
       boxes.delete(el);
       continue;

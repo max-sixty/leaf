@@ -23,12 +23,12 @@
    laid out by a package's shadow reader belongs to that reader's region.
 
    A view states a region where it draws the box, with `asReadingRegion`. It draws the
-   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads and
-   which holds the box as a scroll surface whose edges reach paints (dom/reach.js), and
-   mounts `ReadingRegion`, which makes the box a region's body, under the name its args
-   give, for as long as the box stands. A view states a box that scrolls without being a
-   region the same way, with an empty name, which draws the mark alone, and a bounded
-   box with its `bound`, which the Mount holds as `bounds.js` says.
+   box's `data-lf-scroll` (reach's mark with the region's name), which CSS reads and which
+   holds the box as a scroll surface whose edges reach paints (dom/reach.js), and mounts
+   `ReadingRegion`, which makes the box a region's body, under the name its args give,
+   for as long as the box stands. A box that scrolls without being a region takes an
+   empty name, which draws the mark alone and mounts nothing, and a bounded box its
+   `bound`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
    applies the same combinator from a layer of its own. An imperative owner no view
@@ -736,7 +736,6 @@ export const ReadingRegion = Mount.make(
       const id = freeRegionId(body, "bound", body);
       return (box         ) => registerReadingRegion({ id, host: body, body: box });
     };
-    // What the Mount holds goes with the box.
     return Stream.runForEach(changes, ({ name, subject, bound }) =>
       Effect.sync(() => {
         if (held?.name !== name) {
@@ -778,8 +777,8 @@ export const regionArgs = (
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
- *  paints its edges. An empty `name` marks a box that scrolls without being a region,
- *  whose edges Leaf paints alone.
+ *  paints its edges. An empty `name` marks a box that scrolls without being a region:
+ *  Leaf paints its edges alone, and the box takes no Mount for it.
  *  `subject` names what the region shows, once the draw that shows it has committed.
  *  `bound`, `start` or `end`, bounds the box as the registry's `bound` does a widget.
  *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of

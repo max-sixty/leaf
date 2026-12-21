@@ -188,16 +188,17 @@
         <h1>How Leaf works</h1>
         <p class="lf-lede" id="intro">
           Leaf is a plugin for the coding agent you already use. The agent writes a page,
-          you comment and choose on it, and what you do goes back into the same session.
+          you comment on it and pick from the options it offers, and your input goes back
+          into the same session.
         </p>
       </header>
       <lf-toc id="contents"></lf-toc>
 
       <p id="plain-html">
-        An agent can write an HTML file without Leaf. Leaf carries your answers back to
-        it. A comment on exact words reaches the agent, and the page changes in place
-        while you read it. Your comments and choices are stored apart from the HTML, so
-        the agent can rewrite the page without losing them.
+        An agent can write an HTML file without Leaf. Leaf adds the way back: your comments
+        reach the agent with the exact words they are about, and the page changes in place
+        while you read it. Leaf stores your input apart from the HTML, so the agent can
+        rewrite the page without losing it.
       </p>
 
       <figure class="parts" id="parts" data-width="wide">
@@ -226,9 +227,9 @@
       <section id="comment">
         <h2>What happens to a comment</h2>
         <p id="comment-try">
-          Here is a page an agent might write, running live. Pick an option, or select
-          “then dropped” and press <kbd>c</kbd> to comment. No agent is attached to this
-          copy, so nothing answers.
+          This is a page an agent might write, running live. Pick an option, or select
+          “then dropped” and press <kbd>c</kbd> to comment. No agent is watching this copy,
+          so nothing answers.
         </p>
         <lf-sample id="retries" label="webhook retries, before the comment">
           <template id="retries-page" data-sample>
@@ -252,9 +253,9 @@
           </template>
         </lf-sample>
         <p id="comment-log">
-          With an agent attached, a comment goes through five steps. Leaf records each one
-          in the page’s event log, a text file with one line of JSON per event. The lines
-          below come from a real exchange on this page, with some fields left out.
+          With an agent, a comment goes through five steps. Leaf records each one in the
+          page’s event log, a text file with one line of JSON per event. The lines below
+          come from a real exchange on the webhook page above, with some fields left out.
         </p>
         <ol class="exchange" id="exchange">
           <li id="step-send">
@@ -279,9 +280,9 @@
             <h3>It says what it is doing</h3>
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
             <p>
-              That line appears under your comment. The comment also has a label of its
-              own, which reads “Queued for Claude”, then “Delivered”, then “On it”, so you
-              can tell whether it arrived.
+              Its words appear under your comment. The comment also has a label, which
+              reads “Queued for Claude”, then “Delivered”, then “On it”, so you can tell
+              whether it arrived.
             </p>
           </li>
           <li id="step-revise">
@@ -298,15 +299,15 @@
             <h3>It replies</h3>
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.", "anchor": {"element": "policy", "quote": "moved to a dead-letter queue", …}}</code></pre>
             <p>
-              This edit removed the words you commented on. Leaf turns the reply down
-              until the agent names the new words that answer you, and then moves your
-              comment to them.
+              The edit removed the words you commented on, so Leaf rejects any reply that
+              doesn’t say which new words answer you. This one does, and your comment moves
+              to them.
             </p>
           </li>
         </ol>
         <p id="comment-after">
-          This is the page afterwards. The comment stands on the new words, and the
-          option picked before the rewrite is still picked.
+          This is the page afterwards. The comment is attached to the new words. In this
+          exchange the user had picked an option before the rewrite, and it is still picked.
         </p>
         <lf-sample
           id="retries-after"
@@ -360,7 +361,7 @@
             <tr id="timing-busy">
               <th scope="row">Working</th>
               <td>
-                Reaches it as soon as the command it is running returns. The agent then
+                Arrives as soon as the agent’s current command finishes. The agent
                 decides whether to answer now or carry on first.
               </td>
             </tr>
@@ -390,15 +391,15 @@
         </p>
         <ul id="revisions-kept">
           <li id="keeps-choices">
-            <strong>Choices, edits and card moves</strong> stay until you change them. If
-            the agent changes what an option means, its instructions are to mark that
-            option as restated, which clears your pick and asks you again. Leaf can’t tell
-            when it should have and didn’t.
+            <strong>Your picks, and your edits to anything the page lets you edit</strong>,
+            stay until you change them. Leaf tells the agent to mark an option it gives a
+            new meaning, which clears your pick and asks you again. If the agent forgets,
+            your old pick stands on the new meaning.
           </li>
           <li id="keeps-comments">
-            <strong>Comments</strong> stay on the words they quote, wherever those move. If
-            the words go, the comment stands on the paragraph or section they were in until
-            the agent’s reply places it.
+            <strong>Comments</strong> stay attached to the words they quote, wherever those
+            move. If the words are deleted, the comment falls back to the paragraph or
+            section that held them.
           </li>
           <li id="keeps-drafts">
             <strong>Half-written comments</strong> are saved as you type and survive a
@@ -410,9 +411,9 @@
             even when text is added above it.
           </li>
           <li id="keeps-versions">
-            <strong>Earlier revisions</strong> are all kept. The agent numbers the ones
-            worth returning to as versions, and Compare in the Versions list marks what
-            changed since any of them.
+            <strong>Earlier revisions</strong> are all kept. The agent gives the important
+            ones version numbers. To see what changed since one of them, open Versions and
+            choose Compare.
           </li>
         </ul>
       </section>
@@ -421,13 +422,13 @@
         <h2>What runs on your machine</h2>
         <ul id="machine-parts">
           <li id="machine-server">
-            <strong>A web server for each open page</strong>, written in Python. It listens
-            on <code>127.0.0.1</code> and stops when the session holding the page closes.
+            <strong>A web server for each open page</strong>, written in Python. It stops
+            when the session holding the page closes.
           </li>
           <li id="machine-hooks">
-            <strong>Hooks in your agent.</strong> The agent runs them at each prompt, after
-            tool calls and as a turn ends, and they hand over what you did on the page. In
-            a session with no page they do nothing.
+            <strong>Hooks</strong>, small commands your agent runs at each prompt, after
+            tool calls and as a turn ends. They hand over what you did on the page. In a
+            session with no page they exit at once.
           </li>
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
@@ -437,9 +438,9 @@
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
-            <code>observations.jsonl</code>. It records how the page was used, including
-            the words you type and select there. Characters typed in a password field are
-            left out. Leaf never sends the log anywhere, and has no setting to turn it off.
+            <code>observations.jsonl</code>. It records how you used the page, including the
+            words you type and select there, except in password fields. The log stays on your
+            machine. There is no setting to turn it off.
           </li>
         </ul>
         <p id="machine-network">
@@ -454,37 +455,38 @@
         <h2>Who can open a page, and what its code can do</h2>
         <ul id="access-list">
           <li id="access-key">
-            <strong>A page’s address contains a secret key</strong>, which the browser
-            keeps in a cookie. One key opens every Leaf page on the machine, so anyone you
-            send an address to can open all of them.
+            <strong>The link your agent gives you contains a secret key.</strong> The page
+            moves the key into a cookie, so the address left in the tab opens only in that
+            browser. One key covers every Leaf page on the machine, so anyone you forward
+            the agent’s link to can open all of them.
           </li>
           <li id="access-network">
-            <strong>By default a page opens only on your computer.</strong> To read pages
-            on your phone, set a hostname in Leaf’s config file. Every device on that
-            network can then reach the page’s port, and needs the key to open the page. The
-            key travels over plain HTTP unless you put an HTTPS proxy in front.
+            <strong>By default a page opens only on your computer.</strong> In an SSH
+            session it opens at the address you connected to, and you can set a hostname in
+            Leaf’s config file to read pages on your phone. Other devices on that network
+            can then reach the port, and need the key to open a page. The link travels over
+            plain HTTP unless you put an HTTPS proxy in front.
           </li>
           <li id="access-sites">
             <strong>Other websites can’t read a page or post to it</strong>, because the
-            browser withholds the cookie from their requests. Other servers on your own
-            computer are different. Browsers send a cookie to every port on a host, so any
-            local server you open on the same host receives the key.
+            browser withholds the cookie from their requests. Browsers do send it to every
+            port on the same host, so if you visit another server running on your computer,
+            that server receives the key.
           </li>
           <li id="access-code">
             <strong>A page runs whatever JavaScript the agent wrote or loaded.</strong> The
-            script stays inside the browser, but it can send what is on the page to other
-            sites, and it can do what you can do there. It could post a comment in your
-            name, and the agent, which can run commands, would take it as yours. Trust a
-            page as much as any other code the agent writes for you.
+            script can’t read your files or run commands. It can send the page’s contents to
+            other sites and do anything on the page that you can, such as post a comment in
+            your name. The agent would take that comment as yours, and the agent can run
+            commands. Trust a page as much as any other code the agent writes for you.
           </li>
         </ul>
         <p id="access-source">
-          The
+          The source states these rules exactly, under
           <a
             href="https://github.com/max-sixty/leaf/blob/main/src/leaf/validation.md#delivery-policy"
-            >delivery policy</a
-          >
-          in the source gives the exact rules.
+            >Delivery policy</a
+          >.
         </p>
       </section>
 
@@ -502,13 +504,14 @@
             answers your first comment.
           </li>
           <li id="tokens-extra">
-            <strong>Model calls Leaf makes itself</strong>, through your agent’s login. On
-            every agent, one short call names each thread you start. In Claude Code, Leaf
-            also sends the whole conversation to the model again to write the line saying
-            what it is doing, to summarize a long thread, and to check the page after each
-            turn. Most of that is billed at the cached rate, so each of these costs roughly
-            what one more step in the session does. Leaf has no setting to turn them off.
-            <a href="/model-calls/">What each call asks</a> is written out in full.
+            <strong>Model calls Leaf makes itself</strong>, through your agent’s login. With
+            every agent, one short call gives each new comment a title. In Claude Code there
+            are more, each of which sends the whole conversation to the model again. One
+            writes the line saying what the agent is doing, one summarizes a long exchange,
+            and one checks the page after each turn. Most of the conversation is billed at
+            the cached rate, so each call costs roughly what one more step in the session
+            does. There is no setting to turn them off.
+            <a href="/model-calls/">Model calls</a> shows the exact prompts.
           </li>
         </ul>
       </section>
@@ -527,8 +530,8 @@
               <th scope="row">Claude Code</th>
               <td>
                 A line above the prompt lists your pages and the questions waiting on you.
-                Needs version 2.1.275 or later with hooks modules, an early-access feature
-                of Claude Code.
+                Needs version 2.1.275 or later, with hooks modules, which Claude Code
+                offers as early access.
               </td>
             </tr>
             <tr id="harness-codex" data-harness="codex">
@@ -541,9 +544,9 @@
             <tr id="harness-antigravity" data-harness="antigravity">
               <th scope="row">Antigravity</th>
               <td>
-                In the desktop app, pages open in a side panel. A comment can’t wake the
-                <code>agy</code> CLI while it runs in its terminal sandbox, and waits for
-                your next prompt.
+                In the desktop app, pages open in a side panel. When the command-line
+                app, <code>agy</code>, runs in its terminal sandbox, a comment can’t wake
+                it and waits for your next prompt.
               </td>
             </tr>
             <tr id="harness-pi" data-harness="pi">
@@ -553,13 +556,13 @@
           </tbody>
         </table>
         <p id="harness-sandbox">
-          Where your agent sandboxes its commands, it asks you before Leaf’s run outside the
-          sandbox.
+          If your agent sandboxes commands, it asks your permission before running Leaf’s
+          commands outside the sandbox.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
-          that stop the question are listed with what each one allows.
+          says how to stop it asking, and what each setting allows.
         </p>
       </section>
 
@@ -586,8 +589,8 @@
             your repository unless you ask for them there.
           </li>
           <li id="limit-growth">
-            The log and the revisions are never trimmed, so a page used for a long time
-            loads more slowly and is better replaced with a new one.
+            The event log and the revisions are never trimmed. A page used for a long time
+            loads more slowly, and is then better replaced with a new one.
           </li>
         </ul>
       </section>

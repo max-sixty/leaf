@@ -45,6 +45,11 @@
           <p>How it works</p>
           <h1>Leaf’s model calls in Claude Code</h1>
         </hgroup>
+        <p class="lf-lede" id="intro">
+          In a Claude Code session, Leaf makes model calls of its own beside the agent’s
+          work. This page says when each one runs and what Leaf does with the answer, and
+          shows the prompt as Leaf’s code writes it.
+        </p>
       </header>
       <lf-toc id="contents" max-level="2"></lf-toc>
       <lf-dial id="forks-dial">
@@ -1164,13 +1169,6 @@ sequenceDiagram
                 >: the module that makes the forks and completions and leaves a
                 subagent's calls alone, and the hooks that hand the main thread its
                 input with the queued lines.
-              </li>
-              <li id="source-note">
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/notes/fork-replies.md"
-                  ><code>notes/fork-replies.md</code></a
-                >: what Claude Code lets a hooks module fork, measured, and at what
-                cost; and forks on real pages.
               </li>
             </ul>
           </details>

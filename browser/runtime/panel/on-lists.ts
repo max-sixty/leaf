@@ -11,9 +11,10 @@ import {
   panelShows,
   panelTop,
   panelTrail,
+  selectOnListTab,
   toggleUnfolded,
 } from "./panel-state.js";
-import { closePanel, openPanel, turnList } from "./panel-nav.js";
+import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
 import type { PlanStep } from "./on-list-view.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
@@ -804,7 +805,7 @@ export function createOnLists({
   function showTask(task: string) {
     Atom.batch(() => {
       layOutAgentList("list");
-      turnList("agent");
+      selectOnListTab("agent");
       if (!panelShows("on-list")) openPanel({ view: "on-list" }, { focus: false });
       setOpenItem(task);
     });

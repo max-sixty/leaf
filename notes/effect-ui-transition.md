@@ -308,7 +308,8 @@ The landings, in order:
   by named acts (`held`, `sentFrom`). A view's arrival waits on the opening its own
   mount stands (`panel/panel-nodes.ts`, `standView`; `panel/panel-nav.ts`,
   `viewArrival`), Resume writing on the page box's Mount (`panel/field.ts`,
-  `StandPageBox`), and each list's place is an atom panel-nav writes (`places`).
+  `StandPageBox`), and the place in the list under a view is an atom panel-nav
+  writes (`place`).
   Readers of `notifications.ts` take the atoms the service sets. Gone: the `boxMotion()`
   slot, the opening record, `arriving`, the `places` WeakMap, the page box's promise,
   the field's `leftReply`, the four pass-through hops and the panel's `PanelFlush`.

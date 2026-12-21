@@ -37,6 +37,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { isPanelAnchored } from "./leaf-icon.js";
 import { agentLayout, chosenGrouping } from "./on-list-walk.js";
 import {
+  hasFieldDraft,
   listArrived,
   panelAtom,
   panelExpanded,
@@ -140,10 +141,9 @@ const writingHeld = () => {
 };
 const hold = (height: number | null, writing = writingHeld()) =>
   held.set(height === null && !writing ? null : { fit: fitOf(), height, writing });
-const holdThread = (height: number | null, writing = false): boolean => {
-  if (!panelTop()?.thread || heldHeight() !== null || height === null) return false;
-  hold(height, writing);
-  return true;
+const holdThread = (height: number | null, writing = false) => {
+  if (panelTop()?.thread && heldHeight() === null && height !== null)
+    hold(height, writing);
 };
 /** The open thread's view holds the height it stands at, where nothing holds it yet,
  *  through the change a press on its head line makes (thread.js, `holdView`). */
@@ -157,11 +157,11 @@ export const letGoHeight = () => held.set(null);
 export const growView = (change: number) =>
   hold(Math.max(0, (heldHeight() ?? 0) + change));
 
-// The opening a send from the page's box left, whose thread's view, arriving in its
-// place, comes in with its turn rather than fading in (`sendShows`).
-const sentFrom = createStateAtom<string | null>(null);
-/** A send from the page's box shows its thread in the view standing now's place. */
-export const sendShows = () => sentFrom.set(panelNow().opening);
+// The thread a send from the page's box started, whose view comes in with its turn
+// rather than fading in as it arrives (`sendShows`).
+const sent = createStateAtom<string | null>(null);
+/** A send from the page's box started the thread `key`, which shows in the panel. */
+export const sendShows = (key: string) => sent.set(key);
 
 // What the box stands at, as a draw of the panel's state leaves it (`standBox`).
 const shapeOf = (get: AtomRead) => {
@@ -169,6 +169,7 @@ const shapeOf = (get: AtomRead) => {
   return {
     folded: panelRow(get).folded,
     expanded: panelExpanded(get),
+    typed: hasFieldDraft(get),
     opening,
     view: Boolean(panelTop(get)),
     list: listShows(get),
@@ -184,7 +185,10 @@ function motionBetween(was: Shape, next: Shape): HeightKind | null {
   if (next.folded !== was.folded) return next.folded ? "fold" : "resize";
   if (next.folded) return null;
   if (next.opening !== was.opening || next.list !== was.list) return "resize";
-  if (next.expanded !== was.expanded) return next.view ? "open-expand" : "expand";
+  // The page's box widens and narrows with More room, and falls back as its last word
+  // goes, which is typing, so it lands at once.
+  if (next.expanded !== was.expanded && next.typed === was.typed)
+    return next.view ? "open-expand" : "expand";
   const grows = was.held !== null && next.held !== null && next.held !== was.held;
   return grows ? "resize" : null;
 }
@@ -426,7 +430,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       pending = null;
       playHeight(owed.kind);
       const arrived = owed.opening !== panelNow().opening;
-      const view = arrived && sentFrom.peek() !== owed.opening ? shownView() : null;
+      const view = arrived && panelTop()?.thread !== sent.peek() ? shownView() : null;
       if (view) fadeIn(view);
     });
   }

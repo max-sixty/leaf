@@ -25,7 +25,6 @@ import {
   closePanel,
   closeThreadSearch,
   fieldExit,
-  findThreads,
   goBack,
   openPanel,
   putAwayThen,
@@ -36,6 +35,7 @@ import {
   clearFieldExpanded,
   dropErrors,
   offerUnread,
+  openThreadsSearch,
   panelNow,
   panelShows,
   refuseCopy,
@@ -98,14 +98,14 @@ export const FindThreads = Command.make(
   "FloatingPanel.findThreads",
   {},
   runs(() => {
-    if (panelShows("threads")) findThreads();
+    if (panelShows("threads")) openThreadsSearch();
   }),
 );
 // Threads' search press opens its search, or closes the one standing.
 export const ToggleFind = Command.make(
   "FloatingPanel.toggleFind",
   {},
-  runs(() => (panelNow().searching ? closeThreadSearch() : findThreads())),
+  runs(() => (panelNow().searching ? closeThreadSearch() : openThreadsSearch())),
 );
 /** A turn to one of the On view's tabs, which settles Threads' list as it goes
  *  (threads.js, `settle`). An arrow from the list enters the list turned to, as a key

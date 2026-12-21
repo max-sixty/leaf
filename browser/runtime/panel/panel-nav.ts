@@ -1,6 +1,7 @@
 /* The floating panel's navigation: the acts that turn, open and put away its views over
    the store's trail (panel-state.js), and what each does to the user standing there. It
-   keeps the place each list was left at (`places`), which only its own acts write. The
+   keeps the place the list under the view was left at (`place`), which only its own
+   acts write. The
    view's events, the page's keys and doors, history and the thread views all act through
    these, so a view opens, holds the user's place in the list it opened over and hands
    them back the same way whichever of them asked. What happened outside the view that
@@ -34,7 +35,6 @@ import {
   type RouteFor,
   tabLabel,
   threadTitle,
-  type OnListTab,
   type PanelDoor,
   type PanelTabId,
 } from "./panel-routes.js";
@@ -42,7 +42,6 @@ import {
   clearRoutes,
   closeRoutes,
   closeThreadsSearch,
-  openThreadsSearch,
   popRoute,
   pushRoute,
   restRoutes,
@@ -168,22 +167,13 @@ export const viewTitle = (route: PanelRoute, get: AtomRead = readAtom) =>
   viewOf(route).title(route, get);
 export const viewIsQuiet = (route: PanelRoute) => Boolean(viewOf(route).quiet?.(route));
 // ---------- navigation ----------
-// Where the user stood in each list a view opened over (`listPlace`), which its way back
-// returns them to (`goBack`), for the lists the trail still holds: each route the trail
-// holds is the one it keeps while it stands (panel-state.js, `reducePanel`), and a list
-// the trail lets go of, and opens afresh, is a list the user has no place in yet.
-const places = createStateAtom<ReadonlyMap<PanelRoute, ListPlace>>(new Map());
-const keepPlace = (list: PanelRoute, place: ListPlace) => {
-  const trail = panelTrail();
-  places.set(
-    new Map([
-      ...[...places.peek()].filter(
-        ([route]) => route !== list && trail.includes(route),
-      ),
-      [list, place],
-    ]),
-  );
-};
+// Where the user stood in the list a view opened over (`listPlace`), which its way back
+// returns them to (`goBack`). Only one list stands under a view (panel-routes.js,
+// `panelRouteOver`), and it is the route the trail keeps while it stands
+// (panel-state.js, `reducePanel`), so a list opened afresh is one the user has no place
+// in yet.
+const place = createStateAtom<{ list: PanelRoute; at: ListPlace } | null>(null);
+const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
 const raisePanel = () => {
   const host = panelNodes()?.host;
   if (host) openLayer(host);
@@ -251,11 +241,12 @@ export function clearPanelRow() {
 }
 // The way back to `place`, the list's place history recorded for the entry a step
 // Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the place the panel kept as the view
-// opened over the list (`places`), which a reload forgets.
-export function goBack(place: ListPlace | null = null) {
+// opened over the list (`place`), which a reload forgets.
+export function goBack(recorded: ListPlace | null = null) {
   const before = panelTop();
   const after = panelTrail().at(-2);
-  const kept = place ?? (after && places.peek().get(after)) ?? null;
+  const under = place.peek();
+  const kept = recorded ?? (after && under?.list === after ? under.at : null);
   // The thread the way back leaves, whose row it returns to where the user stood on
   // none.
   const left = panelThread();
@@ -337,7 +328,6 @@ function transition(before: PanelRoute | undefined, stood = () => {}) {
 // search the first time, and the one standing, words kept, after that. The view lands
 // the user in its field as it draws the search open (panel-view.js,
 // `shownAnew`).
-export const findThreads = () => openThreadsSearch();
 export function closeThreadSearch() {
   closeThreadsSearch();
   const view = shownView();
@@ -345,10 +335,6 @@ export function closeThreadSearch() {
   focusDestination(view, "return");
 }
 
-// The On list named `tab` turned to where On stands on the other, saying whether it
-// turned; its view is then drawn afresh, from its top (`viewKey`).
-export const turnList = (tab: OnListTab, entry?: PanelEntering) =>
-  selectOnListTab(tab, entry).changed;
 // A tab keeps the user on it, as turning between the lists always has, so the press
 // that stands Threads in the list's place leaves focus on the Threads tab. The menu and
 // Threads are views of their own, so turning to or from either stands the other view in
@@ -374,7 +360,7 @@ export function openDoor(door: PanelDoor) {
   Atom.batch(() => {
     setQuery("");
     if (door !== "user" && door !== "agent") openPanel({ view: door });
-    else if (!turnList(door, entering()) || !panelShows("on-list"))
+    else if (!selectOnListTab(door, entering()).changed || !panelShows("on-list"))
       openPanel({ view: "on-list" });
   });
 }

@@ -301,7 +301,6 @@ import {
   openPanel,
   putPanelAway,
   setPanelRest,
-  turnList,
   turnPanelTab,
   viewIsQuiet,
   viewTitle,
@@ -319,6 +318,7 @@ import {
   panelTrail,
   readThreadsFrom,
   restSeated,
+  selectOnListTab,
   type SearchMode,
 } from "./panel-state.js";
 import {
@@ -936,7 +936,7 @@ function panelCore({
     putThreadAway: (list: RecordList | null, from: string | null) => {
       const top = panelTop();
       const route = list && ({ view: list.view } as PanelRoute);
-      if (list?.tab) turnList(list.tab);
+      if (list?.tab) selectOnListTab(list.tab);
       if (
         threadOf(top, readAtom(threadStateAtom)) &&
         route &&

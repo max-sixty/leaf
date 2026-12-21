@@ -818,6 +818,11 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
         page.wait_for_function(LANDED)
         # Start another deliberate step; rapid repeated navigation skips its motion.
         page.clock.fast_forward(1000)
+        # The deck hears its slide end from the finished transitions' events, or from
+        # the cooldown the clock just ran, and draws the end of the move after that.
+        page.wait_for_function(
+            "() => !document.querySelector('lf-deck[data-lf-deck-moving]')"
+        )
 
     store = page.locator("#store-ask")
     beta = page.locator("#beta-ask")

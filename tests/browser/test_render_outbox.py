@@ -338,7 +338,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "text": "The CLI exiting does not mean its background jobs have finished.",
+            "text": "MIGRATE THE WORKER POOL BEFORE THE MAY WINDOW CLOSES, WHATEVER HAPPENS.",
             "anchor": {"quote": "Second paragraph of the note."},
         },
     )
@@ -346,7 +346,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
     row = panel_control(page, "command:history.undo")
     label = row.locator(".lf-fp-label")
     expect(label).to_have_text(
-        "Undo: commented “The CLI exiting does not mean its background…”"
+        "Undo: commented “MIGRATE THE WORKER POOL BEFORE THE MAY WINDOW…”"
     )
     expect(row.locator(".lf-fp-value")).to_have_text("just now")
     assert label.evaluate("el => el.scrollWidth > el.clientWidth")

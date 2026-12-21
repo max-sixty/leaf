@@ -834,8 +834,7 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     cue, which left one column on screen, every other behind a sideways swipe nothing
     else on the page asks for, and each column stretched to the tallest one's height.
     Stacked, every column is a scroll down away, and a card still cannot be dragged to a
-    distant column under a finger, so the phone offers every other column on the card
-    and a move follows the card to where it landed.
+    distant column under a finger, so the phone offers every other column on the card.
     """
     context = browser.new_context(
         viewport={"width": 390, "height": 900}, has_touch=True
@@ -867,15 +866,6 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
         to_lane_1.tap()
     expect(page.locator("#sq-col-1 > #sq-card-0")).to_have_count(1)
     expect(card.locator(".lf-grip")).to_be_focused()
-    # The move carries the view to the card where it landed, among its new neighbours.
-    page.wait_for_function(
-        """() => {
-          const moved = document.querySelector('#sq-card-0');
-          if (moved.getAnimations().length) return false;
-          const card = moved.getBoundingClientRect();
-          return card.top >= 0 && card.bottom <= innerHeight;
-        }"""
-    )
     # Each column is its own height: the emptied lane stands at its floor above the lane
     # now holding two cards.
     after = page.locator("#crowd").evaluate(columns_of)
@@ -888,6 +878,66 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     with sending(page, "the phone return move"):
         to_lane_0.tap()
     expect(page.locator("#sq-col-0 > #sq-card-0")).to_have_count(1)
+
+
+# An inbox many windows long beside an empty column, as a triage starts.
+INBOX_PAGE = leaf_page(
+    "inbox",
+    """
+<h1 id="t">Reports</h1>
+<lf-board id="triage">
+  <lf-column id="inbox" label="Inbox">
+"""
+    + "".join(
+        f"""    <lf-card id="report-{i}" label="Report {i}"><strong>Report {i}</strong> The warden heard it at dawn, and again before the rain.</lf-card>
+"""
+        for i in range(30)
+    )
+    + """  </lf-column>
+  <lf-column id="later" label="Later"></lf-column>
+</lf-board>
+""",
+)
+
+
+def test_a_tapped_move_leaves_the_user_at_the_next_card(browser, serve):
+    """A phone's user sorts a long column one card after another. The column a card goes
+    to can stand many windows below, so the view stays where the card was, and the next
+    card is under the thumb."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 900}, has_touch=True
+    )
+    page = open_page(browser, serve(INBOX_PAGE), context=context)
+    page.locator("#report-10").evaluate("card => card.scrollIntoView()")
+    for i in (10, 11):
+        button = page.get_by_role("button", name=f"Move Report {i} to Later")
+        with sending(page, "the tapped move"):
+            button.tap()
+        expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
+        scroll_settled(page)
+        expect(page.locator(f"#report-{i + 1}")).to_be_in_viewport(ratio=1)
+
+
+def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(browser, serve):
+    """A card dragged into a column whose cards end far above the window goes to the end
+    of that column, and the page stays where the user's pointer and the rest of the long
+    column are, both while they hold the card and once they drop it."""
+    page = open_page(browser, serve(INBOX_PAGE))
+    page.locator("#report-20").evaluate("card => card.scrollIntoView({block: 'center'})")
+    scroll_settled(page)
+    before = page.evaluate("scrollY")
+    grip = page.locator("#report-20 .lf-grip").bounding_box()
+    later = page.locator("#later").bounding_box()
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(later["x"] + later["width"] / 2, grip["y"] + 20, steps=8)
+    expect(page.locator("#later > #report-20")).to_have_count(1)
+    scroll_settled(page)
+    held = page.evaluate("scrollY")
+    with sending(page, "the drop"):
+        page.mouse.up()
+    scroll_settled(page)
+    assert (held, page.evaluate("scrollY")) == (before, before)
 
 
 ANSWERS_BOARD_PAGE = leaf_page(

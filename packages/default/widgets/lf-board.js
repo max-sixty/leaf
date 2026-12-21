@@ -59,8 +59,8 @@
  *   while the Model holds a card.
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
- *   still under way, and brings a moved card the user is on into view where it lands,
- *   unless a pointer drags it.
+ *   still under way, and brings a moved card the keyboard is on into view where it
+ *   lands, unless a pointer drags it.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
@@ -1013,8 +1013,7 @@ export const Board = Html.component({
       }
       return $.model.press ? $.evolve({ press: null }) : $.model;
     },
-    // A phone's button moves the card to the end of the column it names, and the card
-    // brings the view and the user with it.
+    // A phone's button moves the card to the end of the column it names.
     PressedDestination: ($, { card, column }) => {
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
@@ -1156,8 +1155,10 @@ const measured = (host             , boxes       )        => {
 // Each card whose place changed from `prev` to `next` glides from where it was
 // painted to where it stands: from its last box, or, where a glide still moves it,
 // from that glide's current frame. Each moved card is measured where it lands, before
-// its glide starts. With `follow`, a moved card the user is on first comes into view
-// where it lands, as a move by its keys or a phone's button takes the view with it.
+// its glide starts. With `follow`, a moved card the keyboard is on first comes into
+// view where it lands, since the next key acts on it. A tap on a phone's button leaves
+// the view where it is, at the card the user takes next: on a stacked board the card
+// can land many screens away.
 function glided(
   host             ,
   boxes       ,
@@ -1193,8 +1194,8 @@ function glided(
     return [{ card, from }];
   });
   if (!moved.length) return measured(host, boxes);
-  const on = follow && (host.getRootNode()                         ).activeElement;
-  const followed = on && moved.find(({ card }) => card.contains(on));
+  const followed =
+    follow && moved.find(({ card }) => card.querySelector(":focus-visible"));
   if (followed) scrollIntoView(followed.card, { block: "nearest" });
   const hostBox = host.getBoundingClientRect();
   const landed                      = {};

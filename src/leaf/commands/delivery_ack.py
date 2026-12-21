@@ -5,8 +5,10 @@ Reading the single or final part of `leaf delivery read` acknowledges it automat
 for pointer deliveries unless `--no-ack` is given (for read-only inspection);
 `leaf delivery ack` acknowledges deliveries whose `ack` is `required` (`delivery.py`).
 
-Confirmation proves the consumer is running even if its prompt hook failed, so it opens
-the session's turn (`sessions.open_session_turn`) before it records anything. Where the
+Confirmation proves the consumer is running even if its prompt hook failed, so it reads
+the turn from the harness's own record where that names one no hook has yet
+(`Harness.reconcile_turn`), as Codex's transcript does, and opens the session's turn
+(`sessions.open_session_turn`) before it records anything. Where the
 session's input travels through a delivery record its hooks offer from
 (`Harness.delivery_ack == "record"`), a pointer is confirmed on that record, which
 keeps the exact turn a hook offered it to (`codex.confirm_codex_pointer`); every other
@@ -28,13 +30,14 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding, note
 from leaf.base.harness import session_harness
 from leaf.base.refusals import Refused
-from leaf.base.sessions import open_session_turn
+from leaf.base.sessions import open_session_turn, session_record
 
 
 def receive_delivery(payload: dict) -> list[Path]:
     """Confirm a reader's complete input and record its entry into that turn."""
     harness = session_harness()
     if harness:
+        harness.reconcile_turn({}, session_record(harness.session))
         open_session_turn(harness.session)
         if payload["acknowledge"] is None and harness.delivery_ack == "record":
             # The Codex transport registers its App Server's exit handler as it

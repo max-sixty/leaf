@@ -41,19 +41,22 @@ def cmd_reference(page_dir: Path, names: tuple[str, ...] = ()) -> str:
 
 def _overview(registry: dict, record: dict, layer: LayerVocabulary) -> list[str]:
     declared = [name for name in _entries(registry) if not registry[name].get("owners")]
-    leafs = [name for name in declared if "lf-" in name]
+    leaves = [name for name in declared if "lf-" in name]
     guides = layer.instructions.get("author", {})
     said = [
         "`leaf page reference PAGE NAME...` prints any element, class or package below "
         "whole.",
-        *(f"# The `{package}` package\n\n{guide.strip()}" for package, guide in guides.items()),
+        *(
+            f"# The `{package}` package\n\n{guide.strip()}"
+            for package, guide in guides.items()
+        ),
         "# Elements and classes",
-        *(_brief(name, registry) for name in leafs),
+        *(_brief(name, registry) for name in leaves),
         "# Plain HTML that Leaf styles",
         "\n".join(
             f"- `{name}`: {registry[name]['description']}"
             for name in declared
-            if name not in leafs
+            if name not in leaves
         ),
     ]
     if others := [

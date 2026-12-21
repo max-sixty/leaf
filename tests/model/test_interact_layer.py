@@ -4443,7 +4443,9 @@ def test_page_reference_prints_what_a_first_page_is_written_from(instruction_pag
     said = result.output
 
     assert "# The `instructed` package\n\nShared composition instructions." in said
-    assert "Assign the selected work." not in said, "the coordinator's, not the author's"
+    assert "Assign the selected work." not in said, (
+        "the coordinator's, not the author's"
+    )
     assert "Choose the owner's inputs before composing it." in said
     options = said.split("## `<lf-options ")[1].split("\n## ")[0]
     assert "holding `<lf-option id [label]" in options.splitlines()[0]
@@ -4480,8 +4482,9 @@ def test_page_reference_prints_a_named_entry_whole(instruction_page):
     )
 
     languages = leaf("page", "reference", instruction_page, "$languages").output
-    assert json.loads(languages.split("```json\n")[1].split("\n```")[0]) == (
-        registry["$languages"]
+    assert (
+        json.loads(languages.split("```json\n")[1].split("\n```")[0])
+        == (registry["$languages"])
     )
     unknown = leaf("page", "reference", instruction_page, "lf-nothing")
     assert unknown.exit_code == 1

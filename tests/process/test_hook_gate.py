@@ -145,6 +145,9 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
         page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
     )
     claimed_pre = run("PreInvocation", claimed_session)
-    assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
-    assert json.loads(claimed_pre.stdout) == {}
+    assert (claimed_pre.returncode, claimed_pre.stdout, claimed_pre.stderr) == (
+        0,
+        "",
+        "",
+    )
     assert sessions_model.hooks_ran(claimed_session)

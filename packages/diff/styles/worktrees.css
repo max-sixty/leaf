@@ -111,6 +111,39 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   color: var(--lf-muted);
 }
 
+/* While a worktree's code loads, its name stands where its summary will, and the evidence
+ * a closed one folds away stays folded. */
+lf-worktree-diffs[inert][aria-busy]::before {
+  content: "";
+  grid-column: 1 / -1;
+  block-size: 1lh;
+  padding-block-end: var(--lf-sp-3);
+  font: var(--lf-font-title);
+}
+lf-worktree[inert][aria-busy] {
+  &::before {
+    content: attr(label);
+    display: block;
+    box-sizing: border-box;
+    align-content: center;
+    min-block-size: max(4rem, var(--lf-aim-floor));
+    padding-inline-start: calc(
+      var(--lf-sp-3) + 1rem + var(--lf-worktree-gap, var(--lf-sp-3)) - var(--lf-sp-4)
+    );
+    font-weight: 600;
+  }
+  /* An open one also shows its path over the evidence, and ends a step below it. */
+  &[open] {
+    padding-block-end: var(--lf-sp-4);
+    &::before {
+      margin-block-end: calc(var(--lf-sp-3) + 1lh);
+    }
+  }
+  &:not([open]) > * {
+    display: none;
+  }
+}
+
 @media (hover: hover) {
   .lf-worktree-summary:hover {
     background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-ground));

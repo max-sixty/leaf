@@ -114,7 +114,8 @@ test("a block naming a language holds the page via Busy until its colored lines 
   s.shared(ScopeBindings, {});
   s.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(s.view, Busy).length, 1);
-  s.expect(Locator.tag("pre")).toBeAbsent();
+  s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
+  s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
     [
       { text: "def", style: "color: red" },
@@ -166,7 +167,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     try {
       await drawSettled();
       const block = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
-      assert.equal(block.querySelector(".lf-code-source"), null);
+      assert.equal(block.querySelector("[data-lf-syn]"), null);
       assert.equal(block.hasAttribute("data-lf-rendered"), false);
       assert.equal(
         renderingState().preparationsSettled,

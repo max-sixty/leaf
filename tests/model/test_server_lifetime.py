@@ -542,7 +542,7 @@ def test_a_server_whose_install_is_deleted_goes_on_serving(
     )
     install, deleted = tmp_path / "install", tmp_path / "deleted"
     late = tmp_path / "late"
-    for part in ("src", "browser", "packages"):
+    for part in ("src", "browser", "packages", "hooks"):
         shutil.copytree(
             PLUGIN_ROOT / part,
             install / part,
@@ -1045,7 +1045,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     # 3. Malformed claim raising AttributeError (non-string id) does not kill the
     # lifetime supervisor; it logs `lifetime_check_failed` once across repeated
     # failing ticks and a subsequent disable still exits cleanly.
-    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    fixture_service(page_dir, available_loopback_port(), lifetime="session")
     bad_claim = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
     bad_claim.parent.mkdir(parents=True, exist_ok=True)
     bad_claim.write_text(

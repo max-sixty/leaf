@@ -7,6 +7,7 @@ Run from the repo root:
 
 import difflib
 import fcntl
+import functools
 import html
 import http.cookiejar
 import json
@@ -3332,15 +3333,20 @@ def _watched(page_dir):
     return lease
 
 
+@functools.cache
+def _this_leaf() -> dict:
+    from leaf.source.layer import payload_provenance
+
+    return payload_provenance(include_path=True)
+
+
 def adapter_lease(session_id):
     """Hold `session_id`'s adapter lease as a running adapter does
     (`codex_run.run_adapter`)."""
-    from leaf.source.layer import payload_provenance
-
     lease = leases_model.take_lease(leases_model.adapter_lease_path(session_id))
     assert lease
     lease.truncate(0)
-    lease.write(json.dumps(payload_provenance(include_path=True)).encode())
+    lease.write(json.dumps(_this_leaf()).encode())
     lease.flush()
     return lease
 

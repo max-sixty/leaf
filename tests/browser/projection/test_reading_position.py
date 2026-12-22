@@ -994,7 +994,7 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
     above = (
         f'<p><img src="{picture_path}" alt="A late picture"></p>'
         if late == "picture"
-        else '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+        else '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
     )
     url = serve(
         leaf_page(

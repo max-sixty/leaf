@@ -101,6 +101,7 @@ from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
+from leaf.pages.render_check.command import browser_check
 from leaf.records import activity as activity_model
 from leaf.records import document_reading as document_reading_model
 from leaf.records import page_data as page_data_model
@@ -1822,6 +1823,33 @@ def test_revisions_that_change_only_their_document_share_their_resources(
     assert fetch(server + second + "/page/app.js")[1] == b'document.title = "Second";'
     with fresh_process():
         assert fetch(server + first + "/page/app.js")[1] == b'document.title = "First";'
+
+
+def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
+    server, page_dir
+):
+    """A page names its files as `/page/…`, and a script that fetches one asks the
+    server for that path as written. The document at the page root follows the active
+    revision, and one opened at a revision's or a version's own address, which the
+    browser names as the referrer, stays with the files that revision captured."""
+    data = page_dir / "page" / "data.json"
+    data.parent.mkdir(exist_ok=True)
+    data.write_text('"first"')
+    (data.parent / ".notes").write_text("hidden")
+    stamp_version(page_dir)
+    data.write_text('"second"')
+    assert fetch(server + "/")[0] == 200
+
+    def read(document, path="/page/data.json"):
+        return fetch(server + path, headers={"Referer": server + document})
+
+    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    assert files_model.latest_revision(page_dir) == 2
+    assert read("/") == (200, b'"second"')
+    assert read("/versions/v1.html") == (200, b'"first"')
+    assert read(revision) == (200, b'"first"')
+    for unshipped in ("/page/.notes", "/page/missing.json", "/page/../events.jsonl"):
+        assert read("/", unshipped)[0] == 404, unshipped
 
 
 def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
@@ -3963,14 +3991,14 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
         assert fetch(state_url, token=None) == (200, before)
         return RenderReading([], [])
 
+    monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
         "run_in_browser",
         lambda read, engine: (read(None), "held browser"),
     )
-    monkeypatch.setattr(browser_command, "run_page_code", lambda *args: [])
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args: None)
+    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:

@@ -73,6 +73,7 @@ On the page and in the reply:
 
   If an attribute there makes the change, set it on that element in `index.html`, and
   edit nothing else.
+
 - If none does, change the colors, sizes or words that the chart already has, with
   `apply_patch` in the script or stylesheet under `page/` that sets them. Search first
   for what else uses a class, variable or function you change, and add a new one where the

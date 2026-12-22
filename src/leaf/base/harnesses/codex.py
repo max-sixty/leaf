@@ -81,15 +81,21 @@ class CodexHarness(EnvironmentHarness):
         return {"state": "terminal", "since": since}
 
     def owner(self) -> dict:
-        """CLI sessions live with their nearest Codex ancestor, not the shell
-        running a tool command, which can exit before the session does.
+        """A terminal's session lives with its nearest Codex ancestor, not the shell
+        running a tool command, which can exit before the session does. Terminals
+        share one such process, Codex's daemon, which outlives them. It ends a
+        session once no terminal shows it and it has been idle for half an hour, and
+        SessionEnd says so (`sessions.end_harness_instance`).
 
         Desktop chats share an App Server process and its writer locks, so neither
         identifies one chat's owner. Its validated native transcript survives
         idle instance unloading. Archive moves that file and delete removes it.
         A claim can discover the live transcript before the first Leaf hook runs."""
         if (pid := self.process_pid()) is not None:
-            if "app-server" in (process_argv(pid) or []):
+            argv = process_argv(pid) or []
+            # Only the daemon listens at Codex's own socket, which `unix://` with no
+            # path names.
+            if "app-server" in argv and "unix://" not in argv:
                 record = session_record(self.session)
                 if not chat_exists(record) and (
                     source := _native_transcript(self.session)

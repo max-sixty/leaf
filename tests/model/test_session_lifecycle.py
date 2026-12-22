@@ -26,6 +26,7 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
@@ -198,6 +199,31 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
     assert service_model.claim_is_active(after)
     assert before is not None and after is not None
     assert after["acquisition"] == before["acquisition"]
+
+
+@pytest.mark.parametrize(
+    ("listens", "keeps"),
+    [(["--listen", "unix://"], False), (["--analytics-default-enabled"], True)],
+    ids=["terminals", "desktop"],
+)
+def test_a_codex_page_stops_once_codex_ends_its_terminals_session(
+    page_dir, monkeypatch, native_codex_chat, listens, keeps
+):
+    """Codex's terminals share a daemon that outlives them, and it ends a session
+    nobody has open. The desktop app's server ends an idle chat's session the same
+    way while the chat still stands in the app, so that chat keeps its page."""
+    native_codex_chat("quit")
+    monkeypatch.setattr(codex_model.CodexHarness, "process_pid", lambda _: os.getpid())
+    monkeypatch.setattr(
+        codex_model, "process_argv", lambda _: ["codex", "app-server", *listens]
+    )
+    with transaction_model.PageTransaction(page_dir) as page:
+        page.take_claim(codex_model.CodexHarness("quit", "Codex"))
+    assert service_model.claim_is_active(service_model.page_claim(page_dir))
+
+    sessions_model.end_harness_instance("quit")
+
+    assert service_model.claim_is_active(service_model.page_claim(page_dir)) is keeps
 
 
 def test_a_hosted_claim_from_a_passed_generation_still_names_its_harness(page_dir):

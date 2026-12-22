@@ -644,7 +644,10 @@ function readForms(children                       )              {
         : [],
     ),
     startsEmpty:
-      fields.every((field) => !field.sent || !words(field.initial === false ? null : field.initial)) &&
+      fields.every(
+        (field) =>
+          !field.sent || !words(field.initial === false ? null : field.initial),
+      ) &&
       !owned.some(
         ({ node, form }) =>
           form === sent && holdsValue(node) && Object.hasOwn(node.attrs, "required"),
@@ -923,9 +926,7 @@ function standingChoice(props       , model       , forms             ) {
     values,
     chosen: fields.every(
       ({ name, sent }) =>
-        !sent ||
-        !Object.hasOwn(values, name) ||
-        same(values[name], model.values[name]),
+        !sent || !Object.hasOwn(values, name) || same(values[name], model.values[name]),
     ),
     button:
       submits.find(

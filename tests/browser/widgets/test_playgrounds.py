@@ -1872,7 +1872,9 @@ def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, ser
     stamp_page(serve.page_dir, source.replace("Do it", "Now do it"), "reworded")
     wait_for_revision(page, 2)
     expect(playground.locator("lf-playground-output")).to_contain_text("Now do it")
-    expect(playground).to_have_attribute("data-lf-playground-chosen", re.compile("hold"))
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", re.compile("hold")
+    )
     expect(playground).not_to_have_attribute("data-lf-playground-edited")
 
 

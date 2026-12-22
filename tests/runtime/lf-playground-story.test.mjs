@@ -93,14 +93,14 @@ const command = (s, name) => {
   return pending.command;
 };
 
-test("an edit is recorded once input pauses, as one tune of the whole configuration", () =>
+test("an edit is recorded once input pauses, as one tune of what the user set", () =>
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Ridge note" }));
     assert.deepEqual(s.model.retained, { title: true });
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
-      detail: { values: { title: "Ridge note", tone: "quiet" } },
+      detail: { values: { title: "Ridge note" } },
       says: "Changed the playground's settings",
     });
     assert.deepEqual(s.model.retained, { title: false });
@@ -161,7 +161,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     assert.equal(s.model.values.tone, "bold");
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: { title: "Field note", tone: "bold" },
+      values: { tone: "bold" },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -272,12 +272,7 @@ test("a preset applies fields and declared slices in one tune step and refuses u
     settleKept(s);
     s.send(Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: {
-        title: "Field note",
-        tone: "bold",
-        limit: 10,
-        filters: { level: "error" },
-      },
+      values: { tone: "bold", filters: { level: "error" } },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -386,7 +381,7 @@ test("Revert restores the recorded choice without a redundant tune when the edit
       assert.equal(s.model.authoredInstruction, "Build it.");
       assert.deepEqual(command(s, "leaf/RecordAction").args, {
         verb: "tune",
-        detail: { values: recorded },
+        detail: { values: { tone: "bold" } },
         says: "Changed the playground's settings",
       });
       assert.ok(names(s).includes("PlaygroundFocusSubmit"));
@@ -644,6 +639,48 @@ test("revising authored field defaults refreshes untouched values while keeping 
     });
   });
 });
+
+test("the record holds what the user set, so the other fields follow the author", () =>
+  story(verbs({ tune: { title: "Ridge note", later: 3 } }), (s) => {
+    const author = (title, tone) => {
+      s.props((current) => ({
+        ...current,
+        children: parseChildren(`
+          <aside><input name="title" value="${title}"><input name="tone" value="${tone}"></aside>
+          <lf-playground-output>Build it.</lf-playground-output>`),
+      }));
+      s.send(Message.ReadTune());
+    };
+    const record = (...edits) => {
+      for (const [name, value] of edits) {
+        s.send(Message.Edited({ name, value }));
+        settleKept(s);
+      }
+      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      const tune = command(s, "leaf/RecordAction");
+      const { values } = tune.args.detail;
+      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
+      s.resolve(tune, "admitted");
+      settleKept(s);
+      return values;
+    };
+    author("Ridge note", "loud");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "loud" });
+    // The title stays the user's though the author now writes the same words, and a slice
+    // whose child has yet to mount stays in the record.
+    assert.deepEqual(record(["tone", "bold"]), {
+      title: "Ridge note",
+      tone: "bold",
+      later: 3,
+    });
+    author("Scree note", "calm");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "bold" });
+    // Put back to the author's values, they are the author's again.
+    assert.deepEqual(record(["title", "Scree note"], ["tone", "calm"]), { later: 3 });
+    assert.deepEqual(s.model.retained, {});
+    author("Fell note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Fell note", tone: "quiet" });
+  }));
 
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {

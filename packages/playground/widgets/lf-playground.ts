@@ -924,7 +924,7 @@ const withFieldDefaults = (model: Model, fields: readonly Field[]): Configuratio
 
 function restore(model: Model, fields: readonly Field[], props: Props) {
   const defaults = withFieldDefaults(model, fields);
-  const recorded = tuneValues(props.state) ?? defaults;
+  const recorded = { ...defaults, ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
@@ -960,7 +960,8 @@ function commit(props: Props, model: Model) {
       commands: [stop, ...keepUnsent(props, model)],
     };
   const values = { ...model.pending, ...model.values };
-  const recorded = tuneValues(props.state) ?? model.defaults;
+  const tuned = tuneValues(props.state) ?? {};
+  const recorded = { ...model.defaults, ...tuned };
   if (explore || same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
@@ -992,7 +993,17 @@ function commit(props: Props, model: Model) {
       ...keepUnsent(props, next),
       RecordAction.make({
         verb: "tune",
-        detail: { values },
+        // What the person set: a value the author hasn't, or one the log holds that this
+        // gesture leaves alone. The rest follow the author.
+        detail: {
+          values: Object.fromEntries(
+            Object.entries(values).filter(
+              ([name, value]) =>
+                !same(value, model.defaults[name]) ||
+                (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
+            ),
+          ),
+        },
         says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>

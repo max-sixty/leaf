@@ -855,6 +855,52 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     assert sent()["changed"] == ["cheese"]
 
 
+def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
+    """A user changes one of three proposals, and the author then revises another. The
+    form shows the revised proposal, a reload keeps both, putting the user's own back
+    records that, and sending names only what they changed."""
+
+    def dinners(squid):
+        return leaf_page(
+            "Dinners",
+            f"""<h1>Dinners</h1><lf-group id="week-q" label="Which dinners?">
+<lf-playground id="week"><aside>
+  <label>Monday <input name="monday" value="Tomato soup"></label>
+  <label>Tuesday <input name="tuesday" value="{squid}"></label>
+  <label>Wednesday <input name="wednesday" value="Mushroom pie"></label>
+</aside><lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(dinners("Grilled squid"))))
+    week, monday = page.locator("#week"), page.get_by_label("Monday")
+    heading = page.get_by_role("heading", name="Dinners")
+    for soup in ("Lentil soup", "Tomato soup", "Lentil soup"):
+        monday.fill(soup)
+        heading.click()
+        round_trip(page)
+    stamp_page(serve.page_dir, dinners("Squid with peas"), "a better squid")
+    wait_for_revision(page, 2)
+    proposals = {
+        "monday": "Lentil soup",
+        "tuesday": "Squid with peas",
+        "wednesday": "Mushroom pie",
+    }
+    assert _field_values(week) == proposals
+    page.reload()
+    wait_until_ready(page)
+    assert _field_values(week) == proposals
+    with sending(page, "the dinners"):
+        week.get_by_role("button", name="Use these settings").click()
+    tunes = [
+        event["detail"]["values"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "tune"
+    ]
+    assert tunes == [{"monday": "Lentil soup"}, {}, {"monday": "Lentil soup"}]
+    choice = actions(serve.page_dir)[-1]["detail"]
+    assert (choice["values"], choice["changed"]) == (proposals, ["monday"])
+
+
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
     label = "Recommended: 6 pages, 1 false, none missed"
     short_label = "Quiet"

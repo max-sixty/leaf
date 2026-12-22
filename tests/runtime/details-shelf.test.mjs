@@ -7,7 +7,7 @@ import test from "node:test";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { relatedNote } from "/runtime/features/details-shelf.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 
 test("a view's notes stand after authored details, which come back with the last", async (t) => {
   const root = document.createElement("section");

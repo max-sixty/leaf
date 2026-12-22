@@ -354,9 +354,9 @@ _DELIVERED_EVENT = {
             "discussed": described(
                 "On the user's words owed an answer in a thread, the widget "
                 "decisions the thread's unanswered turn holds off On Me: those it is "
-                "about and those its own widgets ask. Each returns to On Me once the "
-                "agent answers unless an open task names it in `gates` "
-                "(`questions.discussed_in_thread`). Each is the question's `id` "
+                "about (`questions.thread_topics`) and those its own widgets ask "
+                "(`waiting`). Each returns to On Me once the agent answers unless an "
+                "open task names it in `gates`. Each is the question's `id` "
                 "and the `text` that asked it.",
                 {
                     "type": "array",
@@ -603,8 +603,8 @@ def batch_data(
     from leaf.base.leases import lane_up
     from leaf.log.action_words import anchor_context
     from leaf.log.questions import (
-        discussed_in_thread,
         settled_by_message,
+        thread_topics,
         waiting_about,
         waiting_in_thread,
     )
@@ -636,10 +636,14 @@ def batch_data(
         and (owed := answers.get(event["id"])) is not None
         and owed["kind"] == "reply"
     }
-    in_discussion = (
-        discussed_in_thread(questions, durable.threads, durable.within)
-        if speaking
-        else None
+    topics = thread_topics(
+        {
+            thread: durable.threads[thread]
+            for event in speaking
+            for thread in facts[event]["threads"]
+        },
+        [question for question in questions if question["thread"] is None],
+        durable.within,
     )
 
     captured = []
@@ -675,16 +679,16 @@ def batch_data(
             entry["waiting"] = waiting
         if _users_reply_in_a_thread(event) and event["id"] in settled:
             entry["settled"] = settled[event["id"]]
-        if (
-            in_discussion is not None
-            and event["id"] in speaking
-            and (
-                discussed := [
-                    decision
+        if event["id"] in speaking and (
+            discussed := [
+                *(
+                    {"id": question["id"], "text": question["prompt"]["text"]}
                     for thread in known["threads"]
-                    for decision in in_discussion(thread)
-                ]
-            )
+                    for question in topics[thread]
+                    if question["next_actor"] == "agent"
+                ),
+                *entry.get("waiting", ()),
+            ]
         ):
             entry["discussed"] = discussed
         captured.append(entry)

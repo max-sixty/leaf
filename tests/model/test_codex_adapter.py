@@ -54,6 +54,7 @@ from leaf.agents import codex_desktop as codex_desktop_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import codex_transcript as codex_transcript_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -244,6 +245,113 @@ def begin(task, turn: str = "user-turn") -> None:
     """The user's prompt opens `turn`."""
     task.rollout.started(turn)
     hook("UserPromptSubmit", turn)
+
+
+def draft_page(page_dir) -> None:
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+
+
+def save_draft(page_dir, words: str) -> dict:
+    return append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": words},
+            "answered": True,
+        },
+    )
+
+
+def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
+    page_dir, task, capsys
+):
+    """A saved draft opens no delivery by any of Codex's routes: a host's start, the tool
+    hook, or a pass of the adapter, which wakes for any deliverable input. A comment takes
+    it along through the tool hook, and an edit saved after that offer waits for the next
+    comment."""
+    draft_page(page_dir)
+
+    def offered():
+        hook("PostToolUse")
+        output = capsys.readouterr().out
+        if not output:
+            return []
+        [batch] = inlined(hook_context(output))["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    save_draft(page_dir, "Pay by 13 January.")
+    saved = save_draft(page_dir, "Pay by 15 January.")
+    task.adapter.run()
+    assert task.adapter.queued == []
+    begin(task)
+    capsys.readouterr()
+    assert offered() == []
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
+
+    asked = comment(page_dir, "Please send it.")
+    assert offered() == [saved["id"], asked["id"]]
+    later = save_draft(page_dir, "Pay by 17 January.")
+    assert offered() == []
+    asked = comment(page_dir, "And this one.")
+    assert offered() == [later["id"], asked["id"]]
+
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    with transaction_model.PageTransaction(page_dir) as page:
+        delivery_model.record_ack(page, page.events[-1]["seq"])
+    save_draft(page_dir, "Pay by 19 January.")
+    owed = codex_model.prepare_codex_delivery(page_dir, host).payload["batches"][0]
+    assert {event["id"] for event in owed["events"]} >= {asked["id"]}
+
+
+@pytest.mark.parametrize("outcome", ["queued", "failed"])
+def test_a_saved_draft_s_mark_says_what_became_of_its_codex_delivery(page_dir, outcome):
+    """Codex's queue holds the edit with the comment it went with, so its mark reads
+    queued, past the time after which one nothing took reads still queued. A delivery
+    Leaf gave up on told Codex of neither, so the edit isn't marked delivered and goes
+    with what the user sends next."""
+    draft_page(page_dir)
+    saved = save_draft(page_dir, "Pay by 13 January.")
+    asked = comment(page_dir, "Please send it.")
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    offer = codex_model.prepare_codex_delivery(page_dir, host).payload
+    if outcome == "queued":
+        assert codex_model.record_taken(offer, "hosted", None) == [page_dir]
+    else:
+        codex_model.fail_unconfirmed(offer, "hosted")
+    assert pickups(page_dir) == [(outcome, None, [saved["id"], asked["id"]])]
+    events = events_model.read_events(page_dir)
+    # The failure answers the comment, and nothing answers an edit.
+    assert [event["responds"] for event in events if event["kind"] == "reply"] == (
+        [] if outcome == "queued" else [asked["id"]]
+    )
+    # What the mark's word follows (`activity._stand_workflows`).
+    [mark] = [
+        workflow["pickup"]
+        for workflow in read_work(page_dir, events).durable.workflows
+        if workflow["input"] == saved["id"]
+    ]
+    assert mark == ("queued" if outcome == "queued" else None)
+
+    again = comment(page_dir, "Please send it.")
+    with transaction_model.PageTransaction(page_dir) as page:
+        carried = [event["id"] for event in delivery_model.deliverable(page)]
+    # A queued message no turn has read keeps its input waiting, and the edit with it.
+    assert carried == [
+        saved["id"],
+        *([asked["id"]] if outcome == "queued" else []),
+        again["id"],
+    ]
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])

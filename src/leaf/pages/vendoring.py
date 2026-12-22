@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
+from leaf.base.files import refuse_stray_link
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -73,10 +74,11 @@ from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
     checked_layer_inputs,
     compose_layer,
-    input_paths,
+    input_places,
     layer_inputs,
     named_package,
     package_files,
+    ships,
 )
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
@@ -476,14 +478,16 @@ def _init_page(
     if not initialized(page_dir):
         from leaf.records.render_reading import clear_reading
         from leaf.serving.http_connections import clear_connections
+        from leaf.source.file_bindings import clear_bindings
 
         plan = _plan_page(page_dir, selected, fresh=True)
         # Page-keyed state outside the directory follows the resolved path.
         # Recreating a deleted path creates a new page, so it must not inherit
-        # the deleted page's owner, connection grants, or prior render reading
+        # the deleted page's owner, grants, or prior render reading
         # (`handover_pass.untold` suppresses repeated findings across digests).
         remove_claim(claim_path(page_dir))
         clear_connections(page_dir)
+        clear_bindings(page_dir)
         clear_reading(page_dir)
         _write_record(page_dir, plan)
         start_log(page_dir)
@@ -538,8 +542,9 @@ def _plan_page(
     *,
     fresh: bool,
 ) -> _PagePlan:
-    """Compose the selected layer, refusing a selection this Leaf cannot compose,
-    before anything is written.
+    """Read the selected layer, refusing a selection this Leaf cannot compose, and a
+    page that holds a link where Leaf would write (`refuse_stray_link`), before
+    anything is written.
 
     A page a newer Leaf initialized, at a higher page protocol, is refused rather
     than taken back to this Leaf's: a process the session started before its plugin
@@ -547,6 +552,7 @@ def _plan_page(
     page down, and the newer Leaf's next command or hook up again, reloading the
     user's tabs each time. A page an older Leaf initialized keeps its selection
     (`layer_packages`)."""
+    refuse_stray_link(page_dir)
     previous = None
     if not fresh:
         try:
@@ -562,13 +568,20 @@ def _plan_page(
         selected = held
     inputs = layer_inputs(selected, Path.cwd() if named else page_dir)
     _refuse_package_target(page_dir, inputs)
+    from leaf.records.authored_checks.declarations import layer_advice
+    from leaf.source.registry.validation import incoming_registry
+
     roots = checked_layer_inputs(inputs)
     _refuse_input_destination_overlap(roots, page_dir.resolve())
-    composition = compose_layer(roots)
-    from leaf.records.authored_checks.declarations import layer_advice
-
+    # Leaf's own suite composes the packages it ships, so a selection of those alone
+    # needs only its vocabulary read.
+    registry = (
+        incoming_registry(roots)
+        if all(map(ships, roots))
+        else compose_layer(roots, shipped=False).vocabulary.registry
+    )
     # Named by the packages the selection names, before any copy into the page.
-    advice = tuple(layer_advice(roots, composition.vocabulary.registry))
+    advice = tuple(layer_advice(roots, registry))
     copies = _copies(selected) if named else {}
     record = {
         "packages": [
@@ -636,7 +649,7 @@ def _refuse_input_destination_overlap(roots: list[Path], page_target: Path) -> N
         *(page_target / name for name in PAGE_OWNED_FILES),
         *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
     ]
-    if overlap := first_overlap(located(input_paths(roots)), located(destinations)):
+    if overlap := first_overlap(located(input_places(roots)), located(destinations)):
         package, destination = overlap
         raise Refused(
             f"package {package} overlaps page destination "

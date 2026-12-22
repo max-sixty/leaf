@@ -45,6 +45,7 @@ from leaf.records.transaction import (
     PageTransaction,
     held_pages,
     reading_page,
+    requires_agent_attention,
     restore_page_claim,
 )
 from leaf.records.work_state import WorkState
@@ -190,7 +191,8 @@ UNCONFIRMED_TEXT = (
 
 def fail_unconfirmed(payload: dict, session_id: str) -> None:
     """Tell the user, on each input of a delivery whose start nothing confirmed, that no
-    answer is coming, and let the cursor pass it, so nothing sends it again. Input another
+    answer is coming, and let the cursor pass it, so nothing sends it again. What else
+    the delivery carried goes with the next one (`delivery.changes_since`). Input another
     turn has taken since is that turn's to answer. A call cut short can be repeated
     (`attempt`)."""
     for batch in payload["batches"]:
@@ -206,7 +208,7 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
             if not events:
                 continue
             batch = {**batch, "events": events}
-            for event in events:
+            for event in filter(requires_agent_attention, events):
                 fail_answer(
                     page_dir,
                     event["id"],

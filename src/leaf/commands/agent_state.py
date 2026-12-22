@@ -298,7 +298,7 @@ def _apply_document_state(
     (`render_reading.drawn_visuals`), and the state in force on them."""
     parser = document.document
     projection = document.projection
-    state["title"] = parser.authoring.title.strip()
+    state["title"] = parser.title
     orders = AuthoredOrders(parser.by_id, registry)
     state["elements"] = [
         _element(

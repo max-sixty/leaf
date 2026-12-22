@@ -217,7 +217,7 @@ def child_interaction_page(page_root: str, owner_root: str) -> str:
     return page_root[len(owner_root) :]
 
 
-def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
+def serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     match = re.fullmatch(
         r"/revisions/(?P<identity>[0-9a-f]+)/(?P<resource>.+)", endpoint.path
     )
@@ -283,13 +283,11 @@ def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
 
 
 def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
-    """Resolve one non-API page path: revision assets, documents, registry, data, media,
-    or a file the page ships."""
+    """Resolve one non-API page path: documents, registry, data, media, or a file the
+    page ships. An execution's resources are answered before (`serve_artifact_resource`)."""
     path = endpoint.path
     if path.startswith("/page/"):
         return _serve_page_file(endpoint)
-    if (served := _serve_artifact_resource(endpoint)) is not None:
-        return served
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
         events = endpoint.source.events()
@@ -391,7 +389,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         # The layer the state was read in, which names the revision it shows: reading
         # state activates the page's source, which may leave a newer revision active
-        # than the one `_answer` resolved before the read.
+        # than the one `_get` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json(endpoint.sent(state))
         # What the answer holds turns on the page, reading, data and revision the
@@ -468,12 +466,13 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
     The tab names the revision it reads (`named_revision`) and sends the layer
-    identity it was built from. A stale runtime gets the identity it should
-    speak (`revision_layer`) instead of a verdict in a vocabulary it no longer
-    speaks; the body was already read, so the connection stays reusable. The
-    revision it held the write to is `layer_revision`, which a handler reads
-    rather than resolving the active revision again after an activation may have
-    moved it, and the identity is resolved from that same reading."""
+    identity it was built from. A stale runtime's write is refused rather than judged
+    in a vocabulary the tab no longer speaks; the body was already read, so the
+    connection stays reusable. The refusal answers 200, since only a success's
+    `Leaf-Layer` has the tab reload (`transport/server-client.js`). The revision it held the write to is
+    `layer_revision`, which a handler reads rather than resolving the active revision
+    again after an activation may have moved it, and the identity is resolved from that
+    same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
@@ -482,7 +481,7 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
         return endpoint.refuse(str(error))
     endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
     if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
-        return endpoint.json({"layer": endpoint.response_layer})
+        return endpoint.refuse("Leaf has been updated", 200)
     return None
 
 

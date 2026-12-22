@@ -7,6 +7,12 @@ and `leaf thread reply` checks the page again when it writes, so a stale
 `answer` settles nothing. Each batch lists each distinct handling clause once, under an id
 its events refer to; the ids mean nothing outside that batch.
 
+A batch exists only where the page holds input that needs the agent
+(`transaction.unacknowledged`, `unreferenced`). What else the user has changed there, such
+as a saved draft or a moved card, wakes nobody and owes nothing, and goes along with that
+input as it then stands (`changes_since`), so an agent asked to send a letter has the
+letter as the user left it.
+
 The ack (`receive_batch`) checks, under the page transaction, that the receiver
 still owns the page and the events are the ones captured, then advances the page's
 acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
@@ -435,7 +441,7 @@ DELIVERY = Record(
     "delivery",
     described(
         "The immutable envelope `leaf delivery read` prints, in the state home's "
-        "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
+        "`deliveries/<id>.json`: what is new for the agent, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
         "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
         object_schema(
@@ -1009,7 +1015,9 @@ def earlier_pickup(payload: dict, session_id: str):
     turns, answers = set(), []
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
-        inputs = {event["id"] for event in batch["events"]}
+        inputs = {
+            event["id"] for event in batch["events"] if requires_agent_attention(event)
+        }
         with PageTransaction(page_dir) as page:
             earlier = {
                 pickup["turn"]
@@ -1099,7 +1107,7 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
-    """The exact attention inputs recorded as entering a harness's context."""
+    """The events recorded as entering a harness's context."""
     return {
         input_id
         for pickup in select_pickups(events, phase="opened")
@@ -1118,7 +1126,7 @@ def record_pickup(
     refs: dict[str, dict] | None = None,
     reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs,
+    """Durably record one delivery transition for everything the delivery carried,
     or (`reminder=True`) a ref-less `opened` reminder of updates the agent owes and due
     active own tasks (`reminded`), which whatever gives the agent the reminder records: the wake
     (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
@@ -1142,18 +1150,14 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    updates the agent owes or due own tasks (`reminder=True`, skipping the
-    user-attention filter so the agent's own task ids share `reminded()`
-    deduplication), passes none.
+    updates the agent owes or due own tasks (`reminder=True`), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [
-        event["id"] for event in events if reminder or requires_agent_attention(event)
-    ]
+    wanted = [event["id"] for event in events]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
@@ -1221,7 +1225,9 @@ def deliverable(
     (`awaiting_ack`), and
     each update the cursor has passed that still owes an answer the owner holds no
     usable `answer.ref` for (`unreferenced`), by the page's fold, `work`, where the
-    caller has already folded the page.
+    caller has already folded the page. With any of these go what wakes nobody by itself:
+    the render check's advice (`handover_pass`) and what the user has changed
+    (`changes_since`).
 
     A handover the harness's record never showed in the model's context is input
     again once its turn reads ended: Escape while Claude Code still ran a prompt hook
@@ -1241,10 +1247,11 @@ def deliverable(
     so input waits here only on a page whose renewal was refused, and the hooks name
     why (`hook_transport.remedies`).
 
-    Which updates are owed is the page's fold, whose page model costs about 70 ms
-    of CPU to import. A tool hook runs between steps, so it first passes
-    `received=False` (`hook_transport.new_input`), which reads only what the cursor
-    has not passed, from the log alone, without the page's layer."""
+    Which updates are owed, and what the user has changed, is the page's fold, whose page
+    model costs about 70 ms of CPU to import. A tool hook runs between steps, so it first
+    asks whether the cursor has input to pass, with `received=False` and no `work`, which
+    reads the log alone, without the page's layer (`hook_transport.new_input`). Whoever
+    hands the input over folds the page, since the ack passes the user's changes too."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
     held = awaiting_ack(page) if pending else ()
@@ -1263,16 +1270,89 @@ def deliverable(
 
     if write_refusal(page.page_dir):
         return []
-    # Advice wakes nobody, so it goes with what does (`handover_pass`).
+    # A handover awaiting its ack told the agent of the log before it too.
+    told = max([cursor, *(e["seq"] for e in page.events if e["id"] in held)])
     advice = [
         event
         for event in page.events
-        if event["seq"] > cursor
-        and event["kind"] == "render"
-        and not event["attention"]
-        and event["id"] not in held
+        if event["seq"] > told and event["kind"] == "render" and not event["attention"]
     ]
-    return sorted([*owed, *pending, *advice], key=lambda event: event["seq"])
+    changes = changes_since(page.events, work, told) if work is not None else []
+    batch = {event["id"]: event for event in [*changes, *advice, *owed, *pending]}
+    return sorted(batch.values(), key=lambda event: event["seq"])
+
+
+def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict]:
+    """What the user has changed through the widgets of the page and its messages since
+    the agent was told of the log through seq `told`, by the page's work `work`: each
+    action that sets something now and didn't then, and the undo of each that did.
+
+    So thirty moves of six cards are six events, a change taken back before the agent
+    heard of it is none, and an undo that brings back an earlier change the agent never
+    heard of carries that change too. An action a revision retired is none, since the
+    agent wrote the revision.
+
+    What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
+    message about the widget carries (`unsent_at_messages`), and one on a widget that
+    last said its question was open, such as a tick before its group's Done, which goes
+    once the question is answered. So does an action in a sample, a demonstration
+    (`structure.shown_in`)."""
+    from leaf.log.events import InForce
+    from leaf.source.structure import shown_in
+
+    durable = work.durable
+    by_id = {event["id"]: event for event in events}
+    undos = {event["undoes"]: event for event in events if event["kind"] == "undo"}
+
+    def standing(through: int) -> dict[tuple, dict]:
+        walk, answered = InForce(durable.within), {}
+        for event in events:
+            if event["seq"] <= through:
+                walk.step(event)
+                if "answered" in event:
+                    acted = by_id[event.get("undoes", event["id"])]
+                    answered[acted["widget"]] = event["answered"]
+        return {
+            coordinate: action
+            for coordinate, action in walk.winners().items()
+            if answered.get(action["widget"], True)
+        }
+
+    page = durable.page
+    documents = [
+        *([(page.projection, page.document.by_id)] if page is not None else []),
+        (durable.thread.projection, durable.thread.by_id),
+    ]
+    tells = {
+        identity
+        for projection, elements in documents
+        for identity, (event, spec) in projection.classified.items()
+        if event["kind"] == "action"
+        and not spec.get("unsent")
+        and not shown_in(elements[event["widget"]], durable.registry)
+    }
+    # A delivery its harness gave up on told the agent of nothing it carried.
+    lost = {
+        identity
+        for pickup in select_pickups(events, phase="failed")
+        for identity in pickup["events"]
+    } - opened_input_ids(events)
+    then = {
+        coordinate: action
+        for coordinate, action in standing(told).items()
+        if action["id"] not in lost
+    }
+    now = standing(events[-1]["seq"])
+    changes = [
+        action
+        for coordinate, action in now.items()
+        if action["id"] != then.get(coordinate, {}).get("id") and action["id"] in tells
+    ]
+    return changes + [
+        undos[action["id"]]
+        for action in then.values()
+        if action["id"] in undos and action["id"] in tells
+    ]
 
 
 def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
@@ -1350,8 +1430,8 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     reports, errors and widget actions) remains transport input,
     independent of whether it opens a task. Only what admission
     marked for the agent's attention wakes a hook (`requires_agent_attention`):
-    advice rides in the batch beside such input (`deliverable`) and wakes nobody,
-    even once that input has settled.
+    advice and the user's other changes ride in the batch beside such input
+    (`deliverable`) and wake nobody, even once that input has settled.
     """
     from leaf.records.workflows import agent_inputs
 
@@ -1445,6 +1525,8 @@ def confirm_entered(harness, payload: dict) -> None:
             if batch["page"] == str(page_dir):
                 entered.update(event["id"] for event in batch["events"])
                 refs.update(batch_refs(batch))
+        if not entered:
+            continue
         try:
             with (
                 reading_page(page_dir),
@@ -1452,13 +1534,6 @@ def confirm_entered(harness, payload: dict) -> None:
                 flocked(session_lock_path(harness.session), deadline=page.deadline),
             ):
                 if page.claim_of(harness.session) is None:
-                    continue
-                read = [
-                    event
-                    for event in unacknowledged(page.events, page.cursor)
-                    if event["id"] in entered
-                ]
-                if not read:
                     continue
                 handed = {
                     event_id
@@ -1468,11 +1543,16 @@ def confirm_entered(harness, payload: dict) -> None:
                 }
                 record_pickup(
                     page,
-                    [event for event in read if event["id"] not in handed],
+                    [
+                        event
+                        for event in page.events
+                        if event["seq"] > page.cursor
+                        and event["id"] in entered - handed
+                    ],
                     session=harness.session,
                     refs=refs,
                 )
-                receive_passed(page, {event["id"] for event in read})
+                receive_passed(page, entered)
         except FileNotFoundError:
             continue
         except Refused:
@@ -1482,15 +1562,16 @@ def confirm_entered(harness, payload: dict) -> None:
 
 
 def receive_passed(page: PageTransaction, passed: set[str]) -> None:
-    """Record the ack of the page's pending input through the last of the
-    unbroken run, from the cursor, of inputs in `passed`, under the caller's page
-    transaction (`record_ack`): the cursor passes every input before the
-    position it moves to, so it stops at the first input nobody has taken."""
+    """Record the ack of the page's log through the last event in `passed` before the
+    first input past the cursor that isn't, under the caller's page transaction
+    (`record_ack`): the cursor passes every input before the position it moves to, so it
+    stops short of one nobody has taken."""
     through = page.cursor
-    for event in unacknowledged(page.events, page.cursor):
-        if event["id"] not in passed:
+    for event in page.events:
+        if event["id"] in passed:
+            through = max(through, event["seq"])
+        elif event["seq"] > page.cursor and requires_agent_attention(event):
             break
-        through = event["seq"]
     record_ack(page, through)
 
 

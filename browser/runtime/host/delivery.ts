@@ -322,15 +322,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           errors,
           runDrain,
         });
-        // While the server is out of reach, gestures wait in this document alone, so
-        // leaving it asks first.
-        const onBeforeUnload = (event: BeforeUnloadEvent) => {
-          if (unreachable() && options.ledger.nextSending()) event.preventDefault();
-        };
-        window.addEventListener("beforeunload", onBeforeUnload);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
-        );
         return {
           drain: (sent) => {
             if (

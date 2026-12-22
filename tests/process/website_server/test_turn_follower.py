@@ -17,8 +17,8 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.app_server import AppServerRequestRejected
-from leaf.agents.delivery import inline_context
-from leaf.agents.thread import post_reply
+from leaf.agents.delivery import answer_addresses, inline_context
+from leaf.agents.thread import post_answer, post_reply
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.event_contracts import hand_over
@@ -458,6 +458,49 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
     assert "failure" not in reply
     assert finished == [(page_dir, "hosted-thread", terminal)]
     assert socket.closed
+
+
+def test_a_rate_limit_that_holds_a_turn_up_is_said_once_a_wait(page_dir):
+    """One refusal is a wait of a second or two, so the second in a row says it, on each
+    comment the turn still owes. The turn's next item ends the wait. A refusal that ends
+    the turn, or another fault Codex retries, says nothing."""
+    _, waiting = [
+        append_event(page_dir, {"kind": "comment", "author": "user", "text": text})
+        for text in ("edit the page", "and the title")
+    ]
+    prepared = website_server.prepare_codex_delivery(
+        page_dir, website_server.website_harness("hosted-thread", os.getpid())
+    )
+    turn = hosted_follower(
+        website_server.WebsiteCodexHarness("codex"), page_dir, prepared
+    )
+    turn.begin()
+    [first, _] = answer_addresses(prepared.payload)
+    post_answer(first["ref"], "Edited.")
+
+    def refused(status=429, retried=True):
+        info = {"responseStreamDisconnected": {"httpStatusCode": status}}
+        error = {"message": "Reconnecting... 1/30", "codexErrorInfo": info}
+        return {"method": "error", "params": {"willRetry": retried, "error": error}}
+
+    item = {
+        "method": "item/started",
+        "params": {"startedAtMs": 1_000, "item": {"id": "item-1", "type": "reasoning"}},
+    }
+
+    def said_after(*messages):
+        before = len(read_events(page_dir))
+        for message in messages:
+            turn.observe(message)
+        return [(e["parent"], e["text"]) for e in read_events(page_dir)[before:]]
+
+    line = (waiting["id"], website_server.CROWDED)
+    assert said_after(refused(), item) == []
+    assert said_after(refused()) == []
+    assert said_after(refused(), refused(), refused()) == [line]
+    assert said_after(item, refused(), refused()) == [line]
+    assert said_after(item, refused(retried=False), refused(retried=False)) == []
+    assert said_after(refused(status=None), refused(status=503)) == []
 
 
 def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(

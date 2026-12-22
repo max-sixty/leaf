@@ -22,7 +22,7 @@
   padding: 16px 24px calc(var(--lf-foot-room, 60px) + 12px);
   font: 400 14px/1.4 var(--lf-sans);
 }
-#explorer :is(h1, p, ul) {
+:where(#explorer) :is(h1, p, ul) {
   margin: 0;
 }
 

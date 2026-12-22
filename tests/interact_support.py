@@ -151,7 +151,7 @@ from leaf.commands import cli as cli_model
 def composed_sheet(path: Path, root: Path) -> str:
     """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
     name = path.relative_to(root).as_posix()
-    return read_package(root, (name,), ()).sheet(name)
+    return read_package(root, (name,), ()).sheet(name).text
 
 
 def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:

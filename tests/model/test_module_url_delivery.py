@@ -21,6 +21,7 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
         frozenset(),
         MappingProxyType({}),
         (),
+        MappingProxyType({}),
     )
     layer = {
         path: Resource(data.encode(), "application/javascript")

@@ -33,8 +33,8 @@ def css_block(css):
 
 @lru_cache(maxsize=32)
 def css_stylesheet(css: str):
-    """One independent stylesheet's read-only syntax tree, including EOF recovery,
-    without its comments, which no reading needs and no page receives."""
+    """One independent stylesheet's read-only syntax tree, without its comments, for a
+    check that walks its rules."""
     import tinycss2
 
     return tinycss2.parse_stylesheet(css, skip_comments=True)
@@ -235,6 +235,15 @@ def _css_references(tokens, refused: list[Finding], invalid: list):
                 yield from _css_references(nested, refused, invalid)
 
 
+def _parse_css(source: str, declarations: bool):
+    """A stylesheet, or with `declarations` the body of a `style` attribute."""
+    import tinycss2
+
+    if declarations:
+        return tinycss2.parse_declaration_list(source)
+    return tinycss2.parse_stylesheet(source)
+
+
 # Stands on either side of each URL in `CssReading.marked`. No parsed sheet holds one,
 # since CSS reads a NUL as U+FFFD.
 _MARK = "\0"
@@ -278,22 +287,26 @@ def composed_css(marked: str) -> CssReading:
     return CssReading(marked.replace(_MARK, ""), marked)
 
 
-@lru_cache(maxsize=512)
 def read_css(source: str, declarations: bool = False) -> CssReading:
     """Read a stylesheet delivered as written, or with `declarations` the body of a
-    `style` attribute, kept by its text rather than by the address that delivers it.
+    `style` attribute, kept by its text rather than by the address that delivers it."""
+    return _read_css(source, declarations)
 
-    A sheet's text is the same for every revision that captured it, while the address it
-    is delivered at names one revision. The bound is in entries: a document's `style`
-    attributes are sheets too."""
+
+# A sheet's text is the same for every revision that captured it, while the address it
+# is delivered at names one revision. The bound is in entries: a document's `style`
+# attributes are sheets too.
+@lru_cache(maxsize=512)
+def _read_css(source: str, declarations: bool) -> CssReading:
     import tinycss2
 
-    nodes = (
-        tinycss2.parse_declaration_list(source)
-        if declarations
-        else tinycss2.parse_stylesheet(source)
-    )
+    nodes = _parse_css(source, declarations)
     reading = _reading(nodes, source, declarations)
+    if not declarations and (reading.invalid or reading.advice):
+        # The parser places an unfinished rule at its last token, so a comment after it
+        # would move the line a finding names.
+        plain = _reading(tinycss2.parse_stylesheet(source, skip_comments=True), source)
+        reading = replace(reading, invalid=plain.invalid, advice=plain.advice)
     if reading.invalid or reading.refused or not reading.references:
         return reading
     return replace(reading, marked=tinycss2.serialize(nodes))
@@ -577,10 +590,5 @@ def _without(reading: CssReading, omitted: set[str]) -> CssReading:
             kept.append(entry)
         return kept
 
-    parse = (
-        tinycss2.parse_declaration_list
-        if reading.declarations
-        else tinycss2.parse_stylesheet
-    )
-    kept = tinycss2.serialize(available(parse(reading.text)))
+    kept = tinycss2.serialize(available(_parse_css(reading.text, reading.declarations)))
     return read_css(kept, reading.declarations)

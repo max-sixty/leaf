@@ -675,7 +675,9 @@ def compose_document(
     # and authored overrides. An adopted sheet would rank after those same defaults.
     if delivery.runtime is not None and annotation_mode(document) == "overlay":
         annotation_theme = rebase_css(
-            resources["/runtime/annotations/annotation-overlay/annotation-theme.css"].css,
+            resources[
+                "/runtime/annotations/annotation-overlay/annotation-theme.css"
+            ].css,
             "/runtime/annotations/annotation-overlay/annotation-theme.css",
             delivery.address,
         )

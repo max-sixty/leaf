@@ -107,10 +107,10 @@ class ServingRuntime:
     kernel: Mapping[str, bytes] | None
     replaces: frozenset[str]
     probes: Mapping[str, bytes]
-    # The reading of each stylesheet in `source`.
-    sheets: Mapping[str, CssReading]
     # What Leaf's own browser directory and each package it ships give a layer.
     layered: tuple[Package, ...]
+    # The reading of each stylesheet in `source`.
+    sheets: Mapping[str, CssReading]
     # What `executing` made of each artifact something still holds.
     _executed: weakref.WeakKeyDictionary[RevisionArtifact, _ExecutingArtifact] = field(
         default_factory=weakref.WeakKeyDictionary, init=False, repr=False, compare=False
@@ -222,10 +222,14 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         MappingProxyType(kernel) if kernel is not None else None,
         replaces,
         MappingProxyType(probes),
-        MappingProxyType(
-            {f"/{path}": modules.sheet(path) for path in modules.files if path.endswith(".css")}
-        ),
         layered,
+        MappingProxyType(
+            {
+                f"/{path}": modules.sheet(path)
+                for path in modules.files
+                if path.endswith(".css")
+            }
+        ),
     )
 
 

@@ -68,6 +68,7 @@ def test_an_export_runs_the_exporters_runtime(page_dir, monkeypatch):
         frozenset(),
         current.probes,
         current.layered,
+        current.sheets,
     )
     monkeypatch.setattr(runtime_selection, "serving_runtime", lambda: exporter)
 

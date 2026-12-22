@@ -113,7 +113,7 @@ def test_runtime_identity_names_every_composed_core_stylesheet(tmp_path, sheet):
     def identity():
         kernel = read_package(assets, KERNEL_FILES, ("widgets",))
         return runtime_selection.ServingRuntime(
-            {}, None, frozenset(), {}, (kernel,)
+            {}, None, frozenset(), {}, (kernel,), {}
         ).identity
 
     before = identity()
@@ -150,7 +150,7 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path):
 
     def identity(probes=None):
         return runtime_selection.ServingRuntime(
-            {}, None, frozenset(), probes or {}, (read_package(package),)
+            {}, None, frozenset(), probes or {}, (read_package(package),), {}
         ).identity
 
     before = identity()

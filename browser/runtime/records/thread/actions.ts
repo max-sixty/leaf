@@ -36,16 +36,6 @@ export type CreateComment = CommentInput<Extract<PendingCommand, { kind: "commen
 export const reactionAvailable = (get: AtomRead) =>
   get(threadCollectionAtom).phase === "ready";
 
-export async function sendReaction(
-  event: Extract<Parameters<Post>[0], { kind: "comment" | "reply" }>,
-  where: string,
-  postReaction: Post,
-) {
-  const sent = await postReaction(event);
-  if (sent) getService(Notifications).announce(`${event.emoji} on ${where}`);
-  return sent;
-}
-
 export function createThreadActions({
   post,
   withdraw,
@@ -128,6 +118,16 @@ export function createThreadActions({
     });
   };
 
+  /** Posts the reaction `event`, said as one on `where`. */
+  const react = async (
+    event: Extract<Parameters<Post>[0], { kind: "comment" | "reply" }>,
+    where: string,
+  ) => {
+    const sent = await post(event);
+    if (sent) getService(Notifications).announce(`${event.emoji} on ${where}`);
+    return sent;
+  };
+
   // An explicit desired state retains the meaning of a control drawn from a held
   // reading. A concurrent change that already achieved it sends nothing.
   const setReaction = (
@@ -146,15 +146,14 @@ export function createThreadActions({
     if (choice.inForce) return withdraw(choice.inForce);
     const revision = runtime.currentRevision;
     if (revision === null) return null;
-    return sendReaction(
+    return react(
       {
         kind: "reply",
         parent: message.id,
         revision,
         emoji,
       },
-      `${message.agent}'s reply`,
-      post,
+      `${message.agent}'s message`,
     );
   };
 
@@ -181,6 +180,8 @@ export function createThreadActions({
     edit,
     setResolved,
     setReaction,
+    react,
+    withdraw,
   });
 }
 

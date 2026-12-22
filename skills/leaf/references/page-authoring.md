@@ -3,13 +3,13 @@
 ## Design
 
 What would make this page exceptionally useful to the person opening it?
-Someone choosing a typeface could try each face on their own words at the
-size they’ll print them. Someone checking a service all day needs to spot
-the one thing that changed without hunting for it each time.
+Someone checking a service all day needs to spot the one thing that changed
+without hunting for it each time.
 
 Give that experience the best space on the page. Keep titles, introductions,
 callouts, and navigation compact so the first screen on desktop shows the
-main finding, visual, comparison, or decision controls. Choose type,
+main finding, visual, comparison, or decision controls. Let size, weight and
+space say what matters most, not a coloured edge on a box. Choose type,
 colour, spacing and tone that belong to the subject. A draft or screenshot can
 tell you exactly what the page must hold while leaving its whole design open.
 
@@ -101,9 +101,11 @@ only the changed file.
 
 A theme gives ordinary HTML a coordinated look that page styles can override. Without
 one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
-either way. Scope page CSS rules to your own classes or widget ids (`#triage button`).
-Leaf’s panel and thread cards resist selectors up to one class (`button`, `.card`),
-while heavier selectors (`button:hover`, `!important`) reach them unless scoped. Set
+either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
+those Leaf draws, in a widget as in its panel and thread cards, and one for `svg` at
+Leaf’s icons. A heavier selector (`button:hover`, `.card button`) or an `!important`
+reaches them, so give your own controls a class and name it (`.card .action`), or name a
+widget’s id to restyle that widget (`#triage button`). Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
 single-scheme palette so controls, status text and syntax colours match. The font tokens

@@ -919,6 +919,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / ".antigravity-plugin" / "plugin.json").write_text('{"name":"leaf"}\n')
     (plugin / "src" / "leaf" / "source").mkdir(parents=True)
     (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
+    (plugin / "src/leaf/source/archived.txt").write_text("$Format:%H %cI$\n")
     (plugin / ".venv").mkdir()
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.
@@ -1417,11 +1418,10 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
 ):
     """A waking line queued mid-turn waits until `Stop` closes the turn and
     `wake_session` nudges it. `wake_queued` skips when a live watch holds the
-    session lease, when a page claim already stands `nudged` for the same turn
+    session lease, when the session was already woken for the same turn
     ending, or when `Harness.input_wakes` is false."""
     from leaf.agents import agent_queue as agent_queue_model
     from leaf.base import leases as leases_model
-    from leaf.records import transaction as transaction_model
 
     page_dir, sid = agy_claimed
     nudged = []
@@ -1470,12 +1470,8 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
     assert agent_queue_model.waking(sid) == [notice]
     can_wake[0] = True
 
-    # A page claim already `nudged` for this turn ending lets the incoming turn's
-    # prompt hook carry the queued line instead of double-nudging.
-    with transaction_model.PageTransaction(page_dir) as txn:
-        claim = txn.active_claim
-        assert claim is not None
-        mark = wake_model.turn_ending(claim)
-        txn.update_wake(wake_model.mark_nudged(claim.get("wake"), mark))
+    # A session already woken for this turn ending lets the incoming turn's prompt
+    # hook carry the queued line instead of double-nudging.
+    wake_model.note_woken(sid)
     assert wake_model.wake_queued(sid) is False
     assert agent_queue_model.waking(sid) == [notice]

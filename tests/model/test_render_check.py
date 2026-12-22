@@ -3,6 +3,7 @@
 import itertools
 import json
 import re
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from interact_support import (
     PAGE,
     ROOT,
     append_command,
+    checked_package,
     fresh_process,
     model_layer,
     stamp_version,
@@ -325,7 +327,9 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
 def test_a_package_with_no_worked_examples_gets_no_screens():
     """A theme with no widgets of its own draws nothing in `package check --render`,
     so the check saves no screens and opens no browser page for them."""
-    assert save_example_screens(None, ROOT / "packages/reading") is None
+    assert (
+        save_example_screens(None, *checked_package(ROOT / "packages/reading")) is None
+    )
 
 
 def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
@@ -349,8 +353,8 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "none"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "none")),
     )
     monkeypatch.setattr(
         render_check_command, "render_revision", lambda *args, **kwargs: readings.pop(0)
@@ -422,7 +426,7 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
 
     captured = []
 
-    def browser_check(page_dir, snapshot, **_):
+    def browser_check(page_dir, snapshot, run, **_):
         captured.append(len(parsed))
         PageStateService(page_dir, source=snapshot).page_state()
         captured.append(len(parsed))
@@ -972,18 +976,15 @@ def test_rendered_timeout_names_whether_a_frame_arrived(presented, expected):
 
 def test_page_scrolls_names_its_widest_elements_when_present():
     """`page-scrolls` keeps its `past` count and names the widest overflowing elements
-    at the run's narrowest width when reported, leaving empty or omitted widest lists
-    plain."""
+    at the run's narrowest width, or none where the reading found none."""
     empty = {"misplaced": [], "contained": [], "clipped": [], "covered": []}
-    plain = render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    # With no `widest`, another finding names what takes the page out of the window.
+    assert not render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    plain = render_check_readings.swept_faults(
+        [(400, empty | {"overflow": 206, "widest": []})]
+    )
     assert plain == [Finding("page-scrolls", values={"past": 206}, widths=(400, 400))]
     assert str(plain[0]) == "at 400px wide, the page scrolls sideways by 206px"
-    assert (
-        render_check_readings.swept_faults(
-            [(400, empty | {"overflow": 206, "widest": []})]
-        )
-        == plain
-    )
 
     widest_440 = [{"at": "<pre id=capture-lines>", "past": 643}]
     widest_360 = [
@@ -999,7 +1000,7 @@ def test_page_scrolls_names_its_widest_elements_when_present():
     assert (named.at, named.widths, named.values["past"]) == ("", (360, 440), 723)
     assert str(named) == (
         "at 360–440px wide, the page scrolls sideways by 723px"
-        " (widest: <pre id=capture-lines> 723px past, <table id=runs> 180px past)"
+        " (past the window: <pre id=capture-lines> by 723px, <table id=runs> by 180px)"
     )
 
 

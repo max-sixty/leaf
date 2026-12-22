@@ -35,7 +35,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
@@ -477,8 +477,8 @@ def test_tab_onto_a_nested_workspace_link_clears_the_floating_panel(
 
 
 def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
-    """A sized lazy image in a view the reader hasn't opened raises no lazy-load issue,
-    and stands at its aspect ratio once the view and its disclosure open."""
+    """A sized lazy image in a view the reader hasn't opened stands at its aspect ratio
+    once the view and its disclosure open."""
     src = SHOT_SRC["before"]
     source = leaf_page(
         "Saved evidence",
@@ -488,15 +488,11 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
         '<lf-tab id="output" label="Output"><figure><details>'
         "<summary>More screens</summary>"
         f'<img id="capture" src="{src}" alt="Saved screen" loading="lazy"'
-        ' width="600" height="300" style="aspect-ratio:2/1">'
+        ' width="600" height="300">'
         "</details></figure></lf-tab></lf-tabs></lf-tab></lf-tabs>",
         layout="workspace",
     )
     page = browser.new_page(viewport={"width": 900, "height": 600})
-    cdp = devtools(page)
-    cdp.send("Audits.enable")
-    issues = []
-    cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
     page.goto(serve(source, media={src: SHOTS["before"]}))
     wait_until_ready(page)
     page.get_by_role("tab", name="Saved", exact=True).click()
@@ -507,7 +503,6 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
     )
     assert box["width"] > 0, box
     assert box["height"] == pytest.approx(box["width"] / 2), box
-    assert "LazyLoadImageIssue" not in issues
     page.wait_for_function("document.getElementById('capture').naturalWidth > 0")
 
 

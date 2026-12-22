@@ -271,7 +271,7 @@ type GoToOptions = {
     activateMarginEntry: (element: HTMLElement) => unknown;
     marginEntryKind: (element: Element) => string | null;
   } | null;
-  // The box `c` enters from where the user is (annotations/composing/surface.ts,
+  // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
   // `commentBadge`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
 };
@@ -287,7 +287,7 @@ type GoToOptions = {
 // place, and rests. The Page Map is Go-to's own.
 const PAGE_MAP: KeyRow = {
   command: "navigation.page-map",
-  title: "Page Map dialog",
+  title: "Page Map",
   keys: [],
   through: { command: GO_TO_OPEN, binding: "Shift+p" },
   does: "runs",
@@ -472,7 +472,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
         // This changes focus without unwinding an open surface.
         {
           command: "navigation.page.focus",
-          title: "page",
+          title: "back to the page",
           keys: PAGE_RETURN_KEYS,
           does: there(at),
         },
@@ -549,13 +549,13 @@ const THREAD_EDGES = [
     command: "navigation.thread.top",
     key: "k",
     edge: "start",
-    title: "Put the focused thread at the top of its list",
+    title: "Scroll the focused thread to the top",
   },
   {
     command: "navigation.thread.bottom",
     key: "j",
     edge: "end",
-    title: "Put the focused thread at the bottom of its list",
+    title: "Scroll the focused thread to the bottom",
   },
 ] as const;
 

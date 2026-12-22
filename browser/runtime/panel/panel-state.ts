@@ -29,12 +29,10 @@ import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import {
-  anchoredCommentBoxOpen,
-  commentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
+import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
@@ -548,8 +546,7 @@ const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-/** Whether the row is folded to the Leaf icon or stands, where the panel is drawn now. */
-export const panelRestAtom: Atom.Atom<ChromeRest> = restAtom;
+/** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest: ChromeRest) =>
   documentRuntime.registry.set(restAtom, rest);
 /** The same for a panel seated in the page, now or once its seat returns. */
@@ -642,17 +639,21 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
         : "";
 export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
-  const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
+  const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const folded = get(restAtom) === "mark" && bare && !(anchored && inMode);
+  // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
+  // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
+  // disturbs nothing, leaves a fold as it stands.
+  const held = pageModesStand(get);
+  const folded = get(restAtom) === "mark" && bare && !held;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
     : onViewStands(get);
-  return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

@@ -238,7 +238,11 @@ def thread_json(data: dict) -> str:
             "page": data["page"],
             "threads": data["threads"],
             "events": [
-                {key: value for key, value in event.items() if key != "answer"}
+                {
+                    key: value
+                    for key, value in event.items()
+                    if key not in {"answer", "handling"}
+                }
                 for event in data["events"]
             ],
         }

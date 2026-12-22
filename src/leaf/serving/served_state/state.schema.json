@@ -75,6 +75,10 @@
           "description": "The newest revision a tab showed the user while they were there, posted as they left (`read_state.seen_revision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
+        "last_visit": {
+          "description": "The newest revision older than the live one that the user saw, from which the browser counts what changed where no version is stamped at or before it (host/since-seen.js). Null where there is none, and on a hosted copy.",
+          "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
+        },
         "source_error": {
           "description": "Why activating the page's authored source failed once handed over (`activity.source_handed_over`), or null while valid or before a live claimant hands the save over.",
           "type": ["string", "null"]
@@ -136,6 +140,10 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
+        "unanswered_wake": {
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
+          "type": ["string", "null"]
+        },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
           "type": ["boolean", "null"]
@@ -191,8 +199,16 @@
           "description": "When the claimant's session's current generation began (`sessions.SESSION`), from which on a start of its holds, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
+        "claimed_at": {
+          "description": "When the claimant took the page, which ended every start another session had written by then (`activity._lapse`), or null where nothing claims the page.",
+          "type": ["string", "null"]
+        },
         "turn_takes_input": {
           "description": "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
+          "type": "boolean"
+        },
+        "input_reaches": {
+          "description": "Whether Leaf brings the claimant's session its input (`Harness.input_reaches`).",
           "type": "boolean"
         },
         "input_wakes": {
@@ -275,11 +291,13 @@
         "versions",
         "revision_labels",
         "seen",
+        "last_visit",
         "source_error",
         "data",
         "files",
         "handover",
         "listening",
+        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -291,7 +309,9 @@
         "turn_closed",
         "turn_opened",
         "session_began",
+        "claimed_at",
         "turn_takes_input",
+        "input_reaches",
         "input_wakes",
         "session_cwd",
         "activity",
@@ -390,8 +410,8 @@
       "enum": ["stopped", "quiet", "undelivered"]
     },
     "Intervention": {
-      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
-      "enum": ["terminal", "nudge", "reclaim", null]
+      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `relay` when updates wait that Leaf can't bring the agent's session, so the user has it read them, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "enum": ["terminal", "relay", "nudge", "reclaim", null]
     },
     "WorkflowState": {
       "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
@@ -402,7 +422,7 @@
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
@@ -467,7 +487,7 @@
           "properties": {
             "state": { "const": "stalled" },
             "reason": { "$ref": "#/$defs/StallReason" },
-            "intervention": { "enum": ["nudge", "reclaim", null] },
+            "intervention": { "enum": ["relay", "nudge", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -476,7 +496,7 @@
           "properties": {
             "state": { "const": "waiting" },
             "reason": { "type": "null" },
-            "intervention": { "enum": ["reclaim", null] },
+            "intervention": { "enum": ["relay", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -1937,13 +1957,6 @@
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
-      "additionalProperties": false
-    },
-    "LayerResponse": {
-      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the layer identity it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
-      "type": "object",
-      "properties": { "layer": { "type": "string" } },
-      "required": ["layer"],
       "additionalProperties": false
     }
   }

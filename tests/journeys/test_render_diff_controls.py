@@ -436,7 +436,7 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
     expect(overview).to_contain_text("2 files")
     expect(overview).to_contain_text("+2")
     expect(overview).to_contain_text("−2")
-    expect(overview).to_contain_text("1 unavailable")
+    expect(overview).to_contain_text("1 not counted")
     expect(page.locator("#empty").get_by_text("No worktrees supplied")).to_be_visible()
     expect(
         page.locator("#empty").get_by_text("0 files", exact=True)
@@ -784,7 +784,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         expect(other).to_have_attribute("aria-selected", "false")
         # Drawing new evidence does not take ownership of a selection made while that
         # drawing is in flight. Hold the drawing to make the ordering exact.
-        diff_holds.hold_diffs(page, None)
+        diff_holds.hold_diffs(page)
         page_data_model.cmd_data_set(
             serve.page_dir,
             "change",
@@ -793,7 +793,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
                 + patch("tests/importer.py", "assert new_names")
             ),
         )
-        diff_holds.holds.wait(page, None)
+        diff_holds.holds.wait(page, 1)
         folds.first.locator("summary").press("}")
         diff_holds.release_diffs(page)
         expect(folds.last.locator("pre")).to_contain_text("assert new_names")

@@ -62,8 +62,7 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
         if "`" not in text and "**" not in text and "](" not in text:
             return False
         return any(
-            token.type == "code_inline"
-            or (token.type == "strong_open" and token.markup == "**")
+            token.type in {"code_inline", "strong_open"}
             or (
                 token.type == "link_open"
                 and token.markup not in {"linkify", "autolink"}
@@ -128,8 +127,9 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
 
     A reader can select words directly. An image, table or other block needs
     a single target. An enclosing id serves unless it names an entire section
-    or several blocks share it. Only count the innermost targets, so a figure
-    holding an image needs one id and a table of images needs one per image.
+    or several blocks share it, and any id does where it encloses nothing else but a
+    heading or caption (`Authoring._note_aim`). Only count the innermost targets, so a
+    figure holding an image needs one id and a table of images needs one per image.
     Markup tells us which element a comment names, not how tightly its box
     fits the subject.
     """

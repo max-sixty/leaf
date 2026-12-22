@@ -14,7 +14,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,
@@ -42,7 +42,7 @@ import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
+import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
 import {
@@ -116,6 +116,7 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
+  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -129,7 +130,7 @@ const scene = (props, steps) =>
     s.shared(shown, documentRuntime.registry.get(shown.atom));
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    // No comment box stands in the panel's row (anchored-comment-box.js).
+    // No comment box stands in the panel's row (box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
@@ -222,7 +223,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
+      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -348,10 +349,10 @@ test("renders Versions view inline and emits its events directly", () =>
       s.expectMount(PresentView({ opening: "2", route: "versions" }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.version", { version: 1, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 1, current: false, active: false }],
       ]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { revision: 1 }]]);
     },
   ));
 
@@ -1024,10 +1025,10 @@ test("Versions' digits, `l` and `v` run what a click on its rows runs, `v` for t
         at: { row: "version:1", tab: null, view: false, notice: false, rtl: false },
       });
       assert.deepEqual(pressed(VERSIONS_COMPARE_COMMAND, "v"), [
-        ["FloatingPanel.compare", { version: 1 }],
+        ["FloatingPanel.compare", { revision: 1 }],
       ]);
       assert.deepEqual(pressed("panel.floating.versions.pick", "2"), [
-        ["FloatingPanel.version", { version: 2, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 2, current: false, active: false }],
       ]);
       assert.deepEqual(pressed(LATEST_VERSION_COMMAND, "l"), [
         ["FloatingPanel.latest", {}],

@@ -482,57 +482,62 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
   announceScroll(box);
   return true;
 }
-// A walk hands its vertical move to the browser. Keep the requested offset
-// with that scroll, so a second key can finish it before choosing the next
-// stop. After a wheel, leave any remaining motion to the browser. A new goal
-// for a glide under way keeps the stop it takes focus to.
+// Scroll `box` to `top` over a few frames, for a reading step or a walk. Leaf draws the
+// glide itself because these keys are pressed in runs, and a script can neither set how
+// long the browser's smooth scroll takes nor tell when a busy browser will begin it. A
+// glide is about as long as the browser's own PageDown. Its clock starts at its first
+// frame and counts no frame as longer than FRAME_MS, so the reader still sees the way the
+// page went where the key's own work, such as drawing the card a walk opens, holds a
+// frame back. It holds the distance still to go, so whatever else moves the box meanwhile
+// moves its goal as far, as scroll anchoring does when content above draws at another
+// height. A new goal for a glide under way keeps the stop it takes focus to.
+const GLIDE_MS = 150;
+const FRAME_MS = 1000 / 30;
 export function glideTo(
   box: Element,
   top: number,
   focus = sequences.get(box)?.focus ?? null,
 ) {
-  startGlide(box, top, focus);
-  box.scrollTo({ top, behavior: "smooth" });
-}
-// A reading step's glide takes the time the browser's own PageDown does. Steps are
-// pressed in runs, and a script's smooth scroll, whose length no script can set, takes
-// two to four times as long, so each press would cut the glide before it short.
-const STEP_MS = 150;
-export function glideStep(box: Element, top: number) {
-  const glide = startGlide(box, top, null);
-  const start = performance.now();
-  const ease = (now: number) => {
-    if (sequences.get(box)?.glide !== glide) return;
-    const left = Math.max(0, Math.min(1, 1 - (now - start) / STEP_MS));
-    const to = { top: Math.round(top - (top - glide.from) * left ** 3) };
-    if (scrollMoves(box, to)) {
-      box.scrollTo({ ...to, behavior: "instant" });
-      announceScroll(box);
-    }
-    if (left) nextFrame(ease);
-  };
-  nextFrame(ease);
-}
-function startGlide(box: Element, top: number, focus: Element | null) {
-  const glide = { top, from: box.scrollTop };
-  placed.delete(box);
+  const distance = top - box.scrollTop;
+  const glide = { ahead: distance };
   const sequence = sequenceIn(box);
+  placed.delete(box);
   delete sequence.reader;
   Object.assign(sequence, { glide, focus });
   inSequence(box);
-  return glide;
+  let left = GLIDE_MS;
+  let last: number | undefined;
+  const ease = (now: number) => {
+    if (sequence.glide !== glide) return;
+    left = Math.max(0, left - Math.min(now - (last ?? now), FRAME_MS));
+    last = now;
+    const rest = Math.trunc(distance * (left / GLIDE_MS) ** 3);
+    const goal = box.scrollTop + glide.ahead;
+    const to = { top: goal - rest };
+    if (scrollMoves(box, to)) {
+      box.scrollTo({ ...to, behavior: "instant" });
+      glide.ahead = goal - box.scrollTop;
+      announceScroll(box);
+    }
+    if (rest) nextFrame(ease);
+    else delete sequence.glide;
+  };
+  nextFrame(ease);
 }
 // The offset the glide under way in `box` is headed for, or null where none runs.
-export const glideGoal = (box: Element) => sequences.get(box)?.glide?.top ?? null;
+export function glideGoal(box: Element) {
+  const glide = sequences.get(box)?.glide;
+  return glide ? box.scrollTop + glide.ahead : null;
+}
 // Put each glide under way at its goal. A key that asks the browser to scroll the box
 // too, as PageDown does, has its scroll go on from there.
 export function finishGlides() {
   for (const [box, sequence] of sequences) {
-    const { glide, reader } = sequence;
-    if (!glide) continue;
+    const top = glideGoal(box);
+    if (top === null) continue;
     delete sequence.glide;
-    setScroll(box, { top: glide.top });
-    if (reader) startReaderScroll(box);
+    setScroll(box, { top });
+    if (sequence.reader) startReaderScroll(box);
   }
 }
 // The focused stop can still be offscreen until the last scroll paints,
@@ -601,7 +606,7 @@ export function hearScrollsIn(root: Document | ShadowRoot) {
           : null;
     if (!box) return;
     if (type === "scroll") announceScroll(box);
-    else if (!awaitsReader(box) && !awaitsGlide(box)) endSequence(box);
+    else if (!awaitsReader(box) && !sequences.get(box)?.glide) endSequence(box);
   };
   root.addEventListener("scroll", heard, SCROLL);
   root.addEventListener("scrollend", heard, SCROLL);
@@ -625,7 +630,9 @@ export function watchScrolls(listener: (box: Element | null) => void) {
 }
 
 // A scroll sequence ends at `scrollend` or after SETTLE_MS without a scroll,
-// counted from the first rendering update after the input or last movement.
+// counted from the first rendering update after the input or last movement. A glide ends
+// itself (`glideTo`), so neither ends a sequence while one runs: each of its writes sends
+// a `scrollend`, and so does the write that landed the glide before it.
 // Chromium, Firefox and WebKit send `scrollend` for every move that
 // lands, a script's, a clamp's and an anchoring adjustment's included, but none for an
 // input that moves nothing, a box that leaves mid-scroll or Chromium's stop of a smooth
@@ -647,7 +654,7 @@ const SETTLE_MS = 80;
 const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
-  glide?: { top: number; from: number };
+  glide?: { ahead: number };
   focus?: Element | null;
   reader?: { top: number; left: number; fromEnd: number };
 };
@@ -675,13 +682,12 @@ function leaveGlide(sequence: Sequence) {
 function inSequence(box: Element) {
   const sequence = sequenceIn(box);
   const heard = ++sequence.heard;
-  // Count quiet from the first chance to draw, and not before a glide has begun
-  // (`glideUnbegun`).
+  // Count quiet from the first chance to draw.
   nextFrame(() => {
     const drawn = performance.now();
     const quiet = () => {
       if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-      if (performance.now() - drawn < SETTLE_MS || glideUnbegun(box)) nextFrame(quiet);
+      if (performance.now() - drawn < SETTLE_MS || sequence.glide) nextFrame(quiet);
       else endSequence(box);
     };
     nextFrame(quiet);
@@ -766,32 +772,14 @@ const awaitsReader = (box: Element) => {
     (at.top === box.scrollTop || Math.abs(at.fromEnd - fromEnd(box)) < 1),
   );
 };
-// A walk's glide ends where it was headed. A `scrollend` short of that offset ends
-// another scroll: a key that finishes one glide at once (`finishGlides`) and starts the
-// next hears the instant write's `scrollend` after the new glide begins, and ending the
-// sequence there would forget where the walk is going while the page still moves, so
-// the next key would let go of a stop it can't yet see. A glide that stops short, as
-// Chromium's stop of a smooth scroll does, ends after the quiet spell, and one the
-// reader's own scroll took over ends at that scroll's `scrollend`.
-const awaitsGlide = (box: Element) => {
-  const glide = sequences.get(box)?.glide;
-  return Boolean(glide && scrollMoves(box, { top: glide.top }));
-};
-// A busy browser can start a smooth scroll well after the quiet spell, and ending the
-// sequence before then would forget where the walk is going, as a `scrollend` short of
-// it would. So a glide whose box still stands where the glide found it, and that could
-// still move it there, waits for its first move. Every other end stays: a write of
-// Leaf's (`placed`), the reader's input, a stop, and a goal the box can no longer
-// reach or already stands at.
-const glideUnbegun = (box: Element) =>
-  sequences.get(box)?.glide?.from === box.scrollTop && awaitsGlide(box);
 // Whether a scroll sequence is under way anywhere in the page.
 export const scrolling = () => sequences.size > 0;
-// Whether the browser moves `box`, rather than the runtime: a sequence under way in it
-// that has taken the box from where the runtime last put
-// it, or that the reader's input has just asked of it (`startReaderScroll`). The
-// runtime's last write keeps the sequence open while it settles (`inSequence`), and that
-// settling is still the runtime's. Another script's write is the browser's (the header).
+// Whether a scroll is taking `box` somewhere, so that whoever keeps its position leaves
+// it alone: the browser's, from the reader's input that asks for it
+// (`startReaderScroll`), or a glide of Leaf's (`glideTo`), from before its first move.
+// The runtime's own placing of the box (`setScroll`) keeps a sequence open while it
+// settles (`inSequence`) and is no such scroll. Another script's write counts as the
+// browser's (the header).
 export const browserScrolls = (box: Element) => {
   if (!sequences.has(box)) return false;
   const at = placed.get(box);

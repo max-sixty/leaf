@@ -91,7 +91,7 @@ def draw_over(page, locator, *, steps=8, points=STROKE):
     return stroke_over(page, locator, steps=steps, points=points)
 
 
-# Two joined options of one question, with prose around them so the page scrolls them
+# Two options of one question, with prose around them so the page scrolls them
 # into the middle of the window and on past it.
 FILLER = "\n".join(
     f"<p id='filler-{i}'>Paragraph {i}. " + "Filler. " * 20 + "</p>" for i in range(12)
@@ -946,7 +946,7 @@ def test_draw_mode_stands_a_comment_box_down_and_keeps_its_words(browser, serve)
     passage.scroll_into_view_if_needed()
     passage.click(click_count=3)
     page.locator(".lf-response-control").click()
-    box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    box = page.locator(".lf-anchored-comment-box-draft")
     expect(box).to_have_count(1)
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "held through ink")
     page.keyboard.press("Shift+Tab")
@@ -1717,7 +1717,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
 
 def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
-    """Joined option seams use the target under the pointer when the stroke starts."""
+    """Neighbouring options use the target under the pointer when the stroke starts."""
     page = open_page(browser, serve(MAP_CHOICE_PAGE))
     trail = page.locator("#map-trail")
     trail.scroll_into_view_if_needed()

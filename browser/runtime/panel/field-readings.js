@@ -84,9 +84,11 @@
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
  * says a mode's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
- * whatever the field says, and the live region still hears what passes. */
+ * whatever the field says, and the live region still hears what passes. A newer page that
+ * waits for the user stands on a line over the row meanwhile (field.ts, `covered`). */
 import {
   leafSays,
+  saidBy,
   wordsText,
   COMMENT_HINT,
 
@@ -280,8 +282,9 @@ export function readField(f            ) {
     const said = reading.claims(f);
     if (said === null) continue;
     const leads = typeof reading.lead === "function" ? reading.lead(f) : reading.lead;
-    const lead = leads === "standing" ? f.standing() : [];
-    const words = [...lead, ...[said].flat()];
+    const after = [said].flat();
+    const lead = leads === "standing" ? separated(f.standing(), after.length > 0) : [];
+    const words = [...lead, ...after];
     const end = endOf(reading, f, words);
     return {
       says: reading.says,
@@ -295,6 +298,18 @@ export function readField(f            ) {
   }
   throw new Error("No reading claimed the field");
 }
+
+// The standing words with a separator after each that something follows, in its own
+// speaker's face; the last ends bare where nothing follows, as while a newer version
+// waits and the status with it (panel/field.ts, `pageWaits`).
+const separated = (parts                            , more         ) =>
+  parts.map((part, at) =>
+    at === parts.length - 1 && !more
+      ? part
+      : typeof part === "string"
+        ? `${part} · `
+        : saidBy(part.voice, `${part.text} · `),
+  );
 
 /** What the field's end offers, by the header's order (`end`). */
 function endOf(

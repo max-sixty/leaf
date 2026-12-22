@@ -98,7 +98,7 @@ import {
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { actionName, actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
@@ -159,6 +159,7 @@ import {
   ShowNews,
   ShowThreadOnPage,
   ShowVersion,
+  TakeLatest,
   ToggleExpand,
   ToggleFind,
   ToggleGroup,
@@ -166,12 +167,10 @@ import {
   TurnTab,
   UndoAnswer,
 } from "./presses.js";
-import {
-  AnchoredCommentBox,
-  CommentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
+import { CommentSeat } from "../annotations/composing/box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField } from "../records/comment-field.js";
+import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 import type { PartCommands } from "../records/thread/message-part.js";
@@ -513,6 +512,31 @@ const fieldBox = (
             : null,
         );
 };
+// The newer page that waits for the user, on a line over the words while the field can't
+// say it (field.ts, `covered`), in the field's own words and with its press beside them,
+// away from Send.
+const readyLine = (h: H, ready: string) =>
+  h.div
+    .key("ready")
+    .class("lf-fp-ready")
+    .children(
+      h.span.attr("data-lf-voice", "leaf").children(ready),
+      actionPress(
+        h,
+        "inline",
+        "lf-compose-press",
+        undefined,
+        { key: "latest" },
+        (press) =>
+          press
+            .attr("data-lf-control", "")
+            .attr("tabindex", "-1")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FloatingPanelMessage.PressedReady())
+            .onMount(StandsWhereTheUserIs({}))
+            .children(actionName("open-latest")),
+      ),
+    );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -637,7 +661,7 @@ const panelScope = (
             },
             {
               command: LATEST_VERSION_COMMAND,
-              title: "latest version",
+              title: "open latest",
               keys: ["l"],
               does: there(latestOffered(versions)),
             },
@@ -697,7 +721,7 @@ const panelPressed =
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? FloatingPanelMessage.PressedCompare({ version: row.version })
+          ? FloatingPanelMessage.PressedCompare({ revision: row.revision })
           : undefined;
       }
       case VERSIONS_PICK: {
@@ -2016,10 +2040,10 @@ export const FloatingPanelView = (
       PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
       PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
       ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),
-      PressedVersion: ($, { version, current, active }) =>
-        $.run(ShowVersion.make({ version, current, active })),
+      PressedVersion: ($, { revision, current, active }) =>
+        $.run(ShowVersion.make({ revision, current, active })),
       PressedLatest: ($) => $.run(ShowLatest.make()),
-      PressedCompare: ($, { version }) => $.run(CompareVersion.make({ version })),
+      PressedCompare: ($, { revision }) => $.run(CompareVersion.make({ revision })),
       PressedError: ($, { id }) => $.run(PressError.make({ id })),
       DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
       ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),
@@ -2032,6 +2056,7 @@ export const FloatingPanelView = (
       PageSent: ($, { raw }) => $.run(SendPage.make({ raw })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
       ReplyEditLast: ($, { id }) => $.run(EditLastReply.make({ id })),
@@ -2253,6 +2278,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
+                      boxes?.ready ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")
                         .class("lf-fp-field")
@@ -2273,7 +2299,12 @@ export const FloatingPanelView = (
                               "aria-label",
                               mode?.kind === "search" ? searchLabel : undefined,
                             )
-                            .attr("title", props.modePreview ?? undefined)
+                            .attr(
+                              "title",
+                              mode?.kind === "search"
+                                ? searchLabel
+                                : (props.modePreview ?? undefined),
+                            )
                             .children(modeContent(h, mode)),
                           h.div
                             .class("lf-fp-actions")
@@ -2288,7 +2319,7 @@ export const FloatingPanelView = (
                       // The anchored comment box's home on a page that draws its own
                       // annotations (`data-annotations="page"`), where the page gives the box
                       // no seat of its own and no widget's outlet draws it
-                      // (annotations/composing/anchored-comment-box.js). While its anchored comment box is open it
+                      // (annotations/composing/box.js). While its anchored comment box is open it
                       // stands in the field's place, as each destination's own editor does
                       // there: its words go to a new thread on the passage it quotes, which
                       // the box says. The field comes back when the box closes, while a view

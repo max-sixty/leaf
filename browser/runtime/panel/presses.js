@@ -188,7 +188,7 @@ export const ShowVersion = Command.make(
   "FloatingPanel.version",
   {
     args: {
-      version: Schema.NullOr(Schema.Number),
+      revision: Schema.Number,
       current: Schema.Boolean,
       active: Schema.Boolean,
     },
@@ -202,8 +202,8 @@ export const ShowLatest = Command.make(
 );
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
-  { args: { version: Schema.NullOr(Schema.Number) } },
-  runs(({ version }) => putAwayThen(() => pressComparison(version))),
+  { args: { revision: Schema.Number } },
+  runs(({ revision }) => putAwayThen(() => pressComparison(revision))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",
@@ -353,6 +353,13 @@ export class SendPage extends Command.Service          ()("FloatingPanel.send", 
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service          ()("FloatingPanel.save") {}
+/** Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
+ *  view standing in the panel and the words in its field as they are. */
+export const TakeLatest = Command.make(
+  "FloatingPanel.takeLatest",
+  {},
+  runs(showLatest),
+);
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service               ()(
   "FloatingPanel.fieldEnd",

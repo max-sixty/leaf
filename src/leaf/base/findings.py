@@ -828,14 +828,8 @@ _TEXT = {
             " inside it draws a box; put the words in an element that takes a box"
         ),
     ),
-    "devtools-issue": lambda at, v: (
-        f"DevTools issue {v['issue']}"
-        + (f" at {at}" if at else "")
-        + (
-            f" ({', '.join(f'{k}={json_value(x)}' for k, x in v['details'])})"
-            if v["details"]
-            else ""
-        )
+    "dead-label": lambda at, v: (
+        f"{at} says {json_value(v['words'])} but labels no control"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
@@ -871,8 +865,8 @@ _TEXT = {
     "page-scrolls": lambda at, v: (
         f"the page scrolls sideways by {v['past']}px"
         + (
-            " (widest: "
-            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            " (past the window: "
+            + ", ".join(f"{item['at']} by {item['past']}px" for item in v["widest"])
             + ")"
             if v.get("widest")
             else ""
@@ -1620,8 +1614,12 @@ _TEXT = {
     "layer-unavailable": _refuses(
         _SELECTED,
         lambda at, v: (
-            f"this Leaf cannot compose the page's layer: {v['error']}; choose its"
-            " packages again with `leaf page init --package`"
+            f"this Leaf cannot compose the page's layer: {v['error']}; repair the"
+            " package at its source, then select the page's packages again with `leaf"
+            " page init --package`, or run `leaf package install` for one selected by"
+            " name. Where the source is gone, the page's versions so far still need a"
+            " package of that name: make a directory whose registry.json is `{}`, or"
+            " declares each element that page/registry.json names from the package"
         ),
     ),
     "no-layer": _refuses(
@@ -2215,6 +2213,13 @@ _TEXT = {
             f" and r{v['newest']} authors {v['container']!r} differently"
         ),
     ),
+    "stale-decision": _refuses(
+        _AS_SEEN,
+        lambda at, v: (
+            f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
+            f" and a revision since restated {', '.join(v['restated'])}"
+        ),
+    ),
     # A comment's anchor and hold.
     "datum-unknown-element": _refuses(
         _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
@@ -2342,11 +2347,6 @@ _TEXT = {
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
     ),
-    "plan-depth": lambda at, v: (
-        f"plan step {v['step']!r} is at depth {v['depth']}, more than one below the"
-        " step before it, so the plan shows it one level below that step; the first"
-        " step is at depth 0 and each is at most one deeper than the one above"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2433,6 +2433,17 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
+    # `server start` or `page claim` in a session nothing hands its input
+    # (`Harness.hooks_silent`):
+    "hooks-silent": lambda at, v: (
+        f"the user's comments on {v['page']} won't reach you by themselves, since Leaf's"
+        " part of Claude Code isn't running in this session: it paused after an error,"
+        " which the user clears with /reload-plugins, or a setting such as an"
+        " organization's `allowManagedModsOnly` keeps it out. Run `leaf wait` as a"
+        " background task before you end your turn, and again after each batch it"
+        " brings: it ends, and wakes you, when the user comments. In your reply, tell"
+        " the user that a comment may need a word from them here"
+    ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
@@ -2458,6 +2469,11 @@ _TEXT = {
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
+    ),
+    # The same reading, where some of the delivery's pages refused it:
+    "delivery-partly-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged except on a page that refused it:"
+        f" {v['refusal']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2517,11 +2533,6 @@ _TEXT = {
         " reading them, and remove the file when they say"
     ),
     # A server just started (`hosting.started_server`).
-    "loopback-only": lambda at, v: (
-        "the URL reaches only this machine; re-serve with --host NAME for a user"
-        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
-        " new page"
-    ),
     "sidecar-handoff": lambda at, v: (
         f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
         " beside the page URL so the user can open it inside the app"
@@ -2529,8 +2540,7 @@ _TEXT = {
     # A native file watch the system refused (`file_changes`).
     "watch-limit": lambda at, v: (
         f"the system has no native file watch left ({v['limit']} is reached), so"
-        f" this process looks for changes in {', '.join(v['roots'])} once a second"
-        " instead"
+        " this process hears of some changes up to a few seconds late"
     ),
     # A `leaf wait` (`session.Watch`, `session.read_watch_pass`): a server it brought
     # back or could not, and why it ended. A prompt hook that could not serve a
@@ -2766,10 +2776,16 @@ _TEXT = {
 }
 
 # What a browser shows the person whose update a refusal turned down, where the
-# agent's words name internals that person never sees (`Rejected.user`).
+# agent's words name internals that person never sees (`Rejected.user`). They end in no
+# full stop, since the page may go on after them, as with “Draft kept”.
 _USER = {
-    "stale-move": "The page changed while I moved this; move it again.",
-    "stale-edit": "The message changed while I edited it; edit it again.",
+    "stale-move": "The page changed while I moved this; move it again",
+    "stale-decision": "The agent has rewritten this; try again on the latest version",
+    "stale-edit": "The message changed while I edited it; edit it again",
+    "withdrawn-event": "This has already been undone",
+    "withdrawn-parent": "The message this answers was deleted",
+    "withdrawn-message": "The message was deleted",
+    "missing-thread": "The comment that started this thread was deleted",
 }
 
 

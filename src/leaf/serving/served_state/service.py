@@ -328,7 +328,7 @@ class PageStateService:
             )
             threads = view["thread"]["threads"] if view is not None else []
             title = (
-                context.revision(context.active["revision"]).document.authoring.title
+                context.revision(context.active["revision"]).document.title
                 if context.active is not None
                 else ""
             )

@@ -67,7 +67,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 
-import { onPress, pressing, startPressTracking } from "./press.js";
+import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import {
   activeIn,
@@ -593,7 +593,7 @@ const cause = (node                , left          = null)                 =>
 // focus event, focus ends the drag selection the press starts in Chromium and WebKit; a
 // task later every engine keeps it, but Chromium can deliver a quick click's release
 // before that task, and the press's other ends read DOM focus at the release, as the
-// comment box does as it stands down (annotations/composing/surface.js), so the pass runs first of
+// comment box does as it stands down (annotations/composing/box-acts.js), so the pass runs first of
 // them. Until then every reading of where the user is, holds included, reads where the
 // press will land, and no reader hears the panel. A tap focuses at its click, after its
 // release, and lands a task later, since Chromium drops the tap's caret when focus moves
@@ -973,8 +973,9 @@ function reconcile(step                      , pressed                    ) {
 
 // Focus entering a frame reaches this document only as the window's `blur`, and Firefox
 // updates `activeElement` to the frame after `blur` dispatches, so the reading waits a
-// task. That still tells nothing of whether a press or a key acted inside the frame, so a
-// live sample's owner reports each in-frame input by its event `type` here (`pressLed`).
+// task. Focus that neither a Tab nor a placement here was moving went in by a press in the
+// frame. What the user does inside it later is told only by a live sample, whose owner
+// reports each in-frame input by its event `type` here (`pressLed`).
 export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") setPressedPath(null);
@@ -984,8 +985,12 @@ export function inputInFrame(frame                   , type        ) {
 }
 
 window.addEventListener("blur", () => {
+  const movedHere = stepping !== null || placing !== null;
   setTimeout(() => {
-    if (isHTML(deepFocus(), "iframe")) reconcile(null, null);
+    const frame = deepFocus();
+    if (!isHTML(frame, "iframe")) return;
+    if (movedHere) reconcile(null, null);
+    else inputInFrame(frame, "pointerdown");
   });
 });
 
@@ -1123,9 +1128,12 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is typing: where they are takes printed keys as text
-// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
-// revision that replaces the document, wait while it holds (transport/server-client.js,
-// features/version.js). An IME composition needs no reading of its own: it runs only in
-// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
-export const typing = (get          ) => typesText(focused(get));
+// Whether the user is typing, where they are taking printed keys as text
+// (dom/focus-targets.js, `typesText`), or pressing, read through `get`. A forced reload,
+// and a revision that replaces the document, wait while it holds
+// (transport/server-client.js, features/version.js). A press on a control outside the
+// field takes focus as it goes down, and clicks only at its release. An IME composition
+// needs no reading of its own: it runs only in the editor that holds focus, and
+// Chromium and Firefox both end it as focus leaves.
+export const typingOrPressing = (get          ) =>
+  typesText(focused(get)) || pressHeld(get);

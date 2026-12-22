@@ -175,7 +175,7 @@ export function focusPlace() {
 declareFocusPlace(focusPlace);
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
-// whether the comment box waits beside the control (annotations/composing/surface.js,
+// whether the comment box waits beside the control (annotations/composing/box-acts.js,
 // `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
 // stands on is watched while it stands there (`whenChanges`): judged first in the frame
 // after focus reaches it, which a script's scroll bringing it into view precedes, then
@@ -386,8 +386,8 @@ export function holdPlace(
 // The keep yields to any scroll since the reading in a box whose scroll moves the
 // place, the page included for a place in a box Leaf anchors to its words
 // (`carriersOf`): a scroll the user or a landing chose and ended (dom/scrolling.js,
-// `chosenSince`), one the browser is still running, as a smooth scroll or a wheel's
-// glide, or has yet to start for the reader's input (dom/arrivals.js, `browserScrolls`), so
+// `chosenSince`), one still under way, as a wheel's or a walk's glide is, or one the
+// browser has yet to start for the reader's input (dom/arrivals.js, `browserScrolls`), so
 // it never overrides a scroll under way. A scroll in another box leaves the place to be
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields

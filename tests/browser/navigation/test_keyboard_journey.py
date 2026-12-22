@@ -152,20 +152,23 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
     """Resolve listed for a thread runs only there and only while it is offered. Settled
     while the reference stands over it, the thread no longer offers Resolve, so the pick
     runs nothing and the reference says so. Taken back in another tab, the thread leaves
-    the panel and the reference opened on it ends, so nothing is left to pick."""
+    the panel while the reference stays open, and its pick runs nothing in the same way."""
     page, _, roots = journey(request, serve, engine)
     reference = page.locator(REFERENCE)
     resolve = reference.locator('[data-lf-command="thread.resolution.resolve"]')
+
+    def pick_runs_nothing():
+        commands_ran.record(page)
+        resolve.click()
+        expect(reference).to_contain_text("That command is no longer available")
+        expect(resolve).to_have_count(0)
+        assert commands_ran.said(page) == []
 
     page.keyboard.press("?")
     expect(reference).to_be_visible()
     leaf_commands.resolve_thread(page, roots[0], True)
     expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
-    commands_ran.record(page)
-    resolve.click()
-    expect(reference).to_contain_text("That command is no longer available")
-    expect(resolve).to_have_count(0)
-    assert commands_ran.said(page) == []
+    pick_runs_nothing()
     page.keyboard.press("Escape")
     expect(reference).to_have_count(0)
 
@@ -178,7 +181,7 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
         serve.page_dir, {"kind": "undo", "author": "user", "undoes": roots[1]}
     )
     expect(gone).to_have_count(0)
-    expect(reference).to_have_count(0)
+    pick_runs_nothing()
     assert resolutions(serve) == [("resolve", roots[0])]
 
 
@@ -229,7 +232,7 @@ def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, 
     }
     page.keyboard.press("?")
     expect(page.locator(REFERENCE)).to_be_visible()
-    page.get_by_role("button", name="Close the command reference").hover()
+    page.get_by_role("button", name="Close Keyboard shortcuts").hover()
     page.wait_for_function(
         "() => document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length"
     )

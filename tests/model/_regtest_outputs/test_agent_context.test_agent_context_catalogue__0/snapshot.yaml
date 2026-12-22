@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3364
-      handling_bytes: 1862
+      total_bytes: 3356
+      handling_bytes: 1854
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 4112
-      handling_bytes: 1981
+      total_bytes: 4104
+      handling_bytes: 1973
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11581
+  delivery_clauses_distinct_total_chars: 11485
   typical_event_clause_chars:
-    comment_untitled: 1813
-    reply_titled: 1921
-    reaction_on_reply: 2524
-    action_page_question: 864
-    action_in_thread: 1972
+    comment_untitled: 1805
+    reply_titled: 1913
+    reaction_on_reply: 2516
+    action_page_question: 776
+    action_in_thread: 1964
     resolve: 476
-    edit_rewrite: 2218
+    edit_rewrite: 2210
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -79,7 +79,7 @@ budget_summary:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2287
-    turn_end_check_static_without_page_text: 7405
+    turn_end_check_static_without_page_text: 7397
 
 delivery_clauses_index:
   c01:
@@ -237,7 +237,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 1415
+    chars: 1407
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -265,10 +265,10 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c33:
-    chars: 591
+    chars: 503
     applies_to: [answering.status]
     when: [always]
-    opening: It answers a question on the page and opens a task on
+    opening: It answers a page question and opens a task on you. The
 
 delivery_framing:
   inline_opening: >-
@@ -543,13 +543,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5644
+    turn_end_check_md: 5636
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
     writer_system: 8652
-    total_static_chars: 7405
+    total_static_chars: 7397
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

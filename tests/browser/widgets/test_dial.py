@@ -14,6 +14,7 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    press_visible,
     resized,
 )
 
@@ -338,9 +339,9 @@ def centre_x(locator):
 
 def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, browser):
     """Each depth says under its word how long it takes to read. Pointing at one hangs
-    each depth's page under its own button, Skim's shortest and Everything's longest, and
-    fades on the page what Skim would fold. A
-    press on another depth keeps them up the whole time it is held and as it is let go,
+    each depth's page under its own button, all one width, Skim's shortest and
+    Everything's longest, and fades on the page what Skim would fold. A press on another
+    depth keeps them up the whole time it is held and as it is let go,
     however long it was held, and moves the frame to it; Escape puts them away and
     leaves focus on the depth."""
     page = open_page(clocked(browser), serve(DIAL_PAGE))
@@ -356,8 +357,10 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, bro
     page.wait_for_function("() => document.getAnimations().length === 0")
     for i in range(3):
         assert centre_x(sheets.nth(i)) == pytest.approx(centre_x(buttons.nth(i)), abs=1)
-    heights = [sheets.nth(i).bounding_box()["height"] for i in range(3)]
+    boxes = [sheets.nth(i).bounding_box() for i in range(3)]
+    heights = [box["height"] for box in boxes]
     assert heights[0] < heights[1] <= heights[2]
+    assert [box["width"] for box in boxes] == pytest.approx([boxes[0]["width"]] * 3)
     assert centre_x(frame) == pytest.approx(centre_x(read), abs=1)
     buttons.filter(has_text="Skim").hover()
     expect(page.locator('[data-lf-dial-ghost="goes"]').first).to_be_attached()
@@ -609,3 +612,38 @@ def test_a_dial_in_a_page_s_body_governs_the_body_alone(browser, serve):
     expect(page.locator("#route [data-lf-dial-folded]")).to_have_count(0)
     expect(regions).to_have_count(2)
     assert regions.evaluate_all(across) == before
+
+
+def test_a_phones_dial_leaves_no_letters_beside_it(webkit_browser, serve):
+    """Stuck over a phone's column, the dial covers each passing line whole, and a tap
+    there still turns it."""
+    paragraphs = "".join(
+        f"<p>{'The heater shared a breaker with the lights. ' * 6}</p>"
+        for _ in range(12)
+    )
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Outage",
+                "<h1>Outage</h1>"
+                '<lf-dial id="depth"><section id="cause"><h2>Cause</h2>'
+                f'<p class="gist">A frozen sensor.</p>{paragraphs}</section></lf-dial>',
+            ),
+            packages=("reading", "detail"),
+        ),
+        context=context,
+    )
+    page.evaluate("scrollTo(0, 900)")
+    rendered(page)
+    dial = page.locator("#depth").get_by_role("radiogroup")
+    strip, column = dial.bounding_box(), page.locator("#cause").bounding_box()
+    assert strip["y"] >= 0
+    assert strip["x"] <= column["x"]
+    assert strip["x"] + strip["width"] >= column["x"] + column["width"]
+    skim = dial.get_by_role("radio", name="Skim")
+    press_visible(page, skim, touch=True)
+    expect(skim).to_have_attribute("aria-checked", "true")

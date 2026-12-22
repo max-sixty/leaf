@@ -1178,7 +1178,7 @@ function renderPopoverContent(
                 item.kind === "message"
                   ? "Reply"
                   : item.kind === "update"
-                    ? "Update"
+                    ? "Send it again"
                     : "Question";
               return h.button
                 .key(`onme:${item.id}`)
@@ -2423,7 +2423,7 @@ const Fleet = Html.component({
                           .attr(
                             "title",
                             onMe.stranded
-                              ? `${onMe.count} On Me (not on this page)`
+                              ? `${onMe.count} On Me (no agent)`
                               : `${onMe.count} On Me`,
                           )
                           .children(String(onMe.count))

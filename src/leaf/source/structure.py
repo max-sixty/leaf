@@ -112,6 +112,7 @@ GLOBAL_ATTRIBUTES = "|".join(
 # anchors". Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
@@ -425,7 +426,7 @@ class SourceDocument:
     TurboHTML owns HTML recovery and source locations. This class retains Leaf's
     authoring-specific indexes and its stricter errors for ambiguous source constructs:
     element ids and their enclosing widget, external assets and metadata, each lf-*
-    element's attributes and direct contents, title and styles, and the
+    element's attributes and direct contents, styles, and the
     exact authored construction. It does not maintain a second element stack or
     tree-building grammar, and it keeps foreign SVG as exact source rather than
     reconstructing it.
@@ -472,6 +473,18 @@ class SourceDocument:
         for child in self.tree.children:
             if isinstance(child, turbohtml.Element):
                 self._index(child, holder=None, in_svg=False)
+
+    @property
+    def title(self) -> str:
+        """What the page is called: the text of its first `<title>`, as a browser's
+        `document.title` reads it, which passes by a drawing's and a template's."""
+        for title in self.tree.find_all("title"):
+            if title.namespace is turbohtml.Namespace.HTML and not title.closest(
+                "template"
+            ):
+                words = re.split(f"[{''.join(ASCII_WHITESPACE)}]", title.text)
+                return " ".join(filter(None, words))
+        return ""
 
     @cached_property
     def authoring(self) -> "Authoring":
@@ -627,8 +640,7 @@ class SourceDocument:
 
     @property
     def restated(self) -> set:
-        """Ids this revision declares it has rewritten, which the user's decisions
-        resting on them lose (`events.md`, "Widget answers")."""
+        """Ids this revision marks `restated`."""
         return {
             rec["attrs"]["id"]
             for rec in self.lf_elements
@@ -702,6 +714,23 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
+NAMING_TAGS = HEADINGS | {"hgroup", "figcaption"}
+UNDRAWN_TAGS = {"script", "source", "style", "template"}
+
+
+def _holds_only(parent, child) -> bool:
+    return all(
+        node is child
+        or (
+            node.tag in NAMING_TAGS | UNDRAWN_TAGS
+            or (node.tag == "header" and _holds_only(node, None))
+            if isinstance(node, turbohtml.Element)
+            else not (isinstance(node, turbohtml.Text) and node.data.strip())
+        )
+        for node in parent.children
+    )
+
+
 class Authoring:
     """A `SourceDocument`'s indexes beyond its element index, read in one walk of
     its tree (`SourceDocument.authoring`): its assets, metadata, styles, references,
@@ -749,7 +778,6 @@ class Authoring:
         # {tag, id, line, attr, value, in_template, content} per authored allocation
         # (`AUTHORED_ALLOCATIONS`).
         self.authored_allocations = []
-        self.title = ""  # what <title> says, for the transcript's heading
         # {tag, line, under, holds} per id-less pointable block, where under is the
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
         # land, and holds says something inside it takes an aim: a whole block that
@@ -949,7 +977,9 @@ class Authoring:
         to the id its aim lands on, each whole block around it learns that it holds
         another, as it does from an element inside it that has an id. A whole block
         whose own attributes mark it as decoration, `aria-hidden` as an icon carries
-        or an image's empty `alt`, is nothing a reader points at."""
+        or an image's empty `alt`, is nothing a reader points at. A block alone with its
+        heading or caption in the element with that id (`_holds_only`) needs none of its
+        own, except a section that opens with a heading, whose link then needs one."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
         if not (named or whole or element.tag in SECTION_TAGS):
@@ -957,10 +987,21 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under = None
+        opens = next(
+            (node for node in element.children if isinstance(node, turbohtml.Element)),
+            None,
+        )
+        unlinked = (
+            element.tag in SECTION_TAGS
+            and opens is not None
+            and opens.tag in HEADINGS | {"hgroup"}
+            and not element_attrs(opens).get("id")
+        )
+        under, lone, inside = None, not unlinked, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
+            lone, inside = lone and _holds_only(ancestor, inside), ancestor
             ancestor_id = element_attrs(ancestor).get("id")
             if ancestor_id:
                 under = (ancestor.tag, ancestor_id)
@@ -969,7 +1010,7 @@ class Authoring:
                 holder = self._bare_wholes.get(_start(ancestor))
                 if holder:
                     holder["holds"] = True
-        if named:
+        if named or (under and lone):
             return
         block = {"tag": element.tag, "line": line, "under": under, "holds": False}
         self.bare_blocks.append(block)
@@ -1066,8 +1107,6 @@ class Authoring:
             self.style_blocks.append(
                 {"css": element.text, "line": line, "attrs": attrs}
             )
-        elif element.tag == "title":
-            self.title += element.text
 
 
 def rel_tokens(attrs: dict) -> frozenset[str]:

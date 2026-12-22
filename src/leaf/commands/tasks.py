@@ -14,12 +14,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from leaf.agents.presence import read_work
-from leaf.base.findings import Finding, Rejected, note
+from leaf.base.findings import Finding, Rejected
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.log.event_log import new_event_id, read_events
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
 from leaf.records.tasks import PAGE_SUBJECT, start_event, task_fields
 from leaf.records.transaction import PageTransaction
@@ -160,8 +159,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
     """Write `steps` as the page's plan; the record. Each step written as `task` opens
     a task with that title on the page in state `later`, which the plan
     names by its id; the tasks and the plan land together or not at all
-    (`append_all_admitted`). A step that skips a level is noted
-    (`plans.skipped_levels`)."""
+    (`append_all_admitted`)."""
 
     # A step naming an item too says two things, so it goes to the door as written,
     # as does a plan that isn't a list, and the door says what is wrong.
@@ -204,5 +202,4 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
             else steps,
         }
         *_, record = append_all_admitted(page, [*tasks, plan])
-        note(*skipped_levels(record["steps"]))
         return record

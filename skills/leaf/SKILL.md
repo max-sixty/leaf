@@ -2,7 +2,47 @@
 name: leaf
 description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
 allowed-tools:
-  - Bash(leaf:*)
+  - Bash(leaf --help)
+  - Bash(leaf --root)
+  - Bash(leaf --version)
+  - Bash(leaf connection --help)
+  - Bash(leaf connection bind --help)
+  - Bash(leaf connection unbind:*)
+  - Bash(leaf data:*)
+  - Bash(leaf delivery:*)
+  - Bash(leaf file --help)
+  - Bash(leaf file bind --help)
+  - Bash(leaf file unbind:*)
+  - Bash(leaf package --help)
+  - Bash(leaf package check:*)
+  - Bash(leaf package init --help)
+  - Bash(leaf package install --help)
+  - Bash(leaf package list:*)
+  - Bash(leaf package run --help)
+  - Bash(leaf page --help)
+  - Bash(leaf page check:*)
+  - Bash(leaf page claim:*)
+  - Bash(leaf page close:*)
+  - Bash(leaf page events:*)
+  - Bash(leaf page export --help)
+  - Bash(leaf page init:*)
+  - Bash(leaf page inspect:*)
+  - Bash(leaf page list:*)
+  - Bash(leaf page media:*)
+  - Bash(leaf page observations:*)
+  - Bash(leaf page picture:*)
+  - Bash(leaf page reference:*)
+  - Bash(leaf page release:*)
+  - Bash(leaf page report:*)
+  - Bash(leaf page stamp:*)
+  - Bash(leaf page state:*)
+  - Bash(leaf server --help)
+  - Bash(leaf server run:*)
+  - Bash(leaf server start:*)
+  - Bash(leaf server stop:*)
+  - Bash(leaf task:*)
+  - Bash(leaf thread:*)
+  - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
 ---
@@ -104,10 +144,11 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
 picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. A
-revision answering a user's message goes straight to the reply, which checks the saved
-source and refuses errors, since a separate check delays the answer the user is waiting
-for.
+they would notice there, such as an empty chart or a decision pushed out of view. After a
+fix to wording or spacing, serve the page rather than check it again: `leaf server start`
+checks the saved source and prints an error in it as `source_error`. A revision answering
+a user's message goes straight to the reply, which checks the saved source and refuses
+errors, since a separate check delays the answer the user is waiting for.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
@@ -133,12 +174,16 @@ most updates, so begin with what they ask and open a reference when its conditio
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
+An answer the user gives in chat or another thread leaves the page asking its question,
+so settle that before you start the work (`references/authoring-revisions.md`, "Honor
+user state").
+
 Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
+answered questions become settled records, and finished work shrinks to
 its outcome out of the way.
 Keep open only the material a reader arriving now needs for the work as it now
 stands, however true the rest remains, and show each result on something that still

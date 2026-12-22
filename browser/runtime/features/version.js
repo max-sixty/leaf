@@ -36,8 +36,8 @@
  * native editor, or a selected passage or open comment whose complete authored anchor
  * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
  * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types anywhere
- * (`dom/focus.js`, `typing`). Runtime chrome stands through a revision and follows its
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere
+ * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
@@ -71,10 +71,11 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { typing } from "../dom/focus.js";
+import { typingOrPressing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -122,7 +123,11 @@ import {
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { pageFetch } from "../transport/http.js";
-import { ServerClient,                     } from "../transport/server-client.js";
+import {
+  ServerClient,
+
+
+} from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -136,8 +141,14 @@ import {
   gapHolder,
   hasChangeWords,
   loadBase,
+  ownRange,
   paintedSource,
 } from "./version-comparison.js";
+
+
+
+
+
 
 import { createVersionContinuity } from "./version-continuity.js";
 
@@ -335,9 +346,16 @@ function activateHead(
   return new Set(next);
 }
 
-// A stamped version's entry, as the accepted application reading lists it.
-const stamped = (version        ) =>
-  runtime.versions.find((candidate) => candidate.version === version);
+// The version the user last saw, or the draft they left where no version is that old, as
+// their arrival found it (host/since-seen.js).
+const lastSeen = createStateAtom                     (null);
+export const lastSeenAtom = lastSeen.atom;
+export const sawLast = (base                     ) => {
+  lastSeen.set(base);
+};
+// A row of Versions older than the one shown, by its revision.
+const listed = (revision        ) =>
+  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
@@ -416,80 +434,88 @@ export const openedChangeAtom                           = Atom.make((get) => {
 });
 // The comparison being loaded, from its fetches to its marks: a reading of the base the
 // user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
-// (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
-// revision the root draws, reads it again, and the read before it is interrupted, which
-// aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
-// marks until the new reading replaces them (`compare`). A load that fails ends the
-// comparison, so no later revision reads it again. It is an effect atom rather than an
-// `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
-// through `get` changes, so a revision could not read it again.
-const comparisonLoad = Atom.make((get) => {
-  const base = get(selectedBaseAtom);
-  if (!base) return Effect.void;
-  const drawn = get(pageSourceDrawn.atom);
-  const failed = (report             ) =>
-    Effect.sync(() => {
-      compare(OFF);
-      report?.();
-    });
-  return Effect.scoped(
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => holdRendering()),
-        (hold, exit) =>
-          Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-      );
-      const loaded = yield* loadBase(base, authoredDocumentEffect);
-      const diff = diffWith(
-        loaded.doc,
-        loaded.baseAuthored,
-        loaded.baseDocument,
-        drawn,
-      );
-      // The card the user had open stays open on the same change as now read.
-      const current = comparisonState.peek();
-      const key =
-        current.phase === "showing" && current.opened && changeKey(current.opened);
-      compare({
-        phase: "showing",
-        base,
-        changes: diff.changes,
-        opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
-        reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
-      });
-      return diff.changes.length;
-    }),
-  ).pipe(
-    Effect.tap((n) =>
+// (`pageSourceDrawn`), mounted for as long as `Versions` stands, with the services its
+// Layer acquired. A press that names a base, or a revision the root draws, reads it
+// again, and the read before it is interrupted, which aborts its fetches and lets go of
+// its rendering hold. A comparison standing keeps its marks until the new reading
+// replaces them (`compare`). A load that fails ends the comparison, so no later revision
+// reads it again. It is an effect atom rather than an `Atom.fn`, since an `Atom.fn` runs
+// again only when written, never when an atom it reads through `get` changes, so a
+// revision could not read it again.
+const comparisonLoad = ({
+  notifications,
+  errors,
+  serverClient,
+}
+
+
+
+ ) =>
+  Atom.make((get) => {
+    const base = get(selectedBaseAtom);
+    if (!base) return Effect.void;
+    const drawn = get(pageSourceDrawn.atom);
+    const failed = (report             ) =>
       Effect.sync(() => {
-        // A notice about the comparison, which the page field's standing words say as it
-        // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-        // they don't, as on the folded Leaf icon, and while this comparison stands.
-        getService(Notifications).notice(
-          n
-            ? `${counted(n, "change")} since ${base.name}`
-            : `No changes since ${base.name}`,
-          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+        compare(OFF);
+        report?.();
+      });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Effect.acquireRelease(
+          Effect.sync(() => holdRendering()),
+          (hold, exit) =>
+            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
         );
+        const loaded = yield* loadBase(base, authoredDocumentEffect);
+        const diff = diffWith(
+          loaded.doc,
+          loaded.baseAuthored,
+          loaded.baseDocument,
+          drawn,
+        );
+        // The card the user had open stays open on the same change as now read.
+        const current = comparisonState.peek();
+        const key =
+          current.phase === "showing" && current.opened && changeKey(current.opened);
+        compare({
+          phase: "showing",
+          base,
+          changes: diff.changes,
+          opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
+          reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
+        });
+        return diff.changes.length;
       }),
-    ),
-    Effect.asVoid,
-    Effect.catch(() =>
-      failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
-    ),
-    // The atom runs its effect without the document's Layer, so the report brings it,
-    // and with it the logger that tells the agent (base/effect-runtime.js). The report
-    // comes first, since ending the comparison reads this atom again, which interrupts
-    // this effect.
-    Effect.tapDefect((defect) =>
-      Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
-        Effect.provide(documentRuntime.layer),
-        Effect.andThen(failed()),
+    ).pipe(
+      Effect.provideService(ServerClient, serverClient),
+      Effect.tap((n) =>
+        Effect.sync(() => {
+          // A notice about the comparison, which the page field's standing words say as it
+          // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
+          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          notifications.notice(
+            n
+              ? `${counted(n, "change")} since ${base.name}`
+              : `No changes since ${base.name}`,
+            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+          );
+        }),
       ),
-    ),
-  );
-});
-documentRuntime.registry.mount(comparisonLoad);
+      Effect.asVoid,
+      Effect.catch(() => failed(() => errors.raiseError(`${base.name} not loaded`))),
+      // The atom runs its effect without the document's Layer, so the report brings it,
+      // and with it the logger that tells the agent (base/effect-runtime.js). The report
+      // comes first, since ending the comparison reads this atom again, which interrupts
+      // this effect.
+      Effect.tapDefect((defect) =>
+        Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
+          Effect.provide(documentRuntime.layer),
+          Effect.andThen(failed()),
+        ),
+      ),
+    );
+  });
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -629,12 +655,11 @@ export const endComparison = ({ spoken = true }                       = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
+// A press names one listed revision, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
 // opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-export const pressComparison = (version               ) => {
-  if (version === null) return;
-  const entry = stamped(version);
+export const pressComparison = (revision        ) => {
+  const entry = listed(revision);
   if (!entry) return;
   return readAtom(selectedBaseAtom)?.revision === entry.revision
     ? endComparison()
@@ -696,14 +721,15 @@ const latestAsked = createStateAtom(false);
 export function showLatest() {
   if (!runtime.active) return;
   if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
-  else if (!runtime.showsActive) latestAsked.set(true);
+  // A reload onto a new Leaf that waits for the user brings the latest page with it.
+  else if (!getService(ServerClient).takeReload() && !runtime.showsActive)
+    latestAsked.set(true);
 }
 
 // A stamped version is historical and always pins. The active working document owns
 // the live root, whether or not that revision has already received a stamp.
-function goVersion(version        ) {
-  if (version === runtime.currentStamp) return;
-  const target = stamped(version);
+function goVersion(revision        ) {
+  const target = listed(revision);
   if (!target) return;
   const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");
@@ -713,13 +739,13 @@ function goVersion(version        ) {
 /** Show the version a Versions row names: the one shown ends any comparison, the live
  *  latest installs or opens, and any other opens pinned. */
 export function showVersion(
-  entry                                                                         ,
+  entry                                                                   ,
 ) {
   if (entry.current) {
     endComparison();
     if (entry.active && !LIVE_ROOT) showLatest();
   } else if (entry.active) showLatest();
-  else if (entry.version !== null) goVersion(entry.version);
+  else goVersion(entry.revision);
 }
 
 // ---------- live revisions ----------
@@ -729,7 +755,8 @@ export function showVersion(
  *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
  *  out again once a revision has drawn (panel/page-geometry.js), and the page question
  *  the user works in, to return them to where a revision replaced the control they held
- *  (records/questions/view.js). */
+ *  (records/questions/view.js). The open thread and the reply in it are the thread
+ *  opening's, which outlives the revision (records/thread/destination.js). */
 
 
 
@@ -798,7 +825,16 @@ export class Versions extends Context.Service                           ()(
         const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const continuity = createVersionContinuity({ host, serverClient });
+        const { edited } = yield* UserInputs;
+        const continuity = createVersionContinuity({
+          host,
+          serverClient,
+          edited,
+          signal: yield* Effect.abortSignal,
+        });
+        yield* Atom.mount(
+          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
+        );
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's
@@ -1007,8 +1043,8 @@ export class Versions extends Context.Service                           ()(
                 const outgoingSource = paintedSource(outgoingNodes, widgets);
                 const current = paintedSource(registry.get(pageSourceAtom), widgets);
                 for (const block of changedSince(outgoingSource, current).changed)
-                  backgroundFlash(block);
-                notifications.notice(`Updated to ${target.label}`, {
+                  if (!ownRange(block)) backgroundFlash(block);
+                notifications.notice("Page updated", {
                   background: true,
                   about: "update",
                 });
@@ -1080,7 +1116,7 @@ export class Versions extends Context.Service                           ()(
             };
           if (!servedExecutable || target.executable !== servedExecutable)
             return admitted(
-              (get) => host.midComposition(get) || typing(get),
+              (get) => host.midComposition(get) || typingOrPressing(get),
               () => reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

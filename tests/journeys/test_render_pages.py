@@ -73,7 +73,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     expect(moment).to_have_attribute("data-lf-part", "moment:random:7:0")
 
     moment.click(modifiers=["Alt"])
-    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored_comment_box).to_be_visible()
     expect(anchored_comment_box.locator("blockquote")).to_contain_text(
         "Random, shuffle 7, step 1"
@@ -936,12 +936,9 @@ def test_a_question_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     for selector in ("#pulled", "#spilled"):
         assert boxes[selector]["left"] >= boxes["room"]["left"], boxes
         assert boxes[selector]["right"] <= boxes["room"]["right"], boxes
-    # The padded box's words stay on the prose and its padding is blank, so it stands
-    # in no margin; the window still clips the padding it carries past the page.
-    misplaced = evaluate_probe(column, "misplacedBoxes")
-    assert [(m["code"], m["at"]) for m in misplaced] == [
-        ("clipped-out", "<div id=padded>"),
-    ], misplaced
+    # The padded box's words stay on the prose and its padding is blank, so the author
+    # hears nothing of the padding, in the margins or past the window's edge.
+    assert evaluate_probe(column, "misplacedBoxes") == []
 
     board = (
         '<lf-board id="board"><lf-column id="board-c" label="Open">'

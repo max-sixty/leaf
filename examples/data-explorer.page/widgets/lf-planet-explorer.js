@@ -178,10 +178,11 @@ function planetAt(planets, { x, y }, ratio) {
 
 const counted = (n) => `${n.toLocaleString("en-US")} ${n === 1 ? "planet" : "planets"}`;
 const bins = (range) => RANGES[range].edges.length - 1;
+const within = (range, place) => Math.min(bins(range), Math.max(0, place));
 // Where the keyboard starts on a range's bars: its run, else our own planet, else the
 // fullest bar.
 function startOf(range, filters, counts) {
-  if (filters.ranges[range]) return Math.floor(filters.ranges[range][0]);
+  if (filters.ranges[range]) return within(range, Math.floor(filters.ranges[range][0]));
   const { earth, edges } = RANGES[range];
   if (earth) return edges.findLastIndex((edge) => edge <= earth);
   const bars = counts.ranges[range];
@@ -328,12 +329,14 @@ const Value = Html.ref("lf-planet-explorer/Value", "button");
 
 // ---- The widget ----------------------------------------------------------------------
 
+const opening = ({ attrs }) => attrs?.filters ?? ALL;
+
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 
 const filtered = ($, filters) =>
   $.evolve({ filters, rows: PAGE, picked: null }).run(
-    keep($, "filters", spell(filters)),
+    keep($, "filters", { over: opening($.props), set: spell(filters) }),
   );
 
 const Explorer = Html.component({
@@ -351,7 +354,12 @@ const Explorer = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    filters: parse(String(props.kept?.filters ?? props.attrs?.filters ?? ALL)) ?? NONE,
+    filters:
+      parse(
+        props.kept?.filters?.over === opening(props)
+          ? props.kept.filters.set
+          : opening(props),
+      ) ?? NONE,
     sort: SORTS.includes(props.kept?.sort?.by)
       ? { by: props.kept.sort.by, down: props.kept.sort.down === true }
       : { by: "distance", down: false },
@@ -364,10 +372,10 @@ const Explorer = Html.component({
     picked: null,
     shown: null,
   }),
-  onPropsChange: ({ attrs }, previous) =>
-    attrs?.filters === previous.attrs?.filters
+  onPropsChange: (props, previous) =>
+    opening(props) === opening(previous)
       ? undefined
-      : Msg.Changed({ filters: parse(attrs?.filters ?? ALL) ?? NONE }),
+      : Msg.Changed({ filters: parse(opening(props)) ?? NONE }),
   update: {
     Changed: ($, { filters }) => filtered($, filters),
     Ran: ($, { range, run }) => filtered($, withRun($.model.filters, range, run)),
@@ -762,8 +770,8 @@ function bars(h, range, model, counts) {
             .attr("data-run", run ? run.join(" ") : undefined)
             .style({
               "--bins": String(total),
-              "--from": String(run?.[0] ?? 0),
-              "--to": String(run ? run[1] + 1 : total),
+              "--from": String(within(range, run?.[0] ?? 0)),
+              "--to": String(run ? within(range, run[1] + 1) : total),
             })
             .on("focus", ({ focusVisible }) =>
               focusVisible ? Msg.Stepped({ range, to: 0, widen: false }) : undefined,
@@ -773,7 +781,7 @@ function bars(h, range, model, counts) {
             .children(
               run ? h.i.key("run").class("run").attr("aria-hidden", "true") : null,
               counts.map((count, bin) => {
-                const inside = !run || (bin >= run[0] && bin <= run[1]);
+                const inside = !run || (bin + 1 > run[0] && bin < run[1] + 1);
                 return h.span
                   .key(String(bin))
                   .class(
@@ -833,15 +841,10 @@ const dots = (planets) =>
 
 const NAMED = 40;
 const LINE = 14;
-// Where a name may stand from its dot, nearest first.
-const PLACES = Array.from({ length: 11 }, (_, line) => (line - 5) * LINE)
-  .flatMap((down) => [-48, -24, -8, 8, 24, 48].map((across) => [across, down]))
-  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-
-// The first `NAMED` planets, each with the nearest place where its name covers no other,
-// no named dot, none of our own planets and neither scale. One with no such place is left
-// out.
-function placed(planets, { width, height }) {
+// The first `NAMED` planets, each with the nearest place where its name covers no other
+// name, named dot, planet of ours or scale, and doesn't seem to be another dot's. One
+// with no such place is left out.
+function placed(planets, { width, height }, radius) {
   const box = (x, y, wide) => [x, y - LINE / 2, x + wide, y + LINE / 2];
   const named = planets.slice(0, NAMED).map((planet) => ({
     name: planet.name,
@@ -849,7 +852,7 @@ function placed(planets, { width, height }) {
     y: yOf(planet) * height,
   }));
   const taken = [
-    ...named.map(({ x, y }) => [x - 5, y - 5, x + 5, y + 5]),
+    ...named.map(({ x, y }) => [x - radius, y - radius, x + radius, y + radius]),
     ...NEIGHBOURS.map(([name, light, size]) => {
       const [x, y] = [xAt(light) * width, yAt(size) * height];
       return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
@@ -861,11 +864,25 @@ function placed(planets, { width, height }) {
     r < width &&
     b < height - 18 &&
     !taken.some((on) => l < on[2] && on[0] < r && t < on[3] && on[1] < b);
+  const places = Array.from({ length: 13 }, (_, line) => (line - 6) * LINE)
+    .flatMap((down) => [5, 20, 44].map((gap) => [radius + gap, down]))
+    .flatMap(([across, down]) => [
+      [-across, down],
+      [across, down],
+    ])
+    .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
   return named.flatMap(({ name, x, y }) => {
     const wide = name.length * 7;
     const boxAt = ([across, down]) =>
       box(x + across - (across < 0 ? wide : 0), y + down, wide);
-    const place = PLACES.find((place) => free(boxAt(place)));
+    const strays = ([across, down]) =>
+      named.some(
+        (dot) =>
+          dot.name !== name &&
+          2 * Math.hypot(dot.x - x - across, dot.y - y - down) <
+            Math.hypot(across, down),
+      );
+    const place = places.find((place) => free(boxAt(place)) && !strays(place));
     if (!place) return [];
     taken.push(boxAt(place));
     return [{ name, x, y, across: place[0], down: place[1] }];
@@ -879,7 +896,6 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   const { label, dots: times = "1" } = h.props.attrs ?? {};
   const wanted = label ? parse(label) : null;
   const labelled = wanted ? read(shown, wanted).shown : NOTHING;
-  const names = placed(labelled, plot);
   const passing = new Set(shown);
   const rest =
     shown.length === planets.length
@@ -888,8 +904,10 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   const named = shown.find(({ name }) => name === (aimed ?? picked)) ?? null;
   const size = filters.ranges[SIZE];
   const light = filters.ranges[LIGHT];
-  const dot =
+  const usual =
     shown.length > 2000 ? 3 : shown.length > 300 ? 5 : shown.length > 40 ? 7 : 10;
+  const dot = usual * Number(times);
+  const names = placed(labelled, plot, dot / 2 + 2);
   return h.div
     .key("chart")
     .class("chart")
@@ -902,7 +920,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
           `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
         )
         .attr("data-filters", spell(filters))
-        .style({ "--dot": `${dot * Number(times)}px` })
+        .style({ "--dot": `${dot}px` })
         .onMount(Plot())
         .children(
           PLOT_TICKS.size.map((tick) =>

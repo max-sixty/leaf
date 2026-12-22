@@ -127,18 +127,16 @@ const binOf = ({ edges }, value) => {
 };
 
 // Where a value stands along its field's bins, and the value at such a place: a whole
-// number is an edge, and a fraction is that far from one edge to the next.
+// number is an edge, and a fraction is that far from one edge to the next. A value past
+// either end carries on the end bin's scale.
 const placeOf = ({ edges }, value) => {
   const at = binOf({ edges }, value);
-  const part = Math.log(value / edges[at]) / Math.log(edges[at + 1] / edges[at]);
-  return at + Math.min(1, Math.max(0, part));
+  return at + Math.log(value / edges[at]) / Math.log(edges[at + 1] / edges[at]);
 };
 const valueAt = ({ edges }, place) => {
-  const at = Math.floor(place);
-  if (at === place) return edges[at];
-  return Number(
-    (edges[at] * (edges[at + 1] / edges[at]) ** (place - at)).toPrecision(4),
-  );
+  const at = Math.min(edges.length - 2, Math.max(0, Math.floor(place)));
+  const value = edges[at] * (edges[at + 1] / edges[at]) ** (place - at);
+  return Number(value.toPrecision(4));
 };
 
 /** Each row with its bin in every range and its value in every facet. */
@@ -152,8 +150,8 @@ export const prepare = (rows) =>
   }));
 
 /** No filter on: a run of bins `[first, last]` or null for each range, the chosen values
- *  of each facet, and words a name holds. A run whose spelling cuts a bin has a fraction
- *  at that end. */
+ *  of each facet, and words a name holds. An end that falls within a bin is a fraction,
+ *  and a first of 0 or a last of the last bin takes in every value past it. */
 export const NONE = {
   ranges: RANGES.map(() => null),
   facets: FACETS.map(() => []),
@@ -378,12 +376,10 @@ export function parse(spelling) {
       const range = RANGES[RANGE.get(key)];
       const [low, high, more] = value.split("..");
       if (high === undefined || more !== undefined) return null;
+      const past = Number(high) + (range.whole ? 1 : 0);
+      if (!(high === "" || Number(low) < past)) return null;
       const first = low === "" ? 0 : placeOf(range, Number(low));
-      const end =
-        high === ""
-          ? range.edges.length - 1
-          : placeOf(range, Number(high) + (range.whole ? 1 : 0));
-      if (!(first < end)) return null;
+      const end = high === "" ? range.edges.length - 1 : placeOf(range, past);
       filters = withRun(filters, RANGE.get(key), [first, end - 1]);
     } else return null;
   }

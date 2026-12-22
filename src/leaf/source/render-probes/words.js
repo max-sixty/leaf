@@ -1,11 +1,6 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import {
-  closings,
-  holdingElement,
-  renderedParent,
-  upFrom,
-} from "/runtime/lib/shadow-tree.js";
+import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";
@@ -303,8 +298,12 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       ? new DOMRect(drawn.left, top, drawn.width, bottom - top)
       : drawn;
   };
+  // A light-DOM range can have geometry inside a slot in a closed shadow
+  // disclosure. On screen, use the same rendered ancestry as fragment reveal.
+  const hideClosed = holdHidden && !matchMedia("print").matches;
   /** @param {WordRun} run */
   const painted = (run) => {
+    if (hideClosed && closedOver(run.node)) return null;
     const clips = climb(run.el);
     if (!clips) return null;
     /** @type {DOMRect | null} */
@@ -314,17 +313,6 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   };
   if (!root) throw new Error("The text reading has no document element");
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  // A light-DOM range can have geometry inside a slot in a closed shadow
-  // disclosure. On screen, use the same rendered ancestry as fragment reveal.
-  const hideClosed = holdHidden && !matchMedia("print").matches;
-  // Whether a closed box hides `node`, as `closedOver` climbs, with each element's own
-  // climb read once however many words it holds.
-  /** @type {(node: Node) => boolean} */
-  const hidesIn = (node) => {
-    const holder = renderedParent(node);
-    return Boolean(holder && (closings(holder, node).length || closedAbove(holder)));
-  };
-  const closedAbove = memo(hidesIn);
   // A text walk visits text nodes.
   for (
     let node = /** @type {Text} */ (walk.nextNode());
@@ -336,8 +324,7 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       !node.data.trim() ||
       !el ||
       el.closest(".lf-chrome, .lf-quiet") ||
-      (holdHidden && el.closest("[hidden]")) ||
-      (hideClosed && hidesIn(node))
+      (holdHidden && el.closest("[hidden]"))
     )
       continue;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))

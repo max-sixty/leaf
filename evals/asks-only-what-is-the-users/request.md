@@ -3,7 +3,7 @@ you to work through the backlog this morning. Most of it is merged. These six ar
 open, and your notes on them are below. Write a Leaf page for the user to open when they're
 back at their desk, so that the rest can get done.
 
-````markdown
+```markdown
 ### #212 `HOLDS` doesn't survive a restart
 
 `holds.py` keeps holds in a module-level dict (`HOLDS`, TTL 600 s). Every deploy restarts the
@@ -53,7 +53,7 @@ between 12 h and 2 h before a session that had been full; 38 of those places wer
 - (a) 12 h. ±1.
 - (b) 24 h. ±1. What the leisure centre does.
 - (c) Leave at 2 h.
-````
+```
 
 `holds.py`
 
@@ -99,13 +99,17 @@ CREATE UNIQUE INDEX members_email ON members(email);
 
 ```python
 def buy_ten_swims(member):
-    db.execute("UPDATE members SET visits_left = visits_left + 10 WHERE id = ?", member.id)
+    db.execute(
+        "UPDATE members SET visits_left = visits_left + 10 WHERE id = ?", member.id
+    )
 
 
 def swim(member):
     if member.visits_left == 0:
         raise NoVisitsLeft(member)
-    db.execute("UPDATE members SET visits_left = visits_left - 1 WHERE id = ?", member.id)
+    db.execute(
+        "UPDATE members SET visits_left = visits_left - 1 WHERE id = ?", member.id
+    )
 ```
 
 `cancel.py`
@@ -119,7 +123,10 @@ def cancel(booking):
         raise TooLate(booking)  # "It's too late to cancel this swim."
     bookings.delete(booking)
     if booking.paid_by == "pass":
-        db.execute("UPDATE members SET visits_left = visits_left + 1 WHERE id = ?", booking.member_id)
+        db.execute(
+            "UPDATE members SET visits_left = visits_left + 1 WHERE id = ?",
+            booking.member_id,
+        )
     else:
         payments.refund(booking.payment)
 ```

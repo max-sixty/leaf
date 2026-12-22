@@ -219,7 +219,7 @@ themselves and take none.
 
 `service.json` records whether a page should be served and for how long, decided when it
 is first served (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A
-`session` server retires within a few seconds of no live session holding its page, and a
+`session` server retires a second or two after no live session holds its page, and a
 `persistent` one runs until `leaf server stop`. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.
 

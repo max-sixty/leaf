@@ -1051,65 +1051,64 @@ def another_start(page_dir: Path, port: int) -> None:
     write_record(page_dir / "service.json", {**service, "server_id": "another-server"})
 
 
-def test_a_server_at_rest_runs_one_cheap_look_which_wakes_what_moved(
-    claimed, monkeypatch
-):
-    """A server nobody reads wakes on one timer. At rest a pass holds no native watch,
-    reads no log, searches no directory every session on the machine shares, and wakes
-    nothing. A comment, a turn opening, a passed deadline and a lost listing each have
-    the next pass wake the listing's publisher, which tells the render check."""
+def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
+    """Retained servers publish listings and retire without spending native watchers.
+
+    Advance maintenance after a log append and then a service withdrawal. Both
+    loops must still read the files and act on the next look.
+    """
     from leaf.base import page_listings
-    from leaf.log import event_log, file_changes
+    from leaf.log import file_changes
     from leaf.serving import page_listing_publisher
 
-    fixture_service(claimed, available_loopback_port(), lifetime="persistent")
-    told = []
-    publisher = page_listing_publisher.PageListingPublisher(
-        claimed, "maintenance-test", moved=lambda: told.append(True)
-    )
-    publisher.refresh()
-
-    class Passed(BaseException):
-        pass
-
-    def slept(seconds):
-        assert seconds == lifetime_model.LOOK_S
-        raise Passed
-
-    monkeypatch.setattr(lifetime_model, "time", SimpleNamespace(sleep=slept))
-
-    def woken() -> bool:
-        publisher._wake.clear()
-        with pytest.raises(Passed):
-            lifetime_model.stop_when_service_ends(claimed, publisher.look)
-        return publisher._wake.is_set()
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
 
     def forbidden(*_args, **_kwargs):
-        pytest.fail("a pass at rest did more than compare stamps")
+        pytest.fail("server maintenance allocated a native subscription")
 
-    with monkeypatch.context() as resting:
-        resting.setattr(file_changes, "FileChanges", forbidden)
-        resting.setattr(event_log, "read_events", forbidden)
-        resting.setattr(cleanup_model.Record, "others", forbidden)
-        assert not woken()
+    monkeypatch.setattr(file_changes, "FileChanges", forbidden)
+    publisher = page_listing_publisher.PageListingPublisher(
+        page_dir, "maintenance-test"
+    )
 
-    listing = page_listings.PAGE_LISTING.file(publisher.path)
-    for change in (
-        lambda: append_carried_log_record(
-            claimed, {"kind": "comment", "author": "user", "text": "why?"}
-        ),
-        lambda: sessions_model.prompt_turn("s1"),
-        lambda: setattr(publisher, "transition", 0),
-        listing.unlink,
-    ):
-        change()
-        assert woken()
-        told.clear()
-        publisher.refresh()
-        assert told
-    assert not woken()
-    record = page_listings.PAGE_LISTING.read(publisher.path)
-    assert record is not None and record["listing"]["threads"]["open"] == 1
+    class Finished(BaseException):
+        pass
+
+    seen = []
+
+    def after_listing(seconds):
+        assert seconds == presence_model.PRESENCE_CACHE_S
+        record = page_listings.PAGE_LISTING.read(publisher.path)
+        assert record is not None
+        listing = record["listing"]
+        seen.append(listing["threads"]["open"])
+        if len(seen) == 1:
+            assert seen == [0]
+            append_carried_log_record(
+                page_dir, {"kind": "comment", "author": "user", "text": "why?"}
+            )
+            return
+        assert seen == [0, 1]
+        raise Finished
+
+    with monkeypatch.context() as timer:
+        timer.setattr(publisher._wake, "wait", after_listing)
+        with pytest.raises(Finished):
+            publisher.run()
+
+    def stop_after_check(_seconds):
+        service = server_model.read_service(page_dir)
+        assert service is not None
+        server_model.write_service(page_dir, {**service, "enabled": False})
+
+    def exited(status, *_args, **_kwargs):
+        assert status == 0
+        raise Finished
+
+    monkeypatch.setattr(lifetime_model, "time", SimpleNamespace(sleep=stop_after_check))
+    monkeypatch.setattr(lifetime_model, "exit_serving", exited)
+    with pytest.raises(Finished):
+        lifetime_model.stop_when_service_ends(page_dir)
 
 
 def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
@@ -1327,7 +1326,7 @@ def test_page_listing_publisher_retries_failures_and_logs_without_exiting(
     with pytest.raises(Finished):
         publisher.run()
 
-    assert sleeps == [1, 2, None, 1, 2]
+    assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1, 2]
     assert page_listings.PAGE_LISTING.read(publisher.path) is not None
     logged = read_observations(page_dir, types=("page_listing_publication_failed",))
     assert [(row["source"], row["error"], row["failures"]) for row in logged] == [

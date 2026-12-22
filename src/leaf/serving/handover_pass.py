@@ -33,14 +33,13 @@ reading, so the page costs the deadline once. Until the alarm, its server reads 
 later revision of the page. A handover right after the last save waits `QUIET_S` for
 the revision to stand, then for the reading.
 
-**When it looks.** As the page's listing publisher finds that the page or its session
-moved (`HandoverPass.moved`), and again once a save handed over has stood long enough.
-A page nothing moves costs nothing.
-
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
 at the markup check, as the check does. Under load a reading takes as long at this
-niceness as at 0. A session saving 100 times in one turn pays one reading.
+niceness as at 0. A session saving 100 times in one turn pays one reading. A page that
+nothing moves costs nothing, since its server looks only once its listing publisher
+finds that the page or its session moved (`PageListingPublisher.moved`) and once a save
+handed over has stood.
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept
@@ -270,22 +269,17 @@ class HandoverPass:
     def __init__(self, page_dir: Path):
         self.page_dir = page_dir
         self.settled: str | None = None
-        self._moved = threading.Event()
 
-    def moved(self) -> None:
-        """Say the page or its session moved, so a reading may be due."""
-        self._moved.set()
-
-    def run(self) -> None:
-        """Look for this server's lifetime, each time `moved` or a save's quiet says
-        a reading may be due. A reading that fails is the page's loss of
-        an early reading and not of its server, so a failure here ends only this."""
+    def run(self, moved: threading.Event) -> None:
+        """Look for this server's lifetime, each time `moved` is set. A reading that
+        fails is the page's loss of an early reading and not of its server, so a failure
+        here ends only this."""
         if os.environ.get(VARIABLE) == "off":
             return
         try:
             while True:
-                self._moved.clear()
-                self._moved.wait(self.look())
+                moved.clear()
+                moved.wait(self.look())
         except Exception as error:
             print(
                 f"leaf server: {self.page_dir}: render pass stopped: {error}",
@@ -296,21 +290,20 @@ class HandoverPass:
     def look(self) -> float | None:
         """Start a reading if one is due ("What starts a reading"), and wait for it.
         The source's own time decides whether one is due, so nothing is made live
-        before then. The seconds until a reading may be due with nothing more moving,
-        or None."""
+        before then. Returns the seconds until a save handed over will have stood, where
+        that is all a reading waits for."""
         page_dir = self.page_dir
         source = source_readings(page_dir)[0]
         if source == self.settled:
             return None
         present, turn = claimant_reading(page_dir, read_events(page_dir))
-        if present["session_alive"]:
-            saved = revision_written(page_dir)
-            if not source_handed_over(present, turn, saved):
-                return None
-            if (left := saved / 1e9 + QUIET_S - time.time()) > 0:
-                return left
-            if (digest := _unread(page_dir)) is not None:
-                self._read(digest)
+        saved = revision_written(page_dir)
+        if not present["session_alive"] or not source_handed_over(present, turn, saved):
+            return None
+        if (left := saved / 1e9 + QUIET_S - time.time()) > 0:
+            return left
+        if (digest := _unread(page_dir)) is not None:
+            self._read(digest)
         self.settled = source
         return None
 

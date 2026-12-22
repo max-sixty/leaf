@@ -160,7 +160,7 @@ def other_pages(page_dir: Path) -> list:
     the server incarnation that computed it; absent or older listings stay absent.
     Nothing else removes a listing, so this scan deletes one whose server lease no
     process holds. A server that takes the lease again republishes its missing
-    listing within one look (`PageListingPublisher.look`).
+    listing within one look (`PageListingPublisher.refresh`).
 
     Each entry names its page by `page_key`, the identity the page's own state-home
     records already use, and links it by `url`. The two are separate because a page

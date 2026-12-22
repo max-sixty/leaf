@@ -3059,10 +3059,13 @@ def test_sample_hides_other_live_pages(server, page_dir):
     assert news(child, pages=True, token=None)["pages"]["pages"] == []
 
 
-def test_admitted_event_nudges_page_listing_publisher_immediately(page_dir):
+def test_admitted_event_nudges_page_listing_publisher_immediately(
+    page_dir, monkeypatch
+):
     """Admitting a browser event wakes `PageListingPublisher` immediately instead of
-    waiting for the server's next look, which nothing here runs."""
+    waiting for the next presence-cache tick."""
     stamp_version(page_dir)
+    monkeypatch.setattr(publisher_model, "PRESENCE_CACHE_S", threading.TIMEOUT_MAX)
     temporary = hosting_model.TemporaryPageServer(page_dir, token=TOKEN).start()
     try:
         publisher = publisher_model.PageListingPublisher(

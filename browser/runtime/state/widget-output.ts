@@ -19,7 +19,7 @@ import {
   type OutputScope,
   type SourceElement,
 } from "./page-source.js";
-import { emptied } from "./registry.js";
+import { emptied, registry } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
 
@@ -52,18 +52,6 @@ export type PublishedOutput = Readonly<{
 const outputAtom = Atom.family((_key: string) =>
   Atom.make<PublishedOutput | null>(null),
 );
-const outputObservers = new Set<(published: PublishedOutput) => void>();
-
-/** Observe every `WidgetOutput` publication (used by render probes installed before
- *  entry execution to validate declared output contracts across page and samples). */
-export function observePublishedOutputs(
-  listener: (published: PublishedOutput) => void,
-): () => void {
-  outputObservers.add(listener);
-  return () => {
-    outputObservers.delete(listener);
-  };
-}
 
 /** A producer's `Output` atom, its own from now until the scope closes. What it gives
  *  publishes `outputs` where they differ from the last it published. */
@@ -100,7 +88,10 @@ export const outputProducer = ({
             ? [false, last]
             : [true, published],
         );
-        if (changed) for (const listener of outputObservers) listener(published);
+        // A checking browser defines this before any page code runs, to judge each
+        // published value by its contract (render-probes/outputs.js).
+        if (changed)
+          window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
       },
   );
 

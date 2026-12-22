@@ -214,12 +214,13 @@ class LeafGroup(click.Group):
         except click.NoSuchCommand as error:
             # Most guesses are at a command that reads, such as `thread show`.
             has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
-            error.message += (
-                " `leaf page state PAGE` reads a page's threads, tasks, data and"
-                " server, and `leaf page state PAGE MESSAGE` one thread;"
-                f" `{ctx.command_path}` has {', '.join(has)}."
-            )
-            raise
+            raise click.NoSuchCommand(
+                error.command_name,
+                f"{error.message} `leaf page state PAGE` reads a page's threads, tasks,"
+                " data and server, and `leaf page state PAGE MESSAGE` one thread;"
+                f" `{ctx.command_path}` has {', '.join(has)}.",
+                ctx=ctx,
+            ) from error
         # Click has resolved this path, including options before its subcommand.
         ctx.ensure_object(dict)["leaf_command"] = (
             f"{ctx.command_path} {name}".removeprefix(f"{ctx.find_root().info_name} ")

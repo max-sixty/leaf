@@ -309,8 +309,9 @@ export function createField({
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
   // words in the order they are said (`STANDING_PARTS`): that a Leaf update waits to
-  // reload the page (transport/server-client.js, `reloadOwedAtom`), the revision the page
-  // shows where it is older than the latest (features/version-picker.js, `shownBehind`), how many
+  // reload the page (transport/server-client.js, `reloadOwedAtom`), the newer revision
+  // ready on the live page, or the revision a pinned page shows where it is older than the
+  // latest (features/version-picker.js, `ready`, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
@@ -328,8 +329,9 @@ export function createField({
     [
       "version",
       (get) => {
-        const { shown } = get(versionsAtom).latest;
-        return shown === null ? null : leafSays(shown);
+        const { ready, shown } = get(versionsAtom).latest;
+        const said = ready ?? shown;
+        return said === null ? null : leafSays(said);
       },
     ],
     [
@@ -349,10 +351,20 @@ export function createField({
     ],
   ];
   const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
+  // Whether a newer page waits for the user: a reload a new Leaf owes, or a revision
+  // held while they work. The field then says what is ready and offers Open latest, and
+  // the agent's status, which beside it would read as news of that page, waits until
+  // the user has taken it.
+  const pageWaits = (get          ) =>
+    get(reloadOwedAtom) || get(versionsAtom).latest.ready !== null;
   function standing(get          ) {
-    return STANDING_PARTS.map(([, words]) => words(get))
-      .filter((part) => part !== null)
-      .map((part) => saidBy(part.voice, `${part.text} · `));
+    const parts = STANDING_PARTS.map(([, words]) => words(get)).filter(
+      (part) => part !== null,
+    );
+    const last = pageWaits(get) ? parts.length - 1 : parts.length;
+    return parts.map((part, at) =>
+      saidBy(part.voice, at === last ? part.text : `${part.text} · `),
+    );
   }
 
   // The way out of the mode the user is in, as the field's end offers it while the
@@ -534,7 +546,7 @@ export function createField({
       still: modeSays(get) !== null,
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => panelStatus(get).summaryParts,
+      status: () => (pageWaits(get) ? [] : panelStatus(get).summaryParts),
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),

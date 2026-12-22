@@ -1020,13 +1020,13 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
         page.keyboard.press("ControlOrMeta+s")
 
 
-def test_a_file_s_folders_leave_its_own_name_in_view_on_a_phone(
-    browser, serve, tmp_path
-):
-    """Files in one folder are told apart by the open file's name, read whole on a row
-    of its own."""
+@pytest.mark.parametrize("width", [320, 390])
+def test_a_phone_shows_the_whole_of_a_file_s_own_name(browser, serve, tmp_path, width):
+    """The open file's own name takes a row to itself, whole, however long its folders
+    are, which give way beside the editor's status."""
+    folders = "services/receipts_worker/adapters/settlement"
     files = {
-        "values": tmp_path / "deploy/receipts_worker/ValuesProduction.yaml",
+        "values": tmp_path / folders / "ValuesProduction.yaml",
         "runbook": tmp_path / "docs/runbook.md",
     }
     url = serve(
@@ -1040,27 +1040,33 @@ def test_a_file_s_folders_leave_its_own_name_in_view_on_a_phone(
         file.parent.mkdir(parents=True)
         file.write_text("replicas: 3\n")
         bind_file(serve.page_dir, binding, file)
-    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context = browser.new_context(viewport={"width": width, "height": 844})
     page = open_page(browser, live_url(url), context=context)
     name = page.locator(".lf-file-editor-name")
-    expect(name).to_have_text("deploy/receipts_worker/ValuesProduction.yaml")
-    assert name.evaluate(
-        "el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]"
-    ) == [0, 0]
-    rows = name.evaluate(
-        """el => {
-          const own = new Range();
-          own.selectNodeContents(el.lastChild);
-          return own.getClientRects().length;
+    expect(name).to_have_text(f"{folders}/ValuesProduction.yaml")
+    reading = page.locator(".lf-file-editor-head").evaluate(
+        """head => {
+          const [folders, own] = head.querySelectorAll('.lf-file-editor-name > span');
+          const words = new Range();
+          words.selectNodeContents(own);
+          const [ink] = words.getClientRects();
+          const box = head.getBoundingClientRect();
+          const status = head.querySelector('.lf-file-editor-status');
+          return {
+            rows: words.getClientRects().length,
+            inside: ink.left >= box.left && ink.right <= box.right,
+            clear: ink.top >= status.getBoundingClientRect().bottom - 1,
+            beside: folders.getBoundingClientRect().right
+              <= status.getBoundingClientRect().left + 1,
+          };
         }"""
     )
-    assert rows == 1
+    assert reading == {"rows": 1, "inside": True, "clear": True, "beside": True}
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):
-    """A filename longer than three lines scrolls within them, leaving the editor its
-    room, and the rows a long line wraps onto hang past its indent, so none reads as a
-    line of its own."""
+    """The full filename wraps, leaving the editor its room, and the rows a long line
+    wraps onto hang past its indent, so none reads as a line of its own."""
     file = tmp_path / ("research-notes-" * 16 + ".md")
     file.write_text(
         "Editable on a phone.\n    - "
@@ -1085,7 +1091,7 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_have_attribute("aria-readonly", "false")
     name = widget.locator(".lf-file-editor-name")
     expect(name).to_have_text(file.name)
-    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 300
+    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 250
     assert widget.locator(".lf-file-editor-head").bounding_box()["width"] < 320
     # Where each row of the long line starts its words.
     rows = editor.locator(".cm-line", has_text="a long indented line").evaluate(
@@ -1107,8 +1113,6 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     assert len(rows) > 2 and all(start > rows[0] for start in rows[1:]), rows
     editor.click()
     expect(editor).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    expect(name).to_be_focused()
 
 
 def test_a_file_editor_wraps_a_long_indented_line_inside_it(

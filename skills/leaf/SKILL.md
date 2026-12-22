@@ -63,8 +63,9 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    work out what you have been asked to do once the user has read the page. If that waits on
    their choice or approval, or they may change some of what you propose, the page takes it.
    Otherwise it asks them nothing. On the first screen, show the answer or state of things, what
-   it rests on, and what you ask of the user; background comes after. Write `<page>/index.html`
-   with its style and script inside it, so that one save changes the whole page. A file it loads
+   it rests on, and what you ask of the user; background comes after. Let size, weight and
+   space say what matters most, not a coloured edge on a box. Write `<page>/index.html` with
+   its style and script inside it, so that one save changes the whole page. A file it loads
    goes in `<page>/page/`. Give each section, table and figure an `id`: a link or a comment
    lands there. Where a tab or a script hides one, use `hidden="until-found"` and show it on
    `beforematch`.

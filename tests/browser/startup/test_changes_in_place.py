@@ -625,6 +625,80 @@ RING = """() => {
 }"""
 
 
+WORDS_ANYWHERE = leaf_page(
+    "Words anywhere",
+    """
+<h1 id="t">Results</h1>
+<p id="a">Checkout climbs above 150 ms at triple.</p>
+<div id="b"><b>2× to 3×</b><span>No result reported</span></div>
+<p id="c">Nothing was reported at 2×.</p>
+<h2 id="kept-1">Owners</h2>
+<div id="wrap">Owner: <b>Ana</b>
+<p id="inner">Ana reads the results on Monday.</p>
+<p id="inner-kept">Bo reads them on Friday.</p></div>
+<h2 id="kept-2">Steps</h2>
+<ul><li id="step">Measure the baseline
+<ul><li id="part">At double load.</li></ul></li></ul>
+<h2 id="kept-3">Plan</h2>
+<section id="holder"><style>#holder { color: inherit }</style>
+<p id="only">The plan holds.</p>
+<select id="size" aria-label="Size"><option>Small</option></select></section>
+<h2 id="kept-4">Risks</h2>
+<div id="risks">Known risks
+<p id="risk">A slow disk.</p></div>
+<p id="last">That is all.</p>
+""",
+)
+
+
+def test_words_change_wherever_they_stand(browser, serve):
+    """An element that holds words itself is a block of the comparison whatever its tag:
+    a `div` of a bold label and a span, and a wrapper or list item with words beside the
+    blocks inside it. Each block answers for its own words, so a wrapper and a paragraph
+    in it that both change are one change, with one bar and each word on its card once,
+    and a paragraph's change leaves the wrapper round it unmarked."""
+    url = live_url(serve(WORDS_ANYWHERE))
+    revise(
+        serve.page_dir,
+        ("above 150 ms", "above 180 ms"),
+        ("No result reported", "Climbs to 210 ms"),
+        ("reported at 2×", "missing at 2×"),
+        ("<b>Ana</b>", "<b>Cy</b>"),
+        ("results on Monday", "results on Tuesday"),
+        ("Measure the baseline", "Measure the floor"),
+        ("color: inherit", "color: currentcolor"),
+        ("The plan holds.", "The plan changes."),
+        ("<option>Small</option>", "<option>Small</option><option>Large</option>"),
+        ('<p id="risk">A slow disk.</p>', ""),
+    )
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    marked = page.locator("main [data-lf-ins-block]")
+    expect(marked).to_have_count(7)
+    assert marked_ids(page) == ["a", "b", "c", "wrap", "inner", "step", "only"]
+    bars = page.locator(".lf-change-bar:not([data-lf-gap])")
+    expect(bars).to_have_count(6)
+    assert sorted(bars.evaluate_all("bars => bars.map(b => b.dataset.lfFor)")) == [
+        "a",
+        "b",
+        "c",
+        "only",
+        "step",
+        "wrap",
+    ]
+    # A paragraph taken out of the end of a wrapper leaves its gap at that end.
+    expect(
+        page.locator('.lf-change-bar[data-lf-gap="after"][data-lf-for="risks"]')
+    ).to_have_count(1)
+    for expected in ("#a", "#wrap"):
+        page.keyboard.press("h")
+        expect(page.locator(expected)).to_be_focused()
+    page.locator('[data-lf-margin-for="wrap"] [data-lf-kinds~="change"]').click()
+    card = page.locator("#lf-change-card")
+    expect(card.locator("ins")).to_have_text(["Cy", "Tuesday."])
+    expect(card.locator("del")).to_have_text(["Ana", "Monday."])
+
+
 def test_a_change_s_card_reads_it_in_order(browser, serve):
     """A change's card reads it in the order the reader met it: a paragraph the revision
     took out between two it edited stands struck between their word diffs, and a new

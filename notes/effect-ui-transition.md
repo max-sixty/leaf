@@ -350,7 +350,9 @@ The landings, in order:
   inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s
   two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, the primary's open controller, the panel's and
   margin's location keepers with `patchLocations`, `continueReply` and
-  `replyDestination`, the panel's reading landing, and the primary reader's own roots.
+  `replyDestination`, the panel's reading landing, the primary reader's own roots, and the
+  tests' own roots in the runtime (`mountChrome`, `afterDraw`) with the keyboard's relay
+  for them.
 - **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
   around 3c's destination. The margin reports what it can present and draws the result,
   and makes no second decision about which thread stays open (`followCard`'s choice

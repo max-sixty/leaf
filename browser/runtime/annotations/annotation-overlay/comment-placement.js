@@ -67,8 +67,9 @@
    itself the target over the pane beside it.
 
    `commentSide` chooses the side (`side-order`, `side-under-or-over`) for the thread's
-   footprint rather than the box's, so the box stands where its card can, and counts
-   what the reading region can still scroll toward a side's room. A touch screen
+   footprint rather than the box's, so the box stands where its card can. It counts
+   what the reading region can still scroll toward a side's room only where neither
+   under nor over shows the least height. A touch screen
    prefers under because Leaf cannot read where the platform's selection menu stands.
    `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
    chrome over the columns the surface landed across, or `extent`'s width changes.
@@ -740,16 +741,18 @@ export function commentSide({
   if (besideFits("left", { clear, room, boundary, width })) return "left";
   const below = reachableRoom("bottom", extent, room, boundary, scroller, element);
   const above = reachableRoom("top", extent, room, boundary, scroller, element);
-  // Prefer a side that already shows the compact surface. Reachable room breaks
-  // the tie; a fresh card may then use makeRoom to open clear of its target.
+  // Prefer a side that already shows the compact surface.
   const fitsBelow = below.shown >= LEAST_HEIGHT;
   const fitsAbove = above.shown >= LEAST_HEIGHT;
   if (fitsBelow !== fitsAbove) return fitsBelow ? "bottom" : "top";
   if (coarse && below.reachable >= LEAST_HEIGHT) return "bottom";
-  return below.reachable > above.reachable ||
-    (below.reachable === above.reachable && below.shown > above.shown)
-    ? "bottom"
-    : "top";
+  // Where both show it, the side showing more room: growing never scrolls the page
+  // (`size-page-still`), so an answer arriving under the text has only the room that
+  // shows. Where neither does, the room depends on what opening can scroll (`makeRoom`).
+  const [down, up] = fitsBelow
+    ? [below.shown, above.shown]
+    : [below.reachable, above.reachable];
+  return down > up || (down === up && below.shown > above.shown) ? "bottom" : "top";
 }
 
 // The minimum width chooses the side: a side whose room holds less stands nothing. The

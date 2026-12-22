@@ -45,14 +45,16 @@ one reading.
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept
-only once the agent has heard every finding in it: an agent's own `page check --render`
+only once the agent has heard every finding in it, advice of one kind as a count: an
+agent's own `page check --render`
 reports them all, and the server keeps its reading once it has told the agent what was
 new in it. A reading whose revision a save has replaced since the check froze the source
 tells nothing and leaves the page's reading as it was, so the next reading tells its
 findings. Under the `error` event's clause agents change the page for advice; this
 clause keeps failures fixed and has agents mostly leave the advice. A failure wakes the
 agent: failures are rare on real pages, and those found are real. Advice alone wakes
-nobody and goes with the agent's next delivery (`delivery.deliverable`), since real
+nobody and goes with the agent's next delivery (`delivery.deliverable`), one finding
+for each kind (`folded`), since real
 pages often hold only advice, and a wake for it would mostly spend a turn
 deciding to leave the page alone. A finding keeps its place by the element it names
 (`_place`), so an edit that moves a measurement doesn't tell it again and a fault fixed
@@ -71,6 +73,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from itertools import takewhile
 from pathlib import Path
@@ -150,6 +153,27 @@ def untold(before: dict | None, findings: list[dict]) -> list[dict]:
         for finding in findings
         if _place(finding) not in heard
     ]
+
+
+def folded(findings: list[dict]) -> list[dict]:
+    """`findings` with each kind of advice on an element told once, on the first. A
+    page whose every field moves the list below it otherwise fills the delivery that
+    brings the user's next words, and the agent has to fetch those with a command."""
+    foldable = [f for f in findings if f["severity"] == "advice" and f.get("at")]
+    alike = Counter(f["code"] for f in foldable)
+    kept, told = [], set()
+    for finding in findings:
+        code, more = finding["code"], alike[finding["code"]] - 1
+        if finding in foldable and more > 0:
+            if code in told:
+                continue
+            told.add(code)
+            finding = {
+                **finding,
+                "text": f"{finding['text']} (and {more} more like it)",
+            }
+        kept.append(finding)
+    return kept
 
 
 def read_and_tell(page_dir: Path, check: Callable) -> None:
@@ -233,7 +257,7 @@ def _tell(
                     "kind": "render",
                     "author": "page",
                     "revision": live[0],
-                    "findings": told,
+                    "findings": folded(told),
                 },
             )
             if requires_agent_attention(event):

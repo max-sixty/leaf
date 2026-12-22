@@ -1301,7 +1301,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import ActionWords, answers_in_detail
+    from leaf.log.action_words import ActionWords
 
     by_id = {event["id"]: event for event in events}
 
@@ -1332,7 +1332,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"
             words = list(says.values())
-            if verb == "chose" and answers_in_detail(event):
+            if verb == "chose" and actions.sends_form(event):
                 sent = json.dumps(event["detail"], ensure_ascii=False)
                 verb, words = "sent", [f"{words[0]}: {sent}"]
         else:

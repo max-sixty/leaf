@@ -818,6 +818,23 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
         'The user sent “Which dinners?: {"values": {"note": "Curry on Friday"}}”'
     )
 
+    taken_back = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "week",
+            "verb": "choose",
+            "detail": {},
+            "answered": False,
+        },
+    )
+    assert session_model.cmd_wait(page_dir) == 0
+    _, _, shown = delivered(capsys)
+    assert [e["id"] for e in shown] == [taken_back["id"]]
+    assert shown[0]["says"] == {"week": "Which dinners?"}
+
 
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto

@@ -464,6 +464,22 @@ def test_advice_alone_wakes_nobody_and_goes_with_what_next_reaches_the_agent(
     assert event["id"] not in [e["id"] for e in deliverable(claimed)]
 
 
+def test_advice_of_one_kind_is_told_once_and_each_failure_whole(told):
+    [event] = told(
+        [
+            ADVICE,
+            FAILURE,
+            ADVICE | {"at": "<svg id=b>"},
+            FAILURE | {"at": "<div id=c>"},
+        ]
+    )
+    assert [(f["at"], f["text"]) for f in event["findings"]] == [
+        ("<svg>", f"{ADVICE['text']} (and 1 more like it)"),
+        ("<div id=wide>", FAILURE["text"]),
+        ("<div id=c>", FAILURE["text"]),
+    ]
+
+
 def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     claimed, interactive, told, monkeypatch
 ):

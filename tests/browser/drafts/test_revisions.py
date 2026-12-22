@@ -773,11 +773,8 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
         expect(editor).to_be_focused()
     if change == "window-revision":
         resized(page, 480, 900)
-        # The hidden subject withholds its editor. Resume writing restores the same
-        # native field before the revision changes underneath it.
-        expect(editor).to_be_hidden()
-        page.keyboard.press("g")
-        page.keyboard.press("i")
+        # The hidden subject leaves the box at the window's corner, the user still in
+        # the same native field, before the revision changes underneath it.
         expect(editor).to_be_visible()
         expect(editor).to_be_focused()
         rendered(page)

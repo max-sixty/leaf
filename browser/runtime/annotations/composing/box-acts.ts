@@ -292,12 +292,12 @@ export function boxStands(stands = true) {
   waiting?.resolve(stands);
   waiting = null;
 }
-/** Places the floating box again where the page moved. Geometry says where a box stands,
- *  never whether: one with no usable room waits for it, draft and all. */
-export function refreshBox({ reveal = false } = {}) {
+/** Places the floating box again where the page moved. Geometry says where an open box
+ *  stands, never whether (floating-response.js). */
+export function refreshBox() {
   const at = placement.peek();
   if (!at || (isOpen() ? seated() : !restingOn.peek())) return;
-  if (!at.place({ reveal }) && isOpen()) at.withhold();
+  at.place();
 }
 /** An outlet's geometry is judged only as the box comes into it. One the page doesn't
  *  draw, as in a closed disclosure, takes none, and neither does one the chrome covers,
@@ -460,10 +460,11 @@ export function openBox(
     refused: same?.refused ?? [],
   });
   follow(ctx);
-  if (same && point !== undefined && point !== same.point) placement.peek()?.restart();
   const intent = focus ? takeFocus() : null;
   if (!focus) endLanding();
-  refreshBox({ reveal: true });
+  // A box on another draft stands in the draw that brings it (box-view.js,
+  // `FloatingPlace`); this one stands again where its gesture now points.
+  if (same) refreshBox();
   // The thread card may cover a box floating on a new passage, and the user has moved on
   // from its thread to a comment.
   if (!same && !seated()) margin.peek()?.closeCard();
@@ -513,7 +514,7 @@ export function focusBox() {
   const intent = takeFocus();
   const element = stood.peek()?.element;
   if (element) bringBackSurfaceOf(element);
-  refreshBox({ reveal: true });
+  refreshBox();
   void land(intent);
 }
 
@@ -521,11 +522,10 @@ export function focusBox() {
 // Going
 // ---------------------------------------------------------------------------
 
-/** The box at rest goes, and its placement with it. */
+/** The box at rest goes, and its placement with the draw that takes it. */
 export function letGoOfRest() {
   if (!restingOn.peek()) return;
   restOn(null);
-  placement.peek()?.clear();
 }
 /** The box goes, by whatever took it, with where a user it held goes (`leaving`). Its
  *  words stay the passage's draft. A hide that says nothing leaves no sign the sentence
@@ -539,7 +539,6 @@ export function putAway(leaving: Leaving | null = null, { quiet = false } = {}) 
   if (!quiet && holdsWork(draft)) noticeDraftKept();
   unfollow();
   endLanding();
-  placement.peek()?.clear();
   boxStands(false);
   shut(leaving);
   sessions().leave(COMMENT_SESSION);

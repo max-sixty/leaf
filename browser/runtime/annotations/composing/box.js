@@ -212,19 +212,10 @@ export const fieldStands = (at       ) => {
     if (field.peek() === at) field.set(null);
   };
 };
-/** The floating box's placement, which the overlay makes for it and keeps for as long as
- *  that box is drawn (annotation-overlay/composing/floating-response.js). */
-
-
-
-
-
-
-
-
-
-
-
+/** The floating box's placement, as the box's acts ask it, which the overlay makes for it
+ *  and keeps for as long as that box is drawn
+ *  (annotation-overlay/composing/floating-response.js). The box's view alone starts it
+ *  afresh or lets it go (box-view.js, `FloatingPlace`). */
 
 
 
@@ -241,13 +232,6 @@ export const placedBy = (made              ) => {
     if (placing.peek() === made) placing.set(null);
   };
 };
-const waiting = createStateAtom(false);
-/** Whether the floating box waits out of view for room to stand, keeping its draft,
- *  anchor, side and caret: the box draws itself hidden while it waits, and its keys stand
- *  down. */
-export const boxWithheld                        = waiting;
-/** Its placement has the box wait for room, or stand again. */
-export const waitForRoom = (waits         ) => waiting.set(waits);
 const taking = createStateAtom(false);
 /** Whether the box is taking focus, from the handoff that marks it until focus lands or
  *  the handoff lets go, and while focus stands in its field. */

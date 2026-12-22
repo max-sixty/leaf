@@ -136,11 +136,10 @@
     ) {
     width: var(--lf-comment-frame-max-width);
   }
-  /* Floating, the box shows once its placement stands it, and not while it waits for room
-     (floating-response.js). Inline, its outlet shows it. */
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"]):is(
-      :not([data-lf-placement]),
-      [data-lf-withheld]
+  /* Floating, the box shows once its placement stands it (floating-response.js). Inline,
+     its outlet shows it. */
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]):not(
+      [data-lf-placement]
     ) {
     visibility: hidden;
   }

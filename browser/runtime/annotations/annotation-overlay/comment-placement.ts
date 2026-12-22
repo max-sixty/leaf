@@ -30,12 +30,10 @@
    set from, and widens toward the other end, so the comment box stands where its card
    will. `margin` is where across the page the margin row for it stands, or would stand
    in the rail once its thread is sent (margin-layout.js, `marginSpot`), or nothing
-   where no row stands and its rows would be pins. A caller requesting window placement
-   without a visible attachment supplies `clear: null` and stands at its upper inline
-   edge through the same sizing and placement machinery.
-   A target that is not drawn has no attachment: seated surfaces withhold their native
-   editing state until it returns. An explicit open can request the unanchored window
-   posture while retaining the hidden subject as its semantic anchor. A drawn target's
+   where no row stands and its rows would be pins. A target that is not drawn has no
+   attachment: the card withholds its native editing state until it returns, and an
+   open comment box stands beside the window's top-left corner instead, a subject the
+   size of a point (`windowCorner`), so the user goes on writing in it. A drawn target's
    geometry may have zero area; its whole extent still supplies the fallback seat.
    The comment box is solved again at each scroll, as the card is
    (`composing/floating-response.js`).
@@ -270,7 +268,7 @@ type HeldBox = { top: number; height: number; under: number };
 type EdgePin = { edge: "top" | "bottom"; at: number };
 type Direction = "ltr" | "rtl";
 type PlacementRequest = {
-  clear: Extent | null;
+  clear: Extent;
   extent?: Extent | null | undefined;
   room?: MarkRoom | undefined;
   row: number;
@@ -309,7 +307,7 @@ type Attachment = {
   element: Element;
   contextNode: Node;
   geometry: ReturnType<typeof floatingGeometry>;
-  clear: Extent | null;
+  clear: Extent;
   extent: Extent;
   room: MarkRoom;
   row: number;
@@ -321,7 +319,7 @@ type Attachment = {
   scroller: Element;
 };
 type AttachmentRequest = {
-  target: Element | null;
+  target: Element;
   point?: Element | null | undefined;
   passage?:
     | {
@@ -366,43 +364,13 @@ export function attachmentClearance(
     room: markRoom(target, whole, COMMENT_GAP, commentMarkSpan()),
   };
 }
-export function commentAttachment(
-  options: AttachmentRequest & { target: null },
-): Attachment;
-export function commentAttachment(
-  options: AttachmentRequest & { target: Element },
-): (Attachment & { clear: Extent }) | null;
-export function commentAttachment(options: AttachmentRequest): Attachment | null;
 export function commentAttachment({
   target,
   point = null,
   passage = null,
 }: AttachmentRequest): Attachment | null {
-  // A detached draft keeps its original semantic coordinate and uses the existing
-  // unanchored window posture. A window seat is geometry, never a replacement anchor.
-  if (!target) {
-    const element = document.documentElement;
-    const extent = commentBoundary();
-    return {
-      element,
-      contextNode: element,
-      geometry: floatingGeometry([element]),
-      clear: null,
-      extent,
-      room: NO_ROOM,
-      row: extent.top,
-      firstRow: extent.top,
-      lastRow: extent.top,
-      column: null,
-      direction: "ltr",
-      margin: null,
-      scroller: pageScroller,
-    };
-  }
-  // If the target is not drawn, a seated editor or card must withhold until it
-  // returns; an explicit Resume can request the window posture above without changing
-  // that target. A drawn target may have a zero-area box, as an SVG line does, and
-  // still supplies the geometry fallback below.
+  // A target that is not drawn has none. A drawn target may have a zero-area box, as an
+  // SVG line does, and still supplies the geometry fallback below.
   const near = attachmentClearance(target, point);
   if (!near) return null;
   const { element, extent } = near;
@@ -434,6 +402,30 @@ export function commentAttachment({
   };
 }
 
+/** The window's top-left corner, as the attachment of a subject the size of a point,
+ *  which an open comment box stands beside where the page doesn't draw its own subject
+ *  (composing/floating-response.js). The draft keeps its anchor; this is geometry only. */
+export function windowCorner(): Attachment {
+  const element = document.documentElement;
+  const { left, top } = commentBoundary();
+  const corner = new DOMRect(left, top, 0, 0);
+  return {
+    element,
+    contextNode: element,
+    geometry: floatingGeometry([element]),
+    clear: corner,
+    extent: corner,
+    room: NO_ROOM,
+    row: top,
+    firstRow: top,
+    lastRow: top,
+    column: null,
+    direction: "ltr",
+    margin: null,
+    scroller: pageScroller,
+  };
+}
+
 // The clear box chooses the initial seat; quoted words carry that seat through
 // scrolling on every side, including under or over their stationary scrollport.
 export function commentReference(place: Attachment, reference: DOMRectReadOnly) {
@@ -448,7 +440,7 @@ export function commentReference(place: Attachment, reference: DOMRectReadOnly) 
 // The gap a surface keeps from the edge of its room, and beside its text, from above
 // the text's first line.
 export const COMMENT_GAP = 8;
-// The room no mark takes, round a surface with no subject.
+// The room no mark takes, round a subject with none (`windowCorner`).
 const NO_ROOM: MarkRoom = { left: 0, top: 0, right: 0, bottom: 0 };
 // The least room a surface stands in: a floor chosen to hold the comment box's words
 // and its controls over a few lines, which the room under the words must reach for a
@@ -849,8 +841,7 @@ export const attachedEdge = (side: Side): "top" | "foot" =>
    the end of its place nearer the quoted words, or on a whole element its left edge or
    the room's right edge where the element is `cramped`, a place that reserves the
    measure's width (`place-under-or-over`); carried, its left edge where the user
-   dropped it; with nothing to stand by, the room's left edge. So a
-   change of its room moves its far edge and never carries it across the words it
+   dropped it. So a change of its room moves its far edge and never carries it across the words it
    comments on. Held by the edge its words end at, its words move as it widens. A first
    line typed into the box then slides the words before the caret toward its start,
    and a card's one widening moves its words where elsewhere it moves its far
@@ -865,8 +856,7 @@ export const attachedEdge = (side: Side): "top" | "foot" =>
    the subject over that design was an agent's call. */
 export function commentPlacement() {
   let side: Side | null = null;
-  let input: { unanchored: boolean; boundary: BoundaryKey; width: number } | null =
-    null;
+  let input: { boundary: BoundaryKey; width: number } | null = null;
   let pending: AdoptedFrame | null = null;
   let carriedInline: number | null = null;
   let initialHold: HeldBox | null = null;
@@ -944,13 +934,7 @@ export function commentPlacement() {
     underLine = under;
     const minimumWidth = cardMinimum();
     const across = vertical(side);
-    const unanchored = !clear;
-    // A surface with no subject stands by the room's edge, which wears no mark
-    // (`NO_ROOM`).
     const gap = subjectGap(room, side);
-    // Floating UI reads a window attachment point for the unanchored posture,
-    // sharing the same sizing, shift and coordinate conversion as an anchored box.
-    clear ??= new DOMRect(boundary.left, boundary.top, minimumWidth, 0);
     // What the carried inline offset is measured from: the quoted words' column, else
     // the whole box's left edge, which moves with its content where a scroll clips it.
     const from = column ?? (extent ?? clear).left;
@@ -974,10 +958,9 @@ export function commentPlacement() {
     // measure, or the boundary's width where that is narrower.
     const span = (scale: { x: number }) =>
       Math.min(cardMeasure() * scale.x, boundary.width);
-    const clearHeight =
-      across && !unanchored
-        ? boundary.height - (extent ?? clear).height - gap
-        : Infinity;
+    const clearHeight = across
+      ? boundary.height - (extent ?? clear).height - gap
+      : Infinity;
     const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
     const rightEdge = column === null && cramped;
     const start = column ?? (rightEdge ? boundary.right : box.left);
@@ -1325,10 +1308,6 @@ export function commentPlacement() {
         limiter: {
           ...attachment,
           fn(state: Parameters<typeof attachment.fn>[0]) {
-            if (unanchored) {
-              heldIn = true;
-              return { x: state.x, y: state.y };
-            }
             // shift first keeps the card inside the visible boundary. Limit that
             // correction to keep it attached: beside the target, its vertical
             // interval must overlap the target's first-to-last row; above/below,
@@ -1379,7 +1358,6 @@ export function commentPlacement() {
       placement: `${side}-start`,
       middleware,
       plane: ({ middlewareData }) => {
-        if (unanchored) return "window";
         const shift = middlewareData.shift?.y ?? 0;
         if (!heldIn || Math.abs(shift) < 0.5) return "page";
         // Held in, it stands in the plane of the box whose edge holds it, which the
@@ -1408,15 +1386,15 @@ export function commentPlacement() {
       extent = clear,
       room = NO_ROOM,
       boundary,
-      row = clear?.top ?? boundary.top,
+      row = clear.top,
       column = null,
       scroller,
       element,
       context = element,
       coarse,
     }: {
-      clear: Extent | null;
-      extent?: Extent | null | undefined;
+      clear: Extent;
+      extent?: Extent | undefined;
       room?: MarkRoom | undefined;
       boundary: Boundary;
       row?: number | undefined;
@@ -1426,15 +1404,7 @@ export function commentPlacement() {
       context?: Node | null | undefined;
       coarse: boolean;
     }) {
-      // No visible attachment puts the editor in the window. The authored subject
-      // remains its semantic anchor; no rectangle here pretends to represent it.
-      const unanchored = !clear;
-      extent ??= boundary;
-      const key = {
-        unanchored,
-        boundary: boundary.key,
-        width: extent.right - extent.left,
-      };
+      const key = { boundary: boundary.key, width: extent.right - extent.left };
       const frame = pending;
       pending = null;
       const adopted =
@@ -1449,25 +1419,23 @@ export function commentPlacement() {
         if (moved) holds = "left";
         carriedInline =
           (holds === "right" ? frame!.box.right : frame!.box.left) -
-          (column ?? (clear ? extent.left : boundary.left));
+          (column ?? extent.left);
         const line =
           column !== null
             ? row
             : side === "bottom"
-              ? (clear?.bottom ?? row)
+              ? clear.bottom
               : side === "top"
-                ? (clear?.top ?? row)
+                ? clear.top
                 : row;
         const top = frame!.box.top - line;
         initialHold = { top, height: frame!.box.height, under: 0 };
       } else if (
         input &&
-        (key.unanchored !== input.unanchored ||
-          !sameBoundary(key.boundary, input.boundary) ||
+        (!sameBoundary(key.boundary, input.boundary) ||
           (chrome && chromeMoved(chrome)) ||
           Math.abs(key.width - input.width) > 0.5 ||
           ((side === "left" || side === "right") &&
-            clear &&
             !besideFits(side, { clear, room, boundary, width: cardMinimum() })))
       ) {
         forget();
@@ -1495,38 +1463,34 @@ export function commentPlacement() {
         pin = null;
       }
       const opening = (held === null && initialHold === null) || reopened;
-      side ??= unanchored
-        ? "bottom"
-        : commentSide({
-            clear,
-            extent,
-            room,
-            boundary,
-            width: cardMinimum(),
-            scroller,
-            element,
-            coarse,
-          });
-      if (fresh && !unanchored)
+      side ??= commentSide({
+        clear,
+        extent,
+        room,
+        boundary,
+        width: cardMinimum(),
+        scroller,
+        element,
+        coarse,
+      });
+      if (fresh)
         opened = {
           input: inputCount(),
           starts: startsUnder(context ?? element, scroller),
         };
-      if (clear) {
-        const elementLine =
-          side === "bottom" ? clear.bottom : side === "top" ? clear.top : extent.top;
-        const hasPassage = column !== null;
-        if (origin && origin.passage !== hasPassage) {
-          const sx = hasPassage ? -(column - extent.left) : origin.dx;
-          const sy = hasPassage ? -(row - elementLine) : origin.dy;
-          if (carriedInline !== null) carriedInline += sx;
-          const spot = held ?? initialHold;
-          if (spot) spot.top += sy;
-        }
-        origin = hasPassage
-          ? { passage: true, dx: column - extent.left, dy: row - elementLine }
-          : { passage: false, dx: 0, dy: 0 };
+      const elementLine =
+        side === "bottom" ? clear.bottom : side === "top" ? clear.top : extent.top;
+      const hasPassage = column !== null;
+      if (origin && origin.passage !== hasPassage) {
+        const sx = hasPassage ? -(column - extent.left) : origin.dx;
+        const sy = hasPassage ? -(row - elementLine) : origin.dy;
+        if (carriedInline !== null) carriedInline += sx;
+        const spot = held ?? initialHold;
+        if (spot) spot.top += sy;
       }
+      origin = hasPassage
+        ? { passage: true, dx: column - extent.left, dy: row - elementLine }
+        : { passage: false, dx: 0, dy: 0 };
       return {
         side,
         fresh,

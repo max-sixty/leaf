@@ -1690,8 +1690,8 @@ def test_a_comment_rechooses_its_side_after_vertical_target_motion(browser, serv
     )
     over = bar.get_attribute("data-lf-placement") == "top-start"
 
-    # Keep the whole attachment visible. Moving it off screen changes the editor to
-    # its window posture rather than choosing another side of an invisible target.
+    # Keep the whole attachment visible, so the box chooses a side beside it rather
+    # than leaving the window with it.
     target.evaluate(
         """(node, [boundary, up]) => {
           const box = node.getBoundingClientRect();
@@ -4503,7 +4503,12 @@ def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
     )
 
 
-def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, serve):
+def test_a_draft_whose_subject_hides_keeps_editing_and_deliberate_dismissal(
+    browser, serve
+):
+    """A box open on a target the page stops drawing stands at the window's corner
+    with the user still writing in it, and goes back beside its target as the page
+    draws it again; Escape still puts it away with its words kept."""
     page, words = _open_attachment_draft(
         browser,
         serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
@@ -4513,7 +4518,11 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)
-    expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
+    expect(page.locator("#bg-contents")).not_to_be_visible()
+    assert _draft_in_view(page, words)
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "window"
+    )
     assert stored_draft_text(page, context) == words
     resized(page, 1200, 900)
     rendered(page)
@@ -4537,16 +4546,19 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert stored_draft_text(page, context) == words
 
 
-@pytest.mark.parametrize("reopen", ["resume", "reload", "withheld", "comment"])
-def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
+@pytest.mark.parametrize("reopen", ["resume", "reload", "open"])
+def test_a_css_hidden_subject_s_draft_opens_at_the_window_s_corner(
     browser, serve, reopen
 ):
+    """A draft whose target the page's CSS hides opens at the window's corner with the
+    user in its field: Resume writing on it, after a reload too, and the box open as
+    the target hides."""
     page, words = _open_attachment_draft(
         browser,
         serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
         "#bg-contents a[href='#first']",
     )
-    if reopen not in {"withheld", "comment"}:
+    if reopen != "open":
         page.keyboard.press("Escape")
         page.mouse.click(5, 600)
     resized(page, 480, 900)
@@ -4555,11 +4567,7 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
         wait_until_ready(page)
         # The reload leaves the box the user put away shut; Resume writing opens it.
         expect(page.locator(".lf-response-control")).to_be_hidden()
-        page.keyboard.press("g")
-        page.keyboard.press("i")
-    elif reopen == "comment":
-        page.keyboard.press("c")
-    else:
+    if reopen != "open":
         page.keyboard.press("g")
         page.keyboard.press("i")
     field = page.locator(".lf-response-control")
@@ -4572,13 +4580,17 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
 
 
 @pytest.mark.parametrize("reply", [False, True])
-def test_a_withheld_draft_observes_visibility_without_a_layout_change(
+def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     browser, serve, reply
 ):
+    """A target hidden and shown again by its `visibility` alone, which moves no box,
+    still moves what stands on it: the comment box to the window's corner and back,
+    the user writing in it throughout, and a card's reply box out of sight and back."""
     page, words = _open_attachment_draft(
         browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
     field = page.locator(".lf-response-control")
+    box = page.locator(".lf-anchored-comment-box")
     if reply:
         with sending(page, "the visibility target comment"):
             page.keyboard.press("ControlOrMeta+Enter")
@@ -4587,8 +4599,14 @@ def test_a_withheld_draft_observes_visibility_without_a_layout_change(
         words = "A reply with the same visibility owner."
         write(field, words)
     page.locator("#ordinary").evaluate("el => el.style.visibility='hidden'")
-    expect(field).not_to_be_visible()
+    if reply:
+        expect(field).not_to_be_visible()
+    else:
+        expect(box).to_have_attribute("data-lf-plane", "window")
+        assert _draft_in_view(page, words, field)
     page.locator("#ordinary").evaluate("el => el.style.visibility='visible'")
+    if not reply:
+        expect(box).to_have_attribute("data-lf-plane", "page")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     assert _draft_in_view(page, words, field)
@@ -4617,9 +4635,12 @@ def test_a_display_contents_comment_editor_observes_visibility_without_layout(
 
     parts = page.locator("#pair > p")
     expect(parts).to_have_count(2)
+    box = page.locator(".lf-anchored-comment-box")
     parts.evaluate_all("els => els.forEach(el => el.style.visibility='hidden')")
-    expect(field).not_to_be_visible()
+    expect(box).to_have_attribute("data-lf-plane", "window")
+    expect(field).to_be_focused()
     parts.evaluate_all("els => els.forEach(el => el.style.visibility='visible')")
+    expect(box).to_have_attribute("data-lf-plane", "page")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", words)

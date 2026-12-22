@@ -227,7 +227,7 @@ lf-trace {
   inset-block-start: calc(3px + var(--row, 0) * var(--lf-trace-row-h));
   block-size: calc(var(--lf-trace-row-h) - 4px);
   background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
-  border-inline-start: 2px solid var(--lf-trace-mark);
+  border: 1px solid var(--lf-trace-mark);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -242,8 +242,11 @@ lf-trace {
   pointer-events: none;
 }
 .lf-trace-call-bar[data-lf-error] {
-  border-inline-start-color: var(--lf-danger);
+  border-color: var(--lf-danger);
   background: var(--lf-danger-tint);
+}
+.lf-trace-call-bar[data-lf-error] > .lf-trace-call-name::before {
+  content: "✕ " / "";
 }
 /* An input bar is its call's window, drawn open so it cannot read as a key held
  * down; the solid notch is the Action checkpoint, just before the input is sent. */
@@ -359,7 +362,7 @@ lf-trace {
 }
 .lf-trace-call-bar[data-lf-current] {
   background: var(--lf-accent-tint);
-  border-inline-start-color: var(--lf-accent);
+  border-color: var(--lf-accent);
   color: var(--lf-accent);
 }
 .lf-trace-bar[data-lf-active] {

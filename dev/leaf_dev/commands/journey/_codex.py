@@ -18,10 +18,11 @@ as what listens for the task between turns:
 
 - `setup`, serving the page connecting delivery through the queue.
   With `--sandbox`, the task's shell commands run in Codex's `workspace-write`
-  sandbox, which may write the task's directory but not the state home, and nothing
-  approves an escalation, so the task must serve through the plugin's MCP server
-  (`leaf.agents.mcp_tool`);
-- `release`, which a turn Leaf starts answers while the task is idle;
+  sandbox, which may write the task's directory and the state home's pages directory,
+  and nothing else in the state home. Nothing approves an escalation, so the task must
+  serve through the plugin's MCP server (`leaf.agents.mcp_tool`);
+- `release`: the task answers a comment in a turn Leaf starts while it is idle, or, with
+  `--case working`, during the user's own turn;
 - `rich-choice` and `rich-question`: comments asking, in the author's own words, for
   clickable choices in the thread and for a question awaiting the user's answer, each
   moving its thread to the release rationale, are answered so;

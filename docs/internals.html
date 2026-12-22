@@ -357,8 +357,8 @@ sequenceDiagram
               log, such as whose turn a thread is, arrive with the server's reading. The
               server computes every reading from the authored markup and the log,
               without running any widget's module, so the agent's deliveries, its
-              turn-end check and
-              <code>leaf page state</code> see the same state with no tab open.
+              turn-end check and <code>leaf page state</code> all read the same state,
+              even with no tab open.
             </p>
           </section>
           <section id="exchange">
@@ -662,10 +662,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     move only where it changes work the agent has in hand. Otherwise the
                     agent finds it in
                     <code>leaf page state</code>. Resolving a thread takes it off the
-                    user's list and leaves a comment the agent has not answered owed its
-                    reply, which goes into the resolved thread; the agent may reopen it.
-                    A multi-select question submits the choice when the user presses
-                    Done.
+                    user's list. The agent still owes a reply to a comment it hasn't
+                    answered there; the reply goes into the resolved thread, which the
+                    agent may reopen. A multi-select question submits the choice when
+                    the user presses Done.
                   </p>
                   <p id="delivery-envelope">
                     A delivery is one JSON document, whose
@@ -823,12 +823,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
-                  it). Leaf refuses it while an update awaits its ack or an answer, or a
-                  task the agent opened is open. When a turn ends with a delivered
-                  update unanswered and not started, Leaf reminds the agent (<a
-                    href="#turn-end"
-                    >Stop hook checks</a
-                  >).
+                  it). Leaf refuses to close a page while an update awaits its ack or an
+                  answer, or while a task the agent opened is still open. When a turn
+                  ends with a delivered update unanswered and not started, Leaf reminds
+                  the agent (<a href="#turn-end">Stop hook checks</a>).
                 </p>
                 <details id="turn-end-details">
                   <summary>Background work and durable tasks</summary>
@@ -837,13 +835,13 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     results start another agent turn.
                   </p>
                   <p id="widget-completion">
-                    <code>leaf task status ... running</code> says that the agent has a
-                    task in hand, which holds until the agent settles or moves it, and a
-                    reply or a settled decision answers an update's task. Work that
-                    outlasts the turn gets a task of the agent's own, which stays open
-                    across replies, revisions and sessions until the agent ends it. The
-                    agent opens it on a thread, a widget, or the whole page, and starts
-                    it with the id <code>leaf task create</code> prints:
+                    <code>leaf task status ... running</code> marks a task as in hand
+                    until the agent settles or moves it. A reply or a settled decision
+                    answers an update's task. Work that outlasts the turn gets a task of
+                    the agent's own, which stays open across replies, revisions and
+                    sessions until the agent ends it. The agent opens it on a thread, a
+                    widget, or the whole page, and starts it with the id
+                    <code>leaf task create</code> prints:
                   </p>
                   <pre
                     id="widget-completion-command"
@@ -864,19 +862,19 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                     When the agent ends a turn, Leaf’s Stop hook checks its pages for
                     unanswered updates and delivery between turns. Claude Code shows a
                     reminder as context, not an error. In Claude Code and Pi a watch
-                    follows the turn, so the turn ends on the answer it wrote, and the
-                    watch opens another turn for a new update or for one the turn left.
-                    Where no watch follows, as in Codex, Antigravity and a plain
-                    <code>--print</code> run of Claude Code, the Stop hook hands the
-                    current turn a new update that needs an answer, and reminds it of
-                    what it leaves.
+                    follows the turn. The turn ends on the agent’s answer, and the watch
+                    opens another for a new update or for one left unanswered. Where no
+                    watch follows, as in Codex, Antigravity and a plain
+                    <code>--print</code> run of Claude Code, the Stop hook hands any new
+                    update that needs an answer to the current turn, and reminds the
+                    agent of the work it leaves.
                   </p>
                   <figure id="turn-end-check" class="diagram-figure">
                     <lf-diagram id="turn-end-decision">
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, an unanswered update with no start standing, a task of the agent's own that is waiting or stalled, or an item marked running that Leaf hasn't yet asked about continues the turn; where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, any of these continues it: an unanswered update the agent hasn't started, a task of the agent's own that is waiting or stalled, or an item marked running that Leaf hasn't yet asked about. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
   Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, a task waiting or stalled,&lt;br/&gt;or one running and not yet asked about&lt;br/&gt;Name it; continue"]
@@ -898,13 +896,14 @@ flowchart TD
                   <ul id="turn-end-rules">
                     <li id="turn-end-claim">
                       <strong
-                        >An update the agent has started lets the turn end.</strong
+                        >A turn may end once the agent has started its updates.</strong
                       >
                       Long work runs in background workers whose results start a later
-                      turn. Leaf asks once, the first time a turn closes on the update,
-                      what carries it past the turn. The update reads On it, with the
-                      agent's line beside it, until the agent answers it or says
-                      otherwise, and each later prompt lists it with its age.
+                      turn. The first time a turn ends with an update under way, Leaf
+                      asks what carries the work past the turn, and asks once. The
+                      update reads “On it”, with the agent's line beside it, until the
+                      agent answers it or says otherwise, and each later prompt lists it
+                      with its age.
                     </li>
                     <li id="turn-end-watch">
                       <strong
@@ -918,9 +917,9 @@ flowchart TD
                       or a developer's preview needs no watcher.
                     </li>
                     <li id="turn-end-renewal">
-                      <strong>A Leaf update can hold a turn open.</strong> When Leaf
-                      can't renew a page for a new version, or the page's source fails
-                      that version's checks, the Stop hook names the fault and the turn
+                      <strong>A new version of Leaf can hold a turn open.</strong> When
+                      Leaf can't renew a page for that version, or the page's source
+                      fails its checks, the Stop hook names the fault and the turn
                       continues.
                     </li>
                   </ul>
@@ -1138,10 +1137,10 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Track work</strong><br />Open work that outlasts a turn
-                        or answers no update, start a task with its current operation,
-                        end a task with its outcome, read one task, or arrange steps in
-                        the plan.
+                        <strong>Track work</strong><br />Open a task for work that
+                        outlasts a turn or answers no update, start it with its current
+                        operation, end it with its outcome, read it, or arrange the
+                        plan’s steps.
                       </td>
                       <td>
                         <code>leaf task create</code><br /><code>leaf task status</code
@@ -1240,8 +1239,8 @@ flowchart TD
               <ol id="wait-ack">
                 <li>
                   <strong>A pickup and an ack are separate records.</strong> A pickup
-                  says how far an update got: Codex’s queue holds it, or a turn was
-                  handed it, and it then reads <em>Delivered</em>. An ack says that the
+                  says how far an update got: held in Codex’s queue, or handed to a
+                  turn, which the page shows as <em>Delivered</em>. An ack says that the
                   agent’s side has it; without one, Leaf delivers the update again after
                   the turn ends. In Pi and Antigravity the hook records both as it hands
                   a delivery over inline. In Claude Code it records the pickup, and a
@@ -1331,10 +1330,11 @@ flowchart TD
               </table>
               <p id="route-instructions">
                 Reading a pointer’s last part with
-                <code>leaf delivery read</code> confirms it; <code>leaf wait</code> and
-                Codex’s hook output name <code>leaf delivery ack</code> in
-                <code>acknowledge</code> instead. On every route the agent answers a
-                comment with <code>leaf thread reply &lt;answer.ref&gt;</code>.
+                <code>leaf delivery read</code> confirms the delivery.
+                <code>leaf wait</code> and Codex’s hook output put
+                <code>leaf delivery ack</code> in the <code>acknowledge</code> field
+                instead. On every route the agent answers a comment with
+                <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
@@ -1342,10 +1342,10 @@ flowchart TD
                   Leaf's hooks module runs <code>leaf hook</code> at Claude Code's
                   prompt, tool-batch and Stop hooks, after a compaction, and before each
                   <code>leaf</code> command, and <code>leaf session-end</code> releases
-                  the session's pages. A background hook that each prompt and each Stop
-                  starts runs <code>leaf hook --watch</code>, and wakes the session when
-                  an update arrives. A failing launcher pauses the module's hooks until
-                  <code>/reload-plugins</code>.
+                  the session's pages. Each prompt and each Stop also starts a
+                  background hook, which runs <code>leaf hook --watch</code> and wakes
+                  the session when an update arrives. A failing launcher pauses the
+                  module's hooks until <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
@@ -1428,8 +1428,8 @@ flowchart TD
               <p id="leaf-copy-reference" class="gist">
                 A session runs one copy of Leaf—the copy its hooks invoke—and brings its
                 long-lived pages and servers to that copy automatically. Each copy
-                serves and writes only pages at its own page protocol, the number that
-                versions the event log.
+                serves and writes only pages at its own page protocol, the event log’s
+                version number.
               </p>
               <table id="leaf-copy-pieces" class="site-compact gist">
                 <thead>
@@ -1511,16 +1511,15 @@ flowchart TD
                   runs the updated code immediately. Because a path stays unchanged
                   there, Leaf distinguishes copies by path plus git commit (or install
                   timestamp). Page servers, the Codex delivery adapter, and Pi’s watch
-                  detect newer copies and hand over automatically; Leaf never reads a
-                  harness’s own install manifest.
+                  detect newer copies and hand over automatically.
                 </p>
               </details>
               <details id="leaf-copy-protocol-details">
                 <summary>Page protocol, developer checkouts, and contracts</summary>
                 <p id="leaf-copy-protocol">
-                  The page protocol versions the event log, which one Leaf writes and
-                  another must read. Each JSON record beside the log numbers its own
-                  format. Runtime, widget, and theme changes leave the protocol
+                  The page protocol is the version of the event log, which one Leaf
+                  writes and another must read. Each JSON record beside the log numbers
+                  its own format. Runtime, widget, and theme changes leave the protocol
                   unchanged; the build refuses any schema change to a logged event or
                   <code>layer.json</code> until the number moves (<a
                     href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
@@ -1528,10 +1527,10 @@ flowchart TD
                   >).
                 </p>
                 <p id="leaf-copy-checkout">
-                  Bare <code>leaf</code> runs the harness’s copy on <code>PATH</code>,
-                  while invoking a checkout’s <code>bin/leaf</code> or
-                  <code>leaf-dev preview --user</code> starts a server that the
-                  session’s installed hooks leave running from the checkout.
+                  Bare <code>leaf</code> runs the harness’s copy on <code>PATH</code>. A
+                  checkout’s <code>bin/leaf</code> or
+                  <code>leaf-dev preview --user</code> starts a server from that
+                  checkout, and the session’s installed hooks leave it on that copy.
                 </p>
                 <p id="leaf-copy-contract">
                   <a
@@ -1913,11 +1912,11 @@ flowchart TD
               <p id="harness-delivery-summary">
                 Every harness takes page updates mid-turn (<a href="#delivery"
                   >ack rules</a
-                >), and on each Leaf reminds the agent of an answer it left owed. In
-                Claude Code and Pi, where a watch follows the turn, the reminder opens a
-                turn of its own; in Codex and Antigravity it keeps the ending turn
-                going. Harnesses also differ in how Leaf wakes an idle session and reads
-                live turn state between hooks.
+                >), and in each of them Leaf reminds the agent of an answer it still
+                owes. In Claude Code and Pi, where a watch follows the turn, the
+                reminder opens a turn of its own; in Codex and Antigravity it keeps the
+                ending turn going. Harnesses also differ in how Leaf wakes an idle
+                session and reads live turn state between hooks.
               </p>
               <details id="harness-delivery-details">
                 <summary>Per-harness wake and status mechanics</summary>
@@ -1948,11 +1947,10 @@ flowchart TD
             <section id="harness-sandbox">
               <h2>Sandbox and responsiveness</h2>
               <p id="harness-sandbox-summary">
-                Terminal sandboxes block writes to
-                <code>~/.local/state/leaf</code> and loopback servers, so each sandboxed
-                harness has a way to run <code>leaf</code> outside the sandbox;
-                harnesses that cap foreground shell commands also keep mid-turn
-                deliveries responsive.
+                Terminal sandboxes block loopback servers and writes to
+                <code>~/.local/state/leaf</code>, so each sandboxed harness has a way to
+                run <code>leaf</code> outside the sandbox; harnesses that cap foreground
+                shell commands also keep mid-turn deliveries responsive.
               </p>
               <details id="harness-sandbox-details">
                 <summary>Per-harness sandbox bridge and command-cap mechanics</summary>
@@ -2042,8 +2040,8 @@ flowchart TD
                 >, <a href="#path-beside">summary fork</a>, and
                 <a href="#turn-end-fork">turn-end check</a> with its repair fork) run
                 only in Claude Code, because they need a fork that shares the session's
-                prompt cache. The turn-end check's writer, a completion, runs there with
-                them.
+                prompt cache. The turn-end check's writer, a completion, also runs only
+                there.
               </p>
               <details id="harness-forks-details">
                 <summary>
@@ -2058,15 +2056,14 @@ flowchart TD
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
-                  hooks module: <code>$.model.fork</code> resends the main thread’s
-                  conversation with its model, system prompt and tools, so the prompt
-                  cache serves it, and denies every tool call. Module hooks expose
-                  running tool calls and turn endings. Leaf runs no forks in Codex,
-                  whose <code>thread/fork</code> read at most 27% of a conversation from
-                  the prompt cache when tried, or in Antigravity, where a fresh call
-                  such as <code>agy -p</code> misses the live session’s cache and adds
-                  startup latency. Pi’s extension could resend session history but does
-                  not yet.
+                  hooks module: <code>$.model.fork</code> denies every tool call, and
+                  resends the main thread’s conversation with its model, system prompt
+                  and tools, so the prompt cache serves it. Module hooks expose running
+                  tool calls and turn endings. Leaf runs no forks in Codex, whose
+                  <code>thread/fork</code> read at most 27% of a conversation from the
+                  prompt cache when tried, or in Antigravity, where a fresh call such as
+                  <code>agy -p</code> misses the live session’s cache and adds startup
+                  latency. Pi’s extension could resend session history but does not yet.
                 </p>
               </details>
             </section>
@@ -2076,9 +2073,9 @@ flowchart TD
               <p id="harness-subagents-summary">
                 In Claude Code, the agent can give a thread message to a background
                 <code>fork</code> subagent, which inherits the cached transcript and
-                answers the thread directly. Leaf has no agent do that elsewhere;
-                Antigravity delegates fresh research subagents while the parent keeps
-                page ownership.
+                answers the thread directly. Leaf’s instructions ask for that only
+                there. In Antigravity the agent delegates to fresh research subagents,
+                and the parent keeps page ownership.
               </p>
               <details id="harness-subagents-details">
                 <summary>Per-harness subagent wiring</summary>
@@ -2290,7 +2287,7 @@ flowchart TD
                     <th scope="row">Leading record</th>
                     <td>
                       The open question or task that says whose turn a thread is and
-                      why: one on the user ahead of one on the agent.
+                      why; one on the user outranks one on the agent.
                     </td>
                     <td>one per thread, or none</td>
                   </tr>
@@ -2368,8 +2365,8 @@ flowchart TD
                   Threads hold messages and anchor to a passage, widget or page.
                   Workflows track an update’s delivery and work stage; questions track
                   what the user is asked and its next actor; tasks track what the agent
-                  owes, which its answer settles for an update and only its explicit end
-                  settles for a task of the agent's own. The same records supply each
+                  owes. An answer settles an update’s task, and a task of the agent's
+                  own ends only when the agent ends it. The same records supply each
                   thread’s leading record and the page-wide lists, including widget
                   questions.
                 </figcaption>
@@ -2418,9 +2415,7 @@ flowchart LR
                 </p>
                 <p id="derived-data-hearing">
                   <strong>Hearing a change.</strong> Application state is an Effect
-                  Atom, and a reader subscribes to the part it reads. Because DOM
-                  mutation observers fire a microtask late, Leaf takes their pending
-                  records before it reads the page’s words.
+                  Atom, and a reader subscribes to the part it reads.
                 </p>
                 <p id="derived-data-readings">
                   <strong>Readings.</strong> Derived values are cached by key and

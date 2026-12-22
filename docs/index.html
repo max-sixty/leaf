@@ -112,7 +112,7 @@
           install Leaf.
         </p>
         <p class="hero-actions">
-          <a href="#install">Install Leaf</a>
+          <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
         </p>
       </header>
       <lf-toc id="home-contents"></lf-toc>
@@ -124,11 +124,12 @@
           <h2>Ask the agent to edit this page.</h2>
           <p id="try-intro">
             Select any sentence, describe the change you want, and send the comment. A
-            small demo agent will revise your private copy here in about half a minute.
+            small demo agent will revise your own copy here in about half a minute.
           </p>
           <p id="try-data">
             leaf.page’s server keeps your copy, tied to this browser by a cookie, and
-            the demo agent runs on OpenAI’s models.
+            logs pointer movement, clicks and errors here for up to seven days. The demo
+            agent runs on OpenAI’s models.
           </p>
         </div>
       </section>
@@ -196,10 +197,9 @@
       <section id="loop">
         <h2>Comments and choices</h2>
         <p id="loop-session">
-          Leaf is a plugin for Claude Code, Codex and Antigravity. Each comment you
-          send, option you pick or card you move on a page goes to the session that
-          wrote it. The agent gets it between steps if it is busy, and wakes if it is
-          idle. You copy nothing back to the terminal.
+          Each comment you send, option you pick or card you move goes to the session
+          that wrote the page. A busy agent gets it between steps, and an idle one
+          wakes. You copy nothing back to the terminal.
         </p>
         <p id="loop-after">
           When you quit the agent, its pages’ links stop loading. The pages stay on your
@@ -241,8 +241,8 @@ codex plugin add leaf@leaf</code></pre>
         <p id="first-invocation">
           Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf
           to make a dashboard showing the release steps.” It replies with a link to open
-          in your browser. The page comes from a small web server on your machine, and
-          your comments go back to the same session. See
+          in your browser, served from your own machine, and your comments go back to
+          the same session. See
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
           >.
@@ -252,11 +252,11 @@ codex plugin add leaf@leaf</code></pre>
       <section id="cost">
         <h2>Cost, data and maturity</h2>
         <p id="cost-data">
-          Leaf is free, MIT licensed and needs no account. Nothing goes to its author,
-          and its pages use your agent’s plan. The README lists
+          Leaf is free, MIT licensed and needs no account. The plugin sends nothing to
+          its author, and its pages use your agent’s plan. The README lists
           <a href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
             >what Leaf runs, reads and sends</a
-          >. It is experimental software, with no numbered releases yet.
+          >. Leaf is experimental software, with no numbered releases yet.
         </p>
       </section>
 

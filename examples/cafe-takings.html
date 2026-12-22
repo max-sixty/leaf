@@ -214,7 +214,7 @@
         const less = all.filter((input) => takes(input) < takes(pick)).length;
         const say = {
           name: `${name}${name.endsWith("lunch") ? "es" : "s"}`,
-          loss: `${pounds(takes(pick))} a week`,
+          loss: `${pounds(takes(pick))} a week less`,
           share: `${Math.round((100 * takes(pick)) / week)}%`,
           rank:
             less === 0
@@ -246,16 +246,17 @@
         <hgroup>
           <h1>Which shift can your café do without?</h1>
           <p>
-            You have to drop one shift a week. Press any of them to see what you’d lose.
+            You have to drop one shift a week. Your quietest is marked. Press any other
+            to see what you’d lose.
           </p>
         </hgroup>
         <lf-playground id="shift" submit-label="Cut this shift" data-width="wide">
           <div id="week">
             <div>
               <p id="loss" aria-live="polite">
-                Without <span data-say="name">Wednesday afternoons</span> you’d lose
-                <strong data-say="loss">£140 a week</strong>
-                That’s <span data-say="share">2%</span> of all you take.
+                Without <span data-say="name">Wednesday afternoons</span> you’d take
+                <strong data-say="loss">£140 a week less</strong> That’s
+                <span data-say="share">2%</span> of all you take.
                 <span data-say="rank">No other shift takes less.</span>
               </p>
               <table id="shifts">
@@ -738,8 +739,8 @@
                 </p>
               </figure>
               <p id="send">
-                Send me the one you settle on, and I’ll write the new rota and a notice
-                for the door.
+                Press the button to send me the one you settle on, and I’ll write the
+                new rota and a notice for the door.
               </p>
             </div>
           </div>
@@ -749,19 +750,21 @@
           >
         </lf-playground>
         <p class="small-print" id="shift-limits">
-          Each figure is an average week since 12 October, the darker end of each shape.
-          It counts everything that shift takes, before the cost of food and wages, and
-          assumes that nobody would come at another time instead.
+          Each figure is what the shift takes in an average week since 12 October, when
+          weekday lunches fell. Those weeks are the darker end of each chart. Food and
+          wages aren’t taken off, and it’s assumed that nobody would come at another
+          time instead.
         </p>
       </lf-group>
 
       <section id="lunch">
         <h2>Weekday lunches</h2>
         <p>
-          Weekday lunches have already lost you more than dropping your quietest shift
-          would. Until 10 October you sold about 45 items of food at lunch on a weekday,
-          and since Monday 12 October it has been about 30. Weekday lunches now take
-          £140 a day less, which comes to £7,000 so far.
+          Your weekday lunches are a bigger problem than which shift to drop. Until 10
+          October you sold about 45 items of food at lunch on a weekday, and since
+          Monday 12 October it has been about 30. Together the five lunches now take
+          £700 a week less, five times what a Wednesday afternoon brings in, and £7,000
+          less so far.
         </p>
         <figure id="lunch-figure">
           <figcaption>
@@ -838,6 +841,7 @@
             </tr>
           </tbody>
         </table>
+        <p class="small-print">Changes are worked out before rounding to pounds.</p>
         <p>
           Drinks and cakes fell at lunch too, so you have probably lost some lunch
           customers altogether. Your monthly totals hide part of this because Saturdays
@@ -863,15 +867,16 @@
           <lf-option id="cause-yours" label="Your own weekday lunch changed">
             <strong>Your own weekday lunch changed</strong>
             <p>
-              The menu, the portions, the supplier or the queue. This fits only if your
-              Saturday lunch stayed as it was, since Saturdays held up.
+              The menu, the portions, the supplier or the queue. This fits only if you
+              left Saturday’s lunch alone, since Saturday sales held up.
             </p>
           </lf-option>
           <lf-option id="cause-people" label="A nearby workplace or regular order went">
             <strong>A nearby workplace or regular order went</strong>
             <p>
-              This fits less well. Mornings are steady, and Friday lost 20 items a day
-              where Monday lost 13. One lost order would take the same from each.
+              This fits less well. Mornings are steady, and lunch fell more on some days
+              than others: by 13 items on Mondays and 20 on Fridays. One lost order
+              would usually take the same from each.
             </p>
           </lf-option>
         </lf-options>
@@ -881,9 +886,9 @@
         <h2>The coffee price rise</h2>
         <p>
           It probably isn’t the cause. Coffee went from £3.20 to £3.50 on 1 September,
-          six weeks before lunch fell. In those six weeks you sold about 10 fewer cups a
-          day than from January to August, 139 where it had been 149, and coffee still
-          took slightly more: £487 a day, up from £478.
+          six weeks before lunch fell. In those six weeks you sold 139 cups a day, down
+          from 149 between January and August. At the new price that still brought in
+          slightly more.
         </p>
       </section>
 
@@ -892,8 +897,7 @@
         <p>
           Every line of your sales file: 315 days from 15 December 2025 to 19 December
           2026, and £390,412 in all. You were closed on Sundays, Christmas Day, Boxing
-          Day and New Year’s Day. The percentages were worked out before rounding to
-          whole pounds.
+          Day and New Year’s Day.
         </p>
       </section>
     </main>

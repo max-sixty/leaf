@@ -70,7 +70,7 @@ function drawLab() {
   keepsHtml(
     $("coins"),
     last
-      ? `<span>Last coin:</span>${last.map((head) => (head ? '<i class="head">H</i>' : "<i>T</i>")).join("")}<span>${headsIn(last)} heads</span>`
+      ? `<span>Last fair coin:</span>${last.map((head) => (head ? '<i class="head">H</i>' : "<i>T</i>")).join("")}<span>${headsIn(last)} heads</span>`
       : "No coins tossed yet.",
   );
 
@@ -79,7 +79,7 @@ function drawLab() {
     keepsText($("pval"), "p = ?");
     keepsHtml(
       $("say"),
-      "How many fair coins land in the shaded part, at least as extreme as yours? Toss enough coins and that share settles at the <strong>p-value</strong>.",
+      "What share of fair coins lands in the shaded part, at least as extreme as yours? Toss enough of them and that share settles at the <strong>p-value</strong>.",
     );
     return;
   }

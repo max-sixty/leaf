@@ -11,13 +11,12 @@
   </head>
   <body>
     <main class="layout-column">
-      <hgroup id="top">
+      <hgroup id="lesson-top">
         <p>P-values for your exam on 8 January</p>
         <h1>You got 15 heads in 20 tosses. Is the coin fair?</h1>
       </hgroup>
       <p id="opening">
-        Take 1,000 coins that you know are fair, toss each one 20 times, and see how
-        many come out this lopsided.
+        Toss 1,000 fair coins, 20 times each, and see how many come out this lopsided.
       </p>
 
       <div id="lab" data-width="wide">
@@ -74,9 +73,11 @@
             </ol>
             <strong id="yours" style="--heads: 15"><span>your coin: 15</span></strong>
           </div>
-          <p class="axis">heads in 20 tosses of a fair coin</p>
+          <p class="axis">
+            heads in 20 tosses of a fair coin (shaded: at least as extreme as yours)
+          </p>
           <p id="coins">
-            <span>Last coin:</span><i class="head">H</i><i>T</i><i>T</i
+            <span>Last fair coin:</span><i class="head">H</i><i>T</i><i>T</i
             ><i class="head">H</i><i>T</i><i class="head">H</i><i class="head">H</i
             ><i>T</i><i>T</i><i>T</i><i class="head">H</i><i>T</i><i class="head">H</i
             ><i>T</i><i>T</i><i class="head">H</i><i class="head">H</i><i>T</i
@@ -86,8 +87,9 @@
         <div id="readout" aria-live="polite">
           <strong id="pval">p = ?</strong>
           <p id="say">
-            How many fair coins land in the shaded part, at least as extreme as yours?
-            Toss enough coins and that share settles at the <strong>p-value</strong>.
+            What share of fair coins lands in the shaded part, at least as extreme as
+            yours? Toss enough of them and that share settles at the
+            <strong>p-value</strong>.
           </p>
         </div>
       </div>
@@ -97,8 +99,8 @@
         <p>
           A <strong>p-value</strong> is the probability of getting a result
           <span class="key">at least as extreme as yours</span>,
-          <strong>if the null hypothesis is true</strong>. Here the null hypothesis is
-          “the coin is fair”.
+          <strong>if the null hypothesis is true</strong>. Here the null hypothesis,
+          written H₀, is “the coin is fair”.
         </p>
         <ul>
           <li>
@@ -107,13 +109,14 @@
           </li>
           <li>
             <strong>Large p:</strong> a fair coin often gives a result this extreme, so
-            yours is no good reason to doubt it.
+            yours is no reason to call the coin unfair.
           </li>
         </ul>
         <p>
           Once you’ve tossed 1,000 coins, try 12 heads, then 17. As your result moves
-          away from 10, the shaded area shrinks and p falls. Then switch to one-tailed
-          at 15 heads: p halves, because you’ve stopped counting the other side.
+          away from 10, fewer results are shaded and p falls. Then go back to 15 heads
+          and switch to one-tailed: p halves, because you’ve stopped counting the other
+          side. In a real test, choose one tail or two before you see the data.
         </p>
       </section>
 
@@ -290,7 +293,8 @@
         </ol>
         <p>
           The z-score says how many standard errors your result is from what H₀
-          predicts. It plays the same part as “how far from 10 heads”.
+          predicts. For the coin, counting how far you were from 10 heads did the same
+          job.
         </p>
         <details id="z-or-t">
           <summary>When is it t instead of z?</summary>
@@ -335,21 +339,23 @@
           </tbody>
         </table>
         <p>
-          In the coin test at α = 0.05, you reject with 5 or fewer, or 15 or more,
-          heads.
+          In the coin test at α = 0.05, you reject H₀ when 20 tosses give 5 or fewer
+          heads, or 15 or more.
         </p>
         <ul>
           <li>
-            A <strong>fair</strong> coin lands there 4.1% of the time. That’s the Type I
-            error rate. It isn’t exactly 5% because heads come in whole numbers.
+            A <strong>fair</strong> coin gives a result like that in 4.1% of tests.
+            That’s the Type I error rate. It isn’t exactly 5% because heads come in
+            whole numbers.
           </li>
           <li>
-            A coin that lands heads <strong>70%</strong> of the time gets there only 42%
-            of the time. You’d miss the bias 58% of the time: Type II.
+            A <strong>biased</strong> coin, with a 70% chance of heads on each toss,
+            does that in only 42% of tests. In the other 58% you’d miss the bias, a Type
+            II error.
           </li>
           <li>
-            With 100 tosses instead of 20, you’d catch that same coin about 98% of the
-            time. More data means more power.
+            With 100 tosses instead of 20, you’d catch that same coin in about 98% of
+            tests. More data means more power.
           </li>
         </ul>
       </section>

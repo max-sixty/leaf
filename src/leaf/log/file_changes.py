@@ -62,7 +62,7 @@ it does on any wake, and notices a change that much later. watchdog's polling ob
 would instead stat every file in the directory each time, and the state home's
 `sessions/` and `claims/` keep files for every session and page the machine has had,
 thousands on one used daily. Only a subscription that collects paths, which no owner
-could compare for it, is polled that way.
+could compare for it, is polled that way, every `POLLED_LOOK_S`.
 """
 
 import contextlib
@@ -85,6 +85,9 @@ if TYPE_CHECKING:
 
 # How often an owner looks for itself where the system refused it a native watch.
 REFUSED_LOOK_S = 1.0
+# How often a collecting subscription's directories are polled there. Each poll reads
+# every file beneath them, thousands for a developer's preview.
+POLLED_LOOK_S = 5.0
 
 
 class FileChanges:
@@ -482,7 +485,7 @@ def _polling_observer() -> "BaseObserver":
     """watchdog's polling observer."""
     from watchdog.observers.polling import PollingObserver
 
-    return PollingObserver()
+    return PollingObserver(timeout=POLLED_LOOK_S)
 
 
 def _handler(native: _Native) -> "FileSystemEventHandler":

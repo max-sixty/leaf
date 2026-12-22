@@ -131,8 +131,9 @@ from leaf_dev.serving import STOP_SIGNALS, terminated
 TMP = ROOT / ".tmp"
 # A slot names a page directory, so its name must stay inside the root.
 SLOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-# The idle wake-up at which a preview checks its server and owning session.
-WATCH_INTERVAL_MS = 250
+# The idle wake-up at which a preview checks its server and owning session, as often
+# as a page's server checks its own (`server_lifetime.LOOK_S`).
+WATCH_INTERVAL_SECS = 2
 # A refused bind is retried without requiring the author to edit the page. Keep
 # starts apart while the port is occupied; repeat diagnostics only when they change.
 REVIVE_INTERVAL_SECS = 1
@@ -735,7 +736,7 @@ class PreviewChanges(FileChanges):
         return self
 
     def __next__(self):
-        return self.batch(WATCH_INTERVAL_MS / 1000)
+        return self.batch(WATCH_INTERVAL_SECS)
 
 
 def watch_roots(watched: Watched) -> dict[Path, bool]:
@@ -918,13 +919,16 @@ def serve_preview(
         finally:
             note(*release())
         print(f"Watching {source} and {runtime}; feedback stays in {page}", flush=True)
+        wanted = watch_roots(watched)
         while True:
             reported = next(changes)
             if service.ended:
                 return  # the service was stopped, or the owning session ended
             if service.user and not service.running:
                 service.serve_again()
-            replaced = not changes.matches(watch_roots(watched))
+            if reported:
+                wanted = watch_roots(watched)
+            replaced = not changes.matches(wanted)
             if replaced:
                 # Native directory watches expire when their directory is
                 # removed, even if its pathname and selected inputs return.
@@ -979,6 +983,7 @@ def serve_preview(
                 changes.close()
                 changes = watch_changes(rebuilt)
             watched = rebuilt
+            wanted = watch_roots(watched)
             if service.user and not service.running:
                 # A server that died, or that `page init` could not start again,
                 # which said why. The next watcher poll is another try.
@@ -1164,6 +1169,7 @@ def preview(
 def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     """Serve the base's preview and this working tree's together, each in a preview
     process of its own (`--base`)."""
+    from queue import SimpleQueue
     from threading import Thread
 
     from leaf_dev.arms import (
@@ -1191,10 +1197,12 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     prefix = f"{source.stem}-{directory.name}"
     processes = []
     readers = []
+    codes: SimpleQueue[int] = SimpleQueue()
 
     def output(name, process):
         for line in process.stdout:
             click.echo(f"{name}: {line.rstrip()}")
+        codes.put(process.wait())
 
     def stop(_signal, _frame):
         raise KeyboardInterrupt
@@ -1228,15 +1236,9 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
             reader = Thread(target=output, args=(name, process))
             reader.start()
             readers.append(reader)
-        # Either arm ending ends the pair. Polling here never inspects page state.
-        while True:
-            for process in processes:
-                code = process.poll()
-                if code is not None:
-                    if code:
-                        raise click.ClickException(f"preview exited {code}")
-                    return
-            time.sleep(0.1)
+        # Either arm ending ends the pair.
+        if code := codes.get():
+            raise click.ClickException(f"preview exited {code}")
     except KeyboardInterrupt:
         raise SystemExit(130) from None
     finally:

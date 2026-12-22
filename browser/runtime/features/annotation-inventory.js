@@ -50,13 +50,13 @@ import {
   dataOwner,
   DATUM,
   elementByIdWith,
-  findEach,
   followFiling,
   inlineOfSegments,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
 import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
+import { eachPlace } from "../readings/quote-search.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -426,14 +426,13 @@ export function createAnnotationInventory({
     const before = ({ node, start }         ) =>
       starts.get(node)?.get(start) ?? text.length;
     const words = quoted.map((passage) => quoteFrom(passage));
-    const places = findEach(text, words);
     return quoted.map(([first], at) => {
       const said = words[at]          ;
       const ahead = before(first);
       // No words split a reading between every character.
       let count = said ? 0 : ahead - 1;
       let end = 0;
-      for (const place of said ? (places.get(said) ?? []) : []) {
+      for (const place of eachPlace(text, said)) {
         if (place < end) continue;
         if (place + said.length > ahead) break;
         count += 1;

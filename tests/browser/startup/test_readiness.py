@@ -2827,6 +2827,102 @@ def test_a_root_module_failure_leaves_authored_document_readable(browser, serve)
     )
 
 
+# What Safari 18 lacks of what the runtime calls as it draws and takes input, and the
+# form in which it is told a selection's shadow roots.
+SAFARI_18 = """
+delete window.navigation;
+delete Document.prototype.caretPositionFromPoint;
+for (const { prototype } of [CSSStyleDeclaration, window.CSSStyleProperties].filter(Boolean))
+  for (const name of ["anchorName", "anchorScope", "positionAnchor", "positionArea"])
+    delete prototype[name];
+const composed = Selection.prototype.getComposedRanges;
+Selection.prototype.getComposedRanges = function (...roots) {
+  if (roots.some((root) => !(root instanceof ShadowRoot))) throw new TypeError("Type error");
+  return composed.call(this, { shadowRoots: roots });
+};
+"""
+
+
+def test_an_older_safari_answers_comments_and_hears_back(webkit_browser, serve):
+    """Safari before 26.2 has neither `window.navigation` nor
+    `document.caretPositionFromPoint`, and before 26 it takes a selection's shadow roots
+    in another form (browser/browser-support.md). There a link that carries its key still
+    opens the page, an answer and a comment are recorded, the agent's reply shows, a
+    dialog opens and closes, and a reload keeps the answer."""
+    page = webkit_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script(SAFARI_18)
+    page.goto(serve(QUESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
+    assert (
+        page.evaluate(
+            "() => [window.navigation, document.caretPositionFromPoint,"
+            " getComputedStyle(document.body).positionAnchor].map((had) => typeof had)"
+        )
+        == ["undefined"] * 3
+    )
+
+    heater = page.locator("#job-heater")
+    with sending(page, "the answer"):
+        heater.locator(".lf-pick").click()
+    expect(heater).to_have_attribute("selected", "")
+    with sending(page, "the comment"):
+        write(page_comment(page), "Does the heater need a socket?")
+        page.keyboard.press("Enter")
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": comment["id"],
+            "text": "It runs off the panel.",
+        },
+    )
+    told(page)
+    expect(page.get_by_text("It runs off the panel.").first).to_be_visible()
+
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    expect(heater).to_have_attribute("selected", "")
+    page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+
+
+def test_a_browser_older_than_leaf_needs_is_told_what_would_start_it(browser, serve):
+    """A browser with no `URL.parse`, as Safari before 18, gets the page to read and a
+    notice naming the versions Leaf starts in, by a link that carries its key as by an
+    ordinary address. Leaf doesn't boot there, so nothing asks for a reload, which
+    couldn't help."""
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.add_init_script("delete URL.parse;")
+    states = []
+    page.on(
+        "request",
+        lambda request: "/api/state" in request.url and states.append(request.url),
+    )
+    keyed = serve(QUESTION_PAGE)
+    for address in (keyed, keyed.split("?")[0]):
+        page.goto(address, wait_until="load")
+        notice = page.get_by_role("status")
+        expect(notice).to_contain_text("This browser is too old for Leaf")
+        expect(notice.get_by_role("button")).to_have_count(0)
+        expect(page.locator("#mounts-p")).to_be_visible()
+        # The boot asks for the page's state as the entry module runs.
+        page.evaluate(
+            "() => import(document.querySelector('script[type=module][data-lf-runtime]').src)"
+            ".then(() => null)"
+        )
+        assert not states
+        expect(page.locator(PANEL)).to_have_count(0)
+
+
 def test_the_first_startup_fault_names_the_page(browser, serve):
     """The first fault before upgrade names the page, and later faults leave the
     name alone: the first is the earliest evidence, and a later one is often its

@@ -1961,9 +1961,12 @@ export const Playground = Html.component({
       marks.set(output, {
         "data-lf-playground-lead": chosen ? stands : `${stands}:`,
       });
-    // Leaf's layout holds the line's room from the start, since its buttons stand on it.
+    // The footer of Leaf's layout holds the line's room from the start, since its buttons
+    // stand on it. Every node there stands in a box of Leaf's, so none has a box beside it
+    // that the page's own `:first-child` would count.
+    const boxed = laidOut && forms.finish?.tag === "footer";
     const line =
-      interactive && first && (note || laidOut)
+      interactive && first && (note || boxed)
         ? h.span
             .class("lf-chrome", "lf-playground-note")
             .attrs({
@@ -1984,30 +1987,34 @@ export const Playground = Html.component({
                 ),
             )
         : null;
-    // Leaf's layout keeps the buttons that send together, with their line after them.
+    const box = (name: string, nodes: readonly (Drawn | null)[]) =>
+      h.div.class(name).attr("data-lf-gen", "1").children(nodes);
     const arrange = (
       nodes: readonly SourceNode[],
       drawn: Drawn[],
     ): (Drawn | null)[] => {
       if (!interactive || !first) return drawn;
-      const sending = (node: SourceNode | undefined) =>
-        typeof node !== "string" && !!node && submits.includes(node);
-      if (laidOut && nodes.includes(first))
-        return drawn.flatMap((each, at) =>
-          nodes[at] === first
-            ? h.div
-                .class("lf-playground-sends")
-                .attr("data-lf-gen", "1")
-                .children(
-                  drawn.filter((_, index) => sending(nodes[index])),
-                  line,
-                )
-            : sending(nodes[at])
-              ? []
-              : each,
-        );
-      const at = laidOut ? -1 : nodes.indexOf(forms.finish!);
-      return at < 0 ? drawn : [...drawn.slice(0, at + 1), line, ...drawn.slice(at + 1)];
+      if (boxed && nodes === forms.finish?.children) {
+        const at = nodes.indexOf(first);
+        const sending = (index: number) =>
+          submits.some((node) => node === nodes[index]);
+        return [
+          box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
+          box("lf-playground-sends", [
+            ...drawn.filter((_, index) => sending(index)),
+            line,
+          ]),
+          box(
+            "lf-playground-part",
+            drawn.filter((_, index) => index > at && !sending(index)),
+          ),
+        ];
+      }
+      if (boxed || nodes !== children) return drawn;
+      const holds = (node: SourceNode): boolean =>
+        node === first || (typeof node !== "string" && node.children.some(holds));
+      const at = nodes.findIndex(holds) + 1;
+      return [...drawn.slice(0, at), line, ...drawn.slice(at)];
     };
     return drawRoot(h, (root) =>
       root

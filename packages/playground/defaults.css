@@ -78,6 +78,8 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
+/* Where the choice stands, on a line of its own after the playground's child that holds the
+ * form, so it covers nothing and moves none of the buttons. */
 .lf-playground-note {
   position: relative;
   display: flex;
@@ -93,23 +95,22 @@ lf-playground {
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-small);
-}
-/* The sentence's own line says it, so Undo stands alone. */
-.lf-playground-note > span {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lf-playground-note[data-lf-playground-note="said"] {
+
   & > span {
-    display: none;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  &:not(:has(button)) {
+  /* The sentence's own line says it, so Undo stands alone. */
+  &[data-lf-playground-note="said"] > span,
+  &[data-lf-playground-note="said"]:not(:has(button)) {
     display: none;
   }
 }
 .lf-playground-undo {
+  flex: none;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   color: var(--lf-accent);
@@ -397,12 +398,16 @@ lf-playground[controls] {
       visibility: hidden;
 
       & > span {
-        display: inline;
+        display: block;
       }
     }
   }
+  :where(.lf-playground-part) {
+    display: contents;
+  }
   /* The buttons fill a line of their own, and keep to their words beside the sentence. */
   :where(footer > button),
+  :where(.lf-playground-part > button),
   :where(.lf-playground-sends > button) {
     flex: 1 1 auto;
     min-inline-size: 0;
@@ -518,7 +523,7 @@ lf-playground[controls] {
         visibility: visible;
 
         & > span {
-          display: inline;
+          display: block;
         }
       }
       :where(lf-playground-output[data-lf-playground-lead]) {

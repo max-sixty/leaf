@@ -96,10 +96,10 @@ import { presentationClaims } from "./host/presentation-claims.js";
 import { measuringParts } from "./records/thread/message-part.js";
 import {
   heldThreadsAtom,
-  laidOutAtom,
   ReaderPart,
   readerPartsAtom,
   showReaderHeld,
+  standLaidOut,
   type PrimaryCollection,
 } from "./records/thread/primary-reader.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
@@ -486,7 +486,6 @@ const PrimaryReaderMount = Mount.makeStream(
         const threads = getService(ThreadActions, owner.ownerDocument);
         const registry = yield* AtomRegistry.AtomRegistry;
         const claims = yield* presentationClaims(`reader:${widget}`);
-        const laidOut = laidOutAtom(widget);
         let tokens = 0;
         // The layout the view last committed, and the threads it was last told of.
         let ready = args.ready;
@@ -500,7 +499,7 @@ const PrimaryReaderMount = Mount.makeStream(
           after: () => {
             for (const open of waiting) if (open.token <= ready) open.done();
             if (ready < told) return;
-            registry.set(laidOut, true);
+            standLaidOut(widget, true);
             owed?.("settle");
             owed = null;
           },
@@ -509,7 +508,7 @@ const PrimaryReaderMount = Mount.makeStream(
           Effect.sync(() => {
             for (const open of [...waiting]) open.done();
             owed?.("settle");
-            registry.set(laidOut, true);
+            standLaidOut(widget, true);
           }),
         );
         yield* Effect.acquireRelease(
@@ -519,7 +518,7 @@ const PrimaryReaderMount = Mount.makeStream(
               ({ phase, threads }) => {
                 told = ++tokens;
                 owed ??= claims.hold({ region: true });
-                registry.set(laidOut, false);
+                standLaidOut(widget, false);
                 Queue.offerUnsafe(queue, {
                   _tag: "Threads",
                   token: told,

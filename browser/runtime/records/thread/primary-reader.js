@@ -46,6 +46,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -58,6 +59,7 @@ import {
 import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { sameFields } from "../../base/snapshot.js";
 import { getService } from "../../base/document-context.js";
 import { drawingWidget } from "../../base/widget-roots.js";
@@ -109,7 +111,6 @@ import { partsOf } from "./outlets.js";
 
 
 
-
 /** What the reader whose widget's id is `widget` draws (`ReaderParts`), read through
  *  `get`: each part where the view offers it, but a part of a thread it draws whole,
  *  and a message part that names no message. */
@@ -119,10 +120,11 @@ export const readerPartsAtom = Atom.family((widget        ) =>
     const whole = new Set(
       offers.filter(({ part }) => part === "thread").map(({ thread }) => thread),
     );
-    const draws = new Set        ();
     const idle = new Set        ();
     const parted = new Map                  ();
     const replies = new Set        ();
+    // The reply part that draws each thread's reply, the first the view offers.
+    const replyAt = new Map                ();
     // The part that draws each thread's message, by the thread's key and the message's.
     const messages = new Map                             ();
     for (const { outlet, part, thread, message } of offers) {
@@ -133,12 +135,12 @@ export const readerPartsAtom = Atom.family((widget        ) =>
         idle.add(outlet);
         continue;
       }
-      draws.add(outlet);
       if (part === "thread") continue;
       const own = parted.get(thread) ?? [];
       parted.set(thread, own);
       if (message === null) {
         replies.add(thread);
+        if (!replyAt.has(thread)) replyAt.set(thread, outlet);
         continue;
       }
       own.push(message);
@@ -152,37 +154,18 @@ export const readerPartsAtom = Atom.family((widget        ) =>
         if (!parted.has(key)) continue;
         const byMessage = messages.get(key);
         const first = byMessage && thread.turns.find(({ key }) => byMessage.has(key));
-        const reply = offers.find(
-          (offer) =>
-            offer.thread === key && offer.part === "reply" && draws.has(offer.outlet),
-        );
-        const at = first ? byMessage.get(first.key) : reply?.outlet;
+        const at = first ? byMessage.get(first.key) : replyAt.get(key);
         if (at) notice.set(key, at);
       }
-    return {
-      idle,
-      whole,
-      parted,
-      replies,
-      notice,
-      signature: JSON.stringify([
-        [...idle],
-        [...whole],
-        [...parted],
-        [...replies],
-        [...notice],
-      ]),
-    };
-  }).pipe(
-    Atom.withEquality((a             , b             ) => a.signature === b.signature),
-  ),
+    return { idle, whole, parted, replies, notice };
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
-// What the part a reader's view offers as `outlet` of the thread `thread` draws, by the
-// three in JSON: whether it draws, whether it says the notice of what the thread's parts
-// hold, and whether the view draws a reply part of the thread.
-const partStateAtom = Atom.family((at        ) =>
+// What the part a reader's view offers as `outlet` of the thread `thread` draws:
+// whether it draws, whether it says the notice of what the thread's parts hold, and
+// whether the view draws a reply part of the thread.
+const partStateAtom = Atom.family(
+  ([widget, outlet, thread]                                   ) =>
   Atom.make((get) => {
-    const [widget, outlet, thread] = JSON.parse(at)                            ;
     const { idle, notice, replies } = get(readerPartsAtom(widget));
     return {
       draws: !idle.has(outlet),
@@ -226,22 +209,25 @@ export const showReaderHeld = ({ whole, parted }             ) => {
   for (const key of [...whole, ...parted.keys()]) showHeld(key, [READER, PARTS]);
 };
 
-/** Whether the view of the reader whose widget's id is `widget` has laid out the threads
- *  the reader last told it of (threads.js, `PrimaryReader`, which writes it), which a
- *  reply part reads to land its send on the turn the view lays out. */
-export const laidOutAtom = Atom.family((_widget        ) =>
+// Whether the view of the reader whose widget's id is `widget` has laid out the threads
+// the reader last told it of, which a reply part reads to land its send on the turn the
+// view lays out.
+const laidOutAtom = Atom.family((_widget        ) =>
   Atom.make(true).pipe(Atom.keepAlive),
 );
+/** The reader's Mount says whether the view of the reader whose widget's id is `widget`
+ *  has laid out the threads it last told it of (threads.js, `PrimaryReader`). */
+export const standLaidOut = (widget        , laidOut         ) =>
+  documentRuntime.registry.set(laidOutAtom(widget), laidOut);
 const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
 
-// What the message parts the reader whose widget's id and thread's key `at` names in
-// JSON draw of the thread act by: the page's thread acts, with the thread's rewrites
+// What the message parts the reader whose widget's id and thread's key `at` names
+// draw of the thread act by: the page's thread acts, with the thread's rewrites
 // over the message parts the reader draws, in the thread's order as its parts show it,
 // and its reply part's box, and opening one showing what the thread holds
 // (message-edit.js, `threadRewrites`). A whole thread's card keeps its own.
-const readerCommandsAtom = Atom.family((at        ) =>
+const readerCommandsAtom = Atom.family(([widget, key]                           ) =>
   Atom.make((get)               => {
-    const [widget, key] = JSON.parse(at)                    ;
     const shown = get(partsShownAtom(key));
     const view = () => elementById(widget) ?? document;
     return partCommands(getService(ThreadActions).commands, {
@@ -390,7 +376,7 @@ const ReaderMessage = Html.component({
   reads: {
     commands: {
       provider: ReaderCommands,
-      select: (_model, { widget, thread }) => JSON.stringify([widget, thread]),
+      select: (_model, { widget, thread }) => [widget, thread]         ,
     },
   },
 }).make({
@@ -426,7 +412,7 @@ export const ReaderPart = Html.component({
     part: {
       provider: PartState,
       select: (_model, { widget, outlet, thread }) =>
-        JSON.stringify([widget, outlet, thread]),
+        [widget, outlet, thread]         ,
     },
   },
 }).make({

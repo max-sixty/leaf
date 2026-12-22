@@ -398,7 +398,8 @@ export const KeepPointer = Command.make(
       const grip = host && gripOf(host, card);
       // WebKit's move ends the capture (browser-support.md, "State-preserving content
       // reordering").
-      if (grip && !grip.hasPointerCapture(pointer)) grip.setPointerCapture(pointer);
+      if (grip && !grip.hasPointerCapture(pointer))
+        yield* Effect.ignore(Effect.try(() => grip.setPointerCapture(pointer)));
       return Component.noop;
     }),
 );

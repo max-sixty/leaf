@@ -967,6 +967,29 @@ def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
     expect(page.locator("#col-done > #card-heater")).to_have_count(1)
 
 
+def test_a_finger_that_lifts_as_its_card_crosses_drops_it_there(browser, serve):
+    """The browser refuses to capture a pointer it no longer holds, as it refuses 77."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    grip = page.locator("#card-heater .lf-grip")
+    x, y = centre(grip)
+    over = centre(page.locator("#col-done"))
+
+    def hears(kind, x, y):
+        grip.dispatch_event(
+            kind, {"pointerId": 77, "button": 0, "clientX": x, "clientY": y}
+        )
+
+    hears("pointerdown", x, y)
+    hears("pointermove", x + 8, y)
+    expect(page.locator(".lf-inhand")).to_have_count(1)
+    hears("pointermove", *over)
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+    with sending(page, "the drop"):
+        hears("pointerup", *over)
+    expect(page.locator(".lf-inhand")).to_have_count(0)
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+
+
 # The last move and the release in one task, as a busy page hears them, which the driver
 # can't send.
 RELEASED_AS_IT_CROSSES = """(grip, [clientX, clientY]) => {

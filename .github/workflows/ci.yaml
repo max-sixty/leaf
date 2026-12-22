@@ -16,9 +16,6 @@ name: ci
 # The daily schedule also runs the developer-tool tests in dev/tests, which no other
 # event runs.
 # Relevant pushes to main run the website gate in publish-site before deploy.
-#
-# The newest commit on main that passed every product test is the `headSha` of
-#   gh run list -w ci -b main -e push -s success -L 1 --json headSha
 on:
   push:
     branches: [main]

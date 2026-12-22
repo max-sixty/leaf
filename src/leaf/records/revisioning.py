@@ -5,7 +5,7 @@ read.
 the active revision's and `check_source` finds no errors. Otherwise it refuses, and
 the active revision stays live. A source whose artifact matches the active revision
 is not a candidate, and `check_source` checks no transition for it (see its gate on
-`PredecessorReading.unchanged`). How it activates the revision, with the events and
+`Transition.unchanged`). How it activates the revision, with the events and
 anchor moves the revision causes, is `revision_activation`'s.
 
 Every state read of a live page activates the source first, and `page_memory` keeps

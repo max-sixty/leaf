@@ -82,7 +82,7 @@ from leaf.records import stamping as stamping_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.documents import message_markup_findings
 from leaf.records.authored_checks.source import check_source
-from leaf.records.authored_checks.source_history import predecessor_reading
+from leaf.records.authored_checks.source_history import transition
 from leaf.serving import revision_delivery as revision_delivery_model
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
@@ -4303,7 +4303,7 @@ def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
         assert activated.revision is not None
         reading = artifact_model.read_revision(page_dir, activated.revision)
         assert reading.document.data == data
-        assert predecessor_reading(page_dir, checked.artifact).unchanged
+        assert transition(page_dir, checked.artifact).unchanged
 
 
 def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monkeypatch):

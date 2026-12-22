@@ -316,7 +316,7 @@ The landings, in order:
   Readers of `notifications.ts` take the atoms the service sets. Gone: the `boxMotion()`
   slot, the opening record, `arriving`, the `places` WeakMap, the page box's promise,
   the field's `leftReply`, the four pass-through hops and the panel's `PanelFlush`.
-- **3b. Comment box: done (#PR).** The box's state lives in `annotations/composing/box.ts`
+- **3b. Comment box: done (#10631).** The box's state lives in `annotations/composing/box.ts`
   alone, changed through its operations and read elsewhere as a `StateReading`. The draft
   store is the one copy of the box's words, mode and drawing (`boxDraftAtom`). What a
   gesture does to the box is `box-acts.ts`, where `c` goes is `comment-destination.ts`,

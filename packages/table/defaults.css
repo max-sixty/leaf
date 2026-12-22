@@ -216,6 +216,13 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   }
   & a {
     color: var(--lf-accent);
+    @media screen and (pointer: coarse) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-block-size: var(--lf-aim-floor);
+      min-inline-size: var(--lf-aim-floor);
+    }
   }
 }
 

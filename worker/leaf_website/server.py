@@ -227,7 +227,8 @@ def hosted_delivery(payload: dict) -> dict:
             {
                 **batch,
                 "handling": {
-                    name: "Answer as your instructions say under “On leaf.page”."
+                    name: "Post one line of progress first, then change the page and "
+                    "answer, each as your instructions say under “On leaf.page”."
                     if text in general
                     else text
                     for name, text in batch["handling"].items()

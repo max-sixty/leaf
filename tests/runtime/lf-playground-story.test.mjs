@@ -13,6 +13,7 @@ import {
   AgentName,
   PlaygroundMessage as Message,
   Playground,
+  Show,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -344,7 +345,8 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
         );
       }
       s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
-      s.send(
+      s.mounted(
+        Show,
         Message.ReadPage({ left: [], instruction: "", showsOutput: false, labels: [] }),
       );
       s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);

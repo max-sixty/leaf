@@ -785,7 +785,7 @@ export const ActOnForm = Command.make(
     }),
 );
 
-const FocusStanding = Command.make("PlaygroundFocusStanding", () =>
+const FocusStanding = Command.make("PlaygroundFocusStanding", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
@@ -1543,7 +1543,7 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
 
 /** The Mount on `<lf-playground>`: it shows the model in the authored form, measures
  *  Leaf's own layout, and hears the user's edits and presses while interactive. */
-const Show = Mount.makeStream(
+export const Show = Mount.makeStream(
   "PlaygroundShow",
   { args: ShowArgs },
   (host: HTMLElement, args, changes) => {
@@ -2003,7 +2003,7 @@ export const Playground = Html.component({
                   ),
                   interactive && (note || undoable)
                     ? h.span
-                        .class("lf-playground-note")
+                        .class("lf-chrome", "lf-playground-note")
                         .attr("data-lf-gen", "1")
                         .children(
                           note && h.span.children(note),

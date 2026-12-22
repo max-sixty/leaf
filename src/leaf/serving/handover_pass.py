@@ -290,6 +290,7 @@ def _unread(page_dir: Path) -> str | None:
     with PageTransaction(page_dir) as page:
         made = activate_source(page_dir, transaction=page)
         if made.error is None:
+            assert made.revision is not None
             digest = read_revision(page_dir, made.revision).digest
             return None if _has_read(read_reading(page_dir), digest) else digest
         # Once for each save: a data write or a new server looks at the same one again.

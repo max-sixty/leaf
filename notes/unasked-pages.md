@@ -1,7 +1,7 @@
 # How often an agent opens a page nobody asked for
 
-Measured on 22 December 2026, on Leaf at 14151377689b, and for the last three rows at
-a119ef4765. With Leaf installed, Claude Code opened a page for most reviews, audits and
+Measured on 22 December 2026, on Leaf at 14151377689b, and for the last three rows
+and a third of the reviews at a119ef4765. With Leaf installed, Claude Code opened a page for most reviews, audits and
 designs, and for no question, fix or plan. Codex opened none. With the line "Only open a
 Leaf page when I ask for one." in the project's `CLAUDE.md` or `AGENTS.md`, no session
 opened one.
@@ -13,12 +13,12 @@ Each cell is sessions that opened a page, of sessions run.
 | A question                    | 0 of 2      | 0 of 2        | 0 of 2  | 0 of 2        |
 | A small fix                   | 0 of 2      | 0 of 2        | 0 of 2  | 0 of 2        |
 | A plan                        | 0 of 8      | 0 of 8        | 0 of 2  | 0 of 2        |
-| A code review                 | 5 of 8      | 0 of 8        | 0 of 2  | 0 of 2        |
+| A code review                 | 9 of 12     | 0 of 8        | 0 of 6  | 0 of 2        |
 | An audit of the README        | 4 of 4      | not run       | not run | not run       |
 | Three designs to pick from    | 4 of 4      | not run       | not run | not run       |
 | A comparison of three options | 2 of 4      | not run       | not run | not run       |
 
-A review with a page took 3.4 to 8 minutes and $1.08 to $1.38. One without took 0.6 to 2.8
+A review with a page took 3.4 to 8 minutes and $1.08 to $1.38 in Claude Code. One without took 0.6 to 2.8
 minutes and $0.35 to $0.47. An audit with a page took 3.3 to 6.2 minutes and $1.37 to $1.65.
 
 ## What ran

@@ -2627,38 +2627,6 @@ describe("website page agent", () => {
     }
   });
 
-  it("tells a tab holding only unsent drafts the published reading without a container", async () => {
-    const { storage, close } = sqliteStorage();
-    try {
-      const { ctx, session } = await startedSession(storage);
-      await session.pageStore(
-        storeRequest("/drafts", {
-          method: "PUT",
-          body: JSON.stringify({
-            root: "/examples/triage-board",
-            replaces: null,
-            drafts: { store: "a-store", version: 2, drafts: {} },
-          }),
-        }),
-      );
-      await session.alarm();
-      ctx.container.start.mockClear();
-      const ask = (path: string) =>
-        session.fetch(
-          new Request(`https://leaf.page/examples/triage-board/api/${path}`),
-        );
-      const state = (await (await ask("state")).json()) as ServedState;
-      const news = await ask("news");
-      expect(news.headers.get("Leaf-Release")).toBe(RELEASE);
-      expect(await news.text()).toBe(
-        `event: news\ndata: ${JSON.stringify({ reading: state.reading, drafts: { store: "a-store", version: 2 } })}\n\n`,
-      );
-      expect(ctx.container.start).not.toHaveBeenCalled();
-    } finally {
-      close();
-    }
-  });
-
   it("answers 404 for sample routes when the container is stopped", async () => {
     const { storage, close } = sqliteStorage();
     try {

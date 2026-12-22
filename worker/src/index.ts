@@ -45,7 +45,6 @@ import * as Schema from "effect/Schema";
 import type {
   Event,
   ServedEventResponse,
-  ServedNewsEvent,
   ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
@@ -477,7 +476,10 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   private async forward(request: Request): Promise<Response> {
-    if (!tabAsks(request)) await this.stay();
+    // A tab nobody is using still asks for news and state.
+    const { pathname } = new URL(request.url);
+    if (request.method !== "GET" || !/\/api\/(news|state)$/.test(pathname))
+      await this.stay();
     // A connection lost while the container starts or restarts says nothing about
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
@@ -551,11 +553,6 @@ export class LeafSession extends DurableObject<Env> {
         // deployed release's container answers in its place.
         const response = await this.pages.response(route.root, path, request, manifest);
         if (response !== null) return response;
-        const unsent = tabAsks(request)
-          ? this.pages.unsentDrafts(route.root, manifest)
-          : null;
-        if (unsent !== null)
-          return staticState(request, this.env, manifest, route, undefined, unsent);
       }
     }
     return this.forward(request);
@@ -569,14 +566,6 @@ type HttpFailure =
 interface Attempt {
   response: Response;
   failure: HttpFailure | null;
-}
-
-// Whether an open tab makes this request with nobody using it.
-function tabAsks(request: Request): boolean {
-  return (
-    request.method === "GET" &&
-    /\/api\/(news|state)$/.test(new URL(request.url).pathname)
-  );
 }
 
 // A container that failed to start or dropped the connection, as the visitor's 503
@@ -862,15 +851,12 @@ function stampedStaticResponse(
   return answer;
 }
 
-// A page's published state, or its news where the tab asks for that, which names the
-// visitor's own `drafts`.
 async function staticState(
   request: Request,
   env: Env,
   manifest: SiteManifest,
   route: PageRoute,
-  reference?: string,
-  drafts?: ServedNewsEvent["drafts"],
+  reference: string,
 ): Promise<Response> {
   const viewRevision =
     new URL(request.url).searchParams.get("revision") ||
@@ -887,21 +873,13 @@ async function staticState(
   // Stored and asked for again before each reuse, as every Leaf server's state answer
   // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
   // turns on.
-  const headers = {
-    "Cache-Control": "no-cache",
-    Vary: "Leaf-Data-Version, Leaf-View-Revision",
-    "Leaf-Session": "passive",
-  };
-  const news: ServedNewsEvent | undefined = drafts && {
-    reading: state.reading,
-    drafts: { store: drafts.store, version: drafts.version },
-  };
-  const answer =
-    news && route.inside === "api/news"
-      ? new Response(`event: news\ndata: ${JSON.stringify(news)}\n\n`, {
-          headers: { ...headers, "Content-Type": "text/event-stream" },
-        })
-      : Response.json(state, { headers });
+  const answer = Response.json(state, {
+    headers: {
+      "Cache-Control": "no-cache",
+      Vary: "Leaf-Data-Version, Leaf-View-Revision",
+      "Leaf-Session": "passive",
+    },
+  });
   stampDelivery(answer.headers, route, manifest, reference);
   return answer;
 }

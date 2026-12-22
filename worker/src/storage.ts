@@ -454,15 +454,6 @@ export class PageStore {
     );
   }
 
-  /** The drafts of a page its visitor has written on and sent nothing from, which no
-   * container has committed; null for any other page. */
-  unsentDrafts(root: string, manifest: WebsitePages): StoredDrafts | null {
-    const committed = this.storage.sql
-      .exec("SELECT root FROM leaf_pages WHERE root = ? AND staged = 0", root)
-      .toArray();
-    return committed.length ? null : this.drafts(root, manifest);
-  }
-
   /** The response the page's last commit captured at `path`, or null where it captured
    * none under the manifest's release. */
   async response(

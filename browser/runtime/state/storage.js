@@ -87,11 +87,14 @@ const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a
-// port of its own. A page in another site's frame, such as Antigravity's pane, keeps only
-// a `Secure; SameSite=None` cookie, which Safari refuses from a loopback address though it
-// counts the address as a secure context, so acquiring the store tries each form with a
-// test cookie, named for this document alone so tabs loading at once don't remove each
-// other's. Where neither is kept, as in a file, the choices stay in `localStorage`.
+// port of its own.
+//
+// A page in another site's frame, such as Antigravity's pane, keeps only a
+// `Secure; SameSite=None` cookie. Safari refuses that one from a loopback address, though
+// it counts the address as a secure context, so acquiring the store tries each form with
+// a test cookie. The test cookie's name is this document's alone, so tabs loading at once
+// don't remove each other's. Where neither form is kept, as in a file, the choices stay in
+// `localStorage`.
 //
 // Only a secure context hears of another document's cookie (`cookieStore`), so an entry
 // reads its cookie again as its tab comes back into view (`Atom.windowFocusSignal`).

@@ -21,9 +21,9 @@ lf-playground {
   }
 }
 /* A page that draws its own pressed face for an answer keeps it. */
-:where([data-lf-playground-submit][aria-pressed="true"]) {
+:where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible) {
   outline: 2px solid var(--lf-ok);
-  outline-offset: 1px;
+  outline-offset: var(--lf-focus-ring-gap);
 }
 [data-lf-playground-submit="refused"] {
   opacity: 0.6;
@@ -51,7 +51,7 @@ lf-playground {
   &::before {
     content: attr(data-lf-playground-lead);
     display: block;
-    font-size: 0.9em;
+    font: var(--lf-font-small);
     opacity: 0.75;
   }
   :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
@@ -73,8 +73,10 @@ lf-playground {
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"]) {
   anchor-name: --lf-playground-changed;
+}
+[data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
-  outline-offset: 2px;
+  outline-offset: var(--lf-focus-ring-gap);
 }
 /* What an answer's own words leave unsaid, on the lower edge of what it is about, so it
  * moves nothing on the page. */
@@ -414,9 +416,7 @@ lf-playground[controls] {
         border-block-end-width: var(--lf-foot-room);
         --lf-more-fade: 0px;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
-        box-shadow:
-          0 -1px 0 var(--lf-border),
-          0 -8px 24px rgb(0 0 0 / 0.12);
+        box-shadow: var(--lf-raise-2);
       }
       & > :not(form, .lf-key-badge, .lf-playground-note) {
         --lf-top: var(--lf-playground-top);
@@ -439,14 +439,14 @@ lf-playground[controls] {
         z-index: 2;
       }
       :where(form:has(> footer):scope)::after {
-        --strip: calc(max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2));
+        --lf-playground-strip: calc(max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2));
         content: "";
         position: sticky;
         inset-block-end: calc(-1 * var(--lf-sp-3));
         z-index: 1;
         flex: 1 0 100%;
-        block-size: var(--strip);
-        margin-block: calc(-1 * var(--strip) - var(--lf-sp-4)) calc(-1 * var(--lf-sp-2));
+        block-size: var(--lf-playground-strip);
+        margin-block: calc(-1 * var(--lf-playground-strip) - var(--lf-sp-4)) calc(-1 * var(--lf-sp-2));
         background: var(--lf-ground);
       }
       :where(lf-playground-output[data-lf-playground-lead]) {

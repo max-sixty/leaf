@@ -418,7 +418,7 @@ def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
 def test_a_playground_sends_its_instruction_with_its_blocks(browser, serve):
     source = FILTERS_PAGE.replace(
         '<span id="task"></span>',
-        """<p>Implement <output for="stream"></output> alerts.</p>
+        """<span id="task" hidden></span><p>Implement <output for="stream"></output> alerts.</p>
         <ul><li>Region: eu-west-1</li><li>Keep the stable release available.</li></ul>
         <p>Record these settings.<br>Show me the config diff.</p>
         <pre>mode: stable

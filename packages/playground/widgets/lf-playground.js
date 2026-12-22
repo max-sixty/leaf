@@ -1410,8 +1410,9 @@ const showing = (host             , args          , changes                     
         let news                                           = [];
         for (const field of fields) {
           const held = controls.get(field.name);
-          if (!held) continue;
-          const value = values[field.name] ?? null;
+          // A field this revision adds has no value until the model has read it.
+          if (!held || !Object.hasOwn(values, field.name)) continue;
+          const value = values[field.name] ;
           const aim = aimed?.[field.name];
           const differs = aim !== undefined && !same(aim, value);
           const was = sent?.[field.name];

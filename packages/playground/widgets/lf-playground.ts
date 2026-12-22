@@ -1410,8 +1410,9 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         let news: { field: Field; from: Json; to: Json }[] = [];
         for (const field of fields) {
           const held = controls.get(field.name);
-          if (!held) continue;
-          const value = values[field.name] ?? null;
+          // A field this revision adds has no value until the model has read it.
+          if (!held || !Object.hasOwn(values, field.name)) continue;
+          const value = values[field.name]!;
           const aim = aimed?.[field.name];
           const differs = aim !== undefined && !same(aim, value);
           const was = sent?.[field.name];

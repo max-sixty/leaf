@@ -1894,45 +1894,187 @@ def test_a_pages_own_check_holds_the_form_back_as_the_browser_does(browser, serv
     assert actions(serve.page_dir)[-1]["detail"]["values"]["note"] == "It rains"
 
 
-def test_a_setting_added_after_the_choice_is_sent_once_the_reader_moves_it(
-    browser, serve
-):
+def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
+    """A field a revision adds isn't in the answer that stands, and a press sends it. One it
+    takes away no longer counts, and the user's own tick does."""
+
     def source(*names):
         fields = "".join(
-            f'<label>{name} <input type="range" name="{name}" max="9" value="5"></label>'
+            f'<label><input type="checkbox" name="{name}" checked> {name}</label>'
             for name in names
         )
         return leaf_page(
-            "Sliders",
-            f"""<h1>Sliders</h1><lf-playground id="card" label="Which card?">
+            "Parts",
+            f"""<h1>Parts</h1><lf-playground id="card" label="Which parts?">
 <form>{fields}<button>Save</button><button type="reset">Start again</button></form></lf-playground>""",
         )
 
-    page = open_page(browser, live_url(serve(source("corners", "hue"))))
-    save, note = (
-        page.get_by_role("button", name="Save"),
-        page.locator(".lf-playground-note"),
-    )
+    page = open_page(browser, live_url(serve(source("lid", "cup"))))
+    playground = page.locator("#card")
+    save = page.get_by_role("button", name="Save")
+    note = page.locator(".lf-playground-note")
+
+    def choices():
+        return [
+            each["detail"]["values"]
+            for each in actions(serve.page_dir)
+            if each["verb"] == "choose"
+        ]
+
     with sending(page, "the choice"):
         save.click()
-    stamp_page(serve.page_dir, source("corners", "hue", "shadow"), "a third slider")
-    wait_for_revision(page, 2)
-    shadow = page.get_by_role("slider", name="shadow")
-    expect(shadow).to_be_visible()
     expect(note).to_contain_text("✓ Sent to Claude")
-    shadow.press("ArrowRight")
+
+    stamp_page(serve.page_dir, source("lid", "cup", "reminders"), "a third part")
+    wait_for_revision(page, 2)
+    added = page.get_by_role("checkbox", name="reminders")
+    expect(added).to_be_checked()
     expect(note).to_contain_text("Changes not sent to Claude yet")
-    page.get_by_role("button", name="Undo changes").click()
-    expect(shadow).to_have_value("5")
-    shadow.press("ArrowRight")
+    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    expect(added).not_to_have_attribute("data-lf-carry", re.compile(""))
+    expect(page.get_by_role("checkbox", name="lid")).to_have_attribute(
+        "data-lf-carry", "lid"
+    )
+    assert not on_lists.on_lists(page)["onUser"]
     with sending(page, "all three"):
         save.click()
-    values = {"corners": 5, "hue": 5, "shadow": 6}
-    assert actions(serve.page_dir)[-1]["detail"]["values"] == values
+    assert choices()[-1] == {"lid": True, "cup": True, "reminders": True}
     expect(note).to_contain_text("✓ Sent to Claude")
 
+    stamp_page(serve.page_dir, source("lid", "reminders"), "no cup")
+    wait_for_revision(page, 3)
+    expect(page.get_by_role("checkbox", name="cup")).to_have_count(0)
+    expect(note).to_contain_text("✓ Sent to Claude")
+    save.click()
+    round_trip(page)
+    assert len(choices()) == 2
 
-NOTE_NAME = 'Thursday: what can "he" cook?'
+    added.uncheck()
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    page.get_by_role("button", name="Undo changes").click()
+    expect(added).to_be_checked()
+    expect(note).to_contain_text("✓ Sent to Claude")
+    added.uncheck()
+    with sending(page, "the unticked part"):
+        save.click()
+    assert choices()[-1] == {"lid": True, "reminders": False}
+
+
+LONG_NAME = 'Thursday: what can "he" cook?'
+# A form whose script sets its fields itself and sends no event for them. `set` gives it a
+# round of values, and it answers the user's own change and the press with the next.
+SILENT_PAGE = leaf_page(
+    "Stalls",
+    f"""<h1>Stalls</h1><lf-playground id="stall" label="Which stall?"><form id="stall-form">
+  <label>Tables <input type="number" name="tables"></label>
+  <label>Backup <select name="backup"><option value=""></option><option>A1</option><option>B1</option></select></label>
+  <label><input type="checkbox" name="power"> Power</label>
+  <label><input type="radio" name="row" value="near"> Near</label>
+  <label><input type="radio" name="row" value="far"> Far</label>
+  <label>Sign <input name="sign"></label>
+  <label>Thursday <input name="{escape(LONG_NAME)}"></label>
+  <label id="gone">Gone <input name="gone"></label><span id="rows"></span>
+  <input type="hidden" name="total" value="">
+  <lf-playground-output>Book it for £<output for="total"></output>.</lf-playground-output>
+  <button name="act" value="book">Book it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("stall-form");
+  const rounds = [["A1", true, "near", "Prints", "10"], ["B1", false, "far", "Maps", "30"]];
+  let round = 0, on = "";
+  function set() {{
+    const [backup, power, row, words, total] = rounds[round++ % 2];
+    const {{ elements }} = form;
+    elements.backup.value = backup;
+    elements.power.checked = power;
+    for (const radio of elements.row) radio.checked = radio.value === row;
+    elements.sign.value = elements[{json.dumps(LONG_NAME)}].value = words;
+    elements.total.value = total;
+    rows(`${{words}} A`, `${{words}} B`);
+  }}
+  function rows(...guests) {{
+    document.getElementById("gone")?.remove();
+    document.getElementById("rows").innerHTML = guests
+      .map((guest) => `<input name="guest" value="${{guest}}">`)
+      .join("");
+  }}
+  document.addEventListener("input", () => on === "input" && set());
+  form.addEventListener("submit", () => on === "submit" && set());
+</script>""",
+)
+ROUNDS = [
+    {
+        "backup": backup,
+        "power": power,
+        "row": row,
+        "sign": words,
+        LONG_NAME: words,
+        "guest": [f"{words} A", f"{words} B"],
+        "total": total,
+        "act": "book",
+    }
+    for backup, power, row, words, total in [
+        ("A1", True, "near", "Prints", "10"),
+        ("B1", False, "far", "Maps", "30"),
+    ]
+]
+
+
+@pytest.mark.parametrize("send", ["the button", "On Me"])
+@pytest.mark.parametrize("when", ["input", "submit", "neither"])
+def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, send):
+    """A page's script sets each kind of field, adds two and removes one, with no event:
+    as the user changes another, as the form is sent, or between the two. What is sent is
+    what the form then shows, and the page's own marks agree with it."""
+    page = open_page(browser, serve(SILENT_PAGE))
+    playground, note = page.locator("#stall"), page.locator(".lf-playground-note")
+    for turn, sent in enumerate(ROUNDS):
+        page.evaluate("when => { on = when; }", when)
+        if when == "input":
+            page.get_by_label("Tables").fill(str(turn + 2))
+        elif when == "neither":
+            page.evaluate("set()")
+        with sending(page, "the answer"):
+            if send == "On Me":
+                card = open_on_me(page).locator(".lf-fp-on-item")
+                card.get_by_role("button", name="Book it").click()
+            else:
+                page.get_by_role("button", name="Book it").click()
+        page.evaluate("() => { on = ''; }")
+        detail = actions(serve.page_dir)[-1]["detail"]
+        sent = {**sent, "tables": turn + 2 if when == "input" else None}
+        assert detail["values"] == sent
+        assert detail["instruction"] == f"Book it for £{sent['total']}."
+        page.keyboard.press("Escape")
+        expect(note).to_contain_text("✓ Sent “Book it” to Claude")
+        assert json.loads(playground.get_attribute("data-lf-playground-chosen")) == sent
+        expect(playground).not_to_have_attribute("data-lf-playground-edited", "")
+        for name in ("backup", "row", "sign", "total"):
+            expect(playground).to_have_attribute(
+                f"data-lf-playground-field-{name}", sent[name]
+            )
+        shown = page.evaluate("Object.fromEntries(new FormData(form))")
+        assert {name: shown[name] for name in ("backup", "row", "total")} == {
+            name: sent[name] for name in ("backup", "row", "total")
+        }
+        if not turn:
+            with sending(page, "the undo"):
+                note.get_by_role("button", name="Undo").click()
+            expect(playground).not_to_have_attribute(
+                "data-lf-playground-chosen", re.compile("")
+            )
+
+    # The script draws its fields again after a reload, and Leaf fills them in with the rest.
+    page.reload()
+    wait_until_ready(page)
+    page.evaluate(
+        "rows('', ''), document.dispatchEvent(new Event('lf-page-interface'))"
+    )
+    expect(page.locator("[name=guest]").first).to_have_value("Maps A")
+    expect(page.locator("[name=total]")).to_have_value("30")
+    expect(note).to_contain_text("✓ Sent “Book it” to Claude")
+
+
+NOTE_NAME = LONG_NAME
 
 
 def _dinner(ask, field="id"):

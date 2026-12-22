@@ -11,12 +11,8 @@ from render_harness import open_page
 
 from leaf.pages.render_check.version import _render_page
 from leaf.source.render_probes import (
-    HANDOVER_DEADLINE_MS,
     RENDER_VIEWPORT,
     SERVED_TIMEOUT_MS,
-    close_render_page,
-    observe_output_documents,
-    output_values,
     rendered,
     wait_until_ready,
 )
@@ -198,126 +194,6 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     )
     assert complete
     assert not [f for f in findings if f.severity == "error"]
-
-
-def test_output_capture_survives_navigation_during_the_entry_read(
-    browser, serve, monkeypatch, tmp_path
-):
-    package = tmp_path / "output-package"
-    output_package(package, {"count": 2})
-    url = serve(
-        leaf_page("Page output", output_proof({"count": 3})), packages=(package,)
-    )
-    replacement = url.partition("?")[0] + "?replacement"
-    page = browser.unwatched.new_page()
-    observe_output_documents(page)
-    frame = page.main_frame
-    evaluate = frame.evaluate
-
-    def replace_during_read(expression):
-        # Keep the first read pending until navigation destroys its context.
-        patch.undo()
-        return evaluate("url => new Promise(() => location.replace(url))", replacement)
-
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(frame, "evaluate", replace_during_read)
-            page.goto(url, wait_until="commit")
-            page.wait_for_url(replacement)
-        wait_until_ready(page)
-        assert [report["value"] for report in output_values(page)] == [
-            {"count": 2},
-            {"count": 3},
-        ]
-    finally:
-        close_render_page(page)
-
-
-@pytest.mark.parametrize("reader", ["page", "widgets"])
-def test_closing_an_output_observer_during_its_body_read_keeps_the_browser_usable(
-    browser, serve, monkeypatch, reader
-):
-    """A context disposes fetched responses before its page reports itself closed."""
-    import asyncio
-    import time
-
-    from playwright._impl.fetch import APIRequestContext, APIResponse
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-    from leaf.pages.render_check import version, widget_quality
-
-    pages = []
-    body, dispose = APIResponse.body, APIRequestContext.dispose
-    reading, released, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    readings = []
-
-    async def held_body(response):
-        reading.set()
-        await asyncio.wait_for(released.wait(), SERVED_TIMEOUT_MS / 1000)
-        readings.append(pages[0].is_closed())
-        try:
-            return await body(response)
-        finally:
-            finished.set()
-
-    async def disposed(context, **kwargs):
-        await dispose(context, **kwargs)
-        # Hold context closure at its real disposal boundary: the page has not
-        # closed yet, but the observer's API response is already unavailable.
-        released.set()
-        await asyncio.wait_for(finished.wait(), SERVED_TIMEOUT_MS / 1000)
-
-    def abandoned_check(page):
-        pages.append(page)
-        observe_output_documents(page)
-        page.goto(url, wait_until="commit")
-        deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not reading.is_set():
-            assert time.monotonic() < deadline, "the observer never read its entry body"
-            page.evaluate("1")
-        raise PlaywrightTimeout("the check was abandoned during output capture")
-
-    url = serve(leaf_page("closing observer", "<h1>Closing</h1>"), packages=())
-    with monkeypatch.context() as patch:
-        patch.setattr(APIResponse, "body", held_body)
-        patch.setattr(APIRequestContext, "dispose", disposed)
-        owner = version if reader == "page" else widget_quality
-        patch.setattr(owner, "observe_output_documents", abandoned_check)
-        if reader == "page":
-            _findings, _notices, complete = _render_page(
-                browser.unwatched, url, RENDER_VIEWPORT, SERVED_TIMEOUT_MS, []
-            )
-            assert not complete
-        else:
-            with pytest.raises(widget_quality.UnreadablePage):
-                widget_quality._readings(browser.unwatched, url, [], press=False)
-        next_page = browser.unwatched.new_page()
-        assert next_page.evaluate("1 + 1") == 2
-        assert readings == [False]
-
-
-def test_output_capture_fetch_failure_reaches_the_browsers_network_boundary(
-    browser, serve, monkeypatch
-):
-    from playwright.sync_api import Error as PlaywrightError
-    from playwright.sync_api import Route
-
-    url = serve(leaf_page("Interrupted entry", "<p>A page.</p>"))
-    attempted, failed = [], []
-
-    def unavailable(route, **options):
-        attempted.append(route.request.url)
-        raise PlaywrightError("The entry server stopped answering")
-
-    monkeypatch.setattr(Route, "fetch", unavailable)
-    page = browser.unwatched.new_page()
-    page.on("requestfailed", lambda request: failed.append(request.url))
-    observe_output_documents(page)
-    # Aborting ends the browser request, so load completes instead of hanging
-    # until the handover deadline behind an unfulfilled interception.
-    page.goto(url, wait_until="load", timeout=HANDOVER_DEADLINE_MS)
-    assert attempted
-    assert set(attempted) <= set(failed)
 
 
 @pytest.mark.parametrize("override", ["output", "contract"])

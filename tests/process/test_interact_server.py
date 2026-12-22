@@ -507,7 +507,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     serve_file = FileResponse.__call__
 
     async def release_before_file_read(response, *args):
-        if Path(response.path).name == "pixel.png":
+        if Path(response.path).suffix == ".png":
             released = await anyio.to_thread.run_sync(
                 lambda: fetch(child + "/api/release", data=b"{}")
             )
@@ -1422,6 +1422,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
 ):
     before = json.loads(fetch(f"{server}/api/state")[1])
     assert before["active"]["revision"] == 1
+    logged = event_model.read_events(page_dir)
 
     (page_dir / "index.html").write_text(PAGE.replace("</section>", ""))
     rejected = json.loads(fetch(f"{server}/api/state")[1])
@@ -1437,7 +1438,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
     assert "refusing to stamp" in stamp.output
     assert files_model.list_revisions(page_dir) == [1]
     assert live_versions(page_dir) == []
-    assert event_model.read_events(page_dir) == before["events"]
+    assert event_model.read_events(page_dir) == logged
 
     (page_dir / "index.html").write_text(
         PAGE.replace("<title>t</title>", "<title>Recovered</title>")
@@ -1844,7 +1845,7 @@ def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
     def read(document, path="/page/data.json"):
         return fetch(server + path, headers={"Referer": server + document})
 
-    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    revision = f"/revisions/{files_model.revision_name(page_dir, 1)}.html"
     assert files_model.latest_revision(page_dir) == 2
     assert read("/") == (200, b'"second"')
     assert read("/versions/v1.html") == (200, b'"first"')

@@ -29,10 +29,9 @@
      mode (`refreshAim`, `pageShifted`; `selectMode`, `designMode`): where the aim's
      paint stands as a mode changes or the page moves, and the mode a press is handed
      to. Whether a mode stands each reads from its owner (dom/page-modes.js);
-   - anchor travel, the thread destinations and the thread presentation
-     (`threadFocusTarget`; `scrollToThread`, `revealThread`, `arrive`;
-     `primaryPresentation`, `primaryChanged`): a thread's opening and where it is drawn
-     (records/thread/destination.js), with travel's landing issued as a Command;
+   - anchor travel and the thread destinations (`threadFocusTarget`;
+     `scrollToThread`, `revealThread`, `arrive`): a thread's opening and where it is
+     drawn (records/thread/destination.js), with travel's landing issued as a Command;
    - anchor travel and the floating panel, through Resume writing and the On Me walk
      (`clearFor`; `arriveEditor`, `arrive`): where travel lands, which the panel gives
      way to;
@@ -222,7 +221,6 @@ function createApplication({
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
   const hasPending = (get: AtomRead) => pendingEntries(get).length > 0;
 
-  let threadPresenter: ReturnType<typeof createThreadPresentation>;
   let threadDestinations: ReturnType<typeof createThreadDestinations>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
   let engagement: ReturnType<typeof createEngagement>;
@@ -496,6 +494,15 @@ function createApplication({
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
+  // The thread opening, which the margin's card and the primary reader report to as they
+  // stand (records/thread/destination.js, `supplyCard`, `attachPrimary`).
+  threadDestinations = createThreadDestinations({
+    threadIdsAt: annotations.threadIdsAt,
+    scrollToThread: anchorTravel.scrollToThread,
+    revealThread: anchorTravel.revealThread,
+    arrive: anchorTravel.arrive,
+    travellingTo: anchorTravel.travellingTo,
+  });
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
@@ -506,30 +513,15 @@ function createApplication({
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
-    // The thread destinations are built once the margin's card they read stands.
-    drawn: (get) => threadDestinations.drawn(get),
-    opening: {
-      record: (id, reader) => threadDestinations.record(id, reader),
-      advance: (from, to) => threadDestinations.advance(from, to),
-      release: (key) => threadDestinations.release(key),
-    },
+    drawn: threadDestinations.drawn,
+    opening: threadDestinations,
     // The reactions are made with the chrome's controllers, after the margin they
     // stand in.
     yieldReactions: () => reactions.putAway(false),
   });
-  threadDestinations = createThreadDestinations({
-    primaryPresentation: () => threadPresenter.primaryPresentation(),
-    threadIdsAt: annotations.threadIdsAt,
-    scrollToThread: anchorTravel.scrollToThread,
-    revealThread: anchorTravel.revealThread,
-    arrive: anchorTravel.arrive,
-    travellingTo: anchorTravel.travellingTo,
-    ...(overlay ? { preview: overlay.marginCard } : {}),
-  });
-
-  threadPresenter = createThreadPresentation({
+  const threadPresenter = createThreadPresentation({
     surfaceView,
-    onPrimaryChange: () => threadDestinations.primaryChanged(),
+    attachPrimary: threadDestinations.attachPrimary,
   });
   // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
   // until the page has drawn the answer, so no place of the thread takes the gesture's

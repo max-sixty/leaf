@@ -58,8 +58,10 @@ const surfaceView = {
 };
 
 // The page's thread presenter with every capability standing still.
+// A presenter whose readers take the primary's place in a thread opening of their own.
 function threadPresenter() {
-  return { presenter: createThreadPresentation({ surfaceView }) };
+  const { attachPrimary } = createThreadDestinations({ threadIdsAt: () => [] });
+  return { presenter: createThreadPresentation({ surfaceView, attachPrimary }) };
 }
 
 // A page widget `id` whose view draws an outlet for the threads about it
@@ -186,13 +188,6 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
-    preview: {
-      open: () => {
-        order.push("open");
-        return { presented: Promise.resolve(true) };
-      },
-      focusTarget: () => host,
-    },
     scrollToThread: async (_id, options) => {
       order.push("scrollToThread:before-open");
       host.style.display = "";
@@ -203,6 +198,13 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
     },
     revealThread: async () => true,
     arrive: async () => true,
+  });
+  destinations.supplyCard({
+    open: () => {
+      order.push("open");
+      return { presented: Promise.resolve(true) };
+    },
+    focusTarget: () => host,
   });
   const landed = await destinations.openPageThread("t-hidden", {
     focus: false,
@@ -257,11 +259,6 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
-    primaryPresentation: () => primary,
-    preview: {
-      open: () => ({ presented: Promise.resolve(true) }),
-      focusTarget: () => host,
-    },
     scrollToThread: async () => {
       travelled += 1;
       // Simulate a later gesture superseding the walk before `open` runs.
@@ -270,6 +267,11 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     },
     revealThread: async () => true,
     arrive: async () => true,
+  });
+  destinations.attachPrimary(primary);
+  destinations.supplyCard({
+    open: () => ({ presented: Promise.resolve(true) }),
+    focusTarget: () => host,
   });
   const landed = await destinations.openPageThread("s1", {
     history: false,

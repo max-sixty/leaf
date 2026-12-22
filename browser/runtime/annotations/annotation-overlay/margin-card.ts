@@ -466,10 +466,11 @@ export function createMarginCard({
   // says which thread the card shows.
   drawn: (get: AtomRead) => ThreadDrawn | null;
   // The opening the card's own acts change: a card shown for no route records its
-  // thread, a step to the next thread at its passage moves it on, and a close lets it go.
+  // thread, a step to the next thread at its passage moves it on, and a close lets it go;
+  // and where the margin reports what its card can draw (`supplyCard`).
   opening: Pick<
     ReturnType<typeof createThreadDestinations>,
-    "record" | "advance" | "release"
+    "record" | "advance" | "release" | "supplyCard"
   >;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,

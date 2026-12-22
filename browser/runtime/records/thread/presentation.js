@@ -153,14 +153,15 @@ async function paintReader(
 
 export function createThreadPresentation({
   surfaceView,
-  onPrimaryChange,
+  attachPrimary,
 }
 
 
 
 
+
+
  ) {
-  let primary                             = null;
 
   declareOutletSide(surfaceView.composition);
 
@@ -174,20 +175,11 @@ export function createThreadPresentation({
   // registration, as that reader may ask it to open a thread.
   // `reader` becomes the primary, opening threads as `opens` says, until what this
   // returns gives the place up.
-  const attach = (reader                    , { reveal, takes }       ) => {
-    const registration = { owner: reader.owner, open: reveal, reader, takes };
-    primary = registration;
-    onPrimaryChange?.();
-    return () => {
-      if (primary !== registration) return;
-      primary = null;
-      onPrimaryChange?.();
-    };
-  };
+  const attach = (reader                    , { reveal, takes }       ) =>
+    attachPrimary({ owner: reader.owner, open: reveal, reader, takes });
   // A package's reader, which draws parts in the outlets its view offers, and gives its
   // place back where its paint fails (`fallBack`).
   const attachPackage = (entry              ) => {
-    if (primary) throw new Error("The page already has a primary Thread presentation");
     const { spec } = entry;
     const reader = createPrimaryReader(
       entry.owner,
@@ -244,7 +236,6 @@ export function createThreadPresentation({
   };
 
   return {
-    primaryPresentation: () => primary,
     registerThreadPresentation: (
       owner         ,
       spec                  ,

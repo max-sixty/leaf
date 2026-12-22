@@ -5,8 +5,8 @@ to code that didn't write it: who may write it, what it changes, and when it sto
 counting. The schema of each kind's record is `$events.kinds` in
 `../../browser/runtime/kernel-registry.json`, which the site's [Data
 structures](https://leaf.page/data-structures/#events) page shows field by field.
-`../../skills/leaf/references/threads.md` says what each `leaf thread` command does for
-the user and when an agent uses it.
+`leaf thread --help` documents each `leaf thread` command, and
+`../../skills/leaf/references/threads.md` says when an agent uses one.
 
 Every event carries `id`, `ts`, `author`, `kind`, `seq` (its line number in the log) and
 `attention` ("Authorship and attention"). An event about a document also carries the

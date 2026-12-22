@@ -1232,7 +1232,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
-    """The chrome's private rules live in one @scope block rooted at the runtime's
+    """The chrome's private rules live in one block nested in the runtime's
     own container, so whatever name a widget or a page coins, it matches none of
     them: lf-tabs marking itself lf-live — the chrome's name for its
     visually-hidden live region — would otherwise clip every tabbed page to a pixel. An
@@ -1253,16 +1253,16 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     surface = threads_layout.coined_class_reach(page)
     unscoped, declared = set(surface["unscoped"]), set(surface["declared"])
     assert not unscoped - declared, (
-        "chrome rules outside its @scope block name classes the sheet does not declare "
+        "chrome rules outside its private block name classes the sheet does not declare "
         f"shared, so a page element wearing one meets them: {sorted(unscoped - declared)}"
         " — move the rule into the block, or add the class to chromeSharedClasses"
     )
     assert not declared - unscoped, (
-        "chromeSharedClasses declares classes no rule outside the @scope block names: "
+        "chromeSharedClasses declares classes no rule outside the private block names: "
         f"{sorted(declared - unscoped)}"
     )
     assert surface["worn"], (
-        "the probe wears no private class — the @scope block is missing or empty, so "
+        "the probe wears no private class — the private block is missing or empty, so "
         "this compares two unclassed twins"
     )
     assert surface["moved"] == [], (

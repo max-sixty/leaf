@@ -111,10 +111,11 @@
   }
   /* Done is the group's last row, and a stack keeps no room between its rows for a reach,
    * so its face is the floor's height where that is taller than the line, and it hangs
-   * none (surfaces.css). Its digit stands in the options' digit column, centred on the
-   * button, and at a card's end where its options are cards. Its padding, like Add's
-   * margin below, is in longhands because Safari 26 drops a logical shorthand holding a
-   * `var()` on what Leaf draws. */
+   * none (surfaces.css). It is always its digit's containing block, and the add cell
+   * below too: Safari 26 doesn't recheck a `:has()` when a digit's text arrives. Its
+   * digit stands in the options' digit column, centred on the button, and at a card's end
+   * where its options are cards. Its padding, like Add's margin below, is in longhands
+   * because Safari 26 drops a logical shorthand holding a `var()` on what Leaf draws. */
   :scope > lf-options-done > .lf-done {
     width: 100%;
     padding-block-start: max(

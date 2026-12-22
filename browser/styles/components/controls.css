@@ -785,8 +785,10 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 :where(.lf-btn) {
   display: inline-block;
-  padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-inline: var(--lf-control-pad);
+  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-inline-start: var(--lf-control-pad);
+  padding-inline-end: var(--lf-control-pad);
   white-space: inherit;
 }
 :where(.lf-icon-action) {
@@ -945,8 +947,10 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-choice input:where([type="checkbox"], [type="radio"]) {
   float: inline-start;
-  margin-block: max(0px, (1lh - var(--lf-choice-mark)) / 2);
-  margin-inline: 0 var(--lf-choice-gap);
+  margin-block-start: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-block-end: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-inline-start: 0;
+  margin-inline-end: var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
   &:disabled {
@@ -1464,7 +1468,8 @@ input[data-lf-voice="leaf"]::placeholder {
   font: var(--lf-font-heading);
   line-height: 1;
   white-space: nowrap;
-  scroll-margin-block: var(--lf-focus-ring-landing);
+  scroll-margin-block-start: var(--lf-focus-ring-landing);
+  scroll-margin-block-end: var(--lf-focus-ring-landing);
   /* On its edge (tokens.css, "Where it stands"), since a cluster's entries stand 4px
      apart (`--lf-margin-gap`), closer than a control's ring reaches. */
   --lf-ring-at: 0px;
@@ -1760,7 +1765,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
-  padding-block: var(--lf-compose-pad-block);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
    which wears the frame, height and lift the box's field wears too (above) and lays
@@ -2078,7 +2084,8 @@ input[data-lf-voice="leaf"]::placeholder {
     color: var(--lf-ink);
     box-shadow: var(--lf-raise-2);
     padding: var(--lf-sp-1) 0;
-    margin-block: var(--lf-sp-1);
+    margin-block-start: var(--lf-sp-1);
+    margin-block-end: var(--lf-sp-1);
   }
   & option {
     padding: var(--lf-sp-1) var(--lf-sp-3) var(--lf-sp-1) var(--lf-sp-2);
@@ -2145,7 +2152,8 @@ input[data-lf-voice="leaf"]::placeholder {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--lf-line);
-  padding-inline: var(--lf-control-pad);
+  padding-inline-start: var(--lf-control-pad);
+  padding-inline-end: var(--lf-control-pad);
   gap: var(--lf-sp-1);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -2670,7 +2678,8 @@ input[data-lf-voice="leaf"]::placeholder {
   align-items: center;
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
-  margin-inline: calc(-1 * var(--lf-rows-bleed, 0px));
+  margin-inline-start: calc(-1 * var(--lf-rows-bleed, 0px));
+  margin-inline-end: calc(-1 * var(--lf-rows-bleed, 0px));
   padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-ground));
 }
@@ -2743,7 +2752,9 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-axis-tick {
   inset-block-end: 0;
   block-size: 4px;
-  border-inline-start: 1px solid var(--lf-border);
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-border);
   color: var(--lf-muted);
   white-space: nowrap;
 }
@@ -2760,7 +2771,9 @@ input[data-lf-voice="leaf"]::placeholder {
   translate: -100% 0;
   padding-inline: 0 3px;
   border-inline-start: 0;
-  border-inline-end: 1px solid var(--lf-muted);
+  border-inline-end-width: 1px;
+  border-inline-end-style: solid;
+  border-inline-end-color: var(--lf-muted);
 }
 /* A gridline at each major tick's time runs down the drawing below the ruler, so a
    mark far below it, in a later lane, still reads against it. The widget places their
@@ -2770,7 +2783,9 @@ input[data-lf-voice="leaf"]::placeholder {
    its box's end, so its gridline does too. */
 .lf-axis-gridline {
   inset-block: 0;
-  border-inline-start: 1px dotted var(--lf-border);
+  border-inline-start-width: 1px;
+  border-inline-start-style: dotted;
+  border-inline-start-color: var(--lf-border);
 }
 .lf-axis-gridline[data-lf-flip] {
   translate: -100% 0;

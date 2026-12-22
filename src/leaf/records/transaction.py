@@ -266,8 +266,8 @@ def reading_page(page_dir: Path) -> Generator[None]:
     A package broken since `page init` refuses the reading, or merges and fails
     whatever reads the damage, since a reader takes the registry unvalidated
     (`layer.compose_vocabulary`). So a reading that failed any other way has the
-    layers of the page's revisions composed, which validates them, to tell a broken
-    package from a fault of Leaf's."""
+    registries its revisions select validated, to tell a broken package from an
+    unreadable log or a fault of Leaf's. No reading opens a package's other files."""
     try:
         yield
     except (FileNotFoundError, PageUnreadable):
@@ -282,7 +282,7 @@ def reading_page(page_dir: Path) -> Generator[None]:
             raise PageUnreadable(str(error), page_dir, damaged=True) from error
         if isinstance(error, Refused):
             raise
-        if refused := _refused_layer(page_dir):
+        if refused := _refused_registry(page_dir):
             raise PageUnreadable(str(refused), page_dir, damaged=True) from error
         frames = traceback.extract_tb(error.__traceback__)
         at = (
@@ -293,16 +293,15 @@ def reading_page(page_dir: Path) -> Generator[None]:
         ) from error
 
 
-def _refused_layer(page_dir: Path) -> Refused | None:
-    """Why a layer one of the page's revisions selects no longer composes, or None
-    where each does. A composition that fails without refusing says nothing of the
-    packages."""
-    from leaf.source.layer import selected_layer
+def _refused_registry(page_dir: Path) -> Refused | None:
+    """Why the registry one of the page's revisions selects is refused, or None where
+    none is. A validation that fails without refusing says nothing of the packages."""
+    from leaf.source.layer import selected_registry
     from leaf.source.revision_artifact import read_revision
 
     for revision in list_revisions(page_dir):
         try:
-            selected_layer(
+            selected_registry(
                 read_revision(page_dir, revision).manifest["layer"], page_dir
             )
         except Refused as refused:

@@ -183,6 +183,7 @@ class Watch:
             else None
         )
         self.watched: list[Path] = []
+        self.skipped: list[PageUnreadable] = []
         self.changes = None
         self.change_pages = None
 
@@ -207,14 +208,14 @@ class Watch:
         )
 
     def pages(self) -> list:
-        """Read the current ownership set and include explicitly named pages."""
-        watched = held_pages(self.session_id) if self.harness is not None else []
-        locations = {path_location(page) for page in watched}
-        for page in self.explicit_pages:
-            if path_location(page) not in locations:
-                watched.append(page)
-                locations.add(path_location(page))
-        return watched
+        """The explicitly named pages, then the rest of the current ownership set, so
+        a named page's refusal (`skip`) comes before other pages' input."""
+        held = held_pages(self.session_id) if self.harness is not None else []
+        return list(
+            {
+                path_location(page): page for page in (*self.explicit_pages, *held)
+            }.values()
+        )
 
     def discovery_targets(self) -> set[Path]:
         """Canonical payloads named by this session's prepared or admitted locators."""
@@ -327,6 +328,7 @@ class Watch:
         if len(self.leases) != len(self.lease_paths):
             return
         self.watched = self.pages()
+        self.skipped = []
         for page_dir in self.watched:
             # Every act uses the reading under the lock below: a claim or
             # SessionEnd can win after page selection, and _read must then decline
@@ -340,8 +342,8 @@ class Watch:
             except FileNotFoundError:
                 # Discovery can race deletion; a missing marker is no page.
                 continue
-            except PageUnreadable:
-                # The hooks name it to the agent (`hook_transport.read_plans`).
+            except PageUnreadable as unreadable:
+                self.skip(unreadable)
                 continue
 
             try:
@@ -369,8 +371,18 @@ class Watch:
                     if started and started.fresh and reading.owned and not reading.lost:
                         reading = reading._replace(restarted=started.url)
                     yield reading
-            except (FileNotFoundError, PageUnreadable):
+            except FileNotFoundError:
                 continue
+            except PageUnreadable as unreadable:
+                self.skip(unreadable)
+
+    def skip(self, unreadable: PageUnreadable) -> None:
+        """Leave a page this Leaf can't read out of the pass, since the hooks name it to
+        the agent (`hook_transport.read_plans`), or refuse with it where the watch was
+        given that page."""
+        if any(paths_same(unreadable.page_dir, page) for page in self.explicit_pages):
+            raise unreadable
+        self.skipped.append(unreadable)
 
     def _read(self, page: PageTransaction) -> tuple[PageTick, bool]:
         """Read one page transaction and say whether revival is due."""
@@ -498,8 +510,6 @@ def read_watch_pass[DeliveryResult](
                 note(_lost([reading], watch.harness))
                 return _WatchPass(readings, live, 2)
             continue
-        if not reading.lost:
-            live.append(reading)
         if reading.restarted:
             note(
                 Finding(
@@ -512,9 +522,13 @@ def read_watch_pass[DeliveryResult](
         if ready(reading):
             try:
                 return _WatchPass(readings, live, 0, deliver(reading))
-            except PageUnreadable:
+            except PageUnreadable as unreadable:
+                watch.skip(unreadable)
+                readings.pop()
                 continue
-        if reading.lost:
+        if not reading.lost:
+            live.append(reading)
+        else:
             # A session-wide watcher still serves its other leaves. Treat the
             # unavailable page as fatal only when it is the named watch, or when
             # the completed pass finds no live page left to carry.
@@ -616,6 +630,8 @@ def cmd_wait(page_dir: Path | None = None) -> int:
             if reading.outcome is not None:
                 return reading.outcome
             if not reading.live:
+                if watch.skipped:
+                    raise watch.skipped[0]
                 return _ended_watch(reading.readings, page_dir, harness)
             if harness is not None and not opened:
                 _hand_over(reading.live, harness)

@@ -1393,7 +1393,7 @@ def start(
 
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
-    # Before the renewal, which a claim this session can't make must not leave behind.
+    # Before the renewal, since this refuses a page the session's hooks couldn't read.
     claim = prepare_claim(harness, page_dir) if taking else None
     if unready := renew_for_serve(page_dir, harness):
         note(unready)

@@ -720,10 +720,20 @@ def _refuse_other_owned(
 
 
 def cmd_claim(page_dir: Path, *, alongside: bool = False) -> dict:
-    """Connect delivery before publishing ownership, without starting a server."""
+    """Connect delivery before publishing ownership, without starting a server.
+
+    Refuses a page a newer Leaf made, which this one, and so a session whose hooks
+    run it, can't read. An older page passes, since the claim's caller renews it."""
+    from leaf.source.registry.storage import IncompatibleLayer, layer_record
+
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
+    try:
+        layer_record(page_dir)
+    except IncompatibleLayer as refused:
+        if refused.findings[0].code == "newer-layer":
+            raise
     if not alongside:
         _refuse_other_owned(page_dir, harness)
     claim_for_harness(page_dir, harness)

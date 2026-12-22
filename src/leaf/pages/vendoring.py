@@ -280,8 +280,8 @@ def renew_held(
     (`service.is_preview`), whose preview watcher owns its runtime and protocol. A
     server another harness's copy started, replaced in place, can serve a page a
     session of another harness took since, whose hooks run an older Leaf, so its
-    renewal is refused (`service.refuse_past_hooks`). `server_id` and a hook's `deadline` are
-    `renew_layer`'s."""
+    renewal is refused (`service.refuse_past_hooks`). `server_id` and a hook's
+    `deadline` are `renew_layer`'s."""
     held = page_claim(page_dir)
     if held is None or held["id"] != session_id or is_preview(page_dir):
         return None

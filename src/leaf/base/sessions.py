@@ -218,14 +218,19 @@ def hooks_behind(session_id: str) -> Path | None:
     is another copy whose page protocol is earlier than this Leaf's, so those hooks
     can't read a page at this Leaf's; else None, as for a session no hook has run in.
 
-    That copy can keep its record at another shape, which says the same of its `root`
-    and `protocol` (`SESSION_RUNTIME`). A record with no protocol counts as earlier.
+    The record written last names it, at whatever shape that copy keeps it, since every
+    shape says the same of `root` and `protocol` (`SESSION_RUNTIME`). A record with no
+    protocol counts as earlier.
     Hooks at this Leaf's own root run it from the next one on, so an update in place is
     never behind itself, whatever protocol the copy it replaced recorded."""
     path = session_file(session_id, RUNTIME_SUFFIX)
-    record = SESSION_RUNTIME.read(path)
-    if record is None and (others := SESSION_RUNTIME.others(path)):
-        record = stored_record(others[-1])
+    shapes = [
+        file
+        for file in (SESSION_RUNTIME.file(path), *SESSION_RUNTIME.others(path))
+        if file.exists()
+    ]
+    last = max(shapes, key=lambda file: file.stat().st_mtime, default=None)
+    record = stored_record(last) if last else None
     if not record or "root" not in record:
         return None
     root = Path(record["root"])

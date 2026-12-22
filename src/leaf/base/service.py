@@ -248,11 +248,11 @@ def refuse_past_hooks(page_dir: Path, harness: Harness) -> None:
     raise Refused(
         f"this session's hooks run an older Leaf, which can't read pages at this "
         f"Leaf's page protocol, so what the user writes on {page_dir} would never "
-        f"reach you. Run the hooks' Leaf, `{own}`, on every page this session holds or "
-        "takes; it can't open a page this Leaf made, so make that one again in a new "
-        "directory with its `page init`. To try this Leaf, serve a page this session "
-        f"doesn't hold with `{this} server start <page> --lifetime persistent`, which "
-        "doesn't take the page"
+        f"reach you. Run `{own}`, the Leaf your hooks run, on every page this session "
+        "holds or takes. It can't open a page this newer Leaf made; recreate such a "
+        f"page with `{own} page init <new directory>`. To try this newer Leaf, run "
+        f"`{this} server start <page> --lifetime persistent` on a page this session "
+        "doesn't hold, which serves the page without taking it"
     )
 
 

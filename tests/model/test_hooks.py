@@ -3105,7 +3105,6 @@ def run_on_page(page_dir: Path, *command: str):
     )
 
 
-@pytest.mark.parametrize("shape", [None, 0], ids=["same shape", "another shape"])
 @pytest.mark.parametrize(
     "command",
     [
@@ -3116,16 +3115,13 @@ def run_on_page(page_dir: Path, *command: str):
     ],
     ids=lambda command: " ".join(command[:2]),
 )
-def test_a_later_leaf_leaves_a_held_page_the_sessions_hooks_read(
-    claimed, command, shape
-):
+def test_a_later_leaf_leaves_a_held_page_the_sessions_hooks_read(claimed, command):
     """An agent can run a later Leaf than its session's hooks do on the page it holds,
     such as its checkout's. Were that Leaf to take the page to its own protocol, the
     hooks could no longer read it and would stop handing over the user's comments,
-    so each command that would is refused, naming the launcher to run instead, also
-    where the hooks' Leaf keeps its record of them at another shape. Once the session's
-    hooks run this Leaf, as after a reload, it renews the page."""
-    hooks_ran_older_leaf("s1", Path("/another/leaf"), shape=shape)
+    so each command that would is refused, naming the launcher to run instead. Once the
+    session's hooks run this Leaf, as after a reload, it renews the page."""
+    hooks_ran_older_leaf("s1", Path("/another/leaf"))
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
 
@@ -3140,27 +3136,15 @@ def test_a_later_leaf_leaves_a_held_page_the_sessions_hooks_read(
 
 
 @pytest.mark.parametrize("command", ["server start", "server run", "page claim"])
-@pytest.mark.parametrize(
-    "page",
-    ["made by this Leaf", "released", "of an ended session", "of a live session"],
-)
-def test_a_later_leaf_takes_no_page_for_a_session_whose_hooks_cant_read_it(
-    claimed, monkeypatch, page, command
+def test_a_later_leaf_takes_no_page_its_sessions_hooks_cant_read(
+    claimed, monkeypatch, command
 ):
     """A page the session doesn't hold is lost to its hooks as surely when a later Leaf
-    takes it for the session, whoever made or last held it. The refusal comes before
-    the page is renewed, claimed or served."""
-    if page in {"made by this Leaf", "released"}:
-        assert run_on_page(claimed, "page", "release").exit_code == 0
-    else:
-        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
-        if page == "of an ended session":
-            sessions_model.end_session("s1")
-    if page != "made by this Leaf":
-        vendored_at_another_protocol(claimed)
-    harness = harness_model.session_harness()
-    assert harness is not None
-    hooks_ran_older_leaf(harness.session, Path("/another/leaf"))
+    takes it for the session. The refusal comes before the page is renewed, served or
+    taken from the session that holds it."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+    hooks_ran_older_leaf("s2", Path("/another/leaf"))
+    vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     claim = service_model.page_claim(claimed)
 
@@ -3170,6 +3154,43 @@ def test_a_later_leaf_takes_no_page_for_a_session_whose_hooks_cant_read_it(
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
     assert server_model.read_service(claimed) is None
     assert service_model.page_claim(claimed) == claim
+
+
+def test_a_later_leaf_takes_no_page_it_just_made(claimed):
+    """A page made by a later Leaf needs no renewal, so only taking it is refused."""
+    assert run_on_page(claimed, "page", "release").exit_code == 0
+    hooks_ran_older_leaf("s1", Path("/another/leaf"))
+
+    assert run_on_page(claimed, "server", "start").exit_code == 1
+    assert server_model.read_service(claimed) is None
+    assert service_model.page_claim(claimed) is None
+
+
+def test_a_session_claims_no_page_a_newer_leaf_made(claimed, monkeypatch):
+    """The Leaf the session's hooks run can't read a page a newer Leaf made, so its
+    `page claim` leaves the page with the session that holds it."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+    vendored_at_another_protocol(claimed, newer=True)
+
+    assert run_on_page(claimed, "page", "claim").exit_code == 1
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+
+
+@pytest.mark.parametrize("newest", ["another shape", "this shape"])
+def test_the_last_hooks_record_says_which_leaf_they_run(claimed, newest):
+    """Each Leaf keeps the record of the session's hooks at its own shape, and a session
+    can move between two Leaves, leaving a record from each. The last hook's counts."""
+    hooks_ran_older_leaf("s1", Path("/another/leaf"), shape=0)
+    sessions_model.record_hook_seen("s1")
+    path = cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX)
+    ours = sessions_model.SESSION_RUNTIME.file(path)
+    [theirs] = sessions_model.SESSION_RUNTIME.others(path)
+    earlier = ours if newest == "another shape" else theirs
+    os.utime(earlier, (0, 0))
+
+    behind = Path("/another/leaf") if newest == "another shape" else None
+    assert sessions_model.hooks_behind("s1") == behind
 
 
 def test_another_copy_at_the_hooks_protocol_shares_the_sessions_pages(claimed):

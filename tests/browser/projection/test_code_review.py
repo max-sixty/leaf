@@ -364,7 +364,7 @@ def test_a_long_call_name_and_its_paths_are_read_whole_on_a_phone(browser, serve
     phone shows every character without a sideways scroll."""
     word = "settlement_ledger_snapshot_exporter_for_every_region"
     path = f"services/{word}/adapters/{word}.py"
-    call = {"key": "call", "label": "retry()", "status": "added", "children": []}
+    call = {"key": "call", "label": f"{word}()", "status": "added", "children": []}
     root = {"key": "root", "label": f"{word}(ledger)", "status": "same"}
     url = serve(
         leaf_page(

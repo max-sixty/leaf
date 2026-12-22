@@ -123,7 +123,6 @@ lf-call-diff {
 
 .lf-call-group-body {
   overflow-x: auto;
-  overflow-wrap: normal;
   border-top: 1px solid color-mix(in srgb, var(--lf-code-border) 55%, transparent);
 }
 
@@ -173,7 +172,8 @@ lf-call-diff {
 
 .lf-call-content > .lf-call-body {
   flex: 1 1 11rem;
-  min-width: min-content;
+  min-width: 16ch;
+  overflow-wrap: anywhere;
   padding-inline-start: var(--lf-call-rail);
   text-indent: calc(var(--lf-call-rail) * -1);
   white-space: pre-wrap;

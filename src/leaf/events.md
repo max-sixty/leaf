@@ -223,10 +223,10 @@ causes (`delivery.deliverable`): what a render reading advises, and what the use
 changed through a widget, such as a saved draft or a moved card. The delivery carries
 each change as it then stands, so it leaves out one the user replaced or took back before
 the agent heard of it, and it leaves out what they haven't sent
-(`delivery.changes_since`). The delivery's pickup names them with the input they go
-with, so the page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention` goes in no
-delivery, since it changes nothing the agent has to do, and the next delivery from its
-thread says whether the thread is closed.
+(`delivery.changes_since`). Its pickup names them with the input they go with, so the
+page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
+goes in no delivery, since it changes nothing the agent has to do, and the next delivery
+from its thread says whether the thread is closed.
 
 ## Admission
 

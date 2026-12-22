@@ -273,7 +273,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(idle.asks, false);
   const sending = pageStatus(readAtom, state(GONE), {}, true);
   assert.equal(sending.summary, "No agent");
-  assert.doesNotMatch(sending.explanation, /saved/);
+  assert.match(sending.adds, /^Updates are still being sent\./);
 
   // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.

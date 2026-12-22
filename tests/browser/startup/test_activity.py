@@ -216,9 +216,7 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
         "No agent; saved"
     )
     open_threads(page)
-    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text(
-        "No agent; saved"
-    )
+    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("No agent; saved")
 
     # Claiming the page transitions both the panel status and the receipt in place. The
     # claimant is a session whose Leaf hooks have run (`HOOKED_SESSIONS`), as a real

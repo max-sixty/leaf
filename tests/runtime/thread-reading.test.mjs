@@ -1726,23 +1726,6 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
-test("on a page nobody holds, a comment with an unsent edit doesn't say it is saved", () => {
-  const comment = { ...agent("m1", { kind: "comment" }), author: "user" };
-  const [thread] = readThreadRecords(
-    [servedThread([comment])],
-    NO_DOCUMENT,
-    new Map(),
-    [],
-  );
-  const waiting = { state: "waiting", reason: null, taken_in: false, unheld: true };
-  const logged = { ...servedWorkflow(), ...waiting };
-  const edit = { ...logged, id: "pending:edit", local: true };
-  const words = (workflows) =>
-    messageReading(thread.root, { agent: "Claude", workflows }).workflowWord.text;
-  assert.equal(words([logged]), "No agent; saved");
-  assert.equal(words([logged, edit]), "No agent");
-});
-
 test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
   const root = {
     id: "m1",

@@ -860,7 +860,6 @@ export function messageReading(
    ,
 ) {
   const workflow = strongestWorkflow(workflows);
-  const sending = workflows.some(({ local }) => local);
   const kind = isReaction(message)
     ? "reaction"
     : deleted(message)
@@ -910,8 +909,8 @@ export function messageReading(
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: workflowWord(workflow, agent, sending),
-    workflowTitle: workflowTitle(workflow, agent, sending),
+    workflowWord: workflowWord(workflow, agent),
+    workflowTitle: workflowTitle(workflow, agent),
     // An own task's word opens On <agent> at the task's row (`showTask`).
     opens: `Open On ${agent}`,
     body: Object.freeze({

@@ -912,13 +912,16 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
     """A phone's user sorts a long column one card after another. The column a card goes
     to can stand many windows below, so the view stays where the card was, and the next
     card is under the thumb. A key on the same button takes the view along, since the
-    next key acts on the card it moved. Firefox and WebKit focus a tapped button, which the
-    view would follow. A ratio of 1 fails where the browser rounds a card's edge."""
+    next key acts on the card it moved. The user has pressed an earlier card's grip,
+    which holds focus until the first tap. A ratio of 1 fails where the browser rounds a
+    card's edge."""
     browser = request.getfixturevalue(engine)
     context = browser.new_context(
         viewport={"width": 390, "height": 900}, has_touch=True
     )
     page = open_page(browser, serve(INBOX_PAGE), context=context)
+    page.locator("#report-1 .lf-grip").tap()
+    expect(page.locator("#report-1 .lf-grip")).to_be_focused()
     page.locator("#report-10").evaluate("card => card.scrollIntoView()")
     for i in (10, 11):
         button = page.get_by_role("button", name=f"Move Report {i} to Later")
@@ -1018,6 +1021,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
             else:
                 page.mouse.move(*over_later)
                 expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
+                scroll_settled(page)
                 assert page.evaluate("scrollY") == before, i
             page.mouse.up()
         expect(page.locator(f"#later > #report-{i}")).to_have_count(1)

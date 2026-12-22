@@ -624,9 +624,9 @@ Leaf moves nodes with `moveBefore`, which keeps focus, the caret and a frame's d
 ordinary way and puts focus and caret back, and a moved frame reloads.
 `test_retained_moves_keep_native_editor_and_frame_state` exercises both paths. An
 ordinary insertion also ends the pointer capture of what it moves, so a board gives a
-dragging pointer back to its card's grip after each move (`lf-board.ts`, `keepPointer`).
+dragging pointer back to its card's grip after each move (`lf-board.ts`, `KeepPointer`).
 Recheck: `test_dragging_a_card_from_far_down_a_board_holds_the_page_still` passes in
-WebKit without `keepPointer`.
+WebKit without `KeepPointer`.
 
 Chromium has two gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and

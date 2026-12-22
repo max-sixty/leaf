@@ -14,6 +14,7 @@ import {
   BoardMessage,
   ChooseShown,
   Follow,
+  KeepPointer,
   LeaveGrip,
   Rest,
 } from "../../packages/default/widgets/lf-board.js";
@@ -96,7 +97,9 @@ const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = nul
   s.send(BoardMessage.MovedPointer({ at: point }));
   if (!s.model.drag?.pointer) return s;
   if (!dragged) s.resolve(LeaveGrip, Component.noop);
+  const { placement } = s.model.drag;
   s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
+  if (s.model.drag.placement !== placement) s.resolve(KeepPointer, Component.noop);
   return s;
 };
 /** The pointer lets go over `to`. */
@@ -410,6 +413,7 @@ test("board card placement and drag/press invariants hold across every gesture i
     commands: [
       [Announce, { success: () => [Component.noop] }],
       [LeaveGrip, { success: () => [Component.noop] }],
+      [KeepPointer, { success: () => [Component.noop] }],
       [
         Follow,
         {

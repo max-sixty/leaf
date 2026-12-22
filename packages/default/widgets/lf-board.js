@@ -63,8 +63,7 @@
  *   still under way, and brings a moved card the user is on into view where it lands.
  *   Keys act on the card they move, so the view goes with it. A pointer's drag or a tap
  *   on a phone's button leaves focus off the card, so the view stays at the card the user
- *   takes next: on a stacked board the one they moved can land many screens away. While a
- *   pointer drags a card, the Mount also keeps the pointer on its grip (`keepPointer`).
+ *   takes next: on a stacked board the one they moved can land many screens away.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
@@ -366,10 +365,10 @@ export const Follow = Command.make(
     }),
 );
 
-/** Takes focus off `card`'s grip as a pointer starts to drag it, since Chromium scrolls
- *  the page to a focused element as the board moves its card to another column
- *  (browser-support.md, "State-preserving content reordering"). The drop doesn't put it
- *  back: a card with `for` moves again after the drop, once its owner has answered. */
+/** Takes focus off `card`'s grip as a pointer starts to drag it, so Chromium holds the
+ *  page still (browser-support.md, "State-preserving content reordering"). The drop
+ *  doesn't put it back: a card with `for` moves again after the drop, once its owner has
+ *  answered. */
 export const LeaveGrip = Command.make(
   "BoardLeaveGrip",
   { args: { card: Schema.String } },
@@ -378,6 +377,23 @@ export const LeaveGrip = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
       if (host) gripOf(host, card)?.blur();
+      return Component.noop;
+    }),
+);
+
+/** Gives a dragging pointer back to `card`'s grip, which hears the drag, once the board
+ *  has moved the card: WebKit's move ends the grip's capture (browser-support.md,
+ *  "State-preserving content reordering"). It runs in the draw's own task, so no release
+ *  comes between. */
+export const KeepPointer = Command.make(
+  "BoardKeepPointer",
+  { args: { card: Schema.String, pointer: Schema.Number } },
+  ({ card, pointer }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
+      const grip = host && gripOf(host, card);
+      if (grip && !grip.hasPointerCapture(pointer)) grip.setPointerCapture(pointer);
       return Component.noop;
     }),
 );
@@ -1000,14 +1016,14 @@ export const Board = Html.component({
       const { drag } = $.model;
       if (!drag?.pointer) return $.model;
       const was = slotOf(drag.placement, drag.card);
-      const stays = !to || (was?.column === to.column && was?.index === to.index);
+      const held = { ...drag, pointer: { ...drag.pointer, edge } };
+      if (!to || (was?.column === to.column && was?.index === to.index))
+        return $.evolve({ drag: held });
       return $.evolve({
-        drag: {
-          ...drag,
-          pointer: { ...drag.pointer, edge },
-          placement: stays ? drag.placement : withCard(drag.placement, drag.card, to),
-        },
-      });
+        drag: { ...held, placement: withCard(drag.placement, drag.card, to) },
+      }).run(
+        KeepPointer.make({ card: drag.card, pointer: drag.pointer.hand.pointer }),
+      );
     },
     TickedFrame: ($) => {
       const { drag } = $.model;
@@ -1121,10 +1137,7 @@ export const Board = Html.component({
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)
         .onMount(
-          MoveCards({
-            placement: exhibit ? null : placement,
-            pointer: pointer && { card: pointer.card, id: pointer.hand.pointer },
-          }),
+          MoveCards({ placement: exhibit ? null : placement }),
         )
         .children(
           columnViews,
@@ -1245,18 +1258,6 @@ function glided(
   return { ...measured(host, boxes), ...landed };
 }
 
-// Gives a dragging pointer back to its card's grip, which hears the drag. WebKit has no
-// `moveBefore`, so the board moves a card there by taking it out of the document for an
-// instant, which ends the grip's capture: the release then went to whatever stood under
-// the pointer, and the card stayed in the user's hand.
-const keepPointer = (
-  host             ,
-  { pointer }                                                  ,
-) => {
-  const grip = pointer && gripOf(host, pointer.card);
-  if (grip && !grip.hasPointerCapture(pointer.id)) grip.setPointerCapture(pointer.id);
-};
-
 /** Each placement the board draws glides the cards it moves (`glided`), and
  *  each change to the board's size reads their boxes again.
  *
@@ -1271,12 +1272,7 @@ const keepPointer = (
  *  glance, so it stays as it is. */
 const MoveCards = Mount.makeStream(
   "BoardMoveCards",
-  {
-    args: {
-      placement: Schema.NullOr(Placement),
-      pointer: Schema.NullOr(Schema.Struct({ card: Schema.String, id: Schema.Number })),
-    },
-  },
+  { args: { placement: Schema.NullOr(Placement) } },
   (host             , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
@@ -1290,7 +1286,6 @@ const MoveCards = Mount.makeStream(
             return () => observer.disconnect();
           }),
         ).pipe(
-          Stream.tap((change) => Effect.sync(() => change && keepPointer(host, change))),
           Stream.runFold(
             () => ({ placement: null                    , boxes: {}          }),
             (state, change) =>

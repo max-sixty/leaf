@@ -17,10 +17,9 @@
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
 
-   A press on the grip puts the user on it, as WebKit doesn't by itself, so the keys go on
+   A press on the grip puts the user on it, as Safari doesn't by itself, so the keys go on
    from there, and so does a key on a phone's button, since the move takes the button
-   away. A tap on that button leaves the user where they are, at the card they take next,
-   so it takes no focus either (`pointed`).
+   away. A tap on that button leaves them off the card before it moves (`LeaveCard`).
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -150,7 +149,9 @@ const CardMessage = UiSchema.TaggedEnum({
   ResolvedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
   PressedDrop: {},
   PressedCancel: {},
-  PressedDestination: { column: Schema.String, pointed: Schema.Boolean },
+  PressedDestination: { column: Schema.String },
+  TappedDestination: { column: Schema.String },
+  LeftCard: { column: Schema.String },
   PressedGrip: { at: Point, pointer: Schema.Number, touch: Schema.Boolean },
   Measured: { box: Schema.NullOr(BOARD_CARD_MESSAGES.MeasuredCard.box) },
   MovedPointer: { at: Point },
@@ -179,6 +180,23 @@ const ResolveArrow = Command.make(
       });
     }),
 );
+
+// Takes focus off the card before a tapped button moves it, so the view stays where the
+// user is (lf-board.ts, `MoveCards`).
+const LeaveCard = Command.make(
+  "CardLeaveCard",
+  { args: { column: Schema.String } },
+  ({ column }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const card = Option.getOrNull(yield* refs.lookup(CardRoot));
+      card?.querySelector             (":focus")?.blur();
+      return CardMessage.LeftCard({ column });
+    }),
+);
+
+const destination = (card = "", column        ) =>
+  BoardCardMessage.PressedDestination({ card, column });
 
 // The user on the grip.
 const standing = HtmlCommand.focus(Grip, () => Component.noop, { preventScroll: true });
@@ -291,15 +309,11 @@ export const Card = Html.component({
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
-    PressedDestination: ($, { column, pointed }) => {
-      const card = $.props.id ?? "";
-      if (!card) return $.model;
-      const step = $.send(
-        BoardCardShare,
-        BoardCardMessage.PressedDestination({ card, column }),
-      );
-      return pointed ? step : step.run(standing);
-    },
+    PressedDestination: ($, { column }) =>
+      $.send(BoardCardShare, destination($.props.id, column)).run(standing),
+    TappedDestination: ($, { column }) => $.run(LeaveCard.make({ column })),
+    LeftCard: ($, { column }) =>
+      $.send(BoardCardShare, destination($.props.id, column)),
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";
       return card
@@ -415,12 +429,10 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
-                        .on("mousedown", () => undefined, { preventDefault: "always" })
                         .on("click", ({ pointerType }) =>
-                          CardMessage.PressedDestination({
-                            column,
-                            pointed: pointerType !== "",
-                          }),
+                          pointerType
+                            ? CardMessage.TappedDestination({ column })
+                            : CardMessage.PressedDestination({ column }),
                         )
                         .children(label),
                   ),

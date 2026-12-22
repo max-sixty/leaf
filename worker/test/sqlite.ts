@@ -6,7 +6,19 @@ import { DatabaseSync } from "node:sqlite";
 export function sqliteStorage(): { storage: DurableObjectStorage; close: () => void } {
   const database = new DatabaseSync(":memory:");
   const values = new Map<string, unknown>();
+  let alarm: number | null = null;
   const storage = {
+    getAlarm: async () => alarm,
+    setAlarm: async (due: number) => void (alarm = due),
+    // As at this Worker's compatibility date, it takes the alarm too.
+    async deleteAll() {
+      const tables = database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all();
+      for (const { name } of tables) database.exec(`DROP TABLE ${name}`);
+      values.clear();
+      alarm = null;
+    },
     kv: {
       get: (key: string) => values.get(key),
       put: (key: string, value: unknown) => void values.set(key, value),

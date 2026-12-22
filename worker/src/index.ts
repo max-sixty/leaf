@@ -551,6 +551,33 @@ export class LeafSession extends DurableObject<Env> {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return this.forward(request);
         }
+        // Only a page the visitor changed asks its object for these, so one it holds
+        // nothing of was deleted (`alarm`). Its log and revisions are gone, so its tab
+        // can take no reading of a new copy: another release's name has the tab reload,
+        // and the document sends the browser back to the published page.
+        const document = route.resource === "document";
+        if (
+          (document || ["api/news", "api/state"].includes(route.inside)) &&
+          !this.pages.holds(route.root)
+        ) {
+          if (!document)
+            return new Response(null, {
+              status: 204,
+              headers: { "Leaf-Release": "deleted" },
+            });
+          const active = activeCookie(
+            url.protocol === "https:",
+            route.root,
+            recordScope(manifest),
+          );
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: route.root === "/" ? "/" : `${route.root}/`,
+              "Set-Cookie": `${active}; Max-Age=0`,
+            },
+          });
+        }
         let path = route.inside;
         if (path === "api/state") {
           const revision =

@@ -120,8 +120,8 @@ An anchor on something other than authored words uses other fields:
 - **`part`** names a declared part of a picture.
 - **`name`** is the accessible name of what a design comment landed on. It describes the
   target without identifying it, so unless the target has an id of its own or a quote
-  places it, the comment is on the whole `element`. What a user has typed into an input
-  never goes into a `name` or a quote.
+  places it, the comment is on the whole `element`. What a user has typed into a native
+  input or `textarea` never goes into a `name` or a quote.
 - **`detached: true`** keeps the words of a selection that the browser couldn't tell
   from an identical passage, and claims no place for them.
 

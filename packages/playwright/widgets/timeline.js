@@ -360,10 +360,10 @@ function layoutLabels(marks               , scale       , font        )         
         );
       fit(current);
     }
-    // A label that would run past the end of the time scale points back: its right
-    // edge stands on its time. One that would then meet its neighbour joins that
-    // neighbour's label instead. A label near the end first shortens to its first mark
-    // and a count.
+    // A label that would run past the end of the time scale points back: its staff
+    // still stands on its time, at the label's right edge. One that would then meet
+    // its neighbour joins that neighbour's label instead. A label near the end first
+    // shortens to its first mark and a count.
     clusters.forEach((current) => fit(current));
     for (const current of [...clusters].reverse()) {
       const index = clusters.indexOf(current);
@@ -900,7 +900,7 @@ const FollowTimeline = Mount.makeStream(
           if (at === width) return;
           width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
-          // padding and a border.
+          // padding, a border and the 2px staff.
           const style = getComputedStyle(node);
           send(
             TimelineEvent.MeasuredTimeline({

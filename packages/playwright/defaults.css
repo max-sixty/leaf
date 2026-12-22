@@ -281,11 +281,12 @@ lf-trace {
   box-sizing: border-box;
   cursor: pointer;
 }
-/* A moment flag starts on its time; its numbers read to the right. */
+/* A moment flag's staff stands on its time; its numbers read to the right. */
 .lf-trace-moment-pin {
   inset-block-start: 3px;
   block-size: calc(var(--lf-trace-row-h) - 2px);
   box-sizing: border-box;
+  border-inline-start: 2px solid var(--lf-ink);
   cursor: pointer;
 }
 .lf-trace-moment-flag {
@@ -295,24 +296,26 @@ lf-trace {
   text-overflow: ellipsis;
   padding-inline: 4px;
   padding-block: calc((var(--lf-trace-row-h) - 4px - 1lh) / 2);
-  border-radius: var(--lf-r-s);
+  border-radius: 0 var(--lf-r-s) var(--lf-r-s) 0;
   background: var(--lf-ground);
   border: 1px solid var(--lf-border);
+  border-inline-start: 0;
   font-weight: 600;
 }
-/* Near the end of the scale a label points back from its time, and a moment's arrow
-   says which edge that is. */
+/* Near the end of the scale a label points back from its staff. */
 :is(.lf-trace-moment-pin, .lf-trace-input-label)[data-lf-flip] {
   translate: -100% 0;
-}
-.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag::after {
-  content: "↓" / "";
-}
-.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag {
-  padding-inline: 2px 0;
+  border-inline-start: 0;
+  border-inline-end: 2px solid var(--lf-ink);
 }
 .lf-trace-input-label[data-lf-flip] {
+  border-inline-end: 0;
   padding-inline: 4px 0;
+}
+.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag {
+  border-radius: var(--lf-r-s) 0 0 var(--lf-r-s);
+  border-inline-start: 1px solid var(--lf-border);
+  border-inline-end: 0;
 }
 /* Ticks with an image are the strong ones; a checkpoint without one is faint. */
 .lf-trace-capture {
@@ -343,7 +346,7 @@ lf-trace {
   color: var(--lf-ground);
   box-shadow: 0 0 0 var(--lf-trace-word-band) var(--lf-accent);
 }
-/* A moment flag shows its selection on its frame instead. */
+/* A moment flag shows its selection on its staff and pill instead. */
 .lf-trace-moment-flag .lf-trace-word[data-lf-current] {
   background: none;
   color: inherit;
@@ -364,6 +367,10 @@ lf-trace {
 }
 .lf-trace-bar[data-lf-active] {
   box-shadow: inset 0 0 0 1px var(--lf-accent);
+}
+.lf-trace-moment-pin[data-lf-current] {
+  border-inline-start-color: var(--lf-accent);
+  border-inline-end-color: var(--lf-accent);
 }
 .lf-trace-moment-pin[data-lf-current] .lf-trace-moment-flag {
   background: var(--lf-accent-tint);

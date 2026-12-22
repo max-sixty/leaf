@@ -57,13 +57,9 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
   ".cm-line": { padding: "0 .85rem" },
-  // The lines another writer changed (`written`), tinted, with a rule in the accent under
-  // the last of each run.
+  // A line another writer changed (`written`), tinted in the accent.
   ".cm-line.lf-written": {
     backgroundColor: "oklch(from var(--lf-accent) l c h / 0.1)",
-  },
-  ".cm-line.lf-written:where(:not(:has(+ .lf-written)))": {
-    boxShadow: "inset 0 -1px var(--lf-accent)",
   },
   // Where another writer took whole lines away, a rule in the accent across the gap.
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },

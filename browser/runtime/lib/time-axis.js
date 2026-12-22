@@ -83,7 +83,7 @@
 export const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
 export const AXIS_TICK_SPACING = 84;
-/** The room a mark's label takes beside its words: its padding, and its frame or arrow. */
+/** What a mark's label adds to the width of its words: its padding and its stroke. */
 export const AXIS_LABEL_CHROME = 12;
 /** The least room between two labels in one row, in pixels. */
 export const AXIS_LABEL_GAP = 8;

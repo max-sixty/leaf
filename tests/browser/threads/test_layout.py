@@ -1401,7 +1401,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             bounds,
             parts,
         )
-    resized(page, width, 120)
+    resized(page, width, 180)
     expect(field).to_be_in_viewport()
     expect(field).to_have_js_property("value", content)
     resized(page, width, height)

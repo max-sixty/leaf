@@ -42,7 +42,7 @@
         var(--lf-key-badge-room) + var(--lf-sp-1) + var(--lf-key-badge-size)
       );
       min-height: var(--lf-key-badge-size);
-      margin: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+      margin-block: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
       margin-inline-start: var(--lf-sp-1);
       margin-inline-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
       padding-inline-end: calc((var(--lf-key-badge-size) - var(--lf-option-mark)) / 2);
@@ -278,8 +278,7 @@
        box gives back what that line adds over the option's and the row keeps the
        option's height. */
     font: inherit;
-    margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
-    margin-block-end: calc((var(--lf-option-line) - 1lh) / 2);
+    margin-block: calc((var(--lf-option-line) - 1lh) / 2);
     resize: none;
   }
   lf-options > .lf-another .lf-compose-placeholder {

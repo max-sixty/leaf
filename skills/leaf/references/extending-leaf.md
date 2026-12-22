@@ -446,8 +446,8 @@ For a custom thread surface, mount `PrimaryReader({ ready, release? })` on an el
 the widget's view and draw `ThreadPart(h, { key, props: { kind, thread, message?, class? } })`
 where each part goes: `"thread"` for the thread's card, `"message"` for one turn by its
 key, `"reply"` for its reply box, from the threads its `Threads` event names. Leaf draws
-each part there, in the widget's own tree, and draws a part of a thread the view also
-draws whole nowhere. Echo each event's `token` in `ready` once the view has drawn what
+each part there, in the page's tree with the rest of the view, where the page's CSS
+styles it, and draws a part of a thread the view also draws whole nowhere. Echo each event's `token` in `ready` once the view has drawn what
 answers it, advance `release` to show held news, and give the widget an `id`.
 
 ## Themes, styling, and Leaf's chrome

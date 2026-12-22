@@ -629,7 +629,7 @@ def canonical_activity(
     handed_over = {
         item["input"]
         for item in work.workflows
-        if item["pickup"] == "opened" and item["delivery_session"] == owner
+        if item["pickup"] is not None and item["delivery_session"] == owner
     }
 
     def owed_answer(item: dict) -> dict:

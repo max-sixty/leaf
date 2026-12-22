@@ -2250,7 +2250,7 @@ def entered_contexts(harness, event_ids) -> list[str]:
         {"page": str(page), "events": events}
         for page in transaction_model.held_pages(harness.session)
     ]
-    return [delivery_model.inline_context({"batches": batches})]
+    return [delivery_model.inline_context({"id": "0" * 16, "batches": batches})]
 
 
 class ContextRecord:

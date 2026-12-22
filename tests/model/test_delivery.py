@@ -47,6 +47,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
+from leaf.records.tasks import answer_ref
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -592,9 +593,7 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert delivery_model.answer_address(shown[0]["answer"]["ref"])["page"] == str(
-        page_dir
-    )
+    assert thread_model.answer_address(shown[0]["answer"]["ref"])["page"] == page_dir
     [thread] = header["threads"]
     assert thread["id"] == opened["id"]
     assert thread["anchor"] == {"element": "s-1", "quote": "one in about 40"}
@@ -1005,14 +1004,14 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
     )
 
     assert session_model.cmd_wait(page_dir) == 0
-    payload, header, shown = delivered(capsys)
+    _, header, shown = delivered(capsys)
     assert [event["id"] for event in shown] == [accepted["id"]]
     assert shown[0]["threads"] == [origin["id"], target["id"]]
     assert shown[0]["answer"] == {
         "kind": "reply",
         "parent": origin["id"],
         "responds": accepted["id"],
-        "ref": f"{payload['id']}:0:{accepted['id']}",
+        "ref": answer_ref(page_dir, accepted["id"], header["claim"]),
     }
     assert [thread["id"] for thread in header["threads"]] == [
         origin["id"],

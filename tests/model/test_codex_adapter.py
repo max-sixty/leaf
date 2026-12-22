@@ -31,6 +31,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     adapter_lease,
+    answer_refs,
     append_carried_log_record,
     append_command,
     declare_work,
@@ -518,7 +519,7 @@ def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
         ) == [page_dir]
 
     [batch] = prompt.payload["batches"]
-    assert set(batch) == {"page", "threads", "handling", "events"}
+    assert set(batch) == {"page", "claim", "threads", "handling", "events"}
     assert batch["events"][0]["id"] == asked["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -709,7 +710,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
                 if file == delivery_model.DELIVERY.file
                 else "leaf-delivery/999",
                 "id": delivery_id,
-                "batches": [{"page": str(page), "events": []}],
+                "batches": [{"page": str(page), "claim": None, "events": []}],
             },
         )
 
@@ -2155,7 +2156,7 @@ def test_an_adapter_restarted_after_an_unconfirmed_start_reads_the_transcript_fi
     asked = desktop_chat.asked["id"]
     assert desktop_chat.adapter.queued == []
     assert pickups(page_dir) == [("opened", "desktop-turn", [asked])]
-    assert delivered_ref(page_dir, asked).startswith(inlined(output)["id"])
+    assert [delivered_ref(page_dir, asked)] == answer_refs(inlined(output))
 
 
 @pytest.mark.parametrize(

@@ -43,6 +43,7 @@ from leaf.base.state import kernel_registry
 JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
+SESSION = "0c7e4b1e-5d2a-4f6b-9a31-2f8d64c1b7a9"
 THREAD = "9d3c8e8c"
 
 
@@ -108,6 +109,7 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     whose other messages are `earlier` (`delivery.batch_data`, `whole`)."""
     return {
         "page": PAGE,
+        "claim": SESSION,
         "threads": [
             {
                 "id": THREAD,

@@ -166,9 +166,7 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
             {"kind": "comment", "id": comment, "author": "user", "text": "look"},
         )
         receive_through(page, last_deliverable_seq(page))
-        deliveries[delivered_ref(page, comment).partition(":")[0]] = (
-            f"<{label}-delivery>"
-        )
+        deliveries[delivered_ref(page, comment)] = f"<{label}-ref>"
 
     hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     reason = continued(capsys.readouterr().out)
@@ -179,8 +177,9 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
     # The lines stand together, so the user reaches every page before the
     # first protocol rather than one page per protocol.
     assert reason.index(str(second)) < reason.index(schema_model.ANSWER_INSTRUCTION)
-    for identity, label in deliveries.items():
-        reason = reason.replace(identity, label)
+    for ref, label in deliveries.items():
+        reason = reason.replace(ref, label)
+    reason = re.sub(r'(<leaf-delivery id=)"\w+"', r'\1"<delivery>"', reason)
     snapshot.check(
         yaml_document(
             "Two pages carry distinct debts and one shared answering instruction.",

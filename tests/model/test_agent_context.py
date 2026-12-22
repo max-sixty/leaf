@@ -196,8 +196,9 @@ def _measure_envelope(
         captured = delivery_model.batch_data(page, txn, batch_events)
     env = {"id": delivery_id, "batches": [captured]}
     handled = captured
-    # Normalize variable-length path and timestamps for stable byte counts.
+    # Normalize variable-length path, claim id, and timestamps for stable byte counts.
     handled["page"] = "<page>"
+    handled["claim"] = "claim-0000"
     for thread in handled.get("threads", ()):
         for msg in thread.get("messages", ()):
             if "ts" in msg:

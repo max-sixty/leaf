@@ -185,10 +185,10 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert acknowledged_through(page_dir) == 0
 
     reread = CliRunner().invoke(
-        cli_model.cli, ["delivery", "read", first_payload["id"]]
+        cli_model.cli, ["delivery", "read", first_payload["id"], "--no-ack"]
     )
     assert reread.exit_code == 0, reread.output
-    assert json.loads(reread.output) == first_payload
+    assert json.loads(reread.output)["batches"] == first_payload["batches"]
     invalid = CliRunner().invoke(cli_model.cli, ["delivery", "read", "../status"])
     assert invalid.exit_code != 0
     assert "invalid delivery id" in invalid.output

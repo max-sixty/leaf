@@ -200,6 +200,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
             "seq": seq,
             "events": ["t"],
             "session": session,
+            "reminder": True,
         }
 
     def start(seq: int) -> dict:
@@ -234,8 +235,8 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
     page_dir, monkeypatch, capsys
 ):
     """On an unwatched harness (Antigravity), delivering an update into turn T1
-    records a ref-bearing `opened` pickup; when Stop #1 continues T1 with a
-    reminder, `pick_up_acknowledged` records a distinct ref-less `opened` pickup
+    records an `opened` pickup; when Stop #1 continues T1 with a
+    reminder, `pick_up_acknowledged` records a distinct `reminder` pickup
     so `reminded()` turns True and Stop #2 does not trigger a spurious wake."""
     sid = "agy-stop-remind-1"
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)

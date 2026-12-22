@@ -85,7 +85,6 @@ from leaf.base.state import (
     state_home,
 )
 from leaf.log.observation_log import acting_on
-from leaf.records.tasks import answer_ref
 from leaf.records.transaction import (
     PageTransaction,
     reading_page,
@@ -116,6 +115,11 @@ DELIVERY = Record(
                         "items": object_schema(
                             {
                                 "page": described("The page directory.", STRING),
+                                "claim": described(
+                                    "The session that held the page, which alone may "
+                                    "answer at the delivery's references.",
+                                    {"type": ["string", "null"]},
+                                ),
                                 "events": described(
                                     "In log order, each its place in the page's log.",
                                     {
@@ -234,13 +238,15 @@ def batch_data(
     *,
     work: "WorkState | None" = None,
     whole: bool = False,
+    claim: str | None = None,
 ) -> dict:
     """What the agent reads of the page's events `batch`, in log order, by the page's
     work (`presence.read_work`),
     `work` where the caller has already read it. Everything a delivery reads of the
     page is read here, in the guard its caller holds around that page
     (`transaction.reading_page`). `whole` carries each thread whole
-    (`thread_context.batch_threads`). The batch lists the page's tasks that wait
+    (`thread_context.batch_threads`). `claim` is the session its refs are for, by
+    default the page's owner. The batch lists the page's tasks that wait
     on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
@@ -254,6 +260,7 @@ def batch_data(
     )
     from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import EventFacts
+    from leaf.records.tasks import answer_ref
     from leaf.source.vocabulary import active_registry
 
     events = transaction.events
@@ -289,6 +296,7 @@ def batch_data(
         durable.within,
     )
 
+    claim = claim or transaction.delivery_owner
     captured = []
     for event in batch:
         known = facts[event["id"]]
@@ -307,7 +315,7 @@ def batch_data(
                 key: value for key, value in meaning.items() if key != "state"
             }
         if (answer := answers.get(event["id"])) is not None:
-            ref = answer_ref(page_dir, event["id"], transaction.delivery_owner)
+            ref = answer_ref(page_dir, event["id"], claim)
             entry["answer"] = {**answer, "ref": ref}
         asked = [
             question
@@ -353,7 +361,7 @@ def batch_data(
         durable.threads,
         durable.thread,
         whole=whole,
-        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+        beside_line=(held := transaction.claim) is not None and lane_up(held["id"]),
     )
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
@@ -361,6 +369,7 @@ def batch_data(
     return handled(
         {
             "page": str(page_dir),
+            "claim": claim,
             **({"on_hold": on_hold} if on_hold else {}),
             "threads": digests,
             "events": captured,
@@ -415,6 +424,7 @@ def record_delivery(batches: Iterable[dict]) -> dict:
     named = [
         {
             "page": batch["page"],
+            "claim": batch["claim"],
             "events": [{key: e[key] for key in ("id", "seq")} for e in batch["events"]],
         }
         for batch in payload["batches"]
@@ -449,7 +459,9 @@ def read_delivery(delivery_id: str) -> dict:
         try:
             with reading_page(page_dir), PageTransaction(page_dir) as page:
                 if events := [event for event in page.events if event["id"] in named]:
-                    batches.append(batch_data(page_dir, page, events))
+                    batches.append(
+                        batch_data(page_dir, page, events, claim=batch["claim"])
+                    )
         except (FileNotFoundError, PageUnreadable) as error:
             unread = error
     if not batches:

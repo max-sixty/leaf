@@ -65,6 +65,7 @@ from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.package import read_package
+from leaf.source.registry.contract import browser_registry
 from leaf.source.runtime_selection import executing, execution_identity, serving_runtime
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -1598,7 +1599,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert fetch(preview.origin + root + "/theme.css") == (200, frozen_sheet)
         status, registry = fetch(preview.origin + root + "/registry.json")
         assert status == 200
-        assert json.loads(registry) == snapshot.context.registry
+        assert json.loads(registry) == browser_registry(snapshot.context.registry)
 
         status, raw = fetch(
             preview.origin + "/api/samples",

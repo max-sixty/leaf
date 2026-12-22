@@ -1644,7 +1644,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     words = "Words the user wrote, then took back."
     write(box, words)
     with sending(page, "the note"):
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#note .note-saved")).to_have_text(words)
     expect(box).to_have_js_property("value", "")
     undo(page)

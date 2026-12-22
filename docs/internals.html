@@ -2814,8 +2814,7 @@ flowchart TD
                 verbs and the question it asks.
               </p>
               <lf-code id="options-verbs">
-                <pre><code class="language-json">
-"verbs": {
+                <pre><code class="language-json">"verbs": {
   "choose": {
     "record": {"kind": "attribute", "attr": "selected"}
   },
@@ -2976,8 +2975,7 @@ flowchart TD
                to paste here, when the door would store anything different:
                tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
+                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
  "detail": {"option": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
    "text": "After the canary is healthy"},
  "answered": false, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
@@ -3604,11 +3602,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent; answers saved"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
-  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
+  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
                 </lf-diagram>
@@ -3718,10 +3716,12 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">Not answering — nudge the terminal</th>
+                    <th scope="row">
+                      Not answering — comment again or ask in the terminal
+                    </th>
                     <td>
-                      Nothing will carry the next update to the agent, and one has
-                      stalled.
+                      An update has stalled, and nothing takes input now. The next one
+                      may wake the agent.
                     </td>
                   </tr>
                   <tr id="updates-reading-unheld">
@@ -7210,8 +7210,7 @@ flowchart LR
                   module, so every attribute, verb, and question rule lives here.
                 </p>
                 <lf-code id="verdict-declaration">
-                  <pre><code class="language-json">
-{
+                  <pre><code class="language-json">{
   "lf-verdict": {
     "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
@@ -7287,8 +7286,7 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -7451,8 +7449,7 @@ export default defineWidget("lf-verdict", Verdict);
                   tokens.
                 </p>
                 <lf-code id="verdict-stylesheet">
-                  <pre><code class="language-css">
-lf-verdict {
+                  <pre><code class="language-css">lf-verdict {
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);

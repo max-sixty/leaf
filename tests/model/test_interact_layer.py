@@ -1329,12 +1329,13 @@ _CHROME_BLOCK = ":where(.lf-chrome)"
 
 def composed_sheets(kernel, *packages):
     """The sheets of a layer whose kernel and packages stand at these directories."""
-    return layer_model.composed_sheets(
+    composed = layer_model.composed_sheets(
         [
             read_package(kernel, schema_model.KERNEL_FILES, ("widgets",)),
             *(read_package(package) for package in packages),
         ]
     )
+    return {name: sheet.text.encode() for name, sheet in composed.items()}
 
 
 def _style_rules(sheet, *, whole=False):

@@ -170,9 +170,14 @@ export const isPageWidgetWorkflow = (workflow: Workflow, revision: number | null
   workflow.revision <= Number(revision);
 
 // The strongest workflow: served workflows stay in the server's strongest-first order,
-// and a send this tab has not delivered (`local`) ranks below every served workflow.
+// and a send this tab has not delivered (`local`) ranks below every served workflow. One
+// that the server can't be reached to take (`unsent`) ranks first, since only this tab
+// holds it, as with a rewrite of a message the agent already has.
 export const strongestWorkflow = (workflows: readonly Workflow[]) =>
-  workflows.find((workflow) => !workflow.local) ?? workflows[0] ?? null;
+  workflows.find((workflow) => workflow.unsent) ??
+  workflows.find((workflow) => !workflow.local) ??
+  workflows[0] ??
+  null;
 
 // An open task's word, wherever it stands, in the agent's voice since it opened the
 // task: On it while a start runs on it, else what it means for the user's request,

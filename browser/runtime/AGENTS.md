@@ -52,8 +52,7 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
-- A library module's header and doc comments are its whole documentation; the package
-  references describe none of its functions.
+- The package references describe none of a library module's functions.
 
 ### One writer for each fact
 

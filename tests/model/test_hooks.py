@@ -2808,6 +2808,7 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
     older Leaf's layer. The first prompt under the new Leaf re-vendors it, keeping its
     log, and hands over the input waiting there, so the user's comment reaches the
     turn with nothing asked of the agent first."""
+    activate_source(claimed)
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -2830,6 +2831,7 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
     an older page: at the older protocol, its log holding a reply whose task is a
     bare title, where this Leaf logs an object. Renewal keeps the log, and every
     fold of it then fails on that reply."""
+    activate_source(page_dir)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )

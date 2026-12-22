@@ -803,10 +803,11 @@ def test_a_read_while_the_agents_edit_uploads_answers_at_once(
 def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     page_dir, tmp_path, monkeypatch
 ):
-    """The agent undoes an edit while a publication checks the edit. That publication
-    holds what it checked, so the next settle publishes the page again, though the
-    page is back as the publication before left it, and though a tab's read activates
-    the page again while the publication uploads (`storage.Publications`)."""
+    """The agent undoes an edit while a publication checks the edit in the page's
+    transaction, as it does where the page moved during each check ahead of it. That
+    publication holds what it checked, so the next settle publishes the page again,
+    though the page is back as the publication before left it, and though a tab's read
+    activates the page again while the publication uploads (`storage.Publications`)."""
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -836,6 +837,7 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         settle(publications, private)
         os.replace(source, aside)
         source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
+        monkeypatch.setattr(revisioning, "check_ahead", lambda page: None)
         monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
         monkeypatch.setattr(storage, "_store", read_while_uploaded)
         settle(publications, private)

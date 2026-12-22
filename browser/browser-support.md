@@ -38,8 +38,8 @@ that isn't here may still differ.
   the box for another option stand against its left edge.
 - **Safari 18, on a Mac or an iPhone.** The same as before 26.2. The floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
-  the heading below it, and a comment box opened from that button stays put while the
-  page scrolls.
+  the heading below it, and a comment box opened from that button doesn't follow its
+  question as the page scrolls.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 

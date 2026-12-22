@@ -2185,7 +2185,7 @@ input[data-lf-voice="leaf"]::placeholder {
    segments, and an underline. Their words take the choice type and the word role's
    height, which that face leaves alone; the row wraps where it runs out of room, and a
    long name wraps inside its radio. */
-.lf-radio-group:not(fieldset) {
+.lf-radio-group:where(:not(fieldset)) {
   box-sizing: border-box;
   display: inline-flex;
   flex-wrap: wrap;

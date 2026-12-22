@@ -2380,8 +2380,10 @@ def screenshot_view_hover(page: Page) -> None:
 
 
 def dial_press(page: Page) -> None:
-    """An unchosen depth held down under the pointer, before it is chosen."""
+    """An unchosen depth held down under the pointer, before it is chosen, with the
+    depths' pages hanging."""
     dial_depth(page, "Skim").hover()
+    page.locator(".lf-dial-hang-panel[data-lf-open]").wait_for(state="attached")
     page.mouse.down()
 
 

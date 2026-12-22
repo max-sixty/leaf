@@ -4,10 +4,10 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
-  anchor-scope: --lf-playground-submit;
+  anchor-scope: --lf-playground-submit, --lf-playground-buttons;
 }
 
-/* The words a button shows in place of its own, over the room of those it may show. */
+/* The words a reset button shows in place of its own, over the room of those it may show. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: center;
@@ -28,10 +28,6 @@ lf-playground {
 [data-lf-playground-submit="refused"] {
   opacity: 0.6;
   cursor: not-allowed;
-
-  & > .lf-playground-says {
-    white-space: normal;
-  }
 }
 
 :where(lf-playground[controls] lf-playground-output) {
@@ -70,41 +66,64 @@ lf-playground {
     opacity: 0.75;
   }
 }
-/* A field the user has changed since they sent the choice. */
-[data-lf-playground-changed]:not([type="hidden"]) {
-  anchor-name: --lf-playground-changed;
+/* In Leaf's layout the words scroll under that line, so its ground is solid. */
+:where(
+  lf-playground[controls][data-lf-playground-chosen]:not([data-lf-playground-edited])
+    lf-playground-output
+) {
+  background: color-mix(in srgb, var(--lf-ok) 14%, var(--lf-card));
 }
+/* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What an answer's own words leave unsaid, on the lower edge of what it is about, so it
- * moves nothing on the page. */
+/* What a button's own words leave unsaid, within the window and below the last of the form's
+ * buttons, so it moves nothing on the page, covers none of them, and the second click of a
+ * double click never lands on Undo. */
 .lf-playground-note {
   position: absolute;
-  inset: anchor(bottom) anchor(right) auto auto;
-  translate: 0 -50%;
+  position-anchor: --lf-playground-submit;
+  inset: max(anchor(bottom), anchor(--lf-playground-buttons bottom)) var(--lf-sp-2) auto;
+  justify-self: anchor-center;
+  margin-block-start: 3px;
   position-visibility: anchors-valid;
   z-index: 1;
   max-inline-size: 22rem;
+  pointer-events: none;
+}
+.lf-playground-note > .lf-chrome {
+  position: relative;
+  display: flex;
+  gap: 0.6em;
   padding: 1px 8px;
   border: 1px solid var(--lf-accent);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-small);
-  pointer-events: none;
 }
+.lf-playground-undo {
+  padding: 0;
+  border: 0;
+  color: var(--lf-accent);
+  font: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
 
-/* The digit that submits stands on the corner of the form's one submit button. */
-lf-playground [data-lf-playground-submit] {
-  anchor-name: --lf-playground-submit;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 -10px auto;
+    inline-size: 5em;
+  }
 }
-lf-playground > .lf-key-badge {
-  position: absolute;
-  position-anchor: --lf-playground-submit;
-  inset: anchor(top) auto auto anchor(left);
-  translate: -50% -50%;
+lf-playground
+  :where(form:has([data-lf-playground-submit]) :is(button, input[type="submit"])) {
+  anchor-name: --lf-playground-buttons;
+}
+lf-playground [data-lf-playground-submit]:not([data-lf-playground-submit=""]) {
+  anchor-name: --lf-playground-submit, --lf-playground-buttons;
 }
 
 lf-playground-preset {
@@ -131,7 +150,8 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  *
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem both stand below it. */
+ * the preview is seen in, and stands just above it. Below 44rem, in a window 30rem high,
+ * the first form stands below the preview. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;
@@ -156,7 +176,7 @@ lf-playground[controls] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
-  & > :not(form, .lf-key-badge, .lf-playground-note) {
+  & > :not(form, .lf-playground-note) {
     margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(
@@ -232,7 +252,7 @@ lf-playground[controls] {
       margin: 0;
       --lf-top: var(--lf-playground-top);
     }
-    & > :not(form:first-of-type) ~ :not(form:first-of-type) {
+    & > :nth-child(n + 2 of :not(form:first-of-type, [data-lf-gen])) {
       margin-block-start: var(--lf-sp-3);
     }
     row-gap: 0;
@@ -383,6 +403,15 @@ lf-playground[controls] {
       overflow-y: auto;
       --lf-holds-height: 1;
     }
+    /* Whether the agent has it stays in view as the sentence scrolls under it. */
+    :where(lf-playground-output[data-lf-playground-lead])::before {
+      position: sticky;
+      inset-block-start: -0.75em;
+      margin-block-start: -0.75em;
+      padding-block: 0.75em 0.25em;
+      background: inherit;
+      opacity: 1;
+    }
   }
 }
 @container (width >= 44rem) {
@@ -420,7 +449,7 @@ lf-playground[controls] {
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }
-      & > :not(form, .lf-key-badge, .lf-playground-note) {
+      & > :not(form, .lf-playground-note) {
         --lf-top: var(--lf-playground-top);
 
         &,

@@ -6,11 +6,11 @@ command takes `.` as the page path.
 
 Your visitor came to see what Leaf does, and will probably send one comment and wait
 beside it. The page is their own copy, and seeing it change is the point. This text and
-the delivery's `handling` hold all you need, and this text wins where they differ. Don't
-open the Leaf skill or its `SOUL.md`, except to search its `references/` for a question
-about how Leaf works.
+the delivery's `handling` hold all you need, and this text wins where they differ, so
+don't open the Leaf skill or its `SOUL.md`.
 
-Answer every comment in words, a reaction too, with a command that only replies:
+Answer every comment in words, a reaction too, with a command that only replies and
+takes its words like this, from no file:
 
 ```sh
 leaf thread reply <the event's answer.ref> --done <<'EOF'
@@ -56,13 +56,19 @@ On the page and in the reply:
 - Say only what you have read in the page and its data. Add no fact, number or guess of
   your own.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
-  fold what they don't want into a `<details>`, or move what they want to the top. Add no
-  checkbox, button or other control, since this demo writes no scripts to work one, and
-  leave what a script under `page/` draws.
+  fold what they don't want into a `<details>`, outside any table, or move what they want
+  to the top. Add no checkbox, button or other control, since this demo writes no scripts
+  to work one.
+- What a script under `page/` draws, such as a chart and its filters, you can't change
+  here. Say so in the reply, and suggest no way around it.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
   turns on. Only the reply says what is missing, and that the agent in their own
   terminal, which has their files, could do it.
+- For how Leaf works, say what the page says and this: in a visitor's own terminal, a
+  comment starts a new turn in the same session when the agent is idle, and reaches a
+  busy one when its current command finishes. For anything more, link
+  [How it works](/how-it-works/) and don't explain it yourself.
 - Write the page for its own readers: nothing on it about this comment, this session,
   your limits or the demo.
 

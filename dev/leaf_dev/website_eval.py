@@ -160,6 +160,7 @@ def run_hosted() -> None:
     request = json.load(sys.stdin)
     os.environ.setdefault("LEAF_AGENT", website_server.WEBSITE_AGENT)
     page, work = Path(request["page"]), Path(request["work"])
+    before = (page / "index.html").read_text()
     (work / "runtime.json").write_text(
         json.dumps(
             {
@@ -233,6 +234,7 @@ def run_hosted() -> None:
         "model": website_server.HOSTED_MODEL,
         "turns": replies,
         "progress": progress,
+        "page": {"before": before, "after": (page / "index.html").read_text()},
     }
     response = {
         "output": json.dumps(output),

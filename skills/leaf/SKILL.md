@@ -165,12 +165,16 @@ most updates, so begin with what they ask and open a reference when its conditio
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
+An answer the user gives in chat or another thread leaves the page asking its question,
+so settle that before you start the work (`references/authoring-revisions.md`, "Honor
+user state").
+
 Whenever the user returns, the page should be the one you would write today for the
 work as it now stands. Each time the work moves on, as when the user redirects it,
 work lands, a decision is acted on or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
+answered questions become settled records, and finished work shrinks to
 its outcome out of the way.
 Keep open only the material a reader arriving now needs for the work as it now
 stands, however true the rest remains, and show each result on something that still

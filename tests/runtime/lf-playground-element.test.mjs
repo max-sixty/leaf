@@ -390,6 +390,10 @@ test("a playground its author got wrong says what to change", async () => {
     ],
     ['<form><output for="gone"></output></form>', '<output for="gone"> names no field'],
     [
+      '<form><input type="password" name="key"><output for="key"></output></form>',
+      '<output for="key"> names no field, or one with no value to show, such as a password',
+    ],
+    [
       '<form><button>A</button></form><form><input name="wide"></form>' +
         '<lf-playground-output><output for="wide"></output></lf-playground-output>',
       "names a field the form doesn't send",

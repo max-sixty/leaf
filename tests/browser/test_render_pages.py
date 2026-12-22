@@ -2368,7 +2368,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
     even with `align-items: start` on the grid or inside an enclosing frame, ignores
     non-rendered children such as `<template>` and `[hidden]` siblings without adding an
-    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` frames at their own size,
     falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
@@ -3276,7 +3276,7 @@ def test_a_message_carries_the_marks_a_page_would_except_its_room(browser, serve
 
 def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     """The room is the page's to give, and a widget inside a box that paints is not held
-    by the page. A quoted board that took the window would stand outside the gutter
+    by the page. A quoted board that took the window would stand outside the frame
     marking it as quoted — the exhibit escaping its own exhibit — while a diagram in an
     option card is worse for being invisible: a live option group clips to its own cells,
     so the widest part of the evidence an option argued on would be cut off at the card's

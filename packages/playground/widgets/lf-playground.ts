@@ -72,6 +72,7 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   agentName,
+  drawnFrom,
   focusDestination,
   onCurrentLocation,
   onPress,
@@ -102,8 +103,8 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
-const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 // What a press on a reset button does instead of the author's words for it.
 const UNDO_CHANGES = "Undo changes";
 const UNDO_RESET = "Undo reset";
@@ -612,7 +613,9 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
   for (const node of tagged("output")) {
     const name = node.attrs.for?.trim();
     if (name && !/\s/.test(name) && !controls.has(name) && !ids.has(name))
-      throw new Error(`<output for="${name}"> names no field`);
+      throw new Error(
+        `<output for="${name}"> names no field, or one with no value to show, such as a password`,
+      );
     // What the agent was told would change with no choice to send again.
     if (sent && name && controls.has(name) && !names.has(name) && inSentence.has(node))
       throw new Error(
@@ -1093,12 +1096,17 @@ const namesIn = (host: HTMLElement, form: HTMLFormElement | null) =>
 /** The button Enter presses. */
 const submitOf = (host: HTMLElement) => submitsOf(host)[0];
 
+// A field its author wrote for a password stays one whatever type a script gives it.
+const holdsPassword = (control: FieldControl) =>
+  drawnFrom(control)?.attrs.type?.toLowerCase() === "password";
+
 function fieldControls(host: HTMLElement) {
   const sent = submitOf(host)?.form;
   const listed = formsOf(host).flatMap((form) =>
     elementsIn(form)
       .filter(isControl)
-      .filter(({ name, type }) => name && !UNHELD.has(type)),
+      .filter(({ name, type }) => name && !UNHELD.has(type))
+      .filter((control) => !holdsPassword(control)),
   );
   const names = new Set(
     listed.flatMap(({ name, form }) => (form === sent ? [name] : [])),

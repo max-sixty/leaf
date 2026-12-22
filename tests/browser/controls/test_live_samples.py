@@ -64,9 +64,9 @@ def test_inline_sample_choices_use_parent_state_and_undo(browser, serve):
         ),
     )
     sample = page.locator("#working")
-    # A working sample wears no note; a quoted one says "quoted".
+    # A working sample is noted "sample", a quoted one "quoted".
     note = "sample => getComputedStyle(sample, '::before').content"
-    assert sample.evaluate(note) == "none"
+    assert sample.evaluate(note) == '"sample"'
     assert page.locator("#quoted").evaluate(note) == '"quoted"'
     expect(sample.locator("iframe")).to_have_count(0)
     expect(page.locator("#quoted").get_by_role("checkbox")).to_have_count(0)

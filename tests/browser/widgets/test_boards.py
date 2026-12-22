@@ -981,6 +981,22 @@ def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
     expect(page.locator("#inbox > lf-card").nth(16)).to_have_id("report-2")
 
 
+def test_the_keys_act_on_the_card_a_drag_moved(browser, serve):
+    """The user was on another control when they took the card by its grip."""
+    source = BOARD_PAGE.replace("<lf-board", "<button id='other'>Other</button><lf-board")
+    page = open_page(browser, serve(source))
+    page.locator("#other").click()
+    page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))
+    page.mouse.down()
+    page.mouse.move(*centre(page.locator("#col-done")), steps=5)
+    with sending(page, "the drop"):
+        page.mouse.up()
+    expect(page.locator("#col-done > #card-heater .lf-grip")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
+
+
 def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
     page = open_page(browser, serve(BOARD_PAGE))
     page.locator("#card-heater .lf-grip").focus()

@@ -867,9 +867,9 @@ export const Board = Html.component({
 const REST = 120;
 
 /** The board's cards dragged by a pointer (`Sortable.trackDrag`), and the board's
- *  writing direction. A drag takes focus off a grip that has it, since Chromium scrolls
- *  to a focused card as it moves (browser-support.md, "State-preserving content
- *  reordering").
+ *  writing direction. A drag takes the user to its grip and then takes focus off it,
+ *  since Chromium scrolls to a focused card as it moves (browser-support.md,
+ *  "State-preserving content reordering").
  *
  *  Works around Effect: what starts a drag in `Sortable`.
  *  - A mouse selects a card's words, which `Sortable` takes as a drag of the card.
@@ -918,12 +918,17 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
             }
             if (!dragging) return;
             Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
-            if (event._tag === "Started")
-              host.querySelector             (".lf-grip:focus")?.blur();
+            const grip = host.querySelector             (
+              `#${CSS.escape(event.id)} > .lf-grip`,
+            );
+            if (!grip) return;
+            if (event._tag === "Started") {
+              focusDestination(grip, "press");
+              grip.blur();
+            }
             if (event._tag === "Dropped" || event._tag === "Cancelled")
               nextFrame(() => {
-                const grip = host.querySelector(`#${CSS.escape(event.id)} > .lf-grip`);
-                if (grip && document.activeElement === document.body)
+                if (document.activeElement === document.body)
                   focusDestination(grip, "return");
               });
           }),

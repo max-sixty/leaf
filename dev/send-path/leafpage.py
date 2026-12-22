@@ -11,7 +11,9 @@ import subprocess
 import time
 from pathlib import Path
 
-ROOT = Path(os.environ.get("LEAF_ROOT") or Path(__file__).resolve().parents[2]).resolve()
+ROOT = Path(
+    os.environ.get("LEAF_ROOT") or Path(__file__).resolve().parents[2]
+).resolve()
 PYTHON = ROOT / ".venv/bin/python"
 # The Leaf under test: this checkout, or a frozen copy of one (freeze.sh).
 TREE = Path(os.environ["LEAF_TREE"]).resolve() if os.environ.get("LEAF_TREE") else ROOT
@@ -97,7 +99,16 @@ class LeafPage:
         default package differ by a comment, as an updated plugin's do."""
         copy = self.home / "updated-leaf"
         copy.mkdir()
-        for name in ("src", "browser", "packages", "skills", "pyproject.toml", "bin", "hooks", "package.json"):
+        for name in (
+            "src",
+            "browser",
+            "packages",
+            "skills",
+            "pyproject.toml",
+            "bin",
+            "hooks",
+            "package.json",
+        ):
             source = TREE / name
             if source.is_dir():
                 shutil.copytree(source, copy / name, symlinks=True)
@@ -123,7 +134,7 @@ class LeafPage:
         return done
 
     def start(self):
-        self.out = open(self.home / "server.log", "a")  # noqa: SIM115
+        self.out = open(self.home / "server.log", "a")
         self.process = subprocess.Popen(
             [
                 *self.command,

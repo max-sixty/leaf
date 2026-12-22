@@ -8,7 +8,6 @@ line for each case."""
 
 import json
 import re
-import signal
 import sys
 import tempfile
 import time
@@ -78,7 +77,10 @@ class World:
 
     def user(self):
         return [
-            (e["kind"], e.get("text") or e.get("emoji") or e.get("detail") or e.get("undoes"))
+            (
+                e["kind"],
+                e.get("text") or e.get("emoji") or e.get("detail") or e.get("undoes"),
+            )
             for e in self.leaf.events()
             if e["kind"] not in ("version", "read", "seen", "activation")
         ]
@@ -97,9 +99,7 @@ class World:
     def first(self, kind, action):
         """Fault the next request of `kind` alone."""
         left = [action]
-        self.proxy.rule = (
-            lambda r: left.pop() if r.kind == kind and left else "pass"
-        )
+        self.proxy.rule = lambda r: left.pop() if r.kind == kind and left else "pass"
 
     def update(self, page):
         """The server restarted under an updated Leaf, once the page has found out and
@@ -109,7 +109,8 @@ class World:
         asked = len(self.proxy.log)
         self.leaf.start()
         found = self.until(
-            lambda: any("registry.json" in r["path"] for r in self.proxy.log[asked:]), 15
+            lambda: any("registry.json" in r["path"] for r in self.proxy.log[asked:]),
+            15,
         )
         page.wait_for_timeout(300)
         return found
@@ -144,7 +145,10 @@ def half_open(w):
     took = w.until(lambda: not ui.snap(page)["unresolved"], 90)
     show(page, "after healing")
     print("   sent after", took, "s; log", w.user())
-    check("both picks and the comment reach the log once", w.made() == ['["br-cedar"]', '["tl-torque"]', "Sent into a dead connection"])
+    check(
+        "both picks and the comment reach the log once",
+        w.made() == ['["br-cedar"]', '["tl-torque"]', "Sent into a dead connection"],
+    )
 
 
 @case
@@ -164,8 +168,18 @@ def update_drops_queue(w):
     s = show(page, "server back under another layer")
     print("   log", w.user(), "options", s["options"], "fields", s["fields"])
     print("   dialogs", w.dialogs)
-    check("both picks and the comment reach the log once", w.made() == ['["br-cedar"]', '["tl-torque"]', "Written while Leaf updated"])
-    print("   wire", [(r["t"], r["kind"], r["status"], (r.get("attempt") or "")[:6]) for r in w.proxy.log if r["kind"] in ("event", "document")][-12:])
+    check(
+        "both picks and the comment reach the log once",
+        w.made() == ['["br-cedar"]', '["tl-torque"]', "Written while Leaf updated"],
+    )
+    print(
+        "   wire",
+        [
+            (r["t"], r["kind"], r["status"], (r.get("attempt") or "")[:6])
+            for r in w.proxy.log
+            if r["kind"] in ("event", "document")
+        ][-12:],
+    )
 
 
 @case
@@ -214,7 +228,10 @@ def two_tabs_send_one_draft(w):
     box.click()
     a.keyboard.insert_text("One thought, two tabs")
     other = b.locator('.lf-fp-field leaf-text[name="comment"]')
-    print("   other tab holds it after", w.until(lambda: "One thought" in other.evaluate("b => b.value"), 15))
+    print(
+        "   other tab holds it after",
+        w.until(lambda: "One thought" in other.evaluate("b => b.value"), 15),
+    )
     w.proxy.rule = lambda r: "delay_before:1" if r.kind == "event" else "pass"
     other.click()
     a.keyboard.press("Enter")
@@ -223,9 +240,19 @@ def two_tabs_send_one_draft(w):
     show(a, "first tab")
     s = show(b, "second tab")
     print("   fields", s["fields"], "log", w.user())
-    print("   wire", [(r["action"], r["status"], r["attempt"][:6]) for r in w.proxy.log if r["kind"] == "event" and r["event"] == "comment"])
+    print(
+        "   wire",
+        [
+            (r["action"], r["status"], r["attempt"][:6])
+            for r in w.proxy.log
+            if r["kind"] == "event" and r["event"] == "comment"
+        ],
+    )
     check("the log holds the comment once", w.made() == ["One thought, two tabs"])
-    check("neither tab says it wasn't saved", not any("not saved" in ui.snap(p)["says"] for p in (a, b)))
+    check(
+        "neither tab says it wasn't saved",
+        not any("not saved" in ui.snap(p)["says"] for p in (a, b)),
+    )
 
 
 @case
@@ -248,7 +275,14 @@ def resend_after_reload(w):
     time.sleep(9)
     s = show(page, "after sending again")
     print("   fields", s["fields"], "log", w.user())
-    print("   wire", [(r["action"], r["status"], r["attempt"][:6]) for r in w.proxy.log if r["kind"] == "event" and r["event"] == "comment"])
+    print(
+        "   wire",
+        [
+            (r["action"], r["status"], r["attempt"][:6])
+            for r in w.proxy.log
+            if r["kind"] == "event" and r["event"] == "comment"
+        ],
+    )
 
 
 @case
@@ -276,7 +310,9 @@ def clock_back(w):
     w.leaf.stop()
     shim = w.leaf.home / "shim"
     shim.mkdir()
-    (shim / "sitecustomize.py").write_text("import time\n_real = time.time\ntime.time = lambda: _real() - 60\n")
+    (shim / "sitecustomize.py").write_text(
+        "import time\n_real = time.time\ntime.time = lambda: _real() - 60\n"
+    )
     w.leaf.env["PYTHONPATH"] += f":{shim}"
     w.leaf.start()
     time.sleep(6)
@@ -287,7 +323,9 @@ def clock_back(w):
     show(page, "clock 60 s back")
     said = next(e["id"] for e in w.leaf.events() if e.get("text") == comment)
     w.leaf.reply(said, "The agent answers")
-    took = w.until(lambda: "The agent answers" in json.dumps(ui.snap(page)["threads"]), 90)
+    took = w.until(
+        lambda: "The agent answers" in json.dumps(ui.snap(page)["threads"]), 90
+    )
     show(page, "waited")
     print("   the answer showed after", took, "s")
 
@@ -366,7 +404,14 @@ def undo_in_a_field(w):
     for press in range(1, 4):
         ui.undo(page)
         time.sleep(0.7)
-        print("   undo", press, "focus", page.evaluate(where), ui.snap(page)["fields"], w.user()[-1])
+        print(
+            "   undo",
+            press,
+            "focus",
+            page.evaluate(where),
+            ui.snap(page)["fields"],
+            w.user()[-1],
+        )
 
 
 def opened(page):
@@ -391,14 +436,19 @@ def status_while_sending(w):
     ui.pick(page, "br-cedar")
     opened(page)
     print("   says", chrome(page)[:500])
-    check("nothing is called saved while the pick hangs", "Updates are saved" not in chrome(page))
+    check(
+        "nothing is called saved while the pick hangs",
+        "Updates are saved" not in chrome(page),
+    )
     w.proxy.close_news()
     page.wait_for_timeout(4300)
     print("   says", chrome(page)[:500], "log", w.made())
     check("nor after the news is back", "Updates are saved" not in chrome(page))
     w.proxy.heal()
     w.proxy.release_hung()
-    took = w.until(lambda: w.made() == ['["br-cedar"]'] and "Updates are saved" in chrome(page), 30)
+    took = w.until(
+        lambda: w.made() == ['["br-cedar"]'] and "Updates are saved" in chrome(page), 30
+    )
     print("   says", chrome(page)[:500])
     check("the pick is logged and then called saved", took is not None)
 
@@ -422,10 +472,25 @@ def _send_with_a_reload_owed(w, fault):
     w.ready(page)
     page.wait_for_timeout(1500)
     s = show(page, "after")
-    print("   reloaded", reloaded, "log", w.made(), "fields", s["fields"], "dialogs", w.dialogs)
-    check("both picks and the comment reach the log once", w.made() == ['["br-cedar"]', '["tl-torque"]', "Sent as the server returns"])
+    print(
+        "   reloaded",
+        reloaded,
+        "log",
+        w.made(),
+        "fields",
+        s["fields"],
+        "dialogs",
+        w.dialogs,
+    )
+    check(
+        "both picks and the comment reach the log once",
+        w.made() == ['["br-cedar"]', '["tl-torque"]', "Sent as the server returns"],
+    )
     check("the page reloads onto the updated Leaf", reloaded is not None)
-    check("no copy of the comment waits as a draft", not any(value for _, value in s["fields"]))
+    check(
+        "no copy of the comment waits as a draft",
+        not any(value for _, value in s["fields"]),
+    )
 
 
 @case
@@ -464,8 +529,21 @@ def sent_then_waiting(w):
     w.ready(page)
     page.wait_for_timeout(1000)
     s = show(page, "after")
-    print("   focus after Send", where, "after the reload", page.evaluate(WHERE), "reloaded", reloaded, "fields", s["fields"], "log", w.made())
-    check("Send reaches the log", w.made() == ["Sent from the page's box, finished later"])
+    print(
+        "   focus after Send",
+        where,
+        "after the reload",
+        page.evaluate(WHERE),
+        "reloaded",
+        reloaded,
+        "fields",
+        s["fields"],
+        "log",
+        w.made(),
+    )
+    check(
+        "Send reaches the log", w.made() == ["Sent from the page's box, finished later"]
+    )
     check("the page reloads once it has", reloaded is not None)
 
 
@@ -477,19 +555,47 @@ def attempt_across_revisions(w):
 
     def post(data):
         layer = page.request.get(w.url("/api/state")).json()["layer"]["identity"]
-        r = page.request.post(w.url("/api/event"), headers={"Leaf-Layer": layer}, data=data)
-        print("  ", data["kind"], "from revision", data["revision"], "->", r.status, r.json().get("error"))
+        r = page.request.post(
+            w.url("/api/event"), headers={"Leaf-Layer": layer}, data=data
+        )
+        print(
+            "  ",
+            data["kind"],
+            "from revision",
+            data["revision"],
+            "->",
+            r.status,
+            r.json().get("error"),
+        )
         return r.status
 
-    said = {"kind": "comment", "revision": 1, "text": "Same words", "attempt": "said-in-two-versions"}
+    said = {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Same words",
+        "attempt": "said-in-two-versions",
+    }
     seen = {"kind": "seen", "revision": 1, "attempt": "seen-in-two-versions"}
-    pick = {"kind": "action", "widget": "bracket", "verb": "choose", "detail": {"value": ["br-cedar"]}, "revision": 1, "answered": True, "attempt": "pick-in-two-versions"}
+    pick = {
+        "kind": "action",
+        "widget": "bracket",
+        "verb": "choose",
+        "detail": {"value": ["br-cedar"]},
+        "revision": 1,
+        "answered": True,
+        "attempt": "pick-in-two-versions",
+    }
     for event in (said, seen, pick):
         post(event)
     w.leaf.revise(w.leaf.body.replace('id="bracket"', 'id="bracket" restated'))
     check("the same words are the same send", post({**said, "revision": 2}) == 200)
-    check("a new `seen` is refused the old attempt", post({**seen, "revision": 2}) == 409)
-    check("an answer to the question asked again is refused it too", post({**pick, "revision": 2}) == 409)
+    check(
+        "a new `seen` is refused the old attempt", post({**seen, "revision": 2}) == 409
+    )
+    check(
+        "an answer to the question asked again is refused it too",
+        post({**pick, "revision": 2}) == 409,
+    )
     check("the log holds the words once", w.made().count("Same words") == 1)
 
 
@@ -559,21 +665,40 @@ def refused_by_the_layer(w):
     layer = w.leaf.home / "updated-leaf/src/leaf/source/layer.py"
     source = layer.read_text()
     assert ').removeprefix("sha256:")[:16]' in source
-    layer.write_text(source.replace(').removeprefix("sha256:")[:16]', ').removeprefix("sha256:")[-16:]'))
+    layer.write_text(
+        source.replace(
+            ').removeprefix("sha256:")[:16]', ').removeprefix("sha256:")[-16:]'
+        )
+    )
     said = []
-    page.on("console", lambda m: said.append(m.text) if m.text.startswith("SAYS") else None)
+    page.on(
+        "console", lambda m: said.append(m.text) if m.text.startswith("SAYS") else None
+    )
     page.evaluate("""() => {let last = ""; new MutationObserver(() => {
       const says = document.querySelector('.lf-chrome')?.innerText;
       if (says && says !== last && says.includes('not saved')) console.log('SAYS ' + says.replace(/\\s+/g, ' '));
       last = says;
     }).observe(document.body, {subtree: true, childList: true, characterData: true})}""")
     w.leaf.start()
-    print("   reloaded", w.until(lambda: page.evaluate("performance.timeOrigin") != old, 25))
+    print(
+        "   reloaded",
+        w.until(lambda: page.evaluate("performance.timeOrigin") != old, 25),
+    )
     w.ready(page)
     page.wait_for_timeout(1000)
     s = show(page, "after")
-    print("   said before the reload", [text[:200] for text in said][-3:], "fields", s["fields"], "log", w.made())
-    check("the words come back to their box", any("Submitted while updated" in value for _, value in s["fields"]))
+    print(
+        "   said before the reload",
+        [text[:200] for text in said][-3:],
+        "fields",
+        s["fields"],
+        "log",
+        w.made(),
+    )
+    check(
+        "the words come back to their box",
+        any("Submitted while updated" in value for _, value in s["fields"]),
+    )
     check("the refusal was said", any("not saved" in text for text in said))
     check("the refusal still stands after the reload", "not saved" in s["says"])
 

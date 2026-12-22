@@ -38,13 +38,38 @@ from playwright.sync_api import sync_playwright
 from proxy import Proxy
 
 EVENT_FAULTS = [
-    "drop_before", "drop_after", "cut", "500", "500_after", "502", "502_after", "503",
-    "504", "portal", "portal_after", "redirect", "json", "null", "404",
-    "hang_before", "hang_after", "delay_before:1.5", "delay_after:1.5",
+    "drop_before",
+    "drop_after",
+    "cut",
+    "500",
+    "500_after",
+    "502",
+    "502_after",
+    "503",
+    "504",
+    "portal",
+    "portal_after",
+    "redirect",
+    "json",
+    "null",
+    "404",
+    "hang_before",
+    "hang_after",
+    "delay_before:1.5",
+    "delay_after:1.5",
 ]
 READ_FAULTS = [
-    "drop_before", "cut", "500", "502", "503", "portal", "redirect", "json", "404",
-    "hang_before", "delay_after:2",
+    "drop_before",
+    "cut",
+    "500",
+    "502",
+    "503",
+    "portal",
+    "redirect",
+    "json",
+    "404",
+    "hang_before",
+    "delay_after:2",
 ]
 NO_NEWS = BODY + "<p id='p9'>Added by the agent: {n}.</p>"
 
@@ -87,7 +112,9 @@ class Run:
         self.leaf = LeafPage.__new__(LeafPage)
         self.leaf.__dict__.update(self.made(self.home / "t"))
         self.script = []
-        self.faults = [f for f in EVENT_FAULTS if not (args.no_hang and f.startswith("hang"))]
+        self.faults = [
+            f for f in EVENT_FAULTS if not (args.no_hang and f.startswith("hang"))
+        ]
         self.typed = []  # words the user typed, sent or not
         self.sent = []
         self.count = 0
@@ -105,8 +132,12 @@ class Run:
         env = json.loads((home / "env.json").read_text())
         env = {k: v.replace("@HOME@", str(home)) for k, v in env.items()}
         return {
-            "home": home, "dir": home / "page", "body": BODY, "env": {**os.environ, **env},
-            "port": free_port(), "process": None,
+            "home": home,
+            "dir": home / "page",
+            "body": BODY,
+            "env": {**os.environ, **env},
+            "port": free_port(),
+            "process": None,
         }
 
     def say(self, *words):
@@ -142,8 +173,23 @@ class Run:
     # ---- steps ----
     def gesture(self, tab):
         choice = self.random.choice(
-            ["comment", "comment", "page", "reply", "pick", "pick", "multi", "move",
-             "note", "react", "resolve", "undo", "undo", "type", "burst"]
+            [
+                "comment",
+                "comment",
+                "page",
+                "reply",
+                "pick",
+                "pick",
+                "multi",
+                "move",
+                "note",
+                "react",
+                "resolve",
+                "undo",
+                "undo",
+                "type",
+                "burst",
+            ]
         )
         page = tab.page
         try:
@@ -186,11 +232,15 @@ class Run:
                 self.say(tab.name, "picks cedar, moves, picks oak")
                 ui.quiet(page)
                 ui.pick(page, "br-cedar")
-                ui.move(page, "card-heater", self.random.choice(["ArrowRight", "ArrowLeft"]))
+                ui.move(
+                    page, "card-heater", self.random.choice(["ArrowRight", "ArrowLeft"])
+                )
                 ui.pick(page, "br-oak")
             elif choice == "move":
                 card = self.random.choice(["card-heater", "card-baffle"])
-                way = self.random.choice(["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"])
+                way = self.random.choice(
+                    ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]
+                )
                 self.say(tab.name, "move", card, way)
                 ui.quiet(page)
                 ui.move(page, card, way)
@@ -203,7 +253,11 @@ class Run:
                 self.sent.append(words)
             elif choice == "react":
                 self.say(tab.name, "reacts")
-                ui.react(page, self.random.choice(["#p1", "#p2", "#p3"]), self.random.randrange(3))
+                ui.react(
+                    page,
+                    self.random.choice(["#p1", "#p2", "#p3"]),
+                    self.random.randrange(3),
+                )
             elif choice == "resolve":
                 self.say(tab.name, "resolves")
                 if page.locator(".lf-fp-thread-controls .lf-resolve").count():
@@ -226,8 +280,18 @@ class Run:
     def fault(self, tab):
         self.faulted = True
         kind = self.random.choice(
-            ["events", "events", "events", "reads", "all", "stall", "close-news",
-             "offline", "blackhole", "drafts"]
+            [
+                "events",
+                "events",
+                "events",
+                "reads",
+                "all",
+                "stall",
+                "close-news",
+                "offline",
+                "blackhole",
+                "drafts",
+            ]
         )
         if self.args.no_hang and kind == "blackhole":
             kind = "offline"
@@ -236,21 +300,29 @@ class Run:
             some = self.random.choice([1.0, 0.5])
             self.say("fault events", fault, some)
             pick = random.Random(self.random.random())
-            self.proxy.rule = lambda r: fault if r.kind == "event" and pick.random() < some else "pass"
+            self.proxy.rule = lambda r: (
+                fault if r.kind == "event" and pick.random() < some else "pass"
+            )
         elif kind == "reads":
-            fault = self.random.choice([f for f in READ_FAULTS if f in self.faults or not f.startswith('hang')])
+            fault = self.random.choice(
+                [f for f in READ_FAULTS if f in self.faults or not f.startswith("hang")]
+            )
             self.say("fault reads", fault)
             self.proxy.rule = lambda r: fault if r.kind in ("state", "news") else "pass"
         elif kind == "drafts":
             fault = self.random.choice(self.faults)
             self.say("fault drafts", fault)
-            self.proxy.rule = lambda r: fault if r.kind in ("draft", "drafts") else "pass"
+            self.proxy.rule = lambda r: (
+                fault if r.kind in ("draft", "drafts") else "pass"
+            )
         elif kind == "all":
             pick = random.Random(self.random.random())
             faults = self.random.sample(self.faults, 3)
             self.say("fault all api", faults)
             self.proxy.rule = lambda r: (
-                pick.choice([*faults, "pass"]) if r.kind in ("state", "news", "event", "draft", "drafts") else "pass"
+                pick.choice([*faults, "pass"])
+                if r.kind in ("state", "news", "event", "draft", "drafts")
+                else "pass"
             )
         elif kind == "stall":
             self.say("stall news")
@@ -296,7 +368,11 @@ class Run:
     def agent(self):
         choice = self.random.choice(["reply", "reply", "revise", "remove", "restate"])
         if choice == "reply":
-            comments = [e for e in self.leaf.events() if e["kind"] == "comment" and e.get("text")]
+            comments = [
+                e
+                for e in self.leaf.events()
+                if e["kind"] == "comment" and e.get("text")
+            ]
             if comments:
                 target = self.random.choice(comments)
                 self.say("agent replies to", target["id"])
@@ -304,22 +380,37 @@ class Run:
         elif choice == "revise":
             self.count += 1
             self.say("agent revises")
-            self.leaf.revise(self.leaf.body + f"<p id='extra-{self.count}'>Added {self.count}.</p>")
+            self.leaf.revise(
+                self.leaf.body + f"<p id='extra-{self.count}'>Added {self.count}.</p>"
+            )
         elif choice == "remove":
             self.say("agent removes the board")
-            start, end = self.leaf.body.find("<lf-board"), self.leaf.body.find("</lf-board>")
+            start, end = (
+                self.leaf.body.find("<lf-board"),
+                self.leaf.body.find("</lf-board>"),
+            )
             if start > 0:
                 self.leaf.revise(self.leaf.body[:start] + self.leaf.body[end + 11 :])
         else:
             self.say("agent restates the bracket question")
-            self.leaf.revise(self.leaf.body.replace('<lf-options id="bracket">', '<lf-options id="bracket" restated>'))
+            self.leaf.revise(
+                self.leaf.body.replace(
+                    '<lf-options id="bracket">', '<lf-options id="bracket" restated>'
+                )
+            )
 
     def lifecycle(self, tab):
-        choice = self.random.choice(["reload", "reload", "close", "hide", "freeze", "back", "duplicate"])
+        choice = self.random.choice(
+            ["reload", "reload", "close", "hide", "freeze", "back", "duplicate"]
+        )
         page = tab.page
         if choice in ("reload", "close", "back"):
             state = tab.learn()
-            pending = {e["attempt"]: e for e in (state or {}).get("unresolved", []) if e["state"].startswith("sending")}
+            pending = {
+                e["attempt"]: e
+                for e in (state or {}).get("unresolved", [])
+                if e["state"].startswith("sending")
+            }
             says = (state or {}).get("says", "")
             before = len(tab.dialogs)
         if choice == "reload":
@@ -344,10 +435,13 @@ class Run:
             self.say(tab.name, "hidden and shown")
             for state in ("hidden", "visible"):
                 with contextlib.suppress(PlaywrightError):
-                    page.evaluate("""(state) => {
+                    page.evaluate(
+                        """(state) => {
                       Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
                       document.dispatchEvent(new Event("visibilitychange"));
-                    }""", state)
+                    }""",
+                        state,
+                    )
                 time.sleep(self.random.choice([0, 1]))
             return
         elif choice == "freeze":
@@ -381,7 +475,12 @@ class Run:
                     copy.close()
             return
         for attempt, entry in pending.items():
-            tab.left[attempt] = {**entry, "how": choice, "asked": len(tab.dialogs) > before, "says": says}
+            tab.left[attempt] = {
+                **entry,
+                "how": choice,
+                "asked": len(tab.dialogs) > before,
+                "says": says,
+            }
 
     def go(self):
         self.began = time.monotonic()
@@ -428,7 +527,11 @@ class Run:
             last = len([e for e in self.leaf.events()])
             states = {tab.name: tab.learn() for tab in self.tabs}
             if all(
-                s and not s["unresolved"] and s["seq"] == last and not s["waiting"] and s["reach"]["reach"] == "reached"
+                s
+                and not s["unresolved"]
+                and s["seq"] == last
+                and not s["waiting"]
+                and s["reach"]["reach"] == "reached"
                 for s in states.values()
             ):
                 break
@@ -444,9 +547,18 @@ class Run:
             if s["waiting"]:
                 faults.append(("settled", name, "drafts waiting", s["waiting"]))
             if s["seq"] != len(log):
-                faults.append(("caught-up", name, f"holds {s['seq']} of {len(log)}", s["reach"], s["says"]))
+                faults.append(
+                    (
+                        "caught-up",
+                        name,
+                        f"holds {s['seq']} of {len(log)}",
+                        s["reach"],
+                        s["says"],
+                    )
+                )
         refused = {
-            r["attempt"] for r in self.proxy.log
+            r["attempt"]
+            for r in self.proxy.log
             if r["kind"] == "event" and r["status"] in ("400", "409")
         }
         by_attempt = {}
@@ -465,7 +577,15 @@ class Run:
                     continue
                 if attempt not in by_attempt:
                     left = tab.left.get(attempt)
-                    faults.append(("left-asked" if left and left["asked"] else "lost", tab.name, entry["kind"], entry["text"], {"left": left}))
+                    faults.append(
+                        (
+                            "left-asked" if left and left["asked"] else "lost",
+                            tab.name,
+                            entry["kind"],
+                            entry["text"],
+                            {"left": left},
+                        )
+                    )
                 else:
                     seqs.append(by_attempt[attempt][0])
             if seqs != sorted(seqs):
@@ -484,13 +604,19 @@ class Run:
                 if have[part] != want[part]:
                     faults.append(("converged", tab.name, part, have[part], want[part]))
         texts = json.dumps(log)
-        served = fresh.page.request.get(f"http://127.0.0.1:{self.leaf.port}/api/drafts?t={self.leaf.token}").json()
-        held = json.dumps(served) + json.dumps([s and s["fields"] for s in states.values()])
+        served = fresh.page.request.get(
+            f"http://127.0.0.1:{self.leaf.port}/api/drafts?t={self.leaf.token}"
+        ).json()
+        held = json.dumps(served) + json.dumps(
+            [s and s["fields"] for s in states.values()]
+        )
         for words in self.typed:
             token = words.split()[-1]
             sent = sum(
-                token in (e.get("text") or "") or token in str((e.get("detail") or {}).get("value"))
-                for e in log if e.get("author") == "user"
+                token in (e.get("text") or "")
+                or token in str((e.get("detail") or {}).get("value"))
+                for e in log
+                if e.get("author") == "user"
             )
             if not sent and token not in held:
                 faults.append(("words", words, "are nowhere"))
@@ -519,9 +645,16 @@ def main():
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--patience", type=float, default=45)
     parser.add_argument("--no-hang", action="store_true")
-    parser.add_argument("--updates", action="store_true", help="restart once under an updated Leaf")
+    parser.add_argument(
+        "--updates", action="store_true", help="restart once under an updated Leaf"
+    )
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--out", default=str(Path(os.environ.get("OFFLOAD_OUT", tempfile.gettempdir())) / "runs.jsonl"))
+    parser.add_argument(
+        "--out",
+        default=str(
+            Path(os.environ.get("OFFLOAD_OUT", tempfile.gettempdir())) / "runs.jsonl"
+        ),
+    )
     args = parser.parse_args()
     first, _, last = args.seeds.partition("-")
     template = Path(tempfile.mkdtemp(prefix="leaf-fuzz-template-")) / "t"
@@ -539,11 +672,23 @@ def main():
             print(f"seed {seed}: settled {settled}s {kinds or 'ok'}", flush=True)
             for fault in faults:
                 print("    ", json.dumps(fault)[:700], flush=True)
-            out.write(json.dumps({
-                "seed": seed, "engine": args.engine, "steps": args.steps, "settled": settled,
-                "faults": faults, "script": run.script, "home": str(run.home),
-                "wire": [r for r in run.proxy.log if r["kind"] != "other"] if hasattr(run, "proxy") else [],
-            }) + "\n")
+            out.write(
+                json.dumps(
+                    {
+                        "seed": seed,
+                        "engine": args.engine,
+                        "steps": args.steps,
+                        "settled": settled,
+                        "faults": faults,
+                        "script": run.script,
+                        "home": str(run.home),
+                        "wire": [r for r in run.proxy.log if r["kind"] != "other"]
+                        if hasattr(run, "proxy")
+                        else [],
+                    }
+                )
+                + "\n"
+            )
             out.flush()
         browser.close()
 

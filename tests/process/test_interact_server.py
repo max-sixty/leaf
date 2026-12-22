@@ -2090,14 +2090,6 @@ def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
             "text": "The plan.",
             "attempt": "attempt-reply-0001",
         },
-        {
-            "kind": "edit",
-            "revision": 1,
-            "message": message,
-            "base": message,
-            "text": "Which part?",
-            "attempt": "attempt-edit-00001",
-        },
     ]
     held = [send(event)[1]["event"]["id"] for event in sent]
     pick = {
@@ -4034,7 +4026,7 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     # with bytes still arriving would close on them, and the reset can discard the
     # answer before the sender reads it.
     # It arrives under this page's layer, as every runtime's POST does: a request from
-    # another layer is answered with the one to reload into, ahead of any verdict
+    # another layer is refused under the one to reload into, ahead of any verdict
     # on a body written in a vocabulary this server no longer speaks.
     _, served = fetch(f"{server}/api/state")
     layer = json.loads(served)["layer"]["identity"]

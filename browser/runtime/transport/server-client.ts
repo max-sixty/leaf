@@ -13,11 +13,10 @@
    year, across leaf.page deploys that leave those bytes alone, with the headers of the
    release it cached it from. Only leaf.page's
    edge names a release (`worker/src/index.ts`), so another release means the edge has
-   moved on and has a newer document to give, and the page reloads once the user is not
-   typing. Whether a
-   foreign layer or runtime reloads it is the document source's to answer, through the
-   same probe startup recovery uses, because only a source that has moved on has a
-   different document to give and a page that reloads without one never stops. A forced
+   moved on and has a newer document to give. Whether a foreign layer or runtime reloads
+   the page is the document source's to answer, through the same probe startup recovery
+   uses, because only a source that has moved on has a different document to give and a
+   page that reloads without one never stops. A forced
    delivery reload waits while the user types (`dom/focus.js`, `typing`) and while
    anything they did is still being sent, since the reload would drop it, and runs once
    neither holds (`onceIdle`). A server updated under the page still takes the page's
@@ -275,15 +274,11 @@ const encoder = new window.TextEncoder();
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 
-// How long a request may go unanswered before it ends on time alone. While the page
-// follows its news, a failed stream ends it first, so this bound decides only for a
-// request that hangs while the stream stands, and for those no stream stands beside: the
-// first read, since the stream opens once it is answered, and any request out while the
-// page follows no news, because it is hidden, a sample or a passive leaf.page session.
-// The first read sets the value: the interface is usable at upgrade while it finishes,
-// so its network slot is bounded outside the hosted deploy gate's 120-second revision
-// wait, rather than aborting a live container's answer while the gate is still waiting
-// for it.
+// How long a request may go unanswered before it ends on time alone, where no failed news
+// stream ends it first. The page's first read sets the value: the interface is usable at
+// upgrade while it finishes, so its network slot is bounded outside the hosted deploy
+// gate's 120-second revision wait, rather than aborting a live container's answer while
+// the gate is still waiting for it.
 const ANSWER_TIMEOUT_MS = 120_000;
 
 // What an answer to an event may say (`ServedEventResponse`). Something between the page
@@ -372,6 +367,11 @@ function createServerClient({
   } = config.delivery;
   const urlFor = (path: string) =>
     config.pageRoot !== null ? new URL(path, config.pageRoot).href : path;
+
+  const sameRelease = (response: Response) => {
+    const served = response.headers.get("Leaf-Release");
+    return !release || !served || served === release;
+  };
 
   // Whether an answer comes from a server running this document's runtime. A website
   // release names its runtime, so neither side names one there.
@@ -502,8 +502,7 @@ function createServerClient({
     // The release goes first: a new release's answer may also name a new layer, and the
     // probe that would settle a layer is this release's own asset, gone once the edge
     // has moved on.
-    const responseRelease = response.headers.get("Leaf-Release");
-    if (release && responseRelease && responseRelease !== release) {
+    if (!sameRelease(response)) {
       reloadNow();
       return false;
     }
@@ -590,8 +589,8 @@ function createServerClient({
   // carries none this document can read: another Leaf's, or a malformed one, which is
   // reported. What became of the event is in the answer beside it either way.
   const stateIn = (response: Response, answer: EventAnswerBody | null, held: Held) => {
-    if (!admitResponseFn(response) || !sameRuntime(response) || !answer?.state)
-      return null;
+    const readable = admitResponseFn(response) && sameRelease(response);
+    if (!readable || !sameRuntime(response) || !answer?.state) return null;
     try {
       return completeState(answer.state, held);
     } catch (error) {

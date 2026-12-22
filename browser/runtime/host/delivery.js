@@ -2,13 +2,10 @@
    browser application owner; this module owns only POST, retry, and queue progress.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
-   user is told when one cannot get through. What became of a gesture and the state its
-   answer carries are two readings of one answer. The answer names the event the log
-   holds for the gesture's attempt, or refuses it for good, whichever Leaf gave it; the
-   state is applied where this document can read it, and its failure to apply takes
-   nothing back. Any other answer says nothing of the gesture, so it is sent again, under
-   the same attempt. A kind `$events` declares `bookkeeping`
-   never enters that queue. It records what the user has seen rather than something
+   user is told when one cannot get through. What became of a gesture (`outcomeOf`) and
+   the state its answer carries are two readings of one answer, so a state this document
+   can't read takes nothing back. An answer that says nothing of the gesture has it sent
+   again under the same attempt. A kind `$events` declares `bookkeeping` never enters that queue. It records what the user has seen rather than something
    they did, so it is sent on its own, once, and a failure costs only a fact the page
    will observe again; it neither waits behind a gesture nor holds one up. */
 import {

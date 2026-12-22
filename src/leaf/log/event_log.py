@@ -82,12 +82,10 @@ def _attempt_payload(event: dict) -> dict:
         "activation",
         "replaced",
     }
-    # A message's words, or an edit's, are sent from a draft, which keeps one attempt in
-    # every tab that shows it and across a reload. So the same words can come again from
-    # another place, and the revision and sections the sender had in view say only where
-    # that was. In any other kind the revision is part of the command: `seen` records
-    # it, and an action answers the question as that revision asks it.
-    if event["kind"] in {*kinds_declaring("message"), "edit"}:
+    # A message's draft keeps one attempt in every tab and across a reload, so the same
+    # words can come again from another revision, with other sections in view. In any
+    # other kind the revision is part of the command, as `seen` records it.
+    if event["kind"] in kinds_declaring("message"):
         left_out |= {"revision", "viewing"}
     return {key: value for key, value in event.items() if key not in left_out}
 

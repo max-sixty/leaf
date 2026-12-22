@@ -3,6 +3,7 @@
    and runs once neither holds. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { servedState } from "../served.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -159,18 +160,31 @@ test("a reload onto an updated Leaf waits for the user's typing and for what the
   }
 });
 
-test("a server running another Leaf still says what became of an event, and its state goes unread", async (t) => {
-  assert.equal(serverClient().deliveryReloading(), true);
+test("another Leaf's answer says what became of an event, and its state goes unread", async (t) => {
   const event = { kind: "comment", text: "kept", attempt: "attempt-owed" };
-  const answer = {
-    ok: true,
-    event: { ...event, id: "ev-1", seq: 1 },
-    state: { layer: { identity: "layer-1" } },
-  };
+  const state = servedState({ taken: 1, reading: "r-1" });
+  const logged = { ok: true, event: { ...event, id: "ev-1", seq: 1 }, state };
+  const refused = { ok: false, error: "Not now", final: true, state };
+  let respond;
   t.mock.method(globalThis, "fetch", async (url) =>
     new URL(url).pathname.endsWith("/api/event")
-      ? Response.json(answer, { headers: { "Leaf-Release": "release-2" } })
+      ? respond()
       : new Response(null, { status: 204 }),
   );
-  assert.deepEqual(await serverClient().postEvent(event), { answer, state: null });
+  const answered = (answer, status, release) => {
+    respond = () =>
+      Response.json(answer, { status, headers: { "Leaf-Release": release } });
+    return serverClient().postEvent(event);
+  };
+
+  // This document's own release is read, which a refusal shows however a reload stands.
+  assert.ok((await answered(refused, 400, "release-1")).state);
+  assert.deepEqual(await answered(refused, 400, "release-2"), {
+    answer: refused,
+    state: null,
+  });
+  assert.deepEqual(await answered(logged, 200, "release-2"), {
+    answer: logged,
+    state: null,
+  });
 });

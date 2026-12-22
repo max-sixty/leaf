@@ -14,10 +14,8 @@
    A failed fetch is an offline answer: the authored page and local comments remain
    useful, while Decisions await the complete reading their actions need. Fixed status
    chrome reports the loss; a request still in flight remains loading. A request in
-   flight, a read or a send, waits for its answer, however slow, until the news stream
-   fails, the page's sign that the server no longer answers: every one still out then
-   ends as a lost request (transport/server-client.js, `whileAnswering`, whose header
-   gives the bound on what the stream doesn't cover). A successful response with
+   flight waits for its answer, however slow, until the news stream fails
+   (transport/server-client.js, `whileAnswering`). A successful response with
    malformed state is not an offline answer. A live server's error is no state either,
    but the status names it as the server's fault. Parsing or rendering errors pass to the
    recovery boundary and leave the candidate sequence unresolved; authored content stays

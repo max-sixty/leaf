@@ -133,9 +133,7 @@ class Proxy:
         method, target, _ = lines[0].split(" ", 2)
         headers = [line.split(":", 1) for line in lines[1:] if line]
         headers = [(name.strip(), value.strip()) for name, value in headers]
-        length = next(
-            (int(v) for n, v in headers if n.lower() == "content-length"), 0
-        )
+        length = next((int(v) for n, v in headers if n.lower() == "content-length"), 0)
         body = await reader.readexactly(length) if length else b""
         return Request(method, target, headers, body)
 
@@ -246,9 +244,7 @@ class Proxy:
             if request.path == "/__login":
                 await self._reply(writer, 200, PORTAL, "text/html")
             else:
-                await self._reply(
-                    writer, 302, b"", extra=("Location: /__login",)
-                )
+                await self._reply(writer, 302, b"", extra=("Location: /__login",))
             return
         if request.path == "/__login":
             await self._reply(writer, 200, PORTAL, "text/html")

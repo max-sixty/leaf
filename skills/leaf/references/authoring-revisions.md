@@ -13,14 +13,14 @@ action still in force, and where the two differ the page shows the user's action
   changes a stored one's value), and `files` each file bound with `leaf file bind`.
 
 Read the author instructions for the page's packages and the widgets you are revising
-(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the user's
-answer and presents it after you have acted on it.
+(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the
+user's answer and presents it after you have acted on it.
 
 ## Stamp several authored files together
 
-When the HTML and its modules must change together, save `source.digest` from
-`leaf page state <page>` before you copy or edit the files. Prepare the new `index.html` and
-the whole `page/` tree in a separate directory, then replace and stamp them in one step:
+When the HTML and its modules must change together, save `source.digest` from `leaf page
+state <page>` before you copy or edit the files. Prepare the new `index.html` and the
+whole `page/` tree in a separate directory, then replace and stamp them in one step:
 
 ```sh
 leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
@@ -39,11 +39,11 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 ## Honor user state
 
 The event log is the only store of the user's choices, added options, edits, moves and
-suggestion outcomes, so leave them out of the markup. Once you have acted on one, update the
-page as the widget's instructions describe, such as marking a decided `lf-options` `settled`
-or folding a decided suggestion into prose. Keep the ids of the content you retain, and the
-meaning of what the user decided. To ask again about a decision, follow the registry's
-`$restated`.
+suggestion outcomes, so leave them out of the markup. Once you have acted on one, update
+the page as the widget's instructions describe, such as marking a decided `lf-options`
+`settled` or folding a decided suggestion into prose. Keep the ids of the content you
+retain, and the meaning of what the user decided. To ask again about a decision, follow
+the registry's `$restated`.
 
 ## Make changes easy to find
 

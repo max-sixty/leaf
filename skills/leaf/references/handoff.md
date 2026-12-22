@@ -20,9 +20,9 @@ Tell the user what they can do on the page. From the first handoff on, every tur
 response includes the exact page URL (progress messages omit it; exports give their file
 URL; harnesses with an embedded panel use their handoff link).
 
-Then end your turn. Your harness watches every page this session holds and delivers input
-mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is done with
-the page, run `leaf page close <page>` (`page-checkpoints.md`, "Ending").
+Then end your turn. Your harness watches every page this session holds and delivers
+input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
+done with the page, run `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
 ## Harness steps
 
@@ -33,13 +33,13 @@ with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. If 
 is unavailable or the user declines access, the chat link is enough.
 
 **Session list (`claude agents`)** files a session by the last line of its final chat
-message. When On Me holds anything, end with `needs input: <what you want back>` naming
-those items; end with `result: <what you delivered>` only when nothing waits on the user
-or running work (≤200 chars, own line, outside a code block).
+message, on a line of its own, outside a code block and at most 200 characters. While On Me
+holds anything, end with `needs input: <what you want back>`, naming those items. Once
+nothing waits on the user and no work is running, end with `result: <what you delivered>`.
 
 ### Codex
 
-When Codex offers `open_in_codex`, open the keyed URL as a browser target beside the task.
-A host that starts the task on the page has already handed it over. `leaf server start`
-connects delivery even when the server is already running, and restarts a stopped adapter.
-If it refuses, do as it says before handing over.
+When Codex offers `open_in_codex`, open the keyed URL as a browser target beside the
+task. A host that starts the task on the page has already opened it. `leaf server start`
+connects delivery even when the server is already running, and restarts a stopped
+adapter. If it refuses, do as it says before handing over.

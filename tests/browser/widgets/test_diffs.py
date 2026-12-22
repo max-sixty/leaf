@@ -1326,6 +1326,15 @@ def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
     assert page.evaluate("getSelection().toString()") == "violet"
     boxes = {json.dumps(json.loads(one)[0]) for one in page.evaluate("frames")}
     assert len(boxes) == 1, boxes
+    # A press that begins another drag in the file collapses the first selection.
+    shade = word_point(
+        page.locator("lf-diff [data-line]").filter(has_text="shade()"), "shade"
+    )
+    page.mouse.move(shade["x"], shade["y"])
+    page.mouse.down()
+    rendered(page)
+    assert files.nth(1).locator("[data-lf-syn]").count() == 0
+    page.mouse.up()
     page.locator("#t").click()
     expect(files.nth(1).locator("[data-lf-syn]").first).to_be_visible()
     rendered(page)

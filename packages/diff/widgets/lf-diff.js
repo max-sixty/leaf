@@ -3202,18 +3202,16 @@ function view(h   , props           , model           ) {
 // The component
 // ---------------------------------------------------------------------------
 
-// Whether the user's selection starts or ends in the file at `path`.
+// Whether the user's selection starts or ends on a line of the file at `path`. A caret
+// there counts too, since a press puts one where the drag it begins will start from.
 const selectedIn = (path        ) => {
   const selection = getSelection();
-  return (
-    selection !== null &&
-    !selection.isCollapsed &&
-    [selection.anchorNode, selection.focusNode].some(
-      (node) =>
-        node?.parentElement?.closest             (".lf-diff-file")?.dataset.lfPath ===
-        path,
-    )
-  );
+  return [selection?.anchorNode, selection?.focusNode].some((node) => {
+    const line = (node instanceof Element ? node : node?.parentElement)?.closest(
+      ".lf-diff-line",
+    );
+    return line?.closest             (".lf-diff-file")?.dataset.lfPath === path;
+  });
 };
 
 // Colours replace the nodes that hold a line's words, which would cut short a selection

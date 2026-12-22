@@ -90,7 +90,7 @@ def widget_facts(
     before it is `projection`."""
     widget, meaning, by_id = event["widget"], event["meaning"], reading.document.by_id
     entry = reading.registry[by_id[widget]["tag"]]
-    unsent = entry["verbs"][event["verb"]].get("unsent")
+    acted = entry["verbs"][event["verb"]]
     value = (entry.get("awaits") or {}).get("value")
     spec = entry["verbs"].get(value) or {}
     if (
@@ -126,10 +126,12 @@ def widget_facts(
         }
         if child := created_child(event, meaning["state"]):
             written[child[0]] = collapse(created_words(child[1]))
-        if unsent or any(i in written and i not in reading.spoken for i in depends):
+        if acted.get("unsent") or any(
+            i in written and i not in reading.spoken for i in depends
+        ):
             named_only.add(widget)
         facts = _said(depends, reading, written, named_only)
-    if unsent:
+    if acted.get("unsent"):
         facts["sent"] = False
     return facts
 

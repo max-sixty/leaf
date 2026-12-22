@@ -45,6 +45,7 @@ from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
+from leaf.records.event_facts import event_facts
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -2008,3 +2009,44 @@ def test_a_message_carries_unsent_work_a_revision_narrowed():
     ).events
     [unsent] = log[-1]["facts"]["unsent"]
     assert (unsent["id"], unsent["detail"]) == ("e1", {"value": ["b"]})
+
+
+def test_a_message_keeps_the_settings_it_was_written_beside():
+    """A message about a playground's preview carries the settings the preview showed,
+    even once a later version moves the preview out of the playground. A change of
+    settings copies none of the playground's words into the log, however often the user
+    drags a slider."""
+    preview = '<p id="preview">Sample text</p>'
+
+    def page(inside, beside):
+        return (
+            '<lf-group id="q" label="Which?"><lf-playground id="play"><aside>'
+            '<label id="size">Size <input type="range" name="size"></label></aside>'
+            f"{inside}<lf-playground-output>Use it</lf-playground-output>"
+            f"</lf-playground></lf-group>{beside}"
+        )
+
+    tune = {"kind": "action", "widget": "play", "verb": "tune", "answered": False}
+    log = model._fold(
+        {1: page(preview, ""), 2: page("", preview)},
+        [
+            {**tune, "revision": 1, "detail": {"values": {"size": 3}}},
+            {
+                "kind": "comment",
+                "revision": 1,
+                "text": "Too big",
+                "anchor": {"element": "preview"},
+            },
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+            },
+        ],
+        registry=model.model_layer("playground"),
+    )
+    [tuned, message, _] = log.events
+    assert tuned["facts"] == {"says": {}, "names": {}, "sent": False}
+    delivered = event_facts(log.work.durable, [message])[message["id"]]
+    assert [work["id"] for work in delivered["unsent"]] == [tuned["id"]]

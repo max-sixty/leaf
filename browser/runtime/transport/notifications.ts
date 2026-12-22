@@ -59,7 +59,8 @@
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
    included (panel/leaf-gestures.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
-   notice shows. */
+   notice shows. The user is still adding to these moments, so a change that adds a
+   moment they notice asks whether the Leaf icon should answer it. */
 import {
   Atom,
   AtomRegistry,

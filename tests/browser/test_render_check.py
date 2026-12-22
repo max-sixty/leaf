@@ -153,7 +153,6 @@ def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
         page = open_render_page(browser.unwatched)
         page.goto(preview)
         wait_until_ready(page, fixed_server=True)
-        render_check_scheme.answer_reports(page)
         with render_check_scheme.holding_presses(page):
             with page.expect_request("**/api/event"):
                 page.evaluate(_POST_ACTION)
@@ -3700,7 +3699,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         leaf_page(
             "Wide calls",
             '<h1 id="t">Call change</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),

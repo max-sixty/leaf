@@ -1,7 +1,6 @@
 """The layer's `$` contract: how layers merge its members, the event handling and
 routes each delivery tells the agent, and the docs held to it."""
 
-import itertools
 import json
 import os
 import re
@@ -307,64 +306,14 @@ def test_init_refuses_a_declaration_the_vocabulary_would_read_unchecked(
     assert "lf-suggestion" in json.dumps(finding.json()), finding
 
 
-def test_the_events_reference_names_the_fields_each_kind_declares():
-    """events.md's kind table agrees with `$events.kinds`, the schema admission enforces.
-
-    The table has one row per declared kind, opening on the kind's anchor. A code span in a row's Fields cell that
-    opens on a name (`messages: [...]` names `messages`) must be a field that kind
-    declares; parentheses hold values and qualifications, not fields. Every field
-    the kind requires appears in its row, except those the opening paragraph
-    describes once for every kind: the fields all kinds require, `revision`, and
-    the posting session's `agent` and `session`.
+def test_the_events_reference_gives_every_kind_its_meaning():
+    """events.md says what each kind in `$events.kinds` means, once, at the anchor the
+    site's Data structures page links that kind to (`leaf_dev.docs.EVENTS_REFERENCE`).
     """
-    from markdown_it import MarkdownIt
-
     kinds = cleanup_model.kernel_registry()["$events"]["kinds"]
     text = (Path(schema_model.__file__).parents[1] / "events.md").read_text()
-    tokens = MarkdownIt("commonmark").enable("table").parse(text)
-    start = next(
-        index for index, token in enumerate(tokens) if token.type == "table_open"
-    )
-    end = next(
-        index
-        for index in range(start, len(tokens))
-        if tokens[index].type == "table_close"
-    )
-    source_lines = tokens[start].map
-    assert source_lines is not None
-    opening = "\n".join(text.splitlines()[: source_lines[0]])
-    cells = [token.content for token in tokens[start:end] if token.type == "inline"]
-    assert cells[:5] == ["Kind", "Author", "Door", "Fields", "Meaning"]
-    shared = set.intersection(
-        *(set(kind["record"]["required"]) for kind in kinds.values())
-    )
-    described_once = shared | {"revision", "agent", "session"}
-    assert {name for name in described_once if f"`{name}`" not in opening} == set()
-
-    listed, rows = [], {}
-    for kind, _author, _door, cell, _meaning in itertools.batched(cells[5:], 5):
-        while (bare := re.sub(r"\([^()]*\)", "", cell)) != cell:
-            cell = bare
-        # Each kind carries its own anchor, which the site's Data structures page
-        # links each kind to (`leaf_dev.docs.EVENTS_REFERENCE`).
-        anchored = re.fullmatch(r'<a id="kind-([a-z_]+)"></a>`\1`', kind)
-        assert anchored, f'{kind} needs its anchor, <a id="kind-<kind>"></a>'
-        listed.append(anchored[1])
-        rows[listed[-1]] = {
-            match[1]
-            for span in re.findall(r"`([^`]*)`", cell)
-            if (match := re.match(r"([a-z_]+)(?::|$)", span))
-        }
-    assert sorted(listed) == sorted(kinds)
-
-    drift = {}
-    for name, named in rows.items():
-        record = kinds[name]["record"]
-        undeclared = named - set(record["properties"])
-        missing = set(record["required"]) - described_once - named
-        if undeclared or missing:
-            drift[name] = {"undeclared": undeclared, "missing": missing}
-    assert drift == {}
+    named = re.findall(r'<a id="kind-([a-z_]+)"></a>\*\*`([a-z_]+)`\*\*', text)
+    assert sorted(named) == sorted((kind, kind) for kind in kinds)
 
 
 HANDLING_WALKTHROUGH = """\

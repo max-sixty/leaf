@@ -1208,7 +1208,7 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
         (
             "diff",
             (
-                '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+                '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
                 '<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n'
                 "@@ -1 +1 @@\n-old()\n+new()\n</pre></lf-diff>"
             ),

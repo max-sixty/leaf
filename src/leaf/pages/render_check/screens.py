@@ -62,7 +62,6 @@ from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
 from leaf.pages.render_check.readings import SWEEP_WIDTHS, finish_at_top, settle_at
 from leaf.pages.render_check.scheme import (
-    answer_reports,
     collect_page_errors,
     stand_in_other_pages,
     unready_finding,
@@ -118,11 +117,8 @@ def _open(
         has_touch=phone,
         reduced_motion="reduce",
     )
-    stand_in_other_pages(context)
     page = open_render_page(context)
-    # As the render reading does, the page's own reports are heard on the console
-    # and answered here, so neither they nor a bookkeeping post reach the page's log.
-    answer_reports(page)
+    stand_in_other_pages(page)
     errors: list[Finding] = []
     collect_page_errors(page, errors)
     page.goto(asked_again(url))

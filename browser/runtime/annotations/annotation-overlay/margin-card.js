@@ -34,8 +34,11 @@
    The thread's card owns conversation rendering; comment-placement.js owns the side, frame
    adoption and opening-scroll policy. Floating UI follows the attachment within the
    reading region or viewport, under the chrome; regions clip it at their edges. A scroll
-   never closes the card: it leaves with its target and comes back with it. A target hidden
-   by the document withholds the card's native draft and focus until it is drawn again.
+   never closes the card: it leaves with its target and comes back with it. A card stands
+   its thread only while its target is drawn: a target the document hides, as a tab
+   switched away or a closed disclosure does, or a revision, gives the thread to the
+   floating panel, with a user who was in it, and it comes back to the card once the
+   target draws again (margin-projection.js, `standsCard`).
 
    As it grows, the card keeps one line of itself still (comment-placement.js, `keeps`):
    what stands over that line grows it up, and what stands under it grows it down. The line
@@ -283,6 +286,7 @@ import {
 
 
 
+
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 
@@ -447,8 +451,6 @@ export function createMarginCard({
   drawn,
   opening,
 }
-
-
 
 
 
@@ -1874,21 +1876,5 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector             (".lf-page-thread") ?? null,
-    replying: () => {
-      const card = cardElement();
-      return (
-        under(focused(readAtom), card) &&
-        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
-      );
-    },
-    hasPlacement: () => {
-      const shown = readAtom(shownCardAtom);
-      const control = openerControl(readAtom);
-      return Boolean(
-        shown &&
-        control &&
-        threadCardPlace(shown.entry, shown.item.thread, control).place,
-      );
-    },
   };
 }

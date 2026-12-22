@@ -34,8 +34,11 @@
    The thread's card owns conversation rendering; comment-placement.js owns the side, frame
    adoption and opening-scroll policy. Floating UI follows the attachment within the
    reading region or viewport, under the chrome; regions clip it at their edges. A scroll
-   never closes the card: it leaves with its target and comes back with it. A target hidden
-   by the document withholds the card's native draft and focus until it is drawn again.
+   never closes the card: it leaves with its target and comes back with it. A card stands
+   its thread only while its target is drawn: a target the document hides, as a tab
+   switched away or a closed disclosure does, or a revision, gives the thread to the
+   floating panel, with a user who was in it, and it comes back to the card once the
+   target draws again (margin-projection.js, `standsCard`).
 
    As it grows, the card keeps one line of itself still (comment-placement.js, `keeps`):
    what stands over that line grows it up, and what stands under it grows it down. The line
@@ -278,8 +281,9 @@ import type {
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
-  createThreadDestinations,
+  OpenThread,
 } from "../../records/thread/destination.js";
+import type * as Opening from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
 
@@ -457,7 +461,7 @@ export function createMarginCard({
     options: { accompanies: boolean },
   ) => Element | null;
   placedAt?: ThreadPlacements["placedAt"];
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: OpenThread;
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;
   // The card's own close, from its Close and its Escape, which the margin lands.
@@ -466,11 +470,9 @@ export function createMarginCard({
   // says which thread the card shows.
   drawn: (get: AtomRead) => ThreadDrawn | null;
   // The opening the card's own acts change: a card shown for no route records its
-  // thread, a step to the next thread at its passage moves it on, and a close lets it go.
-  opening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    "record" | "advance" | "release"
-  >;
+  // thread, a step to the next thread at its passage moves it on, and a close lets it go;
+  // and where the margin reports what its card can draw (`supplyCard`).
+  opening: Pick<typeof Opening, "record" | "advance" | "release" | "supplyCard">;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -1874,21 +1876,5 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,
-    replying: () => {
-      const card = cardElement();
-      return (
-        under(focused(readAtom), card) &&
-        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
-      );
-    },
-    hasPlacement: () => {
-      const shown = readAtom(shownCardAtom);
-      const control = openerControl(readAtom);
-      return Boolean(
-        shown &&
-        control &&
-        threadCardPlace(shown.entry, shown.item.thread, control).place,
-      );
-    },
   };
 }

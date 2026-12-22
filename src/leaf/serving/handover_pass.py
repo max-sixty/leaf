@@ -34,6 +34,9 @@ reading, so the page costs the deadline once. Until the alarm, its server reads 
 later revision of the page. A handover right after the last save waits `QUIET_S` for
 the revision to stand, then for the reading.
 
+A save Leaf refuses to show has no revision to read. The agent hears why at once, as an
+`error` event, since the user still sees the page before it.
+
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
 at the markup check, as the check does, its browser started and unread. Under load a
@@ -44,14 +47,16 @@ once its listing publisher finds that the page or its session moved
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept
-only once the agent has heard every finding in it: an agent's own `page check --render`
+only once the agent has heard every finding in it, advice of one kind as a count: an
+agent's own `page check --render`
 reports them all, and the server keeps its reading once it has told the agent what was
 new in it. A reading whose revision a save has replaced since the check froze the source
 tells nothing and leaves the page's reading as it was, so the next reading tells its
 findings. Under the `error` event's clause agents change the page for advice; this
 clause keeps failures fixed and has agents mostly leave the advice. A failure wakes the
 agent: failures are rare on real pages, and those found are real. Advice alone wakes
-nobody and goes with the agent's next delivery (`delivery.deliverable`), since real
+nobody and goes with the agent's next delivery (`delivery.deliverable`), one finding
+for each kind (`folded`), since real
 pages often hold only advice, and a wake for it would mostly spend a turn
 deciding to leave the page alone. A finding keeps its place by the element it names
 (`_place`), so an edit that moves a measurement doesn't tell it again and a fault fixed
@@ -71,7 +76,9 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
@@ -146,6 +153,30 @@ def untold(before: dict | None, findings: list[dict]) -> list[dict]:
         for finding in findings
         if _place(finding) not in heard
     ]
+
+
+def folded(findings: list[dict]) -> list[dict]:
+    """`findings` with each kind of advice on an element told once, on the first. A
+    page whose every field moves the list below it otherwise fills the delivery that
+    brings the user's next words, and the agent has to fetch those with a command."""
+
+    def foldable(finding: dict) -> bool:
+        return finding["severity"] == "advice" and bool(finding.get("at"))
+
+    alike = Counter(finding["code"] for finding in findings if foldable(finding))
+    kept, told = [], set()
+    for finding in findings:
+        code, more = finding["code"], alike[finding["code"]] - 1
+        if foldable(finding) and more > 0:
+            if code in told:
+                continue
+            told.add(code)
+            finding = {
+                **finding,
+                "text": f"{finding['text']} (and {more} more like it)",
+            }
+        kept.append(finding)
+    return kept
 
 
 def read_and_tell(page_dir: Path, check: Callable) -> None:
@@ -229,7 +260,7 @@ def _tell(
                     "kind": "render",
                     "author": "page",
                     "revision": live[0],
-                    "findings": told,
+                    "findings": folded(told),
                 },
             )
             if requires_agent_attention(event):
@@ -243,11 +274,10 @@ def _has_read(reading: dict | None, digest: str) -> bool:
     return reading is not None and reading["digest"] == digest
 
 
-def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
+def _live(page_dir: Path, transaction: PageTransaction) -> tuple[int, str] | None:
     """The page's live revision as of now, with its artifact digest, a save since a
     check froze the source included, made live as a tab would make it; None where the
-    page has no valid revision. `transaction` is the caller's `PageTransaction`, where
-    it holds one."""
+    page has no valid revision."""
     revision = activate_source(page_dir, transaction=transaction).revision
     if revision is None:
         return None
@@ -255,11 +285,28 @@ def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
 
 
 def _unread(page_dir: Path) -> str | None:
-    """The digest of the page's live revision, which this makes live where no tab has,
-    where no reading has read it."""
-    if (live := _live(page_dir)) is None:
+    """The digest of the revision the agent handed over, which this makes live where no
+    tab has, where no reading has read it. None where Leaf refuses to show the save: the
+    user still sees the revision before it, so this tells the agent why."""
+    if not (page_dir / "index.html").is_file():
         return None
-    return None if _has_read(read_reading(page_dir), live[1]) else live[1]
+    with PageTransaction(page_dir) as page:
+        made = activate_source(page_dir, transaction=page)
+        if made.error is None:
+            assert made.revision is not None
+            digest = read_revision(page_dir, made.revision).digest
+            return None if _has_read(read_reading(page_dir), digest) else digest
+        # Once for each save: a data write or a new server looks at the same one again.
+        text = f"Leaf can't show the last save of index.html: {made.error}"
+        saved = revision_written(page_dir) / 1e9
+        if not any(
+            event.get("text") == text
+            and datetime.fromisoformat(event["ts"]).timestamp() >= saved
+            for event in page.events
+        ):
+            append_admitted(page, {"kind": "error", "author": "page", "text": text})
+            wake_page(page)
+    return None
 
 
 class HandoverPass:

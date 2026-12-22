@@ -356,7 +356,7 @@ const PANE = '[data-lf-reading-role="pane"]';
 const AUTHORED_PANE = `${PANE}:not([data-lf-generated])`;
 
 // Each region of a screen that runs past its room. A full-height workspace is a screen
-// rather than a page to scroll (page-layout.md, A workspace), so each region of it the
+// rather than a page to scroll (the `.layout-workspace` registry entry), so each region of it the
 // page wrote is meant to show what it holds: a pane the page wrote, and the body itself,
 // which declared marks paint (`data-lf-scroll="layout"`, readings/declared-marks.ts). A
 // bounded block declares that it scrolls, and a widget's own regions are its to hold, so

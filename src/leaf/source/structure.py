@@ -108,8 +108,8 @@ GLOBAL_ATTRIBUTES = "|".join(
 
 # Blocks a user predictably points at whole rather than quoting: a run of code,
 # a table, a figure, an aside set off from the prose, and a picture, which holds no
-# words to quote — and the sections references/page-authoring.md holds to "Stable
-# anchors". Widgets aren't listed because the registry's schemas already demand ids
+# words to quote — and the sections the skill asks an author to
+# give an id. Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
 HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})

@@ -48,26 +48,25 @@ one aligned comparison naming each side by its state, instead of splitting curre
 proposed into separate option cards. Use a before-and-after capture pair when both
 states are captured, or today's capture beside a concrete sketch when it is not built
 yet. Keep alternative variants, diagnostic captures, and deeper tradeoffs out of that
-primary view (`authoring-evidence.md`, "Interactive and visual evidence"), and show any
-concrete visual downside visually rather than in prose alone. For distinct designs or
+primary view, and show any concrete visual downside visually rather than in prose alone. For distinct designs or
 alternatives, put each option's own examples (its picture, capture table, or wording)
 inside that option, where the user picks it, showing today in the option that keeps it
 (or above the options when none does); give multi-capture option tables the same columns
-in the same order (`authoring-evidence.md`, "Source files and media").
+in the same order.
 
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a width across a threshold, let the control that tries an option also
-record the pick: ask with a playground (`leaf package list`), whose fields are the pick and
-whose local controls change only the scene, such as a width or a colour scheme. A separate
+record the pick: ask with a playground (`leaf package list`), whose fields are the pick, and
+put what changes only the scene, such as a width or a colour scheme, in a second form with
+no submit button. A separate
 choice widget beside those controls makes the user select each option twice, and the
 preview can then show one option while the record holds another. So when you make an
 existing question's comparison interactive, move the question into the playground under
 the same id rather than adding controls beside its choice widget.
 
-When the page exists to compare approaches, ask the question in the title and headings
-without prejudging it: develop each alternative to the same depth on the same example,
-list its open questions, mark any recommendation as advice, and leave implementation
-details until after the pick.
+When the page exists to compare approaches, develop each alternative to the same depth on
+the same example, list its open questions, mark any recommendation as advice, and leave
+implementation details for later.
 
 ## Asking and retiring
 
@@ -91,46 +90,6 @@ the log keeps the user's pick). Mark a widget
 `restated` to ask it again (`authoring-revisions.md`). For thread questions, resolve the
 thread (`conversation-loop.md`, "The On lists"). Keep a user request open until answered
 or withdrawn; if you retire one yourself, state what made it unnecessary.
-
-## On the page
-
-Pressing `m` jumps to the question's named group and brings its start to the top of the
-window, so wrap each question — premise, current state, shared evidence, and answering
-widget — in a group declaring `reading-role: group` (such as `lf-group`) with a stable
-`id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
-group's name for On Me and threads from that opening heading; add `label="…"` only when
-there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
-check` refuses unnamed questions). Put concise shared evidence and its limits
-beside or just before the control, and optional or lengthy detail after it:
-
-```html
-<lf-group id="material-q">
-  <h2>Which material for the housing?</h2>
-  <p>Aluminium costs three times as much and halves the weight.</p>
-  <table id="material-weights">
-    …
-  </table>
-  <lf-options id="material">…</lf-options>
-</lf-group>
-```
-
-On a quick-answer page, open with the question and collapse optional detail below it. On a
-dashboard, review, or comparison, place a compact decision beside the top finding, in a
-sticky sidebar that fits one screen without inner scrolling, or in a workspace or pane
-`<footer>` (`page-layout.md`, "A workspace"). Keep taller or multi-part decisions in normal
-flow, and place per-entry questions beside their entry or claim.
-
-When evidence, option captures, or `across` cards need more than column width, put
-`data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
-column edge (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region
-that differs and scale them so options fit the window together; the reader can open each
-`/media/…` image full size. Read the asking widget's own instructions for layout options
-such as `across`.
-
-## One answer in its question and on a board
-
-When the user needs answers both beside their cases and together on a board, keep one
-shared answer across both views as the board widget's instructions describe.
 
 ## Permission
 

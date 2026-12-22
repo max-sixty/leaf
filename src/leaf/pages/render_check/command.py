@@ -240,15 +240,7 @@ class BrowserCheck:
             "desktop": self.desktop.json(),
         }
         if self.screens is not None:
-            reading["screens"] = {
-                **_screens_json(self.screens),
-                "next": (
-                    'follow page-checkpoints.md, "Review a record"'
-                    if "render check" in self.gates
-                    else "open them all in one step, and look as the page's reader would before you"
-                    " serve the page"
-                ),
-            }
+            reading["screens"] = _screens_json(self.screens)
         return reading
 
 

@@ -63,8 +63,8 @@ part is optional:
 | `instructions/<audience>.md` | what each audience needs to know, with no top heading         |
 | `vendor/`, `scripts/`        | libraries it ships, and what `leaf package run` runs          |
 
-`leaf package list` shows the first paragraph of `instructions/author.md`, so say there
-when to use the package. Whatever their selectors, `theme.css` ranks below every
+An author picks the package by the first sentence of `instructions/author.md`, so say there
+when to use it. Whatever their selectors, `theme.css` ranks below every
 package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
 
 A page keeps its own copy of a package given by path, so after you edit the package run
@@ -499,10 +499,8 @@ and in `overrides.css`.
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.
 
-Which of a page's own rules reach these surfaces and the controls that widgets build is
-in [page-authoring.md](page-authoring.md), "Style the page", and for a rule in a cascade
-layer in [page-margins-and-layers.md](page-margins-and-layers.md), "Page CSS and Leaf's
-controls".
+A page's own rule for a bare control (`button`, `a`, `summary`) stops at those Leaf and its
+widgets draw. A heavier selector, `!important` or a rule in a cascade layer reaches them.
 
 ## Pages without Leaf
 

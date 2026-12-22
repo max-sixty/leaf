@@ -269,6 +269,42 @@ def test_a_save_reaches_a_reading_with_no_tab_open_to_activate_it(pass_page):
     assert latest_revision(pass_page.dir) == made + 1 and len(pass_page.reads) == 1
 
 
+def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
+    pass_page, monkeypatch
+):
+    """The user still sees the page before such a save, while the agent may have told
+    them it changed, so the agent is woken with the reason, once for each such save."""
+    woken = []
+    monkeypatch.setattr(handover_pass_model, "wake_page", woken.append)
+    declare_data_input(pass_page.dir, "builds", {"type": "array"})
+    source = pass_page.dir / "index.html"
+    whole = source.read_text()
+    refused = whole.replace(
+        "</section>", '<p id="twice"></p><p id="twice"></p></section>', 1
+    )
+    source.write_text(refused)
+
+    def told():
+        return [e["text"] for e in events_of(pass_page.dir) if e["kind"] == "error"]
+
+    pass_page.passes.look()
+    assert told() == []
+
+    sessions_model.close_session_turn("s1")
+    pass_page.passes.look()
+    page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
+    pass_page.passes.look()
+    handover_pass_model.HandoverPass(pass_page.dir).look()
+    [text] = told()
+    assert "duplicate ids" in text
+    assert len(woken) == 1 and pass_page.reads == []
+
+    for save in (whole, refused):
+        source.write_text(save)
+        pass_page.passes.look()
+    assert told() == [text, text]
+
+
 def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_page):
     """A data update makes no new version, so a process that keeps updating the page's
     data takes back no declaration and holds off no reading."""
@@ -490,6 +526,22 @@ def test_advice_alone_wakes_nobody_and_goes_with_what_next_reaches_the_agent(
     assert [w["input"] for w in state_json(claimed)["workflows"]] == [comment["id"]]
     # The ack moved the cursor past it, so it reaches the agent once.
     assert event["id"] not in [e["id"] for e in deliverable(claimed)]
+
+
+def test_advice_of_one_kind_is_told_once_and_each_failure_whole(told):
+    [event] = told(
+        [
+            ADVICE,
+            FAILURE,
+            ADVICE | {"at": "<svg id=b>"},
+            FAILURE | {"at": "<div id=c>"},
+        ]
+    )
+    assert [(f["at"], f["text"]) for f in event["findings"]] == [
+        ("<svg>", f"{ADVICE['text']} (and 1 more like it)"),
+        ("<div id=wide>", FAILURE["text"]),
+        ("<div id=c>", FAILURE["text"]),
+    ]
 
 
 def test_advice_wakes_nobody_once_what_came_with_it_is_answered(

@@ -1,7 +1,7 @@
 # Harness delivery and sandboxes
 
 How each harness brings a page's updates to you, and what lets `leaf` run in its
-sandbox. `handoff.md` covers serving, claiming and handing over a page.
+sandbox.
 
 ## Claude Code
 

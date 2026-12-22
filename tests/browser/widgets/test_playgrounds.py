@@ -1060,14 +1060,15 @@ Affected 43 customer workspaces.</textarea>
 
 def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
     """What the user set is theirs in the page's next version, and a field they never
-    touched takes the author's new value, before and after a reload."""
+    touched takes the author's new value, before and after a reload. One they set takes it
+    only under a new name, and their other picks stay."""
 
-    def source(soup, tart):
+    def source(soup, tart, name="soup"):
         ticked = {True: " checked", False: ""}
         return leaf_page(
             "Menu",
             f"""<h1>Menu</h1><lf-playground id="menu" label="Which dishes stay?"><form>
-<label><input type="checkbox" name="soup"{ticked[soup]}> Soup</label>
+<label><input type="checkbox" name="{name}"{ticked[soup]}> Soup</label>
 <label><input type="checkbox" name="tart"{ticked[tart]}> Tart</label>
 <button>Send my menu</button></form></lf-playground>""",
         )
@@ -1092,6 +1093,17 @@ def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
         "values": {"soup": False, "tart": True},
         "changed": ["soup"],
     }
+
+    with sending(page, "the user's second edit"):
+        tart.uncheck()
+    stamp_page(serve.page_dir, source(True, True, "soup-again"), "soup is back")
+    wait_for_revision(page, 3)
+    expect(soup).to_be_checked()
+    expect(tart).not_to_be_checked()
+    page.reload()
+    wait_until_ready(page)
+    expect(soup).to_be_checked()
+    expect(tart).not_to_be_checked()
 
 
 def test_going_back_on_what_was_sent_outlasts_an_author_who_took_it_up(browser, serve):
@@ -2369,9 +2381,10 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(form.locator("output")).to_have_text("4 seats")
     assert not [e for e in actions(serve.page_dir) if e["verb"] == "choose"]
 
-    # Enter in a field presses the first submit button.
+    # Enter in a field sends nothing.
+    email.press("Enter")
     with sending(page, "the plan"):
-        email.press("Enter")
+        team.click()
     choice = actions(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {
@@ -2391,7 +2404,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # A second Enter in the field is not a press on the answer that stands.
+    # Nor does it take back the answer that stands.
     email.press("Enter")
     expect(team).to_have_attribute("aria-pressed", "true")
 
@@ -2579,7 +2592,7 @@ def test_a_number_box_records_what_it_shows(browser, serve):
     expect(beds).to_have_value("")
 
 
-@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
+@pytest.mark.parametrize("route", ["mouse", "On Me"])
 def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
     """However the user sends the form, the browser stops a number outside its range at
     its box, whose own message says why, and nothing is sent."""
@@ -2596,8 +2609,6 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     def send():
         if route == "mouse":
             button.click()
-        elif route == "Enter":
-            pounds.press("Enter")
         else:
             open_on_me(page).get_by_role("button", name="Send it").focus()
             page.keyboard.press("1")
@@ -3760,10 +3771,8 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
-def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
-    """Enter in a field sends the answer the user gave, with the newer note, rather than
-    the form's first button's. An answer the agent has stays sent as it rewords the
-    sentence around it."""
+def test_a_reworded_sentence_leaves_the_answer_that_stands(browser, serve):
+    """An answer the agent has stays sent as it rewords the sentence around it."""
     source = TICKET_PAGE.replace("textarea", "input").replace(
         "<button>Send it</button>",
         '<button name="act" value="approve">Approve</button>'
@@ -3775,7 +3784,7 @@ def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, ser
         page.get_by_role("button", name="Hold").click()
     note.fill("Ask first")
     with sending(page, "the newer note"):
-        note.press("Enter")
+        page.get_by_role("button", name="Hold").click()
     values = actions(serve.page_dir)[-1]["detail"]["values"]
     assert (values["act"], values["note"]) == ("hold", "Ask first")
 

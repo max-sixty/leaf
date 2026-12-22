@@ -1,148 +1,46 @@
 # Page behavior
 
-Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/page/…`,
-or from an external `http(s)://` URL. Leaf draws the page, then runs each script once, in
-document order, from `<head>`. So a script sees the whole page, `document.write` does
-nothing, and an inline handler like `onload` can fire before the function it calls is
-defined (attach listeners from script instead). The document has already parsed, so a script
-that waits for `DOMContentLoaded` or `load` checks `document.readyState` first, as on any
-page.
+The `script` entry of `leaf page reference` covers an ordinary page script. This file
+covers scripts that draw asynchronously, take keys, use shadow DOM or replace Leaf's
+comment marks.
 
-A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
-share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
-relative files inside `page/`. Every non-hidden file under `page/` is captured with each
-revision. Any script fetches a data file there by the path the page would name it by, as
-in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
+A script can be inline, under `page/` as `/page/…`, or at an external `http(s)://` URL,
+which works online only. Leaf runs each once, in document order, after it has drawn the
+page, so `document.write` does nothing, an inline `onload` can fire before the function it
+calls is defined, and a script that waits for `DOMContentLoaded` or `load` checks
+`document.readyState` first.
 
 Content- and style-only revisions update the open page in place. A JavaScript or registry
 change reloads it, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+`id` in your markup, or, inside a widget that records its form, its `name`. That state is
+back before your script runs, so keep what the reader sets in those elements and draw from
+them.
 
-## A page script
+- **Custom elements.** `customElements.define` with a hyphenated tag that doesn't start with
+  `lf-` keeps a part's code together, and Leaf leaves what is inside it alone. When it draws
+  asynchronously, dispatch a `PendingTaskEvent` (`pending-task`), so readiness and a static
+  export wait for it. Where its promise rejects, Leaf shows why in the element until its next
+  drawing.
+- **Shadow roots.** Leaf opens each declared root (`<template shadowrootmode>`), whatever mode
+  the template names, so that it can draw the root and keep the words typed in it. A script
+  finds the root at `host.shadowRoot`.
+- **Keys.** Leaf listens after the page's elements, so `preventDefault()` on the focused
+  element, or on `body`, blocks Leaf's binding, while a listener on `document` or `window`
+  hears only the keys Leaf leaves. Leaf leaves letters and digits to focused inputs,
+  `select`, ARIA menu, tree, listbox and combobox roles, and `role="application"`.
+- **Floating boxes.** Import Floating UI from `/vendor/floating-ui.esm.js`.
+- **Widgets.** Leave what a Leaf widget draws to the widget. Work with it through its
+  attributes, Invoker Commands (`commandfor`/`command`), and its declared `inputs` and
+  `outputs`, rather than undocumented properties or synthetic events. A `data-lf-*`
+  attribute its instructions don't name can change without notice.
+- **Your own comment layout.** `data-annotations="page"` on `body` turns off the markers and
+  threads Leaf draws over the page. Mount `PrimaryReader` and draw `ThreadPart`
+  (`extending-leaf.md`, "Threads, visual parts, and margin contributions") to show the
+  conversations yourself. Comments, On Me, Undo and live revisions still work.
 
-For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
-Controls that change what a preview shows, such as a state, a width or a scene to step
-through, belong in a playground, whose fields also record the pick when the preview
-compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
-draws what those controls drive.
+Replacing `document.body.innerHTML` deletes Leaf's panel until a reload.
 
-A page script is ordinary JavaScript, and can add to and change the page as on any web
-page.
-
-Give what a script draws an element of its own that your markup leaves empty, such as a
-`<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
-can show a mix of the two after a revision. Give each row or item the script draws an `id`,
-so a comment on it stays with it through redraws. Leaf colours the code blocks and typesets
-the formulas it draws; for a `<pre><code class="language-…">` or a formula your script
-writes, call `dressCode(element)` from `/runtime/widget-api.js` once it stands in the page.
-
-Two other forms suit a larger part:
-
-- **A custom element** (`customElements.define`, with any hyphenated tag that doesn't start
-  with `lf-`) keeps the part's code together, and Leaf leaves what is inside it alone. When
-  it draws asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and
-  static export wait for it. Where its promise rejects, Leaf shows why in the element
-  until it announces its next drawing.
-- **A page widget** (`page/widgets/<tag>.js`) is a component in Leaf's framework, for a part
-  that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
-  components and lifecycle").
-
-Leaf delivers each declared shadow root (`<template shadowrootmode>`) open, whatever mode
-the template names, so that Leaf can draw the root and keep the words typed in it. A
-script finds the root at `host.shadowRoot`.
-
-Leaf asks four things of page code:
-
-- **Persist user answers through widgets**: send anything the agent must receive through
-  a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
-  page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
-  questions, and bound data"). State kept in memory or `localStorage` never reaches the
-  log.
-- **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
-  `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
-  `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
-  and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
-  `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. Declared page widgets give Leaf's command reference their shortcuts with
-  `withKeys` (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
-  a widget drawing its element anew (as its code arrives, and as it fails or recovers),
-  and act only on events whose target is in your own content, such as
-  `event.target.closest("#board")`, since Leaf's panel stands in `body` too. Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
-  after each in-place revision, so one listener for it can draw and bind to new elements
-  both times.
-- **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
-  under `@media (prefers-reduced-motion: reduce)`.
-
-Add to the page inside your own elements: replacing `document.body.innerHTML` deletes
-Leaf's panel until a reload, and an element appended to `body` at the largest `z-index`
-covers it.
-
-Leave what a Leaf widget draws to the widget, and do not drive one through undocumented
-JS properties, synthetic widget events, or `customElements.whenDefined`. Coordinate
-through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `inputs` and
-`outputs`, or documented Effect UI shares instead.
-
-Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
-document. The others are Leaf's own and change without notice. See "Follow widget state"
-below to track changes to a widget's reflected attributes.
-
-When dynamic labels or preview states shift controls or trigger `preview-shift`, see
-`page-margins-and-layers.md`, "Space for changing text". A page widget showing
-questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
-`Navigate` from `update` (`extending-leaf.md`).
-
-`leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
-promises, or draw failures, and presses nothing. `leaf page check --render` additionally
-samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
-check --render`, which exercises every widget control (`extending-leaf.md`, "Checking
-before handoff"). Try your own controls, gestures and timers once, when the user has the
-page's URL, to confirm that what they move doesn't shift the rest.
-
-Override or extend declarations per page in `page/registry.json` and widget modules in
-`page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when
-reused across pages. External `http(s)://` assets work online only; copy static assets
-under `page/`. Keep values that change apart from the page, such as a running system's
-readings, in `data/` sources that a process outside the conversation replaces with
-`leaf data set`, so the values reach the page without passing through your context
-(`extending-leaf.md`, "State, data, and coordination"). Draw them with a selected
-package's widget where its data contract fits them, as the monitoring package's
-`lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
-of your own only where no package's fits. Read typed data and media through Leaf or
-browser APIs without turning their contents into source code or markup.
-
-## Follow widget state
-
-When a page script derives markup from a widget's state, read the widget's documented
-reflected attributes rather than listening for `click` or `input`, so the markup follows
-clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser tabs. Watch them
-with one `MutationObserver`, started and drawn from an `lf-page-interface` listener, since a
-revision can draw the widget anew (observing the same element again adds no second
-callback). Register the listener before any top-level `await`, which Leaf doesn't wait for:
-
-```html
-<p id="fired-count"></p>
-<script type="module">
-  const FIRED = { 0.5: 31, 1: 12, 2: 4 };
-  const host = () => document.getElementById("alert-playground");
-
-  function draw() {
-    const threshold = host().getAttribute("data-lf-playground-field-5xx-threshold");
-    document.getElementById("fired-count").textContent =
-      `Would have fired ${FIRED[threshold]} times`;
-  }
-
-  const observer = new MutationObserver(draw);
-  document.addEventListener("lf-page-interface", () => {
-    observer.observe(host(), { attributes: true });
-    draw();
-  });
-</script>
-```
-
-Where the attribute sits on elements inside the widget, such as `selected` on each
-`lf-option`, observe the widget, or an element around several widgets, with
-`{ subtree: true, childList: true, attributeFilter: ["selected"] }`, and keep the script's
-output outside it, since `childList` also hears the script's own writes.
+A part that records the user's answer or follows a data source is a page widget, at
+`page/widgets/<tag>.js` with its declaration in `page/registry.json` (`extending-leaf.md`,
+"Widget components and lifecycle").

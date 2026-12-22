@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4388
-      handling_bytes: 2886
+      total_bytes: 4401
+      handling_bytes: 2899
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 5136
-      handling_bytes: 3005
+      total_bytes: 5149
+      handling_bytes: 3018
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -18,20 +18,20 @@ budget_summary:
       threads_bytes: 456
       events_bytes: 287
     action_page_question:
-      total_bytes: 1536
-      handling_bytes: 357
+      total_bytes: 1687
+      handling_bytes: 508
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 12513
+  delivery_clauses_distinct_total_chars: 12808
   typical_event_clause_chars:
-    comment_untitled: 2833
-    reply_titled: 2941
-    reaction_on_reply: 3544
-    action_page_question: 776
-    action_in_thread: 2992
+    comment_untitled: 2846
+    reply_titled: 2954
+    reaction_on_reply: 3557
+    action_page_question: 985
+    action_in_thread: 3005
     resolve: 476
-    edit_rewrite: 3238
+    edit_rewrite: 3251
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -113,7 +113,7 @@ delivery_clauses_index:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
     opening: A suggestion proposes exact replacement text. Apply it
   c06:
-    chars: 705
+    chars: 666
     applies_to: [handling.comment]
     when:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
@@ -187,7 +187,7 @@ delivery_clauses_index:
     when: [always]
     opening: The user already sees the action applied.
   c19:
-    chars: 80
+    chars: 195
     applies_to: [handling.action]
     when:
       - {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
@@ -199,7 +199,7 @@ delivery_clauses_index:
       - {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c21:
-    chars: 152
+    chars: 188
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
@@ -227,17 +227,17 @@ delivery_clauses_index:
     when: [always]
     opening: A worker reported provisional state for a page widget,
   c26:
-    chars: 131
+    chars: 187
     applies_to: [handling.error]
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
   c27:
-    chars: 266
+    chars: 322
     applies_to: [handling.render]
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 2279
+    chars: 2292
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -265,7 +265,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c33:
-    chars: 503
+    chars: 561
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The
@@ -548,7 +548,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6812
+    writer_system: 6543
     total_static_chars: 7608
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work

@@ -61,7 +61,8 @@ such as “Get the build tried on a phone”, and add the question under it once
 
 ## Long-running work
 
-Follow `SKILL.md`, "Stay responsive", while workers run. Review what they return, bring
+While workers run, keep each step you wait on to about a minute, so that you can answer the
+user. Review what they return, bring
 the page up to date (`authoring-revisions.md`, "Keep the current page current"), and
 reply in the asking thread with links. Work needing its own user conversation belongs in
 its own session and page.

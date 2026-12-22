@@ -121,10 +121,9 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert reference.returncode == 0, reference.stderr
-    installed_registry = json.loads(reference.stdout)
-    assert "lf-test-plan" in installed_registry
+    assert "## `lf-test-plan`" in reference.stdout
     # The page holds its copy of the project package, so it reads the same anywhere.
-    assert installed_registry["$layer"]["packages"] == [
+    assert json.loads(init_result.stdout)["packages"] == [
         "./package-copies/work",
         *selected[1:],
     ]

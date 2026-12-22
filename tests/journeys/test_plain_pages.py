@@ -4,8 +4,8 @@
 The corpus is `tests/fixtures/plain/`: standalone pages, each written as an author
 writes for the open web and showing a pattern the others don't, whose one
 Leaf-specific edit is that the body's content sits in one `main`. Each brings its own
-design, so each takes no theme, as `page-authoring.md`, "Style the page", tells such
-a page to: what the comparison holds is Leaf's core sheet and runtime, never the
+design, so each takes no theme, as the skill ("What Leaf gives you") tells
+such a page to: what the comparison holds is Leaf's core sheet and runtime, never the
 reading look a page takes by default. A new ordinary pattern gets a page of its own,
 as small as shows it. They stay out of the example
 corpus (`examples/AGENTS.md`), whose sweeps also hold Leaf's own pages to the suite's
@@ -22,8 +22,8 @@ style declares it there, or, for an inherited property, when the nearest ancesto
 declaring it does so in an author rule. On those properties (colour, type, spacing,
 display and grid, position, size, motion) every page element, `html` and `body`
 included, computes the same in both. A theme default showing through on a property
-the author left alone is Leaf's documented offer (`page-authoring.md`, "Style the
-page") and is not compared. Five readings beyond the properties follow the same rule:
+the author left alone is Leaf's offer to a page with no style of its own, and is not
+compared. Five readings beyond the properties follow the same rule:
 every box the author wrote inside `body` keeps its size, since a rule of Leaf's can
 lay a box out otherwise while every property the author declared computes the same,
 as a table made a block holds its rows to their content inside the width the author

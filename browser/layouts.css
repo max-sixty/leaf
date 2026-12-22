@@ -412,7 +412,7 @@
    * definite height to fill. Where the workspace's shell is too narrow or the window too
    * short, the workspace flows and the page scrolls. A workspace is a screen for pages that act like a dashboard or a TUI,
    * and a pane that runs past its region is trimmed or split by its author
-   * (page-layout.md, "A workspace"); a long read beside a panel scrolls as a page, with
+   * (the `.layout-workspace` registry entry); a long read beside a panel scrolls as a page, with
    * the panel in a sticky `aside` of the page's own grid.
    * Rejected: the main region flowing with the root while the other regions
    * stick, which kept native page scrolling at the cost of reworking full-height

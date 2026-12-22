@@ -1,16 +1,46 @@
 # Serving pages
 
-Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
+Give the user the exact keyed URL
 `leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
 the flags; this reference says when to use them and what the user should know.
+
+## A reader the address doesn't reach
+
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
+When the user will read the page where its URL doesn't open, as on their phone, ask
+once, as you give them the URL, whether to open it to their network. Say that the link
+opens every Leaf page this computer serves to a network, not only this one, so anyone who
+gets it there can read them all and act on them as the user. On a yes, run
+`leaf server start <page> --host <name>`, with this computer's name on that network, and
+give them the new URL in chat. Until then, once the page is ready, give them a copy to
+read.
+
+For anyone else, say that you can make a copy, and make it only once the user asks,
+since the page will change before then. When nobody will be there to ask, as with a
+scheduled report, make it at the first handoff:
+
+```bash
+leaf page export <page> --draft -o <file>
+```
+
+The copy is one file that opens on a phone or a computer, and prints. It needs no
+connection unless the page loads something from another site. It keeps nothing done in
+it, such as a pick or a ticked box, so the user makes their choices on the page first.
+It doesn't follow the page: say so, and make a new one when a change matters to whoever
+reads it. Send the user the file if your harness can. Otherwise write it where they can
+get it from the device they're on.
+
+When the user reads a copy, ask them in the chat what the page would ask.
 
 ## Exported files
 
 When `$ARGUMENTS` asks for `--export`, build the page as a finished record, reviewed and
-stamped (`page-checkpoints.md`, "Review a record"), then run `leaf page export <page> -o <file>`, writing the file
-where the project keeps user files. Hand back the `file://` URL without starting a
-server or waiting. Exporting a live page does not end its loop, and a page with a live
-sample cannot be exported.
+stamped (`page-checkpoints.md`, "Review a record"), then run `leaf page export <page> -o
+<file>`, writing the file where the project keeps user files. Hand back the `file://` URL
+without starting a server or waiting. Exporting a live page does not end its loop, and a
+page with a live sample cannot be exported.
 
 The default export has no script, so its controls don't respond, and it shows every tab,
 under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
@@ -47,7 +77,7 @@ forward to run on their own machine, with PORT and ADDRESS from the URL:
 `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
 `127.0.0.1` in place of its address.
 
-Or ask, as "Hand over the page" in `handoff.md` says, and restart with `--host` and a
+Or ask, as "A reader the address doesn't reach" says, and restart with `--host` and a
 name their browser can reach: an overlay-network name works even where this machine
 can't resolve it, and a container with a published port takes the name of the machine
 that runs it. Export the page if no route works.
@@ -66,9 +96,8 @@ After a page protocol change, Leaf upgrades the page for the holding session at 
 turn or write command, keeping its log and source; a read-only command such as `leaf
 page state` doesn't. Leaf won't upgrade a page that another live session holds, that a
 newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
-recovery command. Run `leaf page check` after an update (with `--render` for page
-widgets) to catch schema or API changes. `page init` also restarts a running server at
-the same URL, when it changes the page's packages or protocol.
+recovery command. `page init` also restarts a running server at the same URL, when it
+changes the page's packages or protocol.
 
 ## Page lifetime
 
@@ -97,5 +126,5 @@ Resume a page from one session only:
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it.
 2. Read `leaf page state <page>` and the file `active.file` names
-   (`authoring-revisions.md`, "Read before editing").
+   (`authoring-revisions.md`, "What the file doesn't show").
 3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

@@ -357,18 +357,18 @@ def _preview_shift(at: str, v: dict) -> str:
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
         return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
+            f"{head}; keep control sizes constant across states, as by stacking each"
+            " state's words in one grid cell with `visibility: hidden` on the others"
         )
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
     return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
+        f"{head}; hold the preview's {axis} across states, as by stacking the states in"
+        " one grid cell with `visibility: hidden` on those not shown"
     )
 
 
@@ -947,7 +947,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column and float it, as the `.layout-column` entry of `leaf page reference` says"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
@@ -956,7 +956,6 @@ _TEXT = {
         f" the {v['set']:g}px it was set at: the drawing is scaled to fit its box"
         " and its labels with it, so set them larger in the viewBox's units, draw"
         " the viewBox nearer the width it is shown at, or give it more room"
-        " (authoring-evidence.md, Interactive and visual evidence)"
     ),
     # The page's own code, run once in the browser.
     "page-report": _fails(_WORKS, lambda at, v: v["text"]),
@@ -1105,7 +1104,6 @@ _TEXT = {
         f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
         " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
         " `@layer reset { … }` (or `@layer base { … }`)"
-        ' (page-margins-and-layers.md, "Page CSS and Leaf\'s controls")'
     ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"

@@ -1,19 +1,16 @@
-Select this package for a page an operator watches: a release, with its current state,
-checks, run log and rollback decision, or a running system's live latencies, rates and
-saturation. Its `lf-metric` draws a reading from a source a poller keeps current, as a
-number coloured past the page's thresholds, a bar or a sparkline.
+Readings that change while the page is open (`lf-metric`), for a release or a running system
+the user watches.
 
 For readings that change while the page is open, such as latencies and rates, start a
-poller that keeps a `metrics` source current and draw the readings with `lf-metric`; its
-entry and the `metrics` contract it reads say how to write both.
+poller that keeps a `metrics` source current and draw the readings with `lf-metric`.
+`leaf page reference <page> lf-metric` says how to write both.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks
 and run log available, with observed values beside their required values. Keep reference
 material from obscuring the state and the operator's next decision. Write the release's
 identity and summary in the markup, so a feed update can't change the page's conclusion.
-For a live log the user follows, bound its height as `references/page-layout.md`,
-"Bounds and widths", describes.
+Put a live log the user follows in a `data-bound="end"` box.
 
 When rollback needs the operator's decision, ask beside the current state: an `lf-group`
 whose heading asks whether to roll back, holding an `lf-options` with a rollback

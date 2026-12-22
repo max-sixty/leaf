@@ -17,8 +17,8 @@ leaf thread create <page> --element <visual-id> --part <part-id> --title "…" -
 ```
 
 Quote exact words that occur once in the active revision. Inside a widget, they must all
-fall within one of its parts. A visual is a widget whose `leaf page reference <page>`
-entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
+fall within one of its parts. A visual is a widget whose `leaf page reference <page>
+<tag>` declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 
@@ -72,6 +72,10 @@ and reveal closed disclosures, views, popovers, or on-demand widget parts. Becau
 there in words rather than linking back to it; keep threads anchored where their reasoning
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
+
+Link each pull request, issue, commit, URL, and file or source line with a known
+destination where a message names it, since the user reaches each message on its own and
+opens what it names from there to check it.
 
 A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
 An image is a Markdown image of the path `leaf page media <page> <file>` prints.

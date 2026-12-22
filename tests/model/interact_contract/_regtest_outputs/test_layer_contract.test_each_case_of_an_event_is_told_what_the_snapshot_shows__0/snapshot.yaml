@@ -88,9 +88,8 @@
 #              widget, or the user asks for a wider fix, change the package and take
 #              the change into the page as the Leaf skill's
 #              `references/extending-leaf.md` says, and note the package change on the
-#              stamp. A fix to Leaf itself is the user's to raise; offer to file it
-#              (SKILL.md, "Improve Leaf through use"). Your reply names the stamped
-#              version that carries the fix.
+#              stamp. A fix to Leaf itself is the user's to raise; offer to file it.
+#              Your reply names the stamped version that carries the fix.
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
 #        text: The user wrote this while unsubmitted widget work stood on the page:
@@ -101,33 +100,33 @@
 #        (no `when`, so it always applies)
 #        text: If the event asks for work, first post one line in its thread before
 #              any other command, even a read: `leaf thread reply <answer.ref>
-#              --ephemeral --text "<what you will do>"`. If the event asks for a
-#              change, whatever else it asks, first do any work outside the page, such
-#              as code and its tests, and read the result. Then save the page's change
-#              and answer in one command, `<save> && leaf thread reply <answer.ref>
-#              <declaration> <<'EOF'`, so that a save that fails posts nothing (`set
-#              -e` isn't enough): what changed and where it shows, in a sentence or
-#              two. The reply checks your saved source and activates it before
-#              posting, so a change made this way needs no task. If it only asks a
-#              question, read what answers it, then answer before you write any edit,
-#              with a command that only replies: the user sees nothing until the whole
-#              command is written. If the page had it wrong or should have told them,
-#              say so and declare that edit with `--task "<the edit>" --running
-#              "<line>"`, even when the reply also asks them to choose. Make the edit
-#              in your next command, and end that command with `leaf page check <page>
-#              && leaf task status <page> <reply-id> done`. Anything else a change
-#              needs comes after the reply too, such as a look at its layout (`leaf
-#              page check <page> --render`) or a new copy for someone who reads the
-#              page as a file (`leaf page export`). The declaration says whose turn
-#              your answer leaves, which completing what was asked doesn't settle.
-#              `--question` when it is the user's (a decision, something to try or
-#              review before deciding, or an answer or permission) — puts the reply on
-#              On Me even where the decision itself is already there. When choices are
-#              listable, put them in an asking widget such as `<lf-options id="…">`
-#              holding an `<lf-option id="…">` per choice so the user answers with a
-#              press (`references/threads.md`, "Ask for a pick"). `--task "<what you
-#              owe>"` when it is yours, with `--running "<line>"` to start now,
-#              `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              --ephemeral --text "<what you will do>"`. If it only asks for a change,
+#              first do any work outside the page, such as code and its tests, and
+#              read the result. Then save the page's change and answer in one command,
+#              `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so
+#              that a save that fails posts nothing (`set -e` isn't enough): what
+#              changed and where it shows, in a sentence or two. The reply checks your
+#              saved source and activates it before posting, so a change made this way
+#              needs no task. If it asks a question or raises an objection, whatever
+#              else it asks, read what answers it, then answer before you write any
+#              edit, with a command that only replies: the user sees nothing until the
+#              whole command is written. Declare the edit they asked for or your
+#              answer calls for, as when the page had it wrong or should have told
+#              them, with `--task "<the edit>" --running "<line>"`, even when the
+#              reply also asks them to choose. Make the edit in your next command,
+#              `<save> && leaf task status <page> <reply-id> done`, which checks the
+#              save as the reply does. Anything else a change needs comes after the
+#              reply too, such as a look at its layout or a new copy for someone who
+#              reads the page as a file (`leaf page export`). The declaration says
+#              whose turn your answer leaves, which completing what was asked doesn't
+#              settle. `--question` when it is the user's (a decision, something to
+#              try or review before deciding, or an answer or permission) — puts the
+#              reply on On Me even where the decision itself is already there. When
+#              choices are listable, put them in an asking widget such as `<lf-options
+#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+#              with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours, with `--running "<line>"` to start
+#              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
 #              externally. `--done` when nobody has a next move, or `--no-reply` (no
 #              text) to settle quietly as for 👍 or "thanks!". The user closes the
 #              thread, so add `--resolve` with either only where they asked you to,
@@ -210,7 +209,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If the event asks for a change, whatever else it asks, first do any work outside the page, such as code and its tests, and read the result. Then save the page's change and answer in one command, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so a change made this way needs no task. If it only asks a question, read what answers it, then answer before you write any edit, with a command that only replies: the user sees nothing until the whole command is written. If the page had it wrong or should have told them, say so and declare that edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Make the edit in your next command, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`. Anything else a change needs comes after the reply too, such as a look at its layout (`leaf page check <page> --render`) or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If it only asks for a change, first do any work outside the page, such as code and its tests, and read the result. Then save the page's change and answer in one command, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so a change made this way needs no task. If it asks a question or raises an objection, whatever else it asks, read what answers it, then answer before you write any edit, with a command that only replies: the user sees nothing until the whole command is written. Declare the edit they asked for or your answer calls for, as when the page had it wrong or should have told them, with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Make the edit in your next command, `<save> && leaf task status <page> <reply-id> done`, which checks the save as the reply does. Anything else a change needs comes after the reply too, such as a look at its layout or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`). Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
 #            },
 #            "events": [
@@ -290,35 +289,35 @@
 #          - text: >-
 #              If the event asks for work, first post one line in its thread before any
 #              other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-#              --text "<what you will do>"`. If the event asks for a change, whatever else
-#              it asks, first do any work outside the page, such as code and its tests,
-#              and read the result. Then save the page's change and answer in one command,
-#              `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-#              a save that fails posts nothing (`set -e` isn't enough): what changed and
-#              where it shows, in a sentence or two. The reply checks your saved source
-#              and activates it before posting, so a change made this way needs no task.
-#              If it only asks a question, read what answers it, then answer before you
-#              write any edit, with a command that only replies: the user sees nothing
-#              until the whole command is written. If the page had it wrong or should have
-#              told them, say so and declare that edit with `--task "<the edit>" --running
-#              "<line>"`, even when the reply also asks them to choose. Make the edit in
-#              your next command, and end that command with `leaf page check <page> &&
-#              leaf task status <page> <reply-id> done`. Anything else a change needs comes
-#              after the reply too, such as a look at its layout (`leaf page check <page>
-#              --render`) or a new copy for someone who reads the page as a file (`leaf
-#              page export`). The declaration says whose turn your answer leaves, which
-#              completing what was asked doesn't settle. `--question` when it is the user's
-#              (a decision, something to try or review before deciding, or an answer or
-#              permission) — puts the reply on On Me even where the decision itself is
-#              already there. When choices are listable, put them in an asking widget such
-#              as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-#              user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-#              "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-#              `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-#              `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-#              quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-#              with either only where they asked you to, another clause says to, or nothing
-#              they could say would change the outcome.
+#              --text "<what you will do>"`. If it only asks for a change, first do any
+#              work outside the page, such as code and its tests, and read the result.
+#              Then save the page's change and answer in one command, `<save> && leaf thread
+#              reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+#              nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+#              or two. The reply checks your saved source and activates it before posting,
+#              so a change made this way needs no task. If it asks a question or raises
+#              an objection, whatever else it asks, read what answers it, then answer before
+#              you write any edit, with a command that only replies: the user sees nothing
+#              until the whole command is written. Declare the edit they asked for or your
+#              answer calls for, as when the page had it wrong or should have told them,
+#              with `--task "<the edit>" --running "<line>"`, even when the reply also
+#              asks them to choose. Make the edit in your next command, `<save> && leaf
+#              task status <page> <reply-id> done`, which checks the save as the reply
+#              does. Anything else a change needs comes after the reply too, such as a
+#              look at its layout or a new copy for someone who reads the page as a file
+#              (`leaf page export`). The declaration says whose turn your answer leaves,
+#              which completing what was asked doesn't settle. `--question` when it is
+#              the user's (a decision, something to try or review before deciding, or an
+#              answer or permission) — puts the reply on On Me even where the decision
+#              itself is already there. When choices are listable, put them in an asking
+#              widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+#              choice so the user answers with a press (`references/threads.md`, "Ask for
+#              a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+#              to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+#              to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+#              add `--resolve` with either only where they asked you to, another clause
+#              says to, or nothing they could say would change the outcome.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -344,35 +343,35 @@ comment:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -397,35 +396,35 @@ comment on a decision:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
@@ -464,35 +463,35 @@ comment on the page, written while slides showed:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -529,35 +528,35 @@ comment with a drawing:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -583,35 +582,35 @@ comment with a pasted image:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -637,35 +636,35 @@ comment on a page with a held task:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -705,35 +704,35 @@ suggestion:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -761,40 +760,39 @@ design comment:
         for a wider fix, change the package and take the change into the page as
         the Leaf skill's `references/extending-leaf.md` says, and note the package
         change on the stamp. A fix to Leaf itself is the user's to raise; offer
-        to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
-        stamped version that carries the fix.
+        to file it. Your reply names the stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -830,35 +828,35 @@ comment with unsent widget work:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -892,35 +890,35 @@ reaction on the page:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -945,35 +943,35 @@ reply:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -998,35 +996,35 @@ reply in an untitled thread:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1055,35 +1053,35 @@ reply with a pasted image:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1117,35 +1115,35 @@ reply in a long thread:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1180,35 +1178,35 @@ reply in words to a choice the agent sent:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1248,35 +1246,35 @@ reply in words that answered the agent's question:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1315,35 +1313,35 @@ reply with unsent widget work:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1380,35 +1378,35 @@ reaction on a message:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1439,35 +1437,35 @@ rewritten message:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1496,35 +1494,35 @@ deleted message:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1564,35 +1562,35 @@ rewritten message in a summarized thread:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1637,35 +1635,35 @@ rewritten message with unsent widget work:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1701,35 +1699,35 @@ rewritten suggestion:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1759,35 +1757,35 @@ deleted suggestion:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1811,20 +1809,22 @@ pick on the page:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 option the user added:
   event:
@@ -1838,12 +1838,13 @@ option the user added:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1865,20 +1866,22 @@ pick on a page with a held task:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -1901,12 +1904,13 @@ pick before Done:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1927,12 +1931,13 @@ pick a thread's open question is about:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"required": ["waiting"]}
       text: >-
         Your questions in `waiting`, asked in a thread about this widget, still
@@ -1945,9 +1950,10 @@ pick a thread's open question is about:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 decided suggestion:
   event:
@@ -1967,17 +1973,18 @@ decided suggestion:
         write the kept branch in as plain prose with its ids and remove the suggestion.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 pick inside a thread:
   event:
@@ -1992,35 +1999,35 @@ pick inside a thread:
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. If the event asks for a change, whatever else
-        it asks, first do any work outside the page, such as code and its tests,
-        and read the result. Then save the page's change and answer in one command,
-        `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-        a save that fails posts nothing (`set -e` isn't enough): what changed and
-        where it shows, in a sentence or two. The reply checks your saved source
-        and activates it before posting, so a change made this way needs no task.
-        If it only asks a question, read what answers it, then answer before you
-        write any edit, with a command that only replies: the user sees nothing
-        until the whole command is written. If the page had it wrong or should have
-        told them, say so and declare that edit with `--task "<the edit>" --running
-        "<line>"`, even when the reply also asks them to choose. Make the edit in
-        your next command, and end that command with `leaf page check <page> &&
-        leaf task status <page> <reply-id> done`. Anything else a change needs comes
-        after the reply too, such as a look at its layout (`leaf page check <page>
-        --render`) or a new copy for someone who reads the page as a file (`leaf
-        page export`). The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--question` when it is the user's
-        (a decision, something to try or review before deciding, or an answer or
-        permission) — puts the reply on On Me even where the decision itself is
-        already there. When choices are listable, put them in an asking widget such
-        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
-        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
-        "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
-        `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        --text "<what you will do>"`. If it only asks for a change, first do any
+        work outside the page, such as code and its tests, and read the result.
+        Then save the page's change and answer in one command, `<save> && leaf thread
+        reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
+        nothing (`set -e` isn't enough): what changed and where it shows, in a sentence
+        or two. The reply checks your saved source and activates it before posting,
+        so a change made this way needs no task. If it asks a question or raises
+        an objection, whatever else it asks, read what answers it, then answer before
+        you write any edit, with a command that only replies: the user sees nothing
+        until the whole command is written. Declare the edit they asked for or your
+        answer calls for, as when the page had it wrong or should have told them,
+        with `--task "<the edit>" --running "<line>"`, even when the reply also
+        asks them to choose. Make the edit in your next command, `<save> && leaf
+        task status <page> <reply-id> done`, which checks the save as the reply
+        does. Anything else a change needs comes after the reply too, such as a
+        look at its layout or a new copy for someone who reads the page as a file
+        (`leaf page export`). The declaration says whose turn your answer leaves,
+        which completing what was asked doesn't settle. `--question` when it is
+        the user's (a decision, something to try or review before deciding, or an
+        answer or permission) — puts the reply on On Me even where the decision
+        itself is already there. When choices are listable, put them in an asking
+        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
+        choice so the user answers with a press (`references/threads.md`, "Ask for
+        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -2083,7 +2090,8 @@ error:
   told:
     - text: >-
         The page's runtime reported a failure the user saw. Fix the page or widget
-        and save the fix. Reply only if the user asked about it.
+        and save the fix. Reply only where the user asked about it, or in the thread
+        where you had called the work done.
 
 render:
   event:
@@ -2093,4 +2101,5 @@ render:
         Leaf's render check read the revision you handed over, as the user's browser
         draws it. Fix each failure it lists and save the fix. Weigh each piece of
         advice against the page, and change the page only where that helps the user.
-        Reply only if the user asked about it.
+        Reply only where the user asked about it, or in the thread where you had
+        called the work done.

@@ -532,7 +532,7 @@ $ leaf package check packages/signoff --render</code></pre>
             </p>
             <pre
               id="page-reference-command"
-            ><code class="language-bash">$ leaf page reference PAGE | jq '.["$verbs"], .["$awaits"], .["$attributes"]'</code></pre>
+            ><code class="language-bash">$ leaf page reference PAGE '$verbs' '$awaits' '$attributes'</code></pre>
           </section>
           <section id="module">
             <h2>The module</h2>
@@ -1097,7 +1097,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </table>
             <p id="styles-tokens-all">
               For every name, run
-              <code>leaf page reference PAGE | jq '.["$public-styling"]'</code>.
+              <code>leaf page reference PAGE '$public-styling'</code>.
               <code>package check</code> reports a token that nothing sets.
             </p>
             <p id="styles-block-frame">
@@ -1330,8 +1330,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="keys-source">
               A name that starts with <code>$</code>, such as <code>$verbs</code>, is an
               entry that all widgets share. Print any of them, or a tag’s declaration,
-              from a page:
-              <code>leaf page reference PAGE | jq '.["$verbs"], .["lf-options"]'</code>.
+              from a page: <code>leaf page reference PAGE '$verbs' lf-options</code>.
               The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
@@ -2358,12 +2357,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               Each tab can instead have its own Layout, such as a workspace in one and a
               reading column in another. Leave <code>main</code> without a Layout, put
               <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
-              on a child of its <code>lf-tab</code>. The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
-                >page-layout reference</a
-              >
-              gives the markup.
+              on a child of its <code>lf-tab</code>.
+              <code>leaf page reference PAGE lf-tabs lf-tab</code> gives the markup.
             </p>
           </section>
           <section id="narrow">

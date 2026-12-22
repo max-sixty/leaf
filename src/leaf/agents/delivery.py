@@ -68,6 +68,7 @@ whole, put on one line: a cut quote would hide from the classifier a condition o
 withdrawal the user's last words make.
 """
 
+import json
 import re
 import secrets
 import time
@@ -1359,7 +1360,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     """The user's own words and picks among `inputs`, quoted for the line that wakes
     their session, or "" where they hold none. Each quote is the delivery's own fact
     (`event_facts`): the text of the user's message or rewrite, or what the elements
-    an action names say (`says`).
+    an action names say (`says`), with the values a form sent.
 
     An action is quoted only where it answers its widget's question
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
@@ -1392,15 +1393,18 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         if text := event.get("text"):
-            verb, words = "wrote", [text]
+            verb, words = "wrote", [_one_line(text)]
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"
-            words = list(says.values())
+            words = [_one_line(said) for said in says.values()]
+            if verb == "chose" and actions.sends_form(event):
+                sent = json.dumps(event["detail"], ensure_ascii=False)
+                verb, words = "sent", [f"{words[0]}: {sent}"]
         else:
             continue
         if not clauses or clauses[-1][0] != verb:
             clauses.append((verb, []))
-        clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
+        clauses[-1][1].extend(f"“{said}”" for said in words)
     quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
     return quoted[:1].upper() + quoted[1:]
 

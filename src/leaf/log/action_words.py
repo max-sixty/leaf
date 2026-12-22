@@ -334,12 +334,15 @@ class ActionWords:
         (`_voice`). A child a user wrote says the words its creating action gave
         it, and its sender encloses it. An element that only encloses another named
         one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it. A longer element, such as a form, says an
-        excerpt."""
+        whole with every row pressed in it. A widget that sends a form says its name,
+        since the form can hold the page. Any other long element says an excerpt."""
         event, depends = self._voice(event)
         document = self._document(event)
         if document is None:
             return {}
+        if self.sends_form(event):
+            widget = event["widget"]
+            return {widget: document.element(widget).name or widget}
         named = {
             identity: said
             for identity in depends
@@ -405,6 +408,11 @@ class ActionWords:
         document = self._document(event)
         tag = document.element(event["widget"]).tag if document else None
         return document.registry.get(tag, {}) if document and tag else {}
+
+    def sends_form(self, action: dict) -> bool:
+        """Whether the action's widget asks through a form (`awaits.submits`), whose
+        values stand in the action's detail and in no element's words."""
+        return bool((self._declaration(action).get("awaits") or {}).get("submits"))
 
     def records_unsent(self, action: dict) -> bool:
         """Whether the action's verb records work the user hasn't sent

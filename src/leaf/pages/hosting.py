@@ -659,7 +659,7 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
 def hide_from_git(page_dir: Path) -> None:
     """Keep a page in a project's `.leaf/` out of the project's Git. An agent whose
     sandbox lets it write only the project keeps its pages there
-    (`skills/leaf/SKILL.md`, "Author the page"). Each page ignores itself, as a
+    (`skills/leaf/SKILL.md`, step 1). Each page ignores itself, as a
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"

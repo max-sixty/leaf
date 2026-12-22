@@ -818,6 +818,59 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     )
 
 
+def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
+    tmp_path, initialized_page, capsys
+):
+    """A form can hold the whole page, whose words would bury what the user sent and
+    push the delivery out of the turn it wakes."""
+    page_dir = initialized_page(tmp_path / "page", ("playground",))
+    form = (
+        '<lf-playground id="week" label="Which dinners?"><form>'
+        '<p id="how">Roast the chicken for 40 minutes.</p>'
+        '<input name="note"><button>Send my week</button></form></lf-playground>'
+    )
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", form + "</main>"))
+    stamp_version(page_dir)
+    sent = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "week",
+            "verb": "choose",
+            "detail": {
+                "values": {"note": "Curry  on Friday"},
+                "changed": ["note"],
+            },
+            "answered": True,
+        },
+    )
+    events = events_model.read_events(page_dir)
+    claim_page(page_dir)
+    assert session_model.cmd_wait(page_dir) == 0
+    _, _, shown = delivered(capsys)
+    assert shown[0]["says"] == {"week": "Which dinners?"}
+    assert delivery_model.quoted_input(page_dir, events, [sent]) == (
+        'The user sent “Which dinners?: {"values": {"note": "Curry  on Friday"},'
+        ' "changed": ["note"]}”'
+    )
+
+    taken_back = append_command(
+        page_dir,
+        {
+            "kind": "undo",
+            "author": "user",
+            "undoes": sent["id"],
+            "answered": False,
+        },
+    )
+    assert session_model.cmd_wait(page_dir) == 0
+    _, _, shown = delivered(capsys)
+    assert [e["id"] for e in shown] == [taken_back["id"]]
+    assert shown[0]["says"] == {"week": "Which dinners?"}
+
+
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto
     mode's classifier as a pick of them: moving "Merge the pull request" is no

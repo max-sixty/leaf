@@ -228,8 +228,7 @@ const fullCaption = ({ title, detail }              ) => {
 };
 
 // A capture in a table cell is named by the heads it stands under and beside, since a
-// table of captures labels each axis once rather than each frame (authoring-evidence.md,
-// "Source files and media"). Heads are read where they stand rather than where they
+// table of captures labels each axis once rather than each frame. Heads are read where they stand rather than where they
 // come in the markup: a column head is a heading of the cell's own table across the
 // cell's middle and above it, and a row head a `scope="row"` heading level with its
 // middle and before it in the reading direction. So a spanning head names every cell

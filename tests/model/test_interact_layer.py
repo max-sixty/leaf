@@ -406,24 +406,35 @@ def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
     assert interact_files.list_revisions(page_dir) == revisions
 
 
-def test_the_skill_routes_every_reference_it_ships():
-    """A reference SKILL.md never links is a file no session opens.
+def test_an_agent_is_sent_to_every_reference_the_skill_ships():
+    """A reference nothing names is a file no session opens. SKILL.md names one, or what
+    Leaf hands an agent as it works does: a delivery's handling, an element's entry, a
+    package's instructions, or another reference it was sent to.
 
     The set comes from the directory rather than a list here, because a list is the
     second copy: adding a reference and forgetting to route it would leave it green.
     """
-    skill_dirs = sorted(p.parent for p in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
-    assert skill_dirs, "no shipped skills found"
-    for root in skill_dirs:
-        ref_dir = root / "references"
-        if not ref_dir.is_dir():
-            continue
-        skill = (root / "SKILL.md").read_text()
-        references = sorted(ref_dir.rglob("*.md"))
-        assert references, f"empty references dir under {root}"
-        for path in references:
-            relative = path.relative_to(root).as_posix()
-            assert relative in skill, f"{root.name}: {relative}"
+    skill = PLUGIN_ROOT / "skills" / "leaf"
+    unread = {path.name: path.read_text() for path in skill.glob("references/*.md")}
+    assert unread, "no references found"
+    handed = [
+        (skill / "SKILL.md").read_text(),
+        *(
+            path.read_text()
+            for pattern in (
+                "browser/registry.json",
+                "browser/runtime/kernel-registry.json",
+                "packages/*/registry.json",
+                "packages/*/instructions/*.md",
+            )
+            for path in PLUGIN_ROOT.glob(pattern)
+        ),
+    ]
+    while handed:
+        text = handed.pop()
+        for name in [name for name in unread if name in text]:
+            handed.append(unread.pop(name))
+    assert unread == {}, sorted(unread)
 
 
 def test_the_skill_approves_only_the_commands_a_page_needs():
@@ -880,18 +891,12 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "sidecars/leaf/state.mjs",
         "skills/leaf/SKILL.md",
         "skills/leaf/references/authoring-on-me.md",
-        "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
         "skills/leaf/references/conversation-loop.md",
-        "skills/leaf/references/handoff.md",
         "skills/leaf/references/threads.md",
         "skills/leaf/references/harnesses.md",
         "skills/leaf/references/page-checkpoints.md",
         "skills/leaf/references/extending-leaf.md",
-        "skills/leaf/references/page-authoring.md",
-        "skills/leaf/references/page-behavior.md",
-        "skills/leaf/references/page-layout.md",
-        "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
@@ -4094,9 +4099,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
     assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    vocab_instructions = json.loads(reading.output)["$instructions"]
+    vocab_instructions = declared_in_reference(page, "$instructions")
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
     assert list(vocab_instructions["author"]) == ["solo", "night"]
     assert vocab_instructions == {
@@ -4460,18 +4463,14 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
 
 
 def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_path):
-    """A reader of `leaf page reference` with no skill loaded, such as a worker the
+    """A reader of a data contract with no skill loaded, such as a worker the
     author assigns, gets a pipeline it can run as printed: the producer names a
     package and a script, and `package run` finds that script by the same lookup
     `--package` resolves through, with no path on this machine in the text."""
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
-        "instructions"
-    ]["producer"]
+    producer = declared_in_reference(page, "unified-diff")["instructions"]["producer"]
     [(package, script)] = re.findall(
         r"leaf package run (\S+) (\S+) .*\| leaf data set ",
         producer,
@@ -4568,29 +4567,75 @@ def test_every_bundled_package_says_when_to_select_it():
     ] == []
 
 
-def test_page_reference_includes_shared_instructions(instruction_page, tmp_path):
-    """`leaf page reference` is the one home for composed package instructions
-    under `$instructions` (audience -> package -> Markdown) alongside widget
-    declarations, without adding `$instructions` to the underlying served registry."""
-    result = leaf("page", "reference", instruction_page)
-    assert result.exit_code == 0, result.output
-    vocab = json.loads(result.output)
-    assert vocab["$instructions"] == {
+def declared_in_reference(page: Path, name: str) -> dict:
+    """What `leaf page reference` prints under a `$` key or a data contract's name."""
+    read = leaf("page", "reference", page, name)
+    assert read.exit_code == 0, read.output
+    return json.loads(read.output.split("```json\n")[1].split("\n```")[0])
+
+
+def test_page_reference_tells_an_author_how_to_write_the_page(
+    instruction_page, tmp_path
+):
+    """With no element named, the reference is what an author reads before writing:
+    what the selected packages say to authors, each element with its example, and the
+    packages the page could add, one the user installed first and marked as theirs.
+    What a package says to another audience, and an element's finer points, print when
+    named."""
+    added = tmp_path / "mine"
+    created = leaf("package", "init", added)
+    assert created.exit_code == 0, created.output
+    (added / "instructions").mkdir()
+    (added / "instructions/author.md").write_text("Weekly notes. With a masthead.\n")
+    installed = leaf("package", "install", added)
+    assert installed.exit_code == 0, installed.output
+
+    guide = leaf("page", "reference", instruction_page)
+    assert guide.exit_code == 0, guide.output
+    selected, _, rest = guide.output.partition("# Elements")
+    elements, _, others = rest.partition("# Packages this page could add")
+    assert "Shared composition instructions." in selected
+    assert "Assign the selected work." not in guide.output
+    registry = vocabulary_model.read_page_registry(instruction_page).registry
+    for name in filter(lambda name: not name.startswith("$"), registry):
+        assert f"## `{name}`" in elements, name
+        assert registry[name].get("example", "") in elements, name
+    offered = others.split()
+    assert offered[1] == "`mine`"
+    assert "- `mine` (installed by the user): Weekly notes.\n" in others
+    assert "`instructed`" not in others and "`ui`" in others
+
+    finer = "Choose the owner's inputs before composing it."
+    assert finer not in guide.output
+    named = leaf("page", "reference", instruction_page, "lf-instruction-owner")
+    assert named.exit_code == 0, named.output
+    assert finer in named.output
+    assert declared_in_reference(instruction_page, "$instructions") == {
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
-    assert "lf-instruction-owner" in vocab
+    # A selector's entry answers to any word of it.
+    word = leaf("page", "reference", instruction_page, "video", ".lf-radio-group")
+    assert "## `img, video, audio`" in word.output
+    assert "## `fieldset.lf-radio-group`" in word.output
+    # A package's name gives its part of the guide, and an element of a package the page
+    # doesn't select is read from that package, with the shape of the data it reads.
+    package = leaf("page", "reference", instruction_page, "instructed")
+    assert "Shared composition instructions." in package.output
+    assert "## `lf-instruction-owner`" in package.output
+    unselected = leaf("page", "reference", instruction_page, "lf-diff")
+    assert unselected.exit_code == 0, unselected.output
+    assert "`diff`, which would add" in unselected.output
+    assert (
+        "## `lf-diff`" in unselected.output and "## `unified-diff`" in unselected.output
+    )
+    unknown = leaf("page", "reference", instruction_page, "lf-nothing")
+    assert unknown.exit_code == 1 and "lf-instruction-owner" in unknown.output
     # Underlying candidate registry stays free of CLI-only `$instructions`.
     assert (
         "$instructions"
         not in vocabulary_model.require_candidate(instruction_page).registry
     )
-
-    bare = tmp_path / "bare"
-    assert leaf("page", "init", "--no-packages", bare).exit_code == 0
-    bare_vocab = leaf("page", "reference", bare)
-    assert bare_vocab.exit_code == 0, bare_vocab.output
-    assert json.loads(bare_vocab.output)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4752,10 +4797,9 @@ def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
             }
         ),
     )
-    reading = leaf("page", "reference", instruction_page)
+    reading = leaf("page", "reference", instruction_page, "lf-instruction-owner")
     assert reading.exit_code == 0, reading.output
-    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
-    assert instructions == "Use the new candidate contract."
+    assert "Use the new candidate contract." in reading.output
     assert source.read_text() == original_html
 
 
@@ -4774,9 +4818,9 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
 
 def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     """`instructions` in `config.toml` is returned stripped as `user_instructions` on
-    `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
-    `server start`), stays absent when unset or blank, ignores unknown keys
-    (including non-string ones), and refuses malformed TOML or a non-string value
+    `cmd_init` and, once the page is written, `handoff_page` (shared by `page claim` and
+    non-persistent `server start`), stays absent when unset or blank, ignores unknown
+    keys (including non-string ones), and refuses malformed TOML or a non-string value
     before creating a page directory."""
     config = machine_model.settings_path()
     page = tmp_path / "page"
@@ -4796,6 +4840,8 @@ def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     )
     expected = "Load the leaf-preferences skill.\nPrefer ui."
     assert vendoring_model.cmd_init(page)["user_instructions"] == expected
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+    (page / "index.html").write_text(leaf_page("Kept", '<p id="kept">Kept.</p>'))
     assert hosting_model.handoff_page(page)["user_instructions"] == expected
 
     uncreated = tmp_path / "never-made"

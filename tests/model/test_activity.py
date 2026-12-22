@@ -963,6 +963,20 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert page_state(claimed)["activity"]["detail"] == "Going"
     assert heard_next() == []
 
+    assert "next" not in body
+
+    # A page served before it is written has no source to be wrong, so the start asks
+    # only that the user get the URL.
+    source = claimed / "index.html"
+    markup = source.read_text()
+    source.unlink()
+    unwritten = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
+    assert unwritten.exit_code == 0, unwritten.output
+    unwritten_body = json.loads(unwritten.stdout)
+    assert unwritten_body["source_error"] is None
+    assert "Write the URL out for the user" in unwritten_body["next"]
+    source.write_text(markup)
+
     # A persistent server skips handoff notes, both for `--lifetime persistent`
     # and for a bare-shell serve with no session.
     append_carried_log_record(

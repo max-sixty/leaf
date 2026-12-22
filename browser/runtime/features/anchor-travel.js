@@ -115,6 +115,7 @@ import {
 
 
 
+
 } from "../dom/arrival-plan.js";
 
 
@@ -124,6 +125,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
+import { reportTravel } from "../records/thread/destination.js";
 
 
 
@@ -418,9 +420,9 @@ export async function arrive(
  *  primary reader's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
  *  intent may still commit a handover, focus or history step; it stands once the route
- *  has landed, for what the route hands on, until a newer navigation starts. A
- *  navigation that runs no route, as an editor's or a fragment's arrival, still ends the
- *  route under way (`supersede`). Whether a navigation to a thread is still on its way
+ *  has landed, for what the route hands on, until a newer navigation starts. The thread
+ *  opening hears of each navigation while its route runs (`reportTravel`). Whether a
+ *  navigation to a thread is still on its way
  *  there is whether its route still runs (`travellingTo`). A run starts its route at
  *  once, so a card a press opens draws in the press's own task (Effect 4.2.1,
  *  `FiberHandle.ts`, `run`: the fiber "runs synchronously until it suspends, yields, or
@@ -443,19 +445,16 @@ export const navigations = Effect.gen(function* () {
       run: (route, superseded) =>
         latest !== own
           ? Promise.resolve(superseded)
-          : new Promise((resolve, reject) =>
+          : new Promise((resolve, reject) => {
+              const arrived = reportTravel(intent);
               fork(route).addObserver((exit) => {
+                arrived();
                 if (Exit.isSuccess(exit)) resolve(exit.value);
                 else if (Cause.hasInterruptsOnly(exit.cause)) resolve(superseded);
                 else reject(Cause.squash(exit.cause));
-              }),
-            ),
+              });
+            }),
     };
-  };
-  const supersede = (retained             = retainUserIntent()) => {
-    const { intent, run } = navigate(retained, null);
-    void run(Effect.void, undefined);
-    return intent;
   };
   // Whether a navigation to the thread `id` names may still land the user there itself.
   const travellingTo = (id        ) =>
@@ -464,13 +463,12 @@ export const navigations = Effect.gen(function* () {
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );
-  return { navigate, supersede, travellingTo };
+  return { navigate, travellingTo };
 });
 
 function createAnchorTravel({
   opening,
   navigate,
-  supersede,
   travellingTo,
   notifications,
   scope,
@@ -480,40 +478,58 @@ function createAnchorTravel({
 
 
                                       ) {
+  // A navigation to a place that is no thread's, whose steps are `work`.
+  const travelTo =    (
+    retained            ,
+    work                                       ,
+    superseded   ,
+  ) => {
+    const { intent, run } = navigate(retained, null);
+    return run(
+      Effect.promise(() => work(intent)),
+      superseded,
+    );
+  };
+
   // A remembered passage carries semantic words, never retained DOM endpoints.
   // Resolve on each side of reveal/focus so a revision cannot leave stale nodes in
   // the native selection. Ordinary arrival owns clearance, history and reading band.
-  async function restoreSelection(
+  function restoreSelection(
     anchor                         ,
     { backward, intent }                                           ,
   ) {
-    const mayArrive = supersede(intent);
-    const resolve = ()                 => {
-      const target = resolveAnchor(anchor);
-      const segments = targetSegments(target);
-      if (!segments.length) return null;
-      const range = rangeOf(segments);
-      return {
-        where: range,
-        focus: targetPlace(target),
-        selection: { range, backward },
-        scroll: [{ at: range }],
-      };
-    };
-    const destination = resolve();
-    const datum = anchor.datum;
-    const source = datum ? elementOf(anchor) : null;
-    if (!destination && !source) return false;
-    const departure = prepareNavigationStep();
-    departure.plan(destination?.where ?? source, {
-      there: (readable) => Boolean(destination && readable(destination.where)),
-    });
-    if (source && datum) {
-      const drawn = revealAnchor(source, anchor, mayArrive);
-      if (drawn) await drawn;
-      if (!mayArrive() || elementOf(anchor) !== source) return false;
-    }
-    return arrive(resolve, { intent: mayArrive, departure });
+    return travelTo(
+      intent,
+      async (mayArrive) => {
+        const resolve = ()                 => {
+          const target = resolveAnchor(anchor);
+          const segments = targetSegments(target);
+          if (!segments.length) return null;
+          const range = rangeOf(segments);
+          return {
+            where: range,
+            focus: targetPlace(target),
+            selection: { range, backward },
+            scroll: [{ at: range }],
+          };
+        };
+        const destination = resolve();
+        const datum = anchor.datum;
+        const source = datum ? elementOf(anchor) : null;
+        if (!destination && !source) return false;
+        const departure = prepareNavigationStep();
+        departure.plan(destination?.where ?? source, {
+          there: (readable) => Boolean(destination && readable(destination.where)),
+        });
+        if (source && datum) {
+          const drawn = revealAnchor(source, anchor, mayArrive);
+          if (drawn) await drawn;
+          if (!mayArrive() || elementOf(anchor) !== source) return false;
+        }
+        return arrive(resolve, { intent: mayArrive, departure });
+      },
+      false,
+    );
   }
 
   // A remembered editor starts from its authored place, before a hidden editor is
@@ -526,7 +542,7 @@ function createAnchorTravel({
   // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
   // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
   // where the user is and where `c` writes.
-  async function arriveEditor(
+  function arriveEditor(
     resolve                                            ,
     {
       intent,
@@ -540,60 +556,65 @@ function createAnchorTravel({
 
      ,
   ) {
-    const mayArrive = supersede(intent);
-    const destination = resolve();
-    if (!destination?.where) return null;
-    // An editor opened where the user stands (`travel: false`) is no departure.
-    const departure = travel ? prepareNavigationStep() : null;
-    departure?.plan(destination.where);
-    let release = () => {};
-    await arrive(
-      () => {
-        const current = resolve();
-        if (!current) return null;
-        const box = onFrame ? (current.frame?.() ?? null) : current.input();
-        return {
-          where: current.where,
-          focus: box,
-          caret: onFrame ? null : caret,
-          ...(onFrame && { selection: null }),
-          // The place the words are about comes into view first and the editor
-          // last, so a place taller than the window, as a reviewed case is on a
-          // phone, never scrolls the caret back out of it.
-          scroll: box
-            ? [
-                {
-                  at: current.where,
-                  when: () =>
-                    !alreadyShown(current.where, { block: "center" }) ||
-                    !alreadyShown(box),
-                },
-                // The subject and editor can occupy different parts of a tall
-                // page. Finish on the box the user asked to write in.
-                { at: box, block: "nearest" },
-              ]
-            : [{ at: current.where }],
-        };
+    return travelTo(
+      intent,
+      async (mayArrive) => {
+        const destination = resolve();
+        if (!destination?.where) return null;
+        // An editor opened where the user stands (`travel: false`) is no departure.
+        const departure = travel ? prepareNavigationStep() : null;
+        departure?.plan(destination.where);
+        let release = () => {};
+        await arrive(
+          () => {
+            const current = resolve();
+            if (!current) return null;
+            const box = onFrame ? (current.frame?.() ?? null) : current.input();
+            return {
+              where: current.where,
+              focus: box,
+              caret: onFrame ? null : caret,
+              ...(onFrame && { selection: null }),
+              // The place the words are about comes into view first and the editor
+              // last, so a place taller than the window, as a reviewed case is on a
+              // phone, never scrolls the caret back out of it.
+              scroll: box
+                ? [
+                    {
+                      at: current.where,
+                      when: () =>
+                        !alreadyShown(current.where, { block: "center" }) ||
+                        !alreadyShown(box),
+                    },
+                    // The subject and editor can occupy different parts of a tall
+                    // page. Finish on the box the user asked to write in.
+                    { at: box, block: "nearest" },
+                  ]
+                : [{ at: current.where }],
+            };
+          },
+          {
+            intent: mayArrive,
+            departure,
+            present: async () => {
+              const current = resolve();
+              if (!current) return;
+              if (current.open)
+                mayArrive.handoff(() => {
+                  const opened = current.open?.();
+                  if (opened) release = opened;
+                });
+              await current.present?.();
+            },
+          },
+        );
+        release();
+        if (!mayArrive()) return undefined;
+        const arrived = resolve();
+        return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
       },
-      {
-        intent: mayArrive,
-        departure,
-        present: async () => {
-          const current = resolve();
-          if (!current) return;
-          if (current.open)
-            mayArrive.handoff(() => {
-              const opened = current.open?.();
-              if (opened) release = opened;
-            });
-          await current.present?.();
-        },
-      },
+      undefined,
     );
-    release();
-    if (!mayArrive()) return undefined;
-    const arrived = resolve();
-    return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
   }
 
   // A fragment link naming a place of the page, an element or a widget's key, is a
@@ -648,10 +669,9 @@ function createAnchorTravel({
   function fragmentNavigationStep(
     url     ,
     focus         ,
-    intent                                      ,
+    intent                                      = retainUserIntent(),
   ) {
-    const mayArrive = supersede(intent);
-    return async () => {
+    const land = async (mayArrive            ) => {
       const named = fragmentAddress(url.hash);
       const trip =
         named?.key == null
@@ -686,9 +706,10 @@ function createAnchorTravel({
       if (target) backgroundFlash(leadingTitle(target) ?? target);
       return landed;
     };
+    return () => travelTo(intent, land, false);
   }
 
-  async function navigateToDatum(
+  function navigateToDatum(
     caller                ,
     attribute        ,
     key        ,
@@ -702,63 +723,72 @@ function createAnchorTravel({
 
       = {},
   ) {
-    const mayArrive = supersede();
-    requireReference(caller.tag, attribute);
-    if (typeof key !== "string" || !key)
-      throw new TypeError("navigateToDatum key must be a non-empty string");
-    const widget = referencedWidget(caller, attribute);
-    let source = widget && drawnWidget(widget);
-    if (!widget || !source) {
-      if (missing) notifications.notice(missing);
-      return false;
-    }
+    return travelTo(
+      retainUserIntent(),
+      async (mayArrive) => {
+        requireReference(caller.tag, attribute);
+        if (typeof key !== "string" || !key)
+          throw new TypeError("navigateToDatum key must be a non-empty string");
+        const widget = referencedWidget(caller, attribute);
+        let source = widget && drawnWidget(widget);
+        if (!widget || !source) {
+          if (missing) notifications.notice(missing);
+          return false;
+        }
 
-    // The entry names the key, so a reload or a copied URL reaches the same part.
-    const url = new URL(fragmentUrl(source, key));
-    const departure = prepareNavigationStep(url);
+        // The entry names the key, so a reload or a copied URL reaches the same part.
+        const url = new URL(fragmentUrl(source, key));
+        const departure = prepareNavigationStep(url);
 
-    // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
-    // make the key reachable before interpreting DOM presence.
-    const trip = revealAddressed(source, widget, key, mayArrive);
-    const shown = trip ? await trip : undefined;
-    if (!mayArrive()) return false;
-    source = referencedElement(caller, attribute);
-    if (!source) {
-      if (missing) notifications.notice(missing);
-      return false;
-    }
-    const place = (source         ) =>
-      shown === null ? null : addressedElement(source, shown ?? key);
-    const destination = place(source);
+        // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
+        // make the key reachable before interpreting DOM presence.
+        const trip = revealAddressed(source, widget, key, mayArrive);
+        const shown = trip ? await trip : undefined;
+        if (!mayArrive()) return false;
+        source = referencedElement(caller, attribute);
+        if (!source) {
+          if (missing) notifications.notice(missing);
+          return false;
+        }
+        const place = (source         ) =>
+          shown === null ? null : addressedElement(source, shown ?? key);
+        const destination = place(source);
 
-    if (!destination) {
-      // An absent address is no destination: keep the departure and its history,
-      // rather than landing on the containing widget as if the request succeeded.
-      if (missing) notifications.notice(missing);
-      return false;
-    }
-    departure.plan({ place: destination, element: source });
-    const arrived = await arrive(
-      () => {
-        const source = referencedElement(caller, attribute);
-        const where = source && place(source);
-        if (!source || !where) return null;
-        const at = { place: where, element: source };
-        return {
-          where: at,
-          focus: focus ? addressedFocus(source, shown ?? key) : null,
-          scroll: [
-            { at, block: "start", when: () => !targetShown(at, { block: "start" }) },
-          ],
-        };
+        if (!destination) {
+          // An absent address is no destination: keep the departure and its history,
+          // rather than landing on the containing widget as if the request succeeded.
+          if (missing) notifications.notice(missing);
+          return false;
+        }
+        departure.plan({ place: destination, element: source });
+        const arrived = await arrive(
+          () => {
+            const source = referencedElement(caller, attribute);
+            const where = source && place(source);
+            if (!source || !where) return null;
+            const at = { place: where, element: source };
+            return {
+              where: at,
+              focus: focus ? addressedFocus(source, shown ?? key) : null,
+              scroll: [
+                {
+                  at,
+                  block: "start",
+                  when: () => !targetShown(at, { block: "start" }),
+                },
+              ],
+            };
+          },
+          { intent: mayArrive, departure },
+        );
+        if (mayArrive()) {
+          if (arrived && success) notifications.announce(success);
+          else if (!arrived && missing) notifications.notice(missing);
+        }
+        return arrived;
       },
-      { intent: mayArrive, departure },
+      false,
     );
-    if (mayArrive()) {
-      if (arrived && success) notifications.announce(success);
-      else if (!arrived && missing) notifications.notice(missing);
-    }
-    return arrived;
   }
 
   // Has the widget holding a thread's target draw the part its anchor names, and
@@ -875,6 +905,14 @@ function createAnchorTravel({
   });
 
   return {
+    // An arrival a walk makes at a place of its own, as at a question
+    // (records/questions/view.js).
+    arrive: (resolve                       , options                ) =>
+      travelTo(
+        options.intent,
+        (intent) => arrive(resolve, { ...options, intent }),
+        false,
+      ),
     arriveEditor,
     restoreSelection,
     followFragment,

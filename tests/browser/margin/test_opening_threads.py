@@ -316,6 +316,117 @@ def test_opening_a_thread_reveals_its_closed_tab(browser, serve, route):
     expect(page.locator(".lf-margin-preview")).to_be_visible()
 
 
+SEASONS_PAGE = leaf_page(
+    "a thread in each of two tabs",
+    """
+  <lf-tabs id="seasons">
+    <lf-tab id="summer" label="Summer">
+      <p id="summer-words">Summer sailings leave from the north steps.</p>
+    </lf-tab>
+    <lf-tab id="winter" label="Winter">
+      <h3 id="winter-head">The winter timetable</h3>
+      <p id="winter-words">Winter sailings leave when the captain says so.</p>
+      <lf-group id="boat" label="Which boat?"><h3>Which boat?</h3><lf-options id="boats">
+        <lf-option id="ferry" label="Ferry">The ferry</lf-option>
+        <lf-option id="launch" label="Launch">The launch</lf-option>
+      </lf-options></lf-group>
+    </lf-tab>
+  </lf-tabs>""",
+)
+
+# The view drawing each thread in turn, as `card winter01`, or `none` between two.
+WATCH_THREAD_VIEWS = """() => {
+  const drawn = () => [...document.querySelectorAll(
+    '.lf-margin-preview .lf-page-thread, .lf-fp-view[data-lf-route="thread"]')]
+    .filter((view) => view.checkVisibility())
+    .map((view) => `${view.closest('.lf-margin-preview') ? 'card' : 'panel'} ${
+      view.dataset.lfThread}`).join(' + ') || 'none';
+  window.threadViews = [drawn()];
+  new MutationObserver(() => {
+    if (drawn() !== threadViews.at(-1)) threadViews.push(drawn());
+  }).observe(document, {subtree: true, childList: true, attributes: true});
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
+    request, serve, engine, subtests
+):
+    """Going from an open thread to a place in another tab hides the passage of the
+    thread the user leaves. Its card stands until the one they go to opens in its place,
+    or closes as they land where no thread is. The floating panel, which takes a thread
+    whose passage the page hides, never shows it on the way and never takes them back
+    to it."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            SEASONS_PAGE,
+            events=[
+                {
+                    **_comment_on(
+                        "summer-words",
+                        "See [winter](#thread=winter01), or [its times](#winter-head).",
+                    ),
+                    "id": "summer01",
+                },
+                {**_comment_on("winter-words"), "id": "winter01"},
+                {
+                    "kind": "reply",
+                    "author": "agent",
+                    "agent": "Claude",
+                    "parent": "winter01",
+                    "revision": 1,
+                    "text": "Which captain?",
+                },
+            ],
+        ),
+    )
+    card = page.locator(".lf-margin-preview")
+    thread = {
+        season: card.locator(f'.lf-page-thread[data-lf-thread="{season}01"]')
+        for season in ("summer", "winter")
+    }
+
+    def follow(name):
+        link = thread["summer"].get_by_role("link", name=name)
+        link.focus()
+        link.press("Enter")
+
+    def views():
+        return page.evaluate("threadViews")
+
+    routes = {
+        "t": lambda: page.keyboard.press("t"),
+        "m": lambda: page.keyboard.press("m"),
+        "a thread link": lambda: follow("winter"),
+    }
+    page.keyboard.press("t")
+    for name, go in routes.items():
+        with subtests.test(route=name):
+            expect(thread["summer"]).to_be_focused()
+            page.evaluate(WATCH_THREAD_VIEWS)
+            go()
+            expect(thread["winter"]).to_be_focused()
+            expect(page.locator("#winter-words")).to_be_visible()
+            page.keyboard.press("Shift+t")
+            expect(thread["summer"]).to_be_focused()
+            assert views() == ["card summer01", "card winter01", "card summer01"]
+    for name, go, place in (
+        ("a link to a heading", lambda: follow("its times"), "#winter-head"),
+        ("m to a question", lambda: page.keyboard.press("Shift+m"), "#boat"),
+    ):
+        with subtests.test(route=name):
+            page.evaluate(WATCH_THREAD_VIEWS)
+            go()
+            expect(page.locator(place)).to_be_focused()
+            expect(card).to_be_hidden()
+            assert views() == ["card summer01", "none"]
+            page.keyboard.press("Shift+t")
+            if name == "m to a question":
+                continue
+            expect(thread["summer"]).to_be_focused()
+
+
 LONG_STRIP_PAGE = leaf_page(
     "a thread in the closed tab of a long strip",
     """

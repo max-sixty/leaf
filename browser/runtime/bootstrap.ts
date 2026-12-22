@@ -135,7 +135,7 @@ import type {
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")
-      ? "This browser is too old for Leaf, which needs iOS 18, Safari 18, Chrome 132 or a current Firefox. You can read this page, but not comment or answer on it."
+      ? "This browser is too old for Leaf, which needs iOS 18.2, Safari 18.2, Chrome 132 or a current Firefox. You can read this page, but not comment or answer on it."
       : page
         ? "Leaf couldn't start: this page has a problem its author needs to fix."
         : "Leaf couldn't start. Waiting for Leaf to update.";

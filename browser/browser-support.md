@@ -1,12 +1,12 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132, and Safari needs 18 (iOS 18). An older Safari shows
-the page to read, under a notice naming the versions, and takes no comments or answers.
-The first section lists the differences someone reading a page may notice. The rest is
-for whoever changes Leaf: each gap that Leaf works around or accepts, and how to tell
-when a browser has closed it. The file covers the gaps found so far, so a feature that
-isn't here may still differ.
+Chrome and Edge need version 132, and Safari needs 18.2 (iOS 18.2). Before 18, Safari
+shows the page to read, under a notice naming the versions, and takes no comments or
+answers. The first section lists the differences someone reading a page may notice. The
+rest is for whoever changes Leaf: each gap that Leaf works around or accepts, and how to
+tell when a browser has closed it. The file covers the gaps found so far, so a feature
+that isn't here may still differ.
 
 ## Differences you may notice
 
@@ -34,9 +34,12 @@ isn't here may still differ.
   you to where you were reading, and Back doesn't close an open dialog. Tapping words
   someone commented on doesn't open their thread, which opens from its marker beside the
   words. A draft opens for editing with the caret at its end, not at the word you tapped.
-- **Safari 18, on a Mac or an iPhone.** The same, and the floating panel starts a few
-  pixels off the window's left edge, a question's comment button stands on the heading
-  below it, and a comment box opened from that button stays put while the page scrolls.
+- **Safari 26.0 to 26.3, on a Mac or an iPhone.** The words in a thread, a comment box or
+  the box for another option stand against its left edge.
+- **Safari 18, on a Mac or an iPhone.** The same as before 26.2. The floating panel
+  starts a few pixels off the window's left edge, a question's comment button stands on
+  the heading below it, and a comment box opened from that button stays put while the
+  page scrolls.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -490,19 +493,23 @@ takes them as plain arguments and throws at the options. Chrome has no such call
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
 each form once the browsers that need it are below the versions at the top of this file.
 
-### What Safari lacks before 18, 26, 26.2 and 27.3
+### What Safari lacks before 18, 18.2, 26, 26.2, 26.4 and 27.3
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
+- **Before 18.2**, a container (`container-type`) holds the fixed boxes inside it. `body`
+  is one, so the floating panel stands at the page's foot rather than the window's.
 - **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
   leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
-  `positionAnchor`. A `1fr` row in a positioned box also grows to the box's
-  `max-height`, so there the comment box sizes its row by `max-content`
-  (`annotation-chrome.css`).
+  `positionAnchor`.
 - **Before 26.2**, `window.navigation` and `document.caretPositionFromPoint`. A page with
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
+- **From 26.0, before 26.4**, `all: revert-layer` (`chrome-guard.css`) drops a lower
+  layer's `padding-inline` where a `var()` gives one of two values. Left as it is.
+- **In 18.2 and 26.0**, a `1fr` row in a positioned box grows to the box's `max-height`,
+  so the comment box caps its row by `fit-content()` (`annotation-chrome.css`).
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.

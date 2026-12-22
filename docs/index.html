@@ -231,7 +231,8 @@
 codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf</code></pre>
             <p id="codex-trust">
-              When Codex next starts, choose “Trust all and continue”.
+              When Codex next starts, choose “Trust all and continue”, so that Leaf’s
+              hooks can pass your comments to the agent while it works.
             </p>
           </div>
           <div>
@@ -249,6 +250,29 @@ codex plugin add leaf@leaf</code></pre>
             >how Claude Code, Codex and Antigravity differ</a
           >.
         </p>
+        <h3 id="before">Before you install</h3>
+        <ul id="before-list">
+          <li id="before-sessions">
+            <strong>You keep working in the terminal.</strong> In 16 test sessions with
+            Claude Code and Codex, a question, a fix, a plan and a code review were all
+            answered there, and no page opened. To make sure of that, add “Only open a
+            Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
+            <code>AGENTS.md</code>.
+          </li>
+          <li id="before-cost">
+            <strong>A page takes longer and costs more than a plain one.</strong> Over
+            <a
+              href="https://github.com/max-sixty/leaf/blob/main/notes/whole-sessions.md"
+              >six test sessions</a
+            >, an agent with Leaf worked 1.2 to 2.3 times as long as the same agent
+            asked for a plain HTML page, and cost 1.5 to 2.6 times as much.
+          </li>
+          <li id="before-share">
+            <strong>A page is for you, on your computer.</strong> By default its link
+            works only there, and comments carry no names, so a team can’t share one. To
+            show a page to someone, ask your agent to export it as one HTML file.
+          </li>
+        </ul>
       </section>
 
       <footer class="site-footer" id="colophon">

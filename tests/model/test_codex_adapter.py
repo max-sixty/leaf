@@ -380,48 +380,6 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_input(
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
 
 
-@pytest.mark.parametrize("restarted", [False, True])
-def test_a_hosted_start_leaves_out_what_the_transcript_shows_was_read(
-    page_dir, capsys, tmp_path, dead_pid, restarted
-):
-    """A hosted turn can be interrupted after its agent read a comment and before
-    another hook ran to confirm it. The next start takes only what the thread's
-    transcript doesn't show, whether or not App Server has started again since."""
-    comment(page_dir, "make this editable")
-    harness = harness_base_model.EmbeddedHarness(
-        "hosted-thread", "Leaf guide", os.getpid()
-    )
-    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
-    rollout = CodexRollout(tmp_path / "rollout.jsonl", "hosted-thread")
-    rollout.started("app-turn")
-    comment(page_dir, "and keep the colours")
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "hosted-thread",
-            "turn_id": "app-turn",
-            "transcript_path": str(rollout.path),
-        },
-    )
-    rollout.hooked(capsys.readouterr().out)
-    rollout.aborted("app-turn")
-    sessions_model.close_session_turn("hosted-thread")
-    if restarted:
-        with cleanup_model.flocked(sessions_model.session_lock_path("hosted-thread")):
-            record = sessions_model.session_record("hosted-thread")
-            assert record is not None
-            sessions_model.write_session({**record, "owner": {"app_server": dead_pid}})
-    newest = comment(page_dir, "now the footer")
-
-    following = codex_model.prepare_codex_delivery(page_dir, harness)
-
-    [batch] = following.payload["batches"]
-    assert [event["id"] for event in batch["events"]] == [newest["id"]]
-
-
 def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
     """The turn a host started takes its input once, and a page write that failed is
     made good by recording it again."""

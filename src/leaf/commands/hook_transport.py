@@ -65,9 +65,9 @@ points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later b
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped. A Codex turn
-that Stop kept going over a pointer, and that still leaves it unread, ends: the hooks of
-its next turn hand the input over, which the adapter opens where it hasn't queued that
-input before. The turn the adapter's queue opens has a pointer for its
+that Stop kept going over a pointer, and that still leaves it unread, ends. The hooks of
+its next turn hand the input over. A running adapter opens that turn, unless it has
+already queued the input. The turn the adapter's queue opens has a pointer for its
 prompt, so its hooks treat that input as pointed at too.
 
 Claude Code and Codex wait for their tool-boundary hook before every model call, and nearly
@@ -489,6 +489,7 @@ def pick_up_acknowledged(
     plans: list[PagePlan],
     *,
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
+    deadline: float | None = None,
 ) -> None:
     """Record a prompt's or Stop's entry of already-acked debt, due own tasks
     and the running check's items that `remedies()` actually names as a separate
@@ -501,7 +502,8 @@ def pick_up_acknowledged(
     A page this Leaf may not write records none; `remedies` tells the turn why.
     Updates already being delivered in `handed`, and items that have moved since
     the plan read them, are left out so no item gets a reminder it was not named for
-    (`delivery.reminded`).
+    (`delivery.reminded`). A page whose locks are still held at the hook's `deadline`
+    records none either, so its reminder may come again.
     """
     from leaf.agents.presence import read_work
     from leaf.records.activity import due_own_tasks, marked_running, turn_answers
@@ -514,8 +516,8 @@ def pick_up_acknowledged(
         try:
             with (
                 reading_page(),
-                PageTransaction(plan.page) as page,
-                flocked(session_lock_path(session_id)),
+                PageTransaction(plan.page, deadline=deadline) as page,
+                flocked(session_lock_path(session_id), deadline=deadline),
             ):
                 if session_record(session_id) != plan.lifecycle:
                     continue
@@ -560,7 +562,7 @@ def pick_up_acknowledged(
                         turn=claim["turn"],
                         reminder=True,
                     )
-        except (FileNotFoundError, PageUnreadable):
+        except (FileNotFoundError, PageUnreadable, TimeoutError):
             continue
 
 
@@ -794,7 +796,7 @@ def carry_turn(
                 for batch in batches
                 for item in batch["events"]
             }
-            pick_up_acknowledged(sid, plans, handed=handed)
+            pick_up_acknowledged(sid, plans, handed=handed, deadline=deadline)
         print(json.dumps(harness.hook_context(event, message)), flush=True)
         heard(sid, told)
     return False

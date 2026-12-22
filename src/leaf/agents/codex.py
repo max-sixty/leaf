@@ -25,7 +25,6 @@ from leaf.agents.delivery import (
     DeliveryRefused,
     batch_data,
     batch_refs,
-    confirm_entered,
     confirmed_envelope,
     deliverable,
     freeze_delivery,
@@ -37,9 +36,7 @@ from leaf.agents.delivery import (
 )
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
-from leaf.base.harness import hook_harness
 from leaf.base.harnesses.base import Harness
-from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.sessions import session_record, start_session_turn
@@ -251,26 +248,16 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
     """Claim PAGE and freeze the input an embedded task's turn starts with, in log order,
     under the page's serving lock, as every claim is
     (`PageTransaction.publishing_claim`). The host starts a turn only on a thread that
-    runs none, so what a hook handed an earlier turn and its transcript never showed is
-    among it. A turn cut short leaves what its transcript does show unconfirmed, so that
-    is confirmed first, from the path the session's record holds before a claim starts a
-    new generation."""
-    transcript = (session_record(harness.session) or {}).get("transcript_path")
+    runs none, so what a hook handed an earlier turn and no later hook confirmed is among
+    it, asked for an answer only while one is still owed."""
     transition = None
     try:
-        with serving_locked(page_dir):
-            with PageTransaction(page_dir) as page:
-                transition = page.take_claim(harness)
-            # Codex runs the thread, whichever harness holds the page.
-            confirm_entered(
-                hook_harness(CodexHarness.name, harness.session),
-                {"transcript_path": transcript},
-            )
-            with PageTransaction(page_dir) as page:
-                batch = deliverable(page)
-                if not batch:
-                    raise RuntimeError("the page has no Leaf input to deliver")
-                payload = freeze_delivery([batch_data(page_dir, page, batch)])
+        with serving_locked(page_dir), PageTransaction(page_dir) as page:
+            transition = page.take_claim(harness)
+            batch = deliverable(page)
+            if not batch:
+                raise RuntimeError("the page has no Leaf input to deliver")
+            payload = freeze_delivery([batch_data(page_dir, page, batch)])
             return PreparedDelivery(payload, transition)
     except BaseException:
         restore_page_claim(page_dir, transition)

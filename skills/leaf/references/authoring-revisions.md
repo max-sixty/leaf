@@ -1,5 +1,12 @@
 # Live revisions and user state
 
+## Answer first
+
+The user is waiting for what they asked for, so give them that before you do anything more.
+As soon as you know the answer, say it where they wrote, chat included, and only then write
+the edit. As soon as the edit is written, save it to their page. Tests, checks and further
+digging come after that, and only where they could change what you gave them.
+
 ## Read before editing
 
 Run `leaf page state <page>` and read it beside the active revision's HTML, the file

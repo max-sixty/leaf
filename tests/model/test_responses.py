@@ -340,13 +340,8 @@ def test_an_answer_lists_what_the_page_has_come_to_say(page_dir):
         source.write_text(
             source.read_text().replace("</main>", f"<p>{line}</p></main>")
         )
-        posted = leaf("thread", "reply", reference, "--done", "--text", line)
-        assert posted.exit_code == 0, posted.output
-        return [
-            finding["values"]["lines"]
-            for finding in json.loads(posted.stdout).get("findings", [])
-            if finding["code"] == "new-words"
-        ]
+        notes = command_notes("thread", "reply", reference, "--done", "--text", line)
+        return [note.values["lines"] for note in notes if note.code == "new-words"]
 
     assert lines_after("A second refund fails.") == [["A second refund fails."]]
     assert lines_after("It returns nothing.") == []

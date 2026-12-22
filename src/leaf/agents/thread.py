@@ -848,8 +848,11 @@ def _revision_advice(
     asked = next(
         (event.get("revision", 0) for event in events if event["id"] == responds), 0
     )
-    if asked and (
-        gained := _gained_lines(page_dir, events, max(last, asked), activated.revision)
+    since = max(last, asked)
+    if (
+        asked
+        and since < activated.revision
+        and (gained := _gained_lines(page_dir, events, since, activated.revision))
     ):
         advice.append(Finding("new-words", values={"lines": gained}))
     return advice

@@ -9,6 +9,7 @@ header h1 {
 }
 .asked {
   margin: 0;
+  text-wrap: balance;
   color: var(--lf-ink-2);
 }
 .quality {

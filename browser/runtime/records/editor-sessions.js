@@ -403,17 +403,16 @@ export class EditorSessions extends Context.Service
       const engage = (key        ) =>
         runEngaged(
           key,
-          holding(key, (session) =>
+          holding(key, () =>
             Effect.acquireRelease(
               Effect.sync(() => {
                 registry.update(engagements, (keys) => new Set(keys).add(key));
                 // Settled, not sent: a send masks the words and leaves them the
                 // draft's, since a refusal gives them back.
+                // Settling stops no dictation, which may be writing the next message: the
+                // field stops one whose words it takes away (records/comment-field.js).
                 return registry.subscribe(draftAtom(key), (reading) => {
-                  if (reading === null && !draftHasContent(key)) {
-                    end(key);
-                    cancelDictation(session);
-                  }
+                  if (reading === null && !draftHasContent(key)) end(key);
                 });
               }),
               (stop) =>

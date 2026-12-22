@@ -25,6 +25,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
+    FAKE_RECOGNITION,
     LONG_PAGE,
     consume_browser_errors,
     draft_control,
@@ -1455,6 +1456,56 @@ def test_a_held_selection_comment_preserves_a_newer_exact_draft(held_events, ser
     ]
     assert [event["text"] for event in comments] == [old]
     assert comments[0]["attempt"]
+
+
+def test_a_comment_logged_under_an_empty_box_on_its_passage_leaves_the_box(
+    held_events, serve
+):
+    """The box opened again on a passage before its last comment is logged holds none of
+    that comment's words, so logging it leaves the box, and the next key lands there."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "The first comment.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the first comment")
+    compose(page, "#p3")
+
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    page.keyboard.type("Next")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Next")
+
+
+def test_a_reply_logged_as_the_next_is_dictated_leaves_the_microphone_on(
+    held_events, serve
+):
+    """A dictation begun in the box a reply emptied writes the next reply, so logging
+    the first doesn't stop it, and what the user says next lands in the box."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "The first reply.")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the first reply")
+    page.locator(".lf-fp-field .lf-compose-dictate").click()
+    page.wait_for_function("() => window.lfRecognizers.length === 1")
+
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    assert page.evaluate("() => window.lfRecognizers[0].aborted") is False
+    page.evaluate(
+        """() => window.lfRecognizers[0].onresult({
+          results: [[{ transcript: "Next" }]],
+        })"""
+    )
+    expect(reply).to_have_js_property("value", "Next")
 
 
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):

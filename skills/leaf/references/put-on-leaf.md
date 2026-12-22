@@ -38,17 +38,22 @@ then takes the answer back. `required`, Enter and reset work as on any page.
 ## Keep the page's own record of it
 
 What the page shows of a decision, such as its confirmation, a count or a table of answers,
-stays too. Draw it from what Leaf holds, so that it is right after a reload and after Undo:
+stays too. Draw it from what Leaf holds, so that it is right after a reload and after Undo.
+Leaf fills the form in again and marks the button that sent the answer in force:
 
 ```js
-// The answer as sent, such as {action: "refund", note: "…"}, or null before that and after Undo.
-const sent = (id) => JSON.parse(document.getElementById(id).getAttribute("data-lf-playground-sent"));
-draw();
-new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilter: ["data-lf-playground-sent"] });
+// What was sent from `form`, such as {action: "refund", note: "…"}, or null before that and after Undo.
+const sent = (form) => {
+  const button = form.querySelector("[data-lf-playground-submit=chosen]");
+  return button && Object.fromEntries(new FormData(form, button));
+};
+document.addEventListener("lf-page-interface", draw);  // on load, and after each of your saves
+new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilter: ["data-lf-playground-submit"] });
 ```
 
-`draw` is the page's own function, reading `sent(…)` where it read its saved copy. The time
-of an answer isn't in it, so keep that in the page's own storage.
+`draw` is the page's own function, reading `sent(…)` where it read its saved copy. The mark
+reads `edited` instead while the user has changed a field since sending. The time of an
+answer isn't in either, so keep that in the page's own storage.
 
 ## Let Leaf open what the page hides
 

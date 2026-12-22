@@ -2,7 +2,7 @@
 default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapping."""
 
 import pytest
-from in_page import controls_theme_and_device, landing, motion_timing, shown_geometry
+from in_page import controls_theme_and_device, motion_timing, shown_geometry
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
@@ -17,6 +17,7 @@ from render_harness import (
     panel_settled,
     resized,
     root_overflow,
+    scroll_settled,
     tab_onto,
     write,
 )
@@ -285,17 +286,21 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     assert reduced["foldTransition"] == "none", reduced
 
 
-@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
-def test_a_reading_step_lands_immediately(browser, serve, motion):
-    page = open_page(browser, serve(LONG_PAGE))
-    page.emulate_media(reduced_motion=motion)
-    padding = page.evaluate(
-        "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
-    )
-    step = (landing.band(page)["bottom"] - padding) * 0.6
-    with held_frames(page):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reading_step_glides_unless_motion_is_reduced(request, serve, engine):
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    with held_frames(page) as step:
         page.keyboard.press("d")
-        assert page.evaluate("scrollY") == pytest.approx(step, abs=1)
+        step(3)
+        passing = page.evaluate("scrollY")
+    page.wait_for_function("passing => scrollY > passing", arg=passing)
+    assert passing > 0
+    scroll_settled(page)
+
+    page.emulate_media(reduced_motion="reduce")
+    with held_frames(page):
+        page.keyboard.press("u")
+        assert page.evaluate("scrollY") == 0
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):

@@ -56,20 +56,28 @@ On the page and in the reply:
 - Say only what you have read in the page and its data, or worked out from them. Add no
   fact, number or guess of your own.
 - Where they ask for a judgment that the page doesn't define, such as which planet is most
-  like Earth, don't refuse. Pick a simple rule that its data can answer, work it out over
-  all of the data with a short Python command, and say what the rule is on the page and
-  in the reply.
+  like Earth, don't refuse. Pick a simple rule that its data can answer, and work it out
+  over all of the data with a short Python command that prints the answer and nothing
+  else. Give that answer, and say what the rule is on the page and in the reply. If they
+  want it marked, mark what the command printed, not a wider group.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
   fold what they don't want into a `<details>`, outside any table, or move what they want
   to the top.
-- Where they ask for a change to what a script draws, such as a chart, read what its
-  element takes in `page/registry.json` first. If an attribute there makes the change,
-  set it on that element in `index.html`, and edit nothing else.
+- Where they ask about what a script draws, such as a chart, or for a change to it, first
+  print all that its element takes and what its data means, with the element's name for
+  `lf-name`:
+
+  ```sh
+  python3 -c 'import json; r = json.load(open("page/registry.json")); print(json.dumps([r["lf-name"], r.get("$data")], indent=1))'
+  ```
+
+  If an attribute there makes the change, set it on that element in `index.html`, and
+  edit nothing else.
 - If none does, change the colors, sizes or words that the chart already has, with
   `apply_patch` in the script or stylesheet under `page/` that sets them. Search first
   for what else uses a class, variable or function you change, and add a new one where the
-  rest of the page needs it as it was. The page's data is under `data/`, as JSON on one
-  long line.
+  rest of the page needs it as it was. The page's data is the `value` in each
+  `data/*.json`, on one long line.
 - You can't see the page or try it. So apart from what an attribute draws, add no mark,
   label or column to what a script draws, and no checkbox, button or other control
   anywhere. Where they ask for one, say in the reply that the agent in their own

@@ -4,19 +4,20 @@
     <title>Check a fix against its recordings</title>
     <meta
       name="description"
-      content="Compare one browser journey recorded before and after a fix, jump both recordings to the same step, and decide whether the fix ships."
+      content="The same clicks recorded before and after a bug fix. Step through both to see the difference, then decide whether it ships."
     />
   </head>
   <body>
     <main class="layout-column">
       <hgroup>
-        <p id="fix-eyebrow">fix review · page comments</p>
-        <h1 id="fix-title">A comment now survives opening its screenshot</h1>
+        <p id="fix-eyebrow">bug fix · Leaf’s comment box</p>
+        <h1 id="fix-title">Looking at a screenshot no longer closes your comment</h1>
       </hgroup>
       <p class="lf-lede" id="fix-lede">
-        Pressing Escape on a screenshot's preview used to close the page comment it was
-        attached to. I recorded one journey before and after the fix. Choose a moment,
-        then switch recordings to see the same step in the other.
+        You attach a screenshot to a comment, open it for a closer look, and press
+        Escape to go back. The comment used to be gone when you got there. I recorded
+        the same steps before and after the fix. Pick a numbered moment, then switch
+        between the two.
       </p>
 
       <section id="fix-recordings">
@@ -67,15 +68,14 @@
       <lf-group id="fix-ship-ask" label="Ship the fix?">
         <h2>Ship the fix?</h2>
         <p id="fix-ship-basis">
-          The recordings part at Back from the preview. Before the fix the comment is
-          gone and focus is on the page; after it the comment is back with its words and
-          screenshot, and the thumbnail holds focus.
+          They differ at the third moment, Back from the preview. Before the fix, the
+          comment is gone. After it, the comment is there with its words and its
+          screenshot.
         </p>
         <p id="fix-ship-coverage">
-          The recordings show Escape in Chrome. The regression test also closes the
-          preview with its close button and with a press outside it, in the page comment
-          and in a thread reply in the floating panel, and fails in both without the
-          fix.
+          The recordings show Escape, in Chrome. The new test also uses the close button
+          and a click outside the preview, both in a new comment and in a reply. It
+          fails in both without the fix.
         </p>
         <figure id="fix-test-run">
           <pre><b>$ git checkout HEAD^ -- skills/leaf/assets/runtime</b>
@@ -89,21 +89,19 @@
 <i>…</i>
 ============================== 2 passed in 10.19s ==============================</pre>
           <figcaption>
-            The regression test at the fix's commit, with the fix's runtime files set
-            back to their parent's, then restored. Without the fix, Escape closes the
-            draft along with the preview, so the test finds no thumbnail to focus.
+            The test with the fix taken out, and then with it put back.
           </figcaption>
         </figure>
         <lf-options id="fix-ship">
           <lf-option id="fix-ship-now" label="Ship it" recommended>
             <strong>Ship it</strong>
-            <p>The comment and its focus come back however the preview closes.</p>
+            <p>The comment stays open however you close the preview.</p>
           </lf-option>
-          <lf-option id="fix-ship-hold" label="Record the floating panel first">
-            <strong>Record the floating panel first</strong>
+          <lf-option id="fix-ship-hold" label="Record a reply first">
+            <strong>Record a reply first</strong>
             <p>
-              Add a pair of recordings of a thread reply, whose view closed for a
-              different reason, and ship after you have watched them.
+              Replies had the same fault with a different cause. I’d record that pair
+              too, and ship once you’ve watched it.
             </p>
           </lf-option>
         </lf-options>
@@ -112,11 +110,10 @@
       <details id="fix-cause">
         <summary>Why the comment closed</summary>
         <p>
-          The page comment card is an auto popover, and opening a modal dialog closes
-          every auto popover the dialog does not stand in. The image viewer is a modal
-          dialog, so opening it closed the card, and closing it left focus on the page.
-          The preview now stands inside the open card while it is shown and returns to
-          its usual place when it closes.
+          The comment box is a popover, and the preview is a dialog. When a dialog
+          opens, the browser closes any popover that the dialog isn’t inside. So opening
+          the preview closed the comment behind it, and you found out when the preview
+          went away. The preview now opens inside the comment box.
         </p>
       </details>
     </main>

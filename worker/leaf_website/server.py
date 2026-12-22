@@ -262,14 +262,14 @@ def fault_fields(error: BaseException) -> dict:
     """Record what went wrong, not only which class said so.
 
     A boundary this adapter does not own — App Server, the container runtime — says
-    why it refused in the exception's message, and the class alone cannot carry that.
-    Every `detail` a record carries passes through `bounded_detail`, whichever of the
-    two boundaries wrote it, so the size the contract states is the size it holds.
-    `AppServerRequestRejected: thread/resume` and `AppServerRequestRejected: unknown
-    thread` are one record without it, so a rejection is diagnosable down to the class
-    and no further. The message is the provider's own sentence about the call, and the
-    calls this adapter makes carry no page content, so recording it keeps the
-    execution path readable without putting a user's words in the log.
+    why it refused in the exception's message, and the class alone cannot carry that:
+    without the message, `AppServerRequestRejected: thread/resume` and
+    `AppServerRequestRejected: unknown thread` are one record. `bounded_detail` cuts a
+    long message short.
+
+    The message can quote the user. `turn/start` carries the delivery, which holds the
+    user's words, so its refusal may quote them, and a `page_fault` records any
+    exception that answered 500 (`record_fault`).
     """
     message = bounded_detail(str(error))
     return {"error": type(error).__name__, **({"detail": message} if message else {})}

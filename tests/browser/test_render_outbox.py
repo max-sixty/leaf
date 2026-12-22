@@ -50,6 +50,7 @@ from render_harness import (
     heard_draft_settled,
     held_frames,
     hold_routes,
+    hold_time_at,
     holding,
     http_error_console,
     is_problem,
@@ -63,7 +64,6 @@ from render_harness import (
     panel_control,
     panel_settled,
     press_draft_control,
-    primed,
     refuse,
     reported_browser_errors,
     resized,
@@ -715,13 +715,16 @@ def test_undo_takes_a_comment_back_without_opening_its_thread(browser, serve):
     assert page.evaluate("() => [scrollY, location.hash]") == [0, ""]
 
 
-def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, serve):
-    """The age Undo's row says, at its end and whole in its hover, is read where the
-    menu paints, so a page left open keeps it true: a gesture made just now reads
-    minutes old once minutes pass, with no new reading of the log. The agent has
-    answered the thread the user resolves, so nothing is owed whose next change the
-    page would ask the server about instead."""
+def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(
+    browser, serve, monkeypatch
+):
+    """The age Undo's row says at its end is read where the menu paints, so a page
+    left open keeps it true: a gesture made just now reads minutes old once minutes
+    pass, with no new reading of the log. The agent has answered the thread the user
+    resolves, so nothing is owed whose next change the page would ask the server about
+    instead."""
     url = serve(UNDO_PAGE, comments=1)
+    resolved_at = datetime.now(UTC)
     [comment] = [
         event["id"]
         for event in events_model.read_events(serve.page_dir)
@@ -744,16 +747,15 @@ def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, 
             "kind": "resolve",
             "author": "user",
             "thread": comment,
-            "ts": datetime.now(UTC).isoformat(),
+            "ts": resolved_at.isoformat(),
         },
     )
-    page = open_page(primed(browser, lambda page: page.clock.install()), url)
-    row = panel_control(page, "command:history.undo")
-    expect(row.locator(".lf-fp-value")).to_have_text("just now")
-    # Install before navigation so the page's interval belongs to the controlled clock.
-    # A paused clock fires no later timer, so only that tick can move the age.
-    page.clock.pause_at(datetime.now(UTC) + timedelta(minutes=5))
-    expect(row.locator(".lf-fp-value")).to_have_text("5m ago")
+    page = open_page(browser, url)
+    age = panel_control(page, "command:history.undo").locator(".lf-fp-value")
+    hold_time_at(page.clock, monkeypatch, resolved_at)
+    expect(age).to_have_text("just now")
+    hold_time_at(page.clock, monkeypatch, resolved_at + timedelta(minutes=5))
+    expect(age).to_have_text("5m ago")
 
 
 def test_undo_puts_a_card_back_where_the_version_had_it(browser, serve):

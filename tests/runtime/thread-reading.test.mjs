@@ -1288,6 +1288,7 @@ const placesOf = async () => {
     moves: true,
     resolution: false,
     inside: false,
+    seen: false,
     folded: false,
     kept: [],
   };

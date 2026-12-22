@@ -869,7 +869,8 @@ def export(
 
     The file is the page as it stands, drawn by the host's browser: its markup, each
     widget in its current state, and its images and fonts, with no script, so it reads
-    the same with scripts off. --runtime instead carries Leaf's runtime, which runs
+    the same with scripts off. It shows every tab and card, one after another, since
+    nothing in it could open another. --runtime instead carries Leaf's runtime, which runs
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and
@@ -1342,8 +1343,9 @@ def serve_flags(*lifetimes: str):
             "--host",
             metavar="NAME",
             help="bind every interface and put NAME in the URL, for a user the "
-            "derived address can't reach; recorded in service.json. A page with "
-            "no service.json takes NAME from `host` in ~/.config/leaf/config.toml "
+            "derived address can't reach; localhost or a loopback address binds "
+            "only this machine; recorded in service.json. A page with no "
+            "service.json takes NAME from `host` in ~/.config/leaf/config.toml "
             "where that is set",
         )(command)
         return click.option(

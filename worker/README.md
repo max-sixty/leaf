@@ -391,8 +391,8 @@ container. A change of model changes the handler's `HOSTED_MODEL` with the serve
 a Codex release that sends one of the fields the handler refuses fails the deploy's
 agent journey.
 
-One Cloudflare rate limiter, `SOURCE_AGENT_RATE_LIMITER`, allows twenty per minute in
-each Cloudflare location, counted separately for each key: task starts per source
-address, prewarms per source address, and model calls per container. An over-limit
-start gets the `rate_limited` failure answer and an over-limit model call a `429`, and neither
+Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
+allows twenty task starts and twenty prewarms a minute per source address, and
+`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota.

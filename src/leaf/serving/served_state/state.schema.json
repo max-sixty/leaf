@@ -136,8 +136,8 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
-        "finished_wake": {
-          "description": "When the claimant's session was last woken, where its harness says it has gone idle since (`sessions.finished_wake`), or null.",
+        "unanswered_wake": {
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
           "type": ["string", "null"]
         },
         "session_alive": {
@@ -292,7 +292,7 @@
         "files",
         "handover",
         "listening",
-        "finished_wake",
+        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",

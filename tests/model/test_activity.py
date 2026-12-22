@@ -620,7 +620,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     present = {
         "handover": {"ts": old},
         "listening": True,
-        "finished_wake": None,
+        "unanswered_wake": None,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
@@ -974,7 +974,8 @@ def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
     """Leaf wakes Claude Code for a comment, and Claude goes idle again without the
     comment, as while Leaf's hooks fail. The page doesn't say that Claude awaits, though
     a watch runs, and an error the page logs afterward changes nothing. While the wake
-    is on its way, and once a hook hands the comment over, it does."""
+    is on its way, once Claude takes the comment in, and as soon as a turn of Leaf's
+    opens, it does."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
     claim = service_model.page_claim(claimed)
@@ -1003,6 +1004,18 @@ def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
 
         with transaction_model.PageTransaction(claimed) as page:
             delivery_model.record_pickup(page, [comment], phase="opened")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "And this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        clock_moves_on()
+        sessions_model.prompt_turn("s1")
         assert activity_reading(claimed)["presence"] == "here"
     finally:
         leases_model.release_lease(lease)

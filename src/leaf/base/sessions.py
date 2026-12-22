@@ -196,9 +196,10 @@ SESSION_RUNTIME = Record(
                         }
                     ),
                 ),
-                "woken_at": described(
-                    "When a watch or a nudge last woke the session (`note_wake`).",
-                    TIME,
+                "last_wake": described(
+                    "When a watch or a nudge last woke the session, and the ending of "
+                    "its turn that it answered (`presence.turn_ending`).",
+                    object_schema({"at": TIME, "ending": STRING}),
                 ),
                 "woken": described(
                     "By page, the newest event of the input a watch last woke the "
@@ -337,19 +338,30 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
     )
 
 
-def note_wake(session_id: str) -> None:
-    _update_runtime(session_id, lambda cur: {**cur, "woken_at": now_iso()})
+def last_wake(session_id: str) -> dict | None:
+    return (session_runtime(session_id) or {}).get("last_wake")
 
 
-def finished_wake(session_id: str, live: dict | None) -> str | None:
-    """When the session was last woken, once its harness's record (`Harness.live_turn`)
-    says that it has gone idle since. Until then the wake may still be on its way,
-    however long that takes."""
-    woken = (session_runtime(session_id) or {}).get("woken_at")
-    if not woken or not live or live["state"] != "idle":
+def set_last_wake_locked(session_id: str, wake: dict | None) -> None:
+    """Record `wake` as the session's last, or None where it failed. The caller holds
+    `session_lock_path`."""
+    record = {**(session_runtime(session_id) or {}), "last_wake": wake}
+    if wake is None:
+        del record["last_wake"]
+    SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), record)
+
+
+def unanswered_wake(claim: dict, live: dict | None) -> str | None:
+    """When the session holding `claim` was last woken, where no turn of Leaf's has
+    opened since and its harness's record (`Harness.live_turn`) says that it has gone
+    idle again. Until then the wake may still be on its way, however long that takes."""
+    wake = last_wake(claim["id"])
+    if not wake or not live or live["state"] != "idle":
         return None
-    idle = datetime.fromisoformat(live["since"])
-    return woken if idle > datetime.fromisoformat(woken) else None
+    at, opened = datetime.fromisoformat(wake["at"]), claim["turn_opened"]
+    if opened and datetime.fromisoformat(opened) > at:
+        return None
+    return wake["at"] if datetime.fromisoformat(live["since"]) > at else None
 
 
 def input_wakes(session_id: str, page: str, newest: str) -> int:

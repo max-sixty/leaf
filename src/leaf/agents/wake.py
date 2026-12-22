@@ -16,11 +16,11 @@ it.
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
 owns every nudge sent when no live wait lease covers the turn's ending: it nudges for
 page input and reminders (`wake_page`) and for the session's queued waking lines
-(`queue_waking`, `wake_queued`). Page wakes share the claim's `wake` state machine
-(`wake_due`, `mark_nudged`, `mark_failed`, `wake_retry_at`) with the watches
-(`note_woken`), so admission and watches never double-wake one turn incarnation, and
-failed asynchronous wakes back off exponentially to a terminal `failed` state rather
-than looping on every server tick.
+(`queue_waking`, `wake_queued`). Pages and watches (`note_woken`) share the session's
+last wake (`sessions.last_wake`), so they never double-wake one turn incarnation. Each
+page's claim holds the state of its own nudges (`wake_due`, `mark_nudged`,
+`mark_failed`, `wake_retry_at`), so failed asynchronous wakes back off exponentially to
+a terminal `failed` state rather than looping on every server tick.
 """
 
 from __future__ import annotations
@@ -47,14 +47,15 @@ from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import (
-    finished_wake,
-    note_wake,
+    last_wake,
     session_live,
     session_lock_path,
     session_record,
+    set_last_wake_locked,
     turn_closed,
+    unanswered_wake,
 )
-from leaf.base.state import aware_instant, flocked
+from leaf.base.state import aware_instant, flocked, now_iso
 from leaf.log.observation_log import note as record_observation
 from leaf.records.activity import (
     answers_left,
@@ -244,12 +245,10 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     no hook carries it (`Harness.input_reaches`), or the last wake's didn't
     (`_wake_unanswered`), the command that does."""
     harness = claim_harness(page.active_claim)
-    arrives = (
-        "which arrives with this message"
-        if harness is None or harness.input_reaches()
-        else f"which `leaf wait {page.page_dir}` hands you"
-    )
-    if _wake_unanswered(page):
+    arrives = "which arrives with this message"
+    if harness is not None and not harness.input_reaches():
+        arrives = f"which `leaf wait {page.page_dir}` hands you"
+    elif _wake_unanswered(page):
         arrives += f"; if it didn't, `leaf wait {page.page_dir}` hands it to you"
     quoted = quoted_input(page.page_dir, page.events, inputs)
     return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
@@ -265,10 +264,10 @@ def _unwatched_input(page: PageTransaction) -> str:
 def _record_wake_failure(
     page_dir: Path, mark: str, harness_name: str, code: int, detail: str
 ) -> None:
-    """Log an asynchronous wake failure in `observations.jsonl` and advance the
+    """Log an asynchronous wake failure in `observations.jsonl`, advance the
     claim's wake state for `mark` into exponential `backoff` (or terminal
     `failed` after `MAX_WAKE_ATTEMPTS`), avoiding both wedged turns and 2-second
-    retry storms."""
+    retry storms, and leave the session's other pages free to wake it."""
     with contextlib.suppress(OSError):
         record_observation(
             page_dir,
@@ -288,16 +287,16 @@ def _record_wake_failure(
             failed := mark_failed(claim.get("wake"), mark, now=time.time())
         ):
             txn.update_wake(failed)
+            with flocked(session_lock_path(claim["id"])):
+                if _woken_for(claim["id"], mark):
+                    set_last_wake_locked(claim["id"], None)
 
 
-def _nudged(claims: list[dict], ending: str) -> bool:
-    """Whether any page has already woken this session for this turn ending."""
-    return any(
-        (wake := claim.get("wake"))
-        and wake["ending"] == ending
-        and wake["state"] == "nudged"
-        for claim in claims
-    )
+def _woken_for(session_id: str, ending: str) -> bool:
+    """Whether a watch or any page has already woken this session for this turn
+    ending."""
+    wake = last_wake(session_id)
+    return wake is not None and wake["ending"] == ending
 
 
 def _wake_unanswered(page: PageTransaction) -> bool:
@@ -308,12 +307,11 @@ def _wake_unanswered(page: PageTransaction) -> bool:
     harness = claim_harness(claim)
     if claim is None or harness is None:
         return False
-    woken = finished_wake(claim["id"], harness.live_turn())
+    woken = unanswered_wake(claim, harness.live_turn())
     arrived = next(filter(requires_agent_attention, reversed(page.events)), None)
     if woken is None or arrived is None:
         return False
-    opened, sent = claim["turn_opened"] or woken, arrived["ts"]
-    return aware_instant(opened) <= aware_instant(woken) < aware_instant(sent)
+    return aware_instant(woken) < aware_instant(arrived["ts"])
 
 
 def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
@@ -323,24 +321,19 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
     Nothing carries it when no wait lease is held and the activity fold reads a
     nudge as due (`activity.nudge_due`): the claimant takes no input because its
     turn was seen to end, closed by Stop or interrupted as its harness's record
-    says. An ending is nudged for once across the session (`wake`, checked against
-    all its claims), so a user acting across pages queues one turn rather than
-    several, and again only for input that arrives after a wake nothing answered
-    (`_wake_unanswered`) or, with bounded backoff, where sending failed.
+    says. An ending is nudged for once across the session (`sessions.last_wake`), so
+    a user acting across pages queues one turn rather than several, and again only for
+    input that arrives after a wake nothing answered (`_wake_unanswered`) or, with
+    bounded backoff, where sending failed.
 
     The caller's page lock keeps the claim's wake state fixed. The session lock
     spans the check, send and mark so two pages cannot both send before either
-    records its nudge."""
+    records its nudge, and the nudge is dated before it is sent, so input that arrives
+    meanwhile is newer."""
     claim, page_dir = page.active_claim, page.page_dir
     if not claim:
         return False
     mark = turn_ending(claim)
-    now = time.time()
-    wake = claim.get("wake")
-    unanswered = _wake_unanswered(page)
-    if not unanswered and not wake_due(wake, mark, now):
-        return False
-
     if wait_is_live(page_dir, claim["id"]):
         return _skip_wake(page, claim)
     present, turn = claimant_reading(page_dir, page.events)
@@ -352,7 +345,10 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
         current = page.active_claim
         if current is None or turn_ending(current) != mark:
             return False
-        if not unanswered and _nudged(claim_records(claim["id"]), mark):
+        at, now, wake = now_iso(), time.time(), claim.get("wake")
+        if not _wake_unanswered(page) and (
+            _woken_for(claim["id"], mark) or not wake_due(wake, mark, now)
+        ):
             return _skip_wake(page, claim)
         harness_name = harness.name
         if not harness.nudge(
@@ -369,7 +365,7 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
                 page.update_wake(mark_failed(wake, mark, now=now, allow_backoff=True))
             return False
         page.update_wake(mark_nudged(wake, mark))
-    note_wake(claim["id"])
+        set_last_wake_locked(claim["id"], {"at": at, "ending": mark})
     return True
 
 
@@ -417,7 +413,7 @@ def _wake_queued_locked(session_id: str) -> bool:
         return False
     claims = [claim for claim in claim_records(session_id) if claim_is_active(claim)]
     ending = turn_ending(record)
-    if _nudged(claims, ending):
+    if _woken_for(session_id, ending):
         return False
     harness = next(
         (h for claim in claims if (h := claim_harness(claim)) is not None),
@@ -440,7 +436,7 @@ def wake_queued(session_id: str) -> bool:
 
     Reads only the session record and claim files (`claim_records`), never a page's
     log or layer, so it still wakes a session whose every held page is unreadable.
-    Skips when any claim already stands `nudged` for this turn ending (the incoming
+    Skips when the session was already woken for this turn ending (the incoming
     turn's prompt hook carries the lines) or when `Harness.input_wakes` is false."""
     with flocked(session_lock_path(session_id)):
         return _wake_queued_locked(session_id)
@@ -484,12 +480,10 @@ def wake_interrupted(page_dir: Path, live: dict) -> None:
 
 
 def note_woken(session_id: str) -> None:
-    """Mark each page `session_id` holds as nudged for the ending of its turn,
-    as a background watch exits to wake the session, so admission does not also
-    nudge it in the moment before the woken turn starts."""
-    for page_dir in held_pages(session_id):
-        with contextlib.suppress(FileNotFoundError), PageTransaction(page_dir) as page:
-            if claim := page.active_claim:
-                mark = turn_ending(claim)
-                page.update_wake(mark_nudged(claim.get("wake"), mark))
-    note_wake(session_id)
+    """Record that `session_id` was woken for the ending of its turn, as a background
+    watch exits to wake it, so admission does not also nudge it in the moment before
+    the woken turn starts."""
+    with flocked(session_lock_path(session_id)):
+        if record := session_record(session_id):
+            wake = {"at": now_iso(), "ending": turn_ending(record)}
+            set_last_wake_locked(session_id, wake)

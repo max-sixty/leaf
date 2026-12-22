@@ -238,8 +238,8 @@ function statusWords({
   // turn end.
   return nudge
     ? [
-        "Not answering — comment again or type in the terminal",
-        `${dated}. ${saved} Nothing is answering them, so comment again or type in the terminal.`,
+        "Not answering — comment again or ask in the terminal",
+        `${dated}. ${saved} Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.`,
         `${dated}. ${saved} Nothing is answering them.`,
         true,
       ]

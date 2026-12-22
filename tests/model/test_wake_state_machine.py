@@ -5,10 +5,13 @@ interleaving regressions."""
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Event
 
 import pytest
 from interact_support import (
+    STATED_TIMEOUT,
     append_carried_log_record,
     clock_moves_on,
     harness_says,
@@ -369,19 +372,18 @@ def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
     assert closed_claim is not None
     mark_closed = presence_model.turn_ending(closed_claim)
     assert mark_closed != mark_open
-    assert wake_model.wake_due(closed_claim.get("wake"), mark_closed, 1000.0) is True
+    assert wake_model._woken_for(sid, mark_open)
+    assert not wake_model._woken_for(sid, mark_closed)
 
     wake_model.note_woken(sid)
-    after_woken = service_model.page_claim(page_dir)
-    assert after_woken is not None
-    assert wake_model.wake_due(after_woken.get("wake"), mark_closed, 1000.0) is False
+    assert wake_model._woken_for(sid, mark_closed)
 
     sessions_model.prompt_turn(sid)
     renewed = service_model.page_claim(page_dir)
     assert renewed is not None
     mark_renewed = presence_model.turn_ending(renewed)
     assert mark_renewed != mark_closed
-    assert wake_model.wake_due(renewed.get("wake"), mark_renewed, 1000.0) is True
+    assert not wake_model._woken_for(sid, mark_renewed)
 
 
 def test_wake_backoff_state_machine_exhaustion_and_stale_callback():
@@ -807,9 +809,20 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     assert wake_model.wake_pending_page(page_b) is False
     assert nudges == ["a"]
 
-    # If A's async nudge fails into backoff, B is not pinned `nudged` and can wake.
-    callbacks[-1](1, "transport down")
-    assert wake_model.wake_pending_page(page_b) is True
+    # If A's async nudge fails into backoff, A waits that out, though the session has
+    # gone idle since and input has arrived. B is not pinned `nudged` and can wake.
+    with monkeypatch.context() as failing:
+        idle = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+        failing.setattr(wake_model.time, "time", lambda: 1000.0)
+        failing.setattr(
+            antigravity_model.AntigravityHarness,
+            "live_turn",
+            lambda self: {"state": "idle", "since": idle},
+        )
+        callbacks[-1](1, "transport down")
+        _comment(page_a)
+        assert wake_model.wake_pending_page(page_a) is False
+        assert wake_model.wake_pending_page(page_b) is True
     assert nudges == ["a", "b"]
 
     # A new turn ending resets; admission on A suppresses a duplicate nudge on B.
@@ -883,7 +896,98 @@ def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
     assert len(nudged) == 2
     comment("Sent after both.")
     assert len(nudged) == 3
+
+    claude("busy")
+    claude("idle")
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "input_reaches", lambda harness: False
+    )
+    comment("Sent where Leaf's hooks never ran.")
+    assert nudged[3].count("leaf wait") == 1
     capsys.readouterr()
+
+
+@pytest.fixture
+def two_pages(tmp_path, claimed, interactive, initialized_page, monkeypatch):
+    """Two pages of one idle Claude Code session in which Leaf's hooks fail. A wake puts
+    the page it is for in `nudged` and runs `sending` before it is recorded."""
+    pages = [claimed, initialized_page(tmp_path / "b", ())]
+    record_claim(pages[1])
+    for page in pages:
+        serving(page, 1)
+    sessions_model.prompt_turn("s1")
+    sessions_model.close_session_turn("s1")
+    nudged, sending = [], []
+
+    def nudge(_harness, line, **_kw):
+        said = line()
+        nudged.append(next(page for page in pages if f"{page} has new" in said))
+        for step in sending:
+            step()
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    clock_moves_on()
+    harness_says("idle")
+    return pages, nudged, sending
+
+
+def _comment(page):
+    clock_moves_on()
+    append_carried_log_record(
+        page, {"kind": "comment", "author": "user", "text": "Shorten this."}
+    )
+    clock_moves_on()
+
+
+def test_a_comment_that_arrives_as_leaf_wakes_claude_can_wake_it_again(two_pages):
+    """The first page's wake may have left before the second page's comment, so once
+    Claude has gone idle with neither, the comment is newer than the wake."""
+    (first, second), nudged, sending = two_pages
+    _comment(first)
+    sending.append(lambda: _comment(second))
+    assert wake_model.wake_pending_page(first) is True
+    sending.clear()
+    assert wake_model.wake_pending_page(second) is False
+
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(second) is True
+    assert nudged == [first, second]
+
+
+def test_two_pages_send_one_wake_after_one_nothing_answered(two_pages, monkeypatch):
+    """Both pages' servers see Claude go idle with a comment newer than its last wake.
+    While the first sends, the second is already past everything it reads before it
+    takes the session's lock."""
+    (first, second), nudged, sending = two_pages
+    _comment(first)
+    assert wake_model.wake_pending_page(first) is True
+    _comment(first)
+    _comment(second)
+    harness_says("idle")
+
+    waiting, reading = Event(), wake_model.claimant_reading
+
+    def read(page_dir, events):
+        present = reading(page_dir, events)
+        if page_dir == second:
+            waiting.set()
+        return present
+
+    monkeypatch.setattr(wake_model, "claimant_reading", read)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        other = []
+
+        def second_wakes():
+            sending.clear()
+            other.append(executor.submit(wake_model.wake_pending_page, second))
+            assert waiting.wait(STATED_TIMEOUT)
+
+        sending.append(second_wakes)
+        assert wake_model.wake_pending_page(first) is True
+        assert other[0].result(timeout=STATED_TIMEOUT) is False
+    assert nudged == [first, first]
 
 
 def _fold_case():
@@ -907,7 +1011,7 @@ def _fold_case():
         "handover": {},
         "cursor": 99,
         "listening": True,
-        "finished_wake": None,
+        "unanswered_wake": None,
         "turn_takes_input": True,
         "input_reaches": True,
         "input_wakes": False,

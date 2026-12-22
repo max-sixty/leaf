@@ -169,7 +169,11 @@ def first_run() -> None:
         [stop] = hooks["hooks"]["Stop"][0]["hooks"]
         with timed("The user's comment, and the wake"):
             watch = machine.start(stop["command"])
-            comment = {"kind": "comment", "text": COMMENT, "attempt": "first-comment"}
+            comment = {
+                "kind": "comment",
+                "text": COMMENT,
+                "attempt": "first-run-comment",
+            }
             user.post({**comment, "anchor": {"element": "plan"}})
             wake = machine.end(watch, payload("Stop"), exits=2)
             assert COMMENT in wake, "the wake doesn't quote the comment"

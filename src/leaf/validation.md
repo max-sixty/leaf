@@ -105,29 +105,26 @@ implementation, which the suite calls over the shipped examples.
 
 ## Delivery policy
 
-A page has no content security policy. Its code is its author's, and may load, fetch and
-compile what it likes. Nor does it say who may frame it, so a local or hosted shell can
-embed it. An SVG in page media answers under a `sandbox` policy, so it opens as a
-picture.
-
-Access rests on the key in a cookie (`serving/http_security.py`):
-
-- Cookies ignore ports, so the key's cookie reaches every server on the page's host, and
-  a page on any of them can frame a live Leaf page with the user's authority. Nothing
-  yet stops that page from laying controls of its own over the framed ones.
-- The cookie is `SameSite=Lax`. A `Strict` one would be withheld when iOS restores a tab
-  after a relaunch, which it sends as another site's request. On a loopback page inside
-  a frame it is `SameSite=None; Secure; Partitioned`, so that each embedding site has a
-  cookie jar of its own.
-- Because a `Lax` cookie goes with a navigation, another site can open a live page in a
-  window or tab, and the page then does what any visit does: it marks what it shows as
-  read and seen, and records the window's size as the reader's. The other site can't
-  read the page or post to it, since its fetches, frames and form posts carry no `Lax`
-  cookie.
-
-Every response carries `X-Content-Type-Options: nosniff`, and the data and media routes
-serve only JSON and known image, video and audio types, so neither can become a script
-module.
+A page carries no content policy or `frame-ancestors` restriction of its own: its code
+is its author's, and may load, fetch and compile what it likes, and local or hosted
+shells may embed served pages in frames. Cookies ignore ports, so the key's cookie
+reaches every server on the page's host, and any of them can frame a live page with the
+user's authority; nothing yet keeps such a frame from covering the page's controls with
+its own. On framed loopback arrivals (`Sec-Fetch-Dest`
+of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server sets a `Partitioned`
+`SameSite=None; Secure` key cookie so embedded frames keep their own partitioned cookie
+jar; all other arrivals receive `SameSite=Lax`, since iOS WebKit sends the request that
+restores a tab after a relaunch as another site's and would withhold a `Strict` one. So
+another site can open a live page in a window or its own tab, and the page then does
+what any visit does: it marks the messages and revision it shows as read and seen, and
+records that window's size as the reader's. The other site can't read the page or post
+to it itself, since fetches, frames and form posts from another site carry no `Lax`
+cookie. A JSON route takes only a body declared `application/json`, which a browser
+sends to another origin only once that origin allows it, as only a live sample's routes do.
+Every response carries `X-Content-Type-Options: nosniff`, and the data and media
+routes serve only JSON and admitted image, video and audio types, so neither can become
+a script module.
+An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
 
 ## Passages
 

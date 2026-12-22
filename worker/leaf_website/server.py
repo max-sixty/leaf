@@ -52,7 +52,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -82,7 +82,7 @@ from leaf.agents.delivery import (
 )
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
-from leaf.agents.thread import fail_answer
+from leaf.agents.thread import fail_answer, post_answer
 from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
@@ -198,6 +198,7 @@ FAILURE_ANSWERS = {
         "The agent's turn ended without an answer. Send it again to retry."
     ),
 }
+CROWDED = "This demo is crowded right now. Your comment is in line."
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
 # (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only
@@ -279,6 +280,25 @@ def fault_fields(error: BaseException) -> dict:
     """
     message = bounded_detail(str(error))
     return {"error": type(error).__name__, **({"detail": message} if message else {})}
+
+
+def waits_out_rate_limit(message: dict) -> bool:
+    """Whether App Server says the model refused a request for its rate limit and Codex
+    will ask again."""
+    match message:
+        case {
+            "method": "error",
+            "params": {
+                "willRetry": True,
+                "error": {
+                    "codexErrorInfo": {
+                        "responseStreamDisconnected": {"httpStatusCode": 429}
+                    }
+                },
+            },
+        }:
+            return True
+    return False
 
 
 def agent_event_fields(event_ids: tuple[str, ...]) -> dict:
@@ -593,6 +613,7 @@ class HostedTurn:
         self.fault: dict | None = None
         self.started = time.monotonic()
         self.first_notification = False
+        self.refusals = 0
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
         self.tokens: TokenUsage = {
@@ -669,12 +690,20 @@ class HostedTurn:
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
-        each item it starts and completes, and how each of the plugin's hooks ran."""
+        each item it starts and completes, and how each of the plugin's hooks ran.
+
+        Tell the visitor when the model's rate limit holds the turn up, once a wait. No
+        notification says how long Codex will wait, so the second refusal in a row is
+        what tells a wait worth a line from one of a second or two."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
             self.record("turn_first_notification", durationMs=self.elapsed())
+        if waits_out_rate_limit(message):
+            self.refusals += 1
+            if self.refusals == 2:
+                self.say_crowded()
         if method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -700,6 +729,7 @@ class HostedTurn:
         ):
             item = params["item"]
             if method == "item/started":
+                self.refusals = 0
                 at = params["startedAtMs"]
                 self.item_started_at[item["id"]] = at
                 self.record(
@@ -724,6 +754,27 @@ class HostedTurn:
                     else {}
                 ),
             )
+
+    def say_crowded(self) -> None:
+        """Post `CROWDED` on each comment this turn holds, as the agent posts its own
+        progress, so the agent's next line or answer there replaces it."""
+        with PageTransaction(self.page_dir) as page:
+            work = read_work(self.page_dir, page.events)
+        held = {
+            item["answer"].get("ref")
+            for item in work.answers
+            if item["delivery_session"] == self.session_id
+            and item["answer"]["kind"] == "reply"
+        }
+        for reference in held - {None}:
+            # The visitor can write in the thread again before the line goes in.
+            with suppress(Refused):
+                post_answer(
+                    reference,
+                    CROWDED,
+                    ephemeral=True,
+                    identity={"agent": WEBSITE_AGENT, "session": self.session_id},
+                )
 
     def ended(self, error: BaseException) -> dict:
         """End the provider turn this container has stopped reading, and compose its

@@ -1480,6 +1480,9 @@ function coordinateExpansions(
 // entry with it.
 const derivations = new WeakMap                                                   ();
 
+const foldedFiles = (shown        , total        ) =>
+  shown === total ? "all files" : "the files shown";
+
 function derive(props           , model           )          {
   const last = derivations.get(model);
   if (last?.props === props) return last.derived;
@@ -2716,7 +2719,7 @@ function tools(h   , derived         , query        , review            ) {
           h,
           "symbol",
           "lf-diff-fold-all",
-          `${expand ? "Expand" : "Collapse"} all files`,
+          `${expand ? "Expand" : "Collapse"} ${foldedFiles(shown, total)}`,
           { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
           (press) =>
             press
@@ -3474,7 +3477,11 @@ export const Diff = Html.component({
       const next = $.evolve({
         folds,
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
-      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }));
+      }).run(
+        Announce.make({
+          words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
+        }),
+      );
       const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
       return write ? next.run(write) : next;
     },

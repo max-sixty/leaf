@@ -79,7 +79,12 @@ const WORK_WORDS: Record<ServedWorkKind, string> = {
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
-function activityFacts(get: AtomRead, { activity }: { activity: Activity }) {
+//   It gives no number, since the server counts the answers owed, and one answer can
+//   serve several updates.
+function activityFacts(
+  get: AtomRead,
+  { activity, agent }: { activity: Activity; agent: string },
+) {
   const { counts } = activity;
   const waits = activity.intervention === "terminal";
   return Object.freeze({
@@ -89,9 +94,7 @@ function activityFacts(get: AtomRead, { activity }: { activity: Activity }) {
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered
-      ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
-      : "",
+    waiting: counts.undelivered ? `Updates are queued for ${agent}` : "",
   });
 }
 
@@ -142,8 +145,8 @@ const appendParts = (parts: Said[], more: readonly Said[]) => {
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
-// actionable distinction: at work, there, away, or nobody holding the page. How many
-// updates are waiting or saved is the disclosure's; the row counts what waits on each
+// actionable distinction: at work, there, away, or nobody holding the page. Whether
+// updates are queued or saved is the disclosure's; the row counts what waits on each
 // side instead (`onListWords`). The third wording is what the sentence says that the
 // summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
 // whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
@@ -208,7 +211,7 @@ function statusWords({
     return [work, work, ""];
   }
   // The stock words say the agent awaits the user; they report and ask nothing. An
-  // update still on its way says so on its own label and in the explanation's count,
+  // update still on its way says so on its own label and in the explanation,
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
@@ -328,7 +331,7 @@ export function pageStatus(
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
-  const facts = activityFacts(get, state);
+  const facts = activityFacts(get, { activity, agent });
   // A host that answers every comment itself, as Leaf's website does (`leaf_website`),
   // listens whenever its agent isn't working: no session holds a copy until its first
   // comment, and one that has gone quiet since starts again at the next. Its work

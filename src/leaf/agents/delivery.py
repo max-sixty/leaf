@@ -1527,16 +1527,13 @@ def confirm_entered(harness, payload: dict) -> None:
                     for event_id in pickup["events"]
                     if event_id in entered
                 }
-                # An ack moves only past input the cursor hasn't passed.
-                if unacknowledged(page.events, page.cursor):
-                    # What went along with that input has no pickup of its own.
-                    along = {
-                        event["id"]
-                        for event in page.events
-                        if event["id"] in entered
-                        and not requires_agent_attention(event)
-                    }
-                    receive_passed(page, shown | along)
+                # What went along with that input has no pickup of its own.
+                along = {
+                    event["id"]
+                    for event in page.events
+                    if event["id"] in entered and not requires_agent_attention(event)
+                }
+                receive_passed(page, shown | along)
         except FileNotFoundError:
             continue
         except Refused:

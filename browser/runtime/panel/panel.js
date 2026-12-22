@@ -198,7 +198,8 @@
  * mode-specific controls beside it. Content opens in a view; response choices
  * use a picker. Features contribute to those surfaces rather than adding strips;
  * a newer page alone takes a line over the row, while the user's words or another box
- * cover the field that would say it (field.ts, `covered`).
+ * cover the field that would say it (field.ts, `covered`), and with a thread open stands
+ * among the facts on its head line instead (panel-view.ts, `readyLine`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a

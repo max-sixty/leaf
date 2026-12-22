@@ -539,9 +539,10 @@ export function seatRow(
 
 // The layout's record of a pin from an earlier pass, brought to where the page stands now
 // (margin-layout.js, `seatings`): the window has scrolled `scroll` since, and what the pin
-// read by its target has moved `move` across the page. Its bounds, the window's edges and
-// the page's top, move with the scroll alone, and every other positional field of `Pin`
-// with both, so a field added to it moves here.
+// read by its target has moved `move` across the page. Every positional field of `Pin`
+// moves with both, so the pin keeps its seat beside its target, and a field added to it
+// moves here. Only the bounds' sides move with the scroll alone, since they keep the pin
+// from widening the page.
 export function shiftedPin(
   pin: Pin,
   scroll: { x: number; y: number },
@@ -568,7 +569,7 @@ export function shiftedPin(
     cover: pin.cover.map(at),
     words: pin.words.map(at),
     controls: pin.controls.map(at),
-    bounds: shifted(pin.bounds, scroll.x, scroll.y),
+    bounds: shifted(pin.bounds, scroll.x, dy),
     folds: pin.folds && { ...pin.folds, seats: seatsAt(pin.folds.seats) },
   };
 }

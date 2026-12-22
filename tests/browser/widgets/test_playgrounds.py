@@ -29,6 +29,7 @@ from render_harness import (
     sending,
     stamp_page,
     tab_onto,
+    told,
     undo,
     undo_offered,
     wait_for_revision,
@@ -750,6 +751,157 @@ def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     assert "a quiet tone" in choice["instruction"]
 
 
+DINNER_ASKS = (
+    "sent",
+    "edited",
+    "withdrawn",
+    "unsent",
+    "renamed",
+    "enlarged",
+    "restated",
+    "restated-sent",
+    "joining",
+    "leaving",
+)
+
+
+def _dinner_form(ask, widget, fields, again=""):
+    return f"""<lf-group id="{ask}-ask"><h2>The {ask} ask</h2>
+<lf-playground id="{widget}" {again}><form>{fields}<button>Send it</button></form>
+<lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>"""
+
+
+def _dinner_asks(turn):
+    first = turn == "first"
+
+    def ask(name):
+        kept = name in ("renamed", "enlarged", "restated", "restated-sent")
+        field = f"{name}-{turn}" if name == "renamed" else name
+        grows = name == "enlarged" and not first
+        control = "<textarea {}></textarea>" if grows else "<input {}>"
+        by_id = control.format(f'id="{name}-field" name="{field}-id"')
+        by_name = control.format(f'name="{field}-name"')
+        by_id = f"<label>{name} by id {by_id}</label>"
+        if name == ("joining" if first else "leaving"):
+            return f"<p>{by_id}</p>"
+        fields = by_id + f"<label>{name} by name {by_name}</label>"
+        again = "restated" if name.startswith("restated") and not first else ""
+        if name in ("joining", "leaving"):
+            fields = by_id
+        return _dinner_form(name, name if kept else f"{name}-{turn}", fields, again)
+
+    cards = "".join(
+        f'''<lf-card id="{who}" label="{who}"><label>{who} by id
+<input id="{who}-note" name="note"></label></lf-card>'''
+        for who in (("ann", "bob") if first else ("bob",))
+    )
+    board = f"""<lf-board id="cooks"><lf-column id="cooking" label="Cooking">{cards}
+</lf-column></lf-board>"""
+    asks = "".join(map(ask, DINNER_ASKS)) + board if turn else ""
+    return leaf_page("Dinners", f"<h1>Dinners</h1>{asks}")
+
+
+@pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
+def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
+    """Words the agent has go with their question. Words the user edited since sending,
+    took back or never sent stay in their field while the next version has it, and else
+    move to Leaf's own box, each once. No field that asks something else takes them: one
+    of another widget or of none, of another name, or of a question asked again."""
+    page = open_page(browser, live_url(serve(_dinner_asks("first"))))
+    labels = page.locator("main label")
+    box = panel_field(page)
+
+    def shown():
+        return dict(
+            labels.evaluate_all(
+                "all => all.map((label) =>"
+                " [label.innerText.trim().replace(/\\s+/g, ' '), label.control.value])"
+            )
+        )
+
+    def fill(ask, words):
+        for field in labels.filter(has_text=re.compile(rf"^\s*{ask} by")).all():
+            field.locator("input").fill(words)
+
+    def of(*asks):
+        return {k: v for k, v in typed.items() if k.split(" by ")[0] in asks}
+
+    def in_box(words):
+        said = box.evaluate("box => box.value").split("\n\n")
+        assert sorted(said) == sorted(
+            f"{label}: {each}" for label, each in words.items()
+        )
+
+    for ask in (*DINNER_ASKS, "ann", "bob"):
+        fill(ask, f"Curry for {ask}")
+        if ask in ("sent", "edited", "withdrawn", "restated-sent"):
+            with sending(page, "the choice"):
+                page.locator(f"#{ask}-ask [data-lf-playground-submit]").click()
+        if ask == "edited":
+            fill(ask, "Pasta instead")
+    page.get_by_role("heading", name="Dinners").click()
+    round_trip(page)
+    typed = shown()
+    if arrives == "live after a reload":
+        page.reload()
+        wait_until_ready(page)
+        assert shown() == typed
+        expect(box).to_have_js_property("value", "")
+    with sending(page, "the withdrawal"):
+        page.locator("#withdrawn-ask .lf-playground-undo").click()
+    if arrives == "while away":
+        page.goto("about:blank")
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
+        page.go_back()
+        wait_until_ready(page)
+    else:
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
+        wait_for_revision(page, 2)
+    round_trip(page)
+    stay = of("enlarged", "bob")
+    assert shown() == {k: stay.get(k, "") for k in typed if k not in of("ann")}
+    sent = of("sent", "restated-sent")
+    unsent = {k: v for k, v in typed.items() if k not in sent}
+    in_box({k: v for k, v in unsent.items() if k not in stay})
+
+    # The question asked again gets the same answer, which the user doesn't send.
+    fill("restated-sent", "Curry for restated-sent")
+    page.get_by_role("heading", name="Dinners").click()
+    round_trip(page)
+    stamp_page(serve.page_dir, _dinner_asks(None), "no questions")
+    wait_for_revision(page, 3)
+    round_trip(page)
+    in_box(unsent | of("restated-sent"))
+    # The words watch reports each field that left with words it saw typed, sent or not.
+    consume_browser_errors(page, {"code": "words-left-screen"})
+
+
+def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):
+    """A version without the form waits while the user types in it, and lands once they
+    press Submit. Its save that gives another field an id leaves that field's words
+    alone."""
+
+    def source(why, form=""):
+        why = f"<p><label>Why <input {why}></label></p>"
+        return leaf_page("Dinners", f"<h1>Dinners</h1>{form}{why}")
+
+    form = _dinner_form("dinner", "dinners", '<label>Dish <input name="dish"></label>')
+    page = open_page(browser, live_url(serve(source("", form))))
+    why = page.get_by_label("Why")
+    why.fill("Because")
+    page.locator("[name=dish]").fill("Curry on Friday")
+    stamp_page(serve.page_dir, source('id="why"'), "no form")
+    told(page)
+    expect(page.locator("[name=dish]")).to_have_value("Curry on Friday")
+    page.locator("[data-lf-playground-submit]").click()
+    wait_for_revision(page, 2)
+    round_trip(page)
+    assert actions(serve.page_dir)[-1]["verb"] == "choose"
+    expect(why).to_have_value("Because")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    consume_browser_errors(page, {"code": "words-left-screen"})
+
+
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
     browser, serve
 ):
@@ -866,6 +1018,52 @@ def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
         page.get_by_role("button", name="Order them").click()
     values = actions(serve.page_dir)[-1]["detail"]["values"]
     assert values == {**recorded, "total": "36"}
+
+
+def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
+    """A user changes one of three proposals, and the author then revises another. The
+    form shows the revised proposal, a reload keeps both, putting the user's own back
+    records that, and sending names only what they changed."""
+
+    def dinners(squid):
+        return leaf_page(
+            "Dinners",
+            f"""<h1>Dinners</h1><lf-group id="week-q" label="Which dinners?">
+<lf-playground id="week"><form>
+  <label>Monday <input name="monday" value="Tomato soup"></label>
+  <label>Tuesday <input name="tuesday" value="{squid}"></label>
+  <label>Wednesday <input name="wednesday" value="Mushroom pie"></label>
+<button>Send it</button></form><lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(dinners("Grilled squid"))))
+    week, monday = page.locator("#week"), page.get_by_label("Monday")
+    heading = page.get_by_role("heading", name="Dinners")
+    for soup in ("Lentil soup", "Tomato soup", "Lentil soup"):
+        monday.fill(soup)
+        heading.click()
+        round_trip(page)
+    stamp_page(serve.page_dir, dinners("Squid with peas"), "a better squid")
+    wait_for_revision(page, 2)
+    proposals = {
+        "monday": "Lentil soup",
+        "tuesday": "Squid with peas",
+        "wednesday": "Mushroom pie",
+    }
+    assert _field_values(week) == proposals
+    page.reload()
+    wait_until_ready(page)
+    assert _field_values(week) == proposals
+    with sending(page, "the dinners"):
+        week.get_by_role("button", name="Send it").click()
+    tunes = [
+        event["detail"]["values"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "tune"
+    ]
+    assert tunes == [{"monday": "Lentil soup"}, {}, {"monday": "Lentil soup"}]
+    choice = actions(serve.page_dir)[-1]["detail"]
+    assert (choice["values"], choice["changed"]) == (proposals, ["monday"])
 
 
 def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
@@ -2462,95 +2660,6 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
     expect(page.locator("[name=guest]").first).to_have_value("Maps A")
     expect(page.locator("[name=total]")).to_have_value("30")
     expect(note).to_contain_text("✓ Sent “Book it” to Claude")
-
-
-NOTE_NAME = LONG_NAME
-
-
-def _dinner(ask, field="id"):
-    """A page whose question `ask` takes a note, or with none, the page that follows it."""
-    named = f'name="{escape(NOTE_NAME)}"{" id=note" if field == "id" else ""}'
-    return leaf_page(
-        "Dinners",
-        f"""<h1>Dinners</h1><lf-playground id="{ask}" label="Which dinners?"><form>
-<label>Anything else? <textarea {named}></textarea></label><button>Save</button></form></lf-playground>"""
-        if ask
-        else "<h1>Dinners</h1><p>Curry is on Friday.</p>",
-    )
-
-
-def _note(page):
-    return page.get_by_role("textbox", name="Anything else?")
-
-
-def _send_note(page, words):
-    _note(page).fill(words)
-    with sending(page, "the choice"):
-        page.get_by_role("button", name="Save").click()
-    expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent")
-
-
-def _next_dinner(page, serve, source, revision, *, left=None):
-    """The next version, once the user has left the field. The watch of typed words
-    reports those that left the screen with their form (`left`), whether they are spent
-    or now in Leaf's own box."""
-    page.get_by_role("heading", name="Dinners").click()
-    place = _note(page).evaluate("field => window.lfPlace(field)")
-    stamp_page(serve.page_dir, source, f"version {revision}")
-    wait_for_revision(page, revision)
-    round_trip(page)
-    if left:
-        consume_browser_errors(
-            page, {"code": "words-left-screen", "words": left, "place": place}
-        )
-
-
-@pytest.mark.parametrize("then", ["next form", "no form", "reload"])
-@pytest.mark.parametrize("words", ["sent", "edited since", "never sent"])
-@pytest.mark.parametrize("field", ["id", "name alone"])
-def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then):
-    """Words the agent has don't come back in the next form's field of the same id, nor in
-    Leaf's own box. Words it doesn't have do, in one place, and a reload keeps either in
-    their field alone."""
-    page = open_page(browser, live_url(serve(_dinner("first", field))))
-    note = _note(page)
-    typed = "Curry on Friday"
-    if words == "never sent":
-        note.fill(typed)
-    else:
-        _send_note(page, typed)
-    if words == "edited since":
-        typed = "Curry on Saturday"
-        note.fill(typed)
-        expect(page.locator(".lf-playground-note")).to_contain_text("Changes not sent")
-    rendered(page)
-    unsent = "" if words == "sent" else typed
-    in_field = {"reload": typed, "no form": None}.get(
-        then, unsent if field == "id" else ""
-    )
-    if then == "reload":
-        page.reload()
-        wait_until_ready(page)
-        round_trip(page)
-    else:
-        source = _dinner("second" if then == "next form" else "", field)
-        _next_dinner(page, serve, source, 2, left=None if in_field == typed else typed)
-    if in_field is not None:
-        expect(note).to_have_value(in_field)
-    draft = panel_field(page).evaluate("box => box.value")
-    assert draft.count(typed) == (1 if unsent and in_field != typed else 0), draft
-
-
-def test_words_sent_from_one_field_in_two_versions_are_both_gone(browser, serve):
-    page = open_page(browser, live_url(serve(_dinner("first"))))
-    _send_note(page, "Curry on Friday")
-    _next_dinner(page, serve, _dinner("second"), 2, left="Curry on Friday")
-    _send_note(page, "No mushrooms")
-    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
-        NOTE_NAME: "No mushrooms"
-    }
-    _next_dinner(page, serve, _dinner(""), 3, left="No mushrooms")
-    expect(panel_field(page)).to_have_js_property("value", "")
 
 
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):

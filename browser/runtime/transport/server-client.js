@@ -18,7 +18,7 @@
    uses, because only a source that has moved on has a different document to give and a
    page that reloads without one never stops. A forced
    delivery reload waits while the user types (`dom/focus.js`, `typing`), unless they
-   take it from the floating panel's field, which says it waits (`reloadOwedAtom`). It
+   take it from the floating panel, which says it waits (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
    and runs once neither holds (`onceIdle`). A server updated under the page still takes the page's
    gestures, and its answer still says what became of each, so an answer to one is read
@@ -332,9 +332,9 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing, until Open latest at the floating panel's field makes it `taken`
-// (`takeReload`), and either way for what they did to be answered (`onceIdle`). The
-// field says that it waits (`reloadOwedAtom`).
+// user to stop typing, until Open latest makes it `taken` (`takeReload`, which says
+// whether there was one to take), and either way for what they did to be answered
+// (`onceIdle`). The floating panel says that it waits (`reloadOwedAtom`).
 const owedReload = createStateAtom                            (null);
 export const reloadOwedAtom                     = Atom.make(
   (get) => get(owedReload.atom) !== null,
@@ -750,7 +750,9 @@ function createServerClient({
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
       takeReload: () => {
-        if (owedReload.peek() !== null) owedReload.set("taken");
+        if (owedReload.peek() === null) return false;
+        owedReload.set("taken");
+        return true;
       },
       layerHeaders: layerHeadersFn,
       requestJson: requestJsonFn,

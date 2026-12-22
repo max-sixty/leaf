@@ -922,9 +922,17 @@ function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
   const names = sentNames(props, model);
   const held = picked(model.values, names);
-  // A field the user left alone isn't recorded, so it follows the page's next version.
-  const values = differing(held, model.defaults);
   const recorded = tuneValues(props.state) ?? {};
+  // What the user set: a value the page hasn't, or one the log holds that this gesture
+  // leaves alone. The rest follow the page's next version.
+  const values = picked(
+    held,
+    names.filter(
+      (name) =>
+        !same(held[name], model.defaults[name]) ||
+        (Object.hasOwn(recorded, name) && !Object.hasOwn(model.retained, name)),
+    ),
+  );
   if (!props.state?.tune?.available || same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
@@ -1495,8 +1503,6 @@ const showing = (host             , args          , changes                     
           const differs = aim !== undefined && !same(aim, value);
           const was = sent?.[field.name];
           const moved = field.sent && was !== undefined && !same(was, value);
-          // Leaf carries what the user has not sent past the form, and nothing they have.
-          const spent = field.sent && was !== undefined && !moved;
           for (const control of held) {
             // What the preset under the pointer or the keys would change.
             control.toggleAttribute(
@@ -1504,9 +1510,6 @@ const showing = (host             , args          , changes                     
               differs && turns(field, control, value, aim),
             );
             control.toggleAttribute("data-lf-playground-changed", moved && !settled);
-            const part =
-              held.length > 1 ? `${field.name}=${control.value}` : field.name;
-            keeps(control, "data-lf-carry", spent ? part : null);
           }
           const from = knew(field);
           const anew = held.some((control) => !known.has(control));

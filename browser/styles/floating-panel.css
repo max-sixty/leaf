@@ -1868,13 +1868,11 @@
     color: var(--lf-muted);
   }
   /* A line of answers is a button's height even where it holds only words, so the Undo
-     a reading brings an answer later moves nothing beside it. Its minimum sizes the
-     content, leaving any card spacing outside the line a button fills. Wrapped lines
-     stand two reaches apart, since each answer's reach stands `--lf-reach-room` past
-     its face under a finger (surfaces.css). */
+     a reading brings an answer later moves nothing beside it. Wrapped lines stand two
+     reaches apart, since each answer's reach stands `--lf-reach-room` past its face
+     under a finger (surfaces.css). */
   .lf-fp-answers {
     --lf-line: var(--lf-fp-press);
-    box-sizing: content-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

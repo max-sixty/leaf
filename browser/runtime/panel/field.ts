@@ -44,12 +44,12 @@ import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
+import { latestOffered, versionsAtom } from "../features/version-picker.js";
 import {
-  latestOffered,
-  versionPicker,
-  versionsAtom,
-} from "../features/version-picker.js";
-import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
+  comparisonBaseAtom,
+  comparisonChangesAtom,
+  showLatest,
+} from "../features/version.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import { actionName } from "../lib/icon-paths.js";
 import { counted, excerptWords } from "../lib/words.js";
@@ -359,7 +359,7 @@ export function createField({
   // page, waits until the user has taken it.
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // The same words while the page's field can't say them, for a line over the row
+  // The same words while the page's field can't say them, for the panel to say elsewhere
   // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
   // thread's reply, a search or the seated comment box stands in its place. Rejected:
   // Open latest beside Send in the field's corner, which had to rewrap or cover the words
@@ -416,15 +416,15 @@ export function createField({
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   // It takes a reload the page owes for a Leaf that served it anew too, which waits while
-  // the user types (features/version.js, `goActive`).
+  // the user types (features/version.js, `showLatest`).
   const OPEN_LATEST: FieldPress = {
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
-    // The press puts nothing away: a revision installed under an open thread hands back
-    // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
-    // It stands while the caret is in a box, where its key doesn't run, since a revision
-    // a box's words hold out waits on the user, who takes it from here.
-    run: () => versionPicker.latest(),
+    // The press puts nothing away: the thread opening outlives a revision, and a reload
+    // carries the words being written (records/history.js, `beginArrival`). It stands
+    // while the caret is in a box, where its key doesn't run, since a revision a box's
+    // words hold out waits on the user, who takes it from here.
+    run: showLatest,
     anywhere: true,
   };
 

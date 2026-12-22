@@ -18,7 +18,7 @@
  * editor holding them, neither the one they were typed in nor the one that is the same
  * field now (`fieldFor`), they join the page's own draft, once, unless the agent has
  * them (`agentHas`), and the editor is no longer theirs (`keepTyped`). A field that has
- * ever held a password carries nothing (dom/user-inputs.js, `UserInputs`).
+ * ever held a secret carries nothing (dom/user-inputs.js, `UserInputs`).
  *
  * A control's state (`state`) crosses only to the same field (`sameField`), and only
  * where it differs from the outgoing authored node's. Read both nodes through the same platform properties: reflected attributes
@@ -104,7 +104,7 @@ import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selecto
 // the host.
 const partOwner = (part         ) => closestAcross(upFrom(part), "[id]");
 
-// What the user changed in this document, and the fields that have held a password.
+// What the user changed in this document, and the fields that have held a secret.
 const userInputs = () => getService(UserInputs);
 
 /** A control's state as a reload carries it, one kind per control. */
@@ -118,23 +118,20 @@ const userInputs = () => getService(UserInputs);
 // disclosure is open; the tick of a checkbox or radio; the values of the options
 // chosen in a select, several where it takes `multiple`; and the words in a text box
 // or an input, other than a file input, whose value only the browser sets, and a field
-// that has held a password.
+// that has held a secret.
 const holdsTick = (node         )                           =>
   node instanceof HTMLInputElement &&
   (node.type === "checkbox" || node.type === "radio");
 const holdsValue = (node         )                                          =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
-    (node instanceof HTMLInputElement &&
-      node.type !== "file" &&
-      !userInputs().secret(node) &&
-      !holdsTick(node)));
+    (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
 const controlState = (node         )                      => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
   if (holdsTick(node)) return { checked: node.checked };
-  if (holdsValue(node)) return { value: node.value };
+  if (holdsValue(node) && !userInputs().secret(node)) return { value: node.value };
   return null;
 };
 
@@ -423,9 +420,6 @@ export function captureCarry(root            , authored            ) {
   return { records, held };
 }
 
-// Whether an editor takes the user's words: one that takes typing and has never held a
-// password.
-const takesWords = (node         ) => typesText(node) && !userInputs().secret(node);
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.
 const said = (node         ) =>
@@ -493,7 +487,7 @@ export const fieldFor = (
       : (elementById(widget, page)?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ??
         []);
   const found = [...controls].find(
-    (node) => node && takesWords(node) && sameField(record, identity(node)),
+    (node) => node && typesText(node) && sameField(record, identity(node)),
   );
   return found && !letGo(root, record) ? found : null;
 };
@@ -503,7 +497,8 @@ export const fieldFor = (
 // there. A widget keeps the words typed in the fields its own view draws.
 export const captureTyped = ()                          =>
   [...userInputs().changed].flatMap((node) => {
-    if (!takesWords(node) || !inPage(node) || !authorWrote(node)) return [];
+    if (!typesText(node) || userInputs().secret(node)) return [];
+    if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
     const label = accessibleName(node) || node.getAttribute("name");
     return words.trim()
@@ -527,11 +522,15 @@ export const pageState = (
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
 // stood then), holds them as an editor; they stay the user's there, and the editor they
-// were typed in is theirs no longer (the header).
+// were typed in is theirs no longer (the header). A field that holds a secret now, as
+// one a revision marked so, lets none of them out.
 export const keepTyped = (words        , now                , from          ) => {
+  const { changed, secret } = userInputs();
   const held =
-    now !== null && now.isConnected && takesWords(now) && said(now) === words;
-  const { changed } = userInputs();
+    now !== null &&
+    now.isConnected &&
+    typesText(now) &&
+    (secret(now) || said(now) === words);
   if (from && (!held || from !== now)) changed.delete(from);
   if (held) changed.add(now);
   return held;

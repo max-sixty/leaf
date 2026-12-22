@@ -393,10 +393,7 @@ BOARD_PAGE = leaf_page(
 
 
 # Exhibited widgets beside live ones, so a missing affordance can be pinned on the
-# quoting rather than on a broken upgrade. Both forms of a question are quoted, because
-# the card's answer to the pointer is a lift and the row's is a wash — two rules keyed on
-# the form, and a corpus holding only quoted cards leaves the row's pair matching nothing
-# anywhere.
+# quoting rather than on a broken upgrade. Titled options and names alone are both quoted.
 SAMPLE_PAGE = leaf_page(
     "sample",
     """
@@ -2284,9 +2281,9 @@ def mode_exit(page):
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
     than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`), or
-    the line over the row while the field is taken (`covered`). A comment box standing in
+    what the panel says while the field is taken (`covered`). A comment box standing in
     the field's place hides the field with its own press, so this is the one in view."""
-    return page.locator(".lf-fp-row .lf-compose-press").filter(
+    return page.locator(".lf-floating-panel .lf-compose-press").filter(
         has_text="Open latest", visible=True
     )
 

@@ -384,8 +384,8 @@ The landings, in order:
   (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that
   choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
   the thread the user is in, painted from the margin's chrome Layer
-  (`margin-projection.ts`, `trace`). Each landing of the card's placement reports one fact, with the request it
-  answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
+  (`margin-projection.ts`, `trace`). Each landing of the card's placement reports one
+  fact, with the request it answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
   and a route or the off-flow judge waits for its own request's placement or a
   later one's. Gone: `decideCardTransition`, the opening's `advance`,
   `refreshHighlight` and its closure state, and the card's route resolver
@@ -396,10 +396,20 @@ The landings, in order:
 - **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,
   `margin-carriers.ts`). The packing algorithm stays; its state carried between passes,
   its row registry and its observers move into one owner scoped to the rail.
-- **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
-  Revision admission and continuity rebuild around Effect state, a thread is restored
-  through 3c's decision, and the construction cycles left in `application.ts` go.
-  Admission starts beside 3c; continuity follows from 3c's branch.
+- **3e. Versions: done (#10668).** `Versions` (`features/version.ts`) is a host service in
+  the root's scope: state application asks it to admit each newer revision
+  (`prepareActivation`), the state feed reads again as a held revision's hold ends
+  (`rereads`), as it does once the user asks for the latest over what they hold
+  (`showLatest`, `latestAsked`), and the page's startup and history take arrival and
+  departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
+  the open thread and the reply in it are 3c's opening. Versions' presses call travel's
+  acts. The comparison is off, loading or showing, with one writer (`compare`), and the
+  picker reads its selection; its load is mounted in Versions' scope with the services
+  the Layer acquired, and continuity's watchers and listeners end with that scope. Gone:
+  `createVersionController` and its forward closures, `getService(StateFeed)` and the
+  Layer that followed the hold, the `versionPicker` registry, the picker's bound
+  comparison atom, the module-level revision cache, the comparison's import-time mount,
+  late service lookups, `committed` and `stoodAt`, and continuity's late `UserInputs`.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,

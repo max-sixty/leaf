@@ -333,7 +333,7 @@ function markHit(
   under: Element | null = elementFromPointAcross(x, y),
 ): Hit | null {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
-  const caret = document.caretPositionFromPoint(x, y, { shadowRoots: roots });
+  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
   const text = caret && inText.get(caret.offsetNode);
   if (!caret || !text) return null;
   text.tree ??= treeOf([...text.pieces].sort((a, b) => a.start - b.start));

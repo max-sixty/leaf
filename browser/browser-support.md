@@ -1,19 +1,22 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132. Safari needs 26.2 (iOS 26.2): an earlier one stops at
-“Couldn't show the latest — reload”. The first section lists the differences someone
-reading a page may notice. The rest is for whoever changes Leaf: each gap that Leaf
-works around or accepts, and how to tell when a browser has closed it. The file covers
-the gaps found so far, so a feature that isn't here may still differ.
+Chrome and Edge need version 132, and Safari needs 26.2 (iOS 26.2). An iPhone on iOS
+18.6 starts too, with the differences below; no Safari before 26.2 was tried on a Mac.
+Before 18, Safari shows the page to read, under a notice naming the versions, and takes
+no comments or answers. The first section lists the differences someone reading a page
+may notice. The rest is for whoever changes Leaf: each gap that Leaf works around or
+accepts, and how to tell when a browser has closed it. The file covers the gaps found so
+far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
-- **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
-  its title can sit a line lower than the others'. In version 132 itself, pointing at a
+- **Chrome and Edge.** In version 132 itself, pointing at a
   code block in a message shows no Copy button; Enter on the block copies it. Before
-  version 161, a row that a widget moves can stay drawn in its old place, or the tab can
-  close, when the row holds a widget drawn in a shadow tree of its own.
+  version 137, a comment on words that run into or out of a formula or a file tree quotes
+  only the side the selection began on. Before version 161, a row that a widget moves can
+  stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
+  a shadow tree of its own.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -29,6 +32,16 @@ the gaps found so far, so a feature that isn't here may still differ.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
   comment box.
+- **Safari before 26.2.** Back, Forward and a reload don't return you to where you were
+  reading, and Back doesn't close an open dialog. Tapping words someone commented on
+  doesn't open their thread, which opens from its marker beside the words. A draft opens
+  for editing with the caret at its end, not at the word you tapped. A button that a
+  page wires to a widget by `command` does nothing, as in Chrome before 135.
+- **Safari on iOS 18.6.** The same as before 26.2. The floating panel starts a few
+  pixels off the window's left edge, a question's comment button stands on the heading
+  below it, and a comment box opened from that button doesn't follow its question as the
+  page scrolls. On iOS 18.2 the panel stands at the foot of the page, so selected words
+  can't be commented on, and a question's comment box opens at the top of it.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -258,19 +271,6 @@ for full-height tab lists and playground rails (`packages/default/styles/tabs.cs
 Recheck: `body { container-type: inline-size } main { --a: 1 } @container style(--a: 1)
 { @container (width >= 100px) { p { color: red } } }` with a `<p>` in `<main>`; the words
 are red in 134.0.6998.35 and 149.0.7827.55 and not in 148.0.7778.96.
-
-### Baseline content-alignment
-
-Option cards laid across align their titles with `align-content: first baseline`
-(`packages/default/styles/options.css`). Chromium and WebKit parse it and leave the
-contents at their start, so a card whose chips wrap sets its title a chip line lower
-than its neighbours'. Firefox aligns them only where it lays out the whole row at once.
-Reading layout partway through a render would split that, so `lf-options.ts` reads none.
-Table cells with `vertical-align: baseline` can't stand in: Firefox leaves their row
-short and clips the contents it moved. Recheck by adding the `all` row to the Chromium
-case (`browser`) of
-`test_cards_laid_across_align_their_titles_whatever_chips_open_them`; its Firefox case
-catches a render that splits the row's first layout.
 
 ### A hanging indent in a box sized to its content in Firefox
 
@@ -523,17 +523,38 @@ an empty `b` under `p:has(> b:not(:empty))`; and a property set on a `p` in a
 
 ## Focus, keys and selection
 
-### What Safari lacks before 26.2 and before 27.3
+### Composed ranges in Safari 18 and in Chrome before 137
 
-Safari 26.1 has neither `window.navigation` (`browser/runtime/records/history.ts`) nor
-`document.caretPositionFromPoint`, and a page stops at "Couldn't show the latest —
-reload". Both arrive in [Safari
-26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/). The viewport's
-`interactive-widget=resizes-content`, which keeps the floating panel and an open comment
-box above the on-screen keyboard, arrives in [Safari
+`composedRanges` (`browser/runtime/dom/native-selection.ts`) reads where a selection
+stands across shadow roots. Safari takes the roots as options from 26; before that it
+takes them as plain arguments and throws at the options. Chrome has no such call before
+137, so there each root's own selection answers (`ShadowRoot.getSelection`). It stops at
+the edge of the tree the selection began in, though Chrome paints both sides. Delete
+each form once Leaf gives up the browsers that need it.
+
+### What Safari lacks before 18, 18.6, 26, 26.2 and 27.3
+
+- **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
+  browser away.
+- **In 18.2, though not in 18.6**, a container (`container-type`) holds the fixed boxes
+  inside it. `body` is one, so the floating panel stands at the page's foot rather than
+  the window's. Playwright's WebKit 18.2 doesn't show it; in a desktop window that build
+  opens comment boxes and threads in the window's top-left corner.
+- **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
+  leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
+  `positionAnchor`.
+- **Before 26.2**, `window.navigation` and `document.caretPositionFromPoint`. A page with
+  no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
+  page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
+  on words names their element.
+
+`test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
+18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
+
+The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
+an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Left unguarded, since current stable browsers have all three. Playwright's Linux
-WebKit logs the unread viewport key as a console error, which
+2026). Playwright's Linux WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the

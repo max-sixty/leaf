@@ -218,6 +218,10 @@
       event.detail?.page === true,
     ),
   );
+  if (!("parse" in URL)) {
+    root.toggleAttribute("data-lf-outdated", true);
+    fault("the browser is older than Leaf needs", true, null, true);
+  }
 
   // Which page this document is, as the prefix of what the browser tab keeps for it.
   // Web storage is the origin's, and an origin holds more than one page: the reading

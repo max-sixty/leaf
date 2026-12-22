@@ -736,34 +736,47 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(title).to_have_value("Ridge note; alert")
 
 
-def test_a_password_typed_in_a_playground_stays_in_its_field(browser, serve):
-    """What a user types in a password field, among the submitted controls or in the
-    Scene bar, reaches no file the page keeps, nothing the agent is handed, no exported
-    copy, no storage of the tab's and no attribute the preview reads, before they send or
-    after. The other fields go as they do without it, a form of a password alone still
-    sends its answer, and a reload empties the password."""
+def test_a_secret_typed_in_a_playground_stays_in_its_field(browser, serve):
+    """What a user types in a field for a password, a card number, its security code or a
+    one-time code, among the submitted controls or in the Scene bar, reaches no file the
+    page keeps, nothing the agent is handed, no exported copy, no storage of the tab's
+    and no attribute the preview reads, before they send or after. The other fields go as
+    they do without it, a form of a password alone still sends its answer, and a reload
+    empties the secret ones."""
 
     def ask(name, scene, fields):
         return f"""<lf-group id="{name}-q" label="Which {name}?"><lf-playground id="{name}">
 {scene}<aside>{fields}</aside><lf-playground-output>Use it.</lf-playground-output>
 </lf-playground></lf-group>"""
 
+    kinds = {
+        "scene-key": 'type="password"',
+        "key": 'type="password"',
+        "card": 'autocomplete="section-pay billing CC-Number"',
+        "csc": 'autocomplete="cc-csc"',
+        "otp": 'inputmode="numeric" autocomplete="one-time-code"',
+        "pin": 'type="password"',
+    }
+    codes = '<textarea name="codes" autocomplete="one-time-code"></textarea>'
+
     def secret(name):
-        return f'<label>{name} <input type="password" name="{name}"></label>'
+        return f'<label>{name} <input {kinds[name]} name="{name}"></label>'
 
     account = ask(
         "account",
         f'<form method="dialog">{secret("scene-key")}</form>',
-        f'<label>Name <input name="who"></label>{secret("key")}',
+        '<label>Name <input name="who" autocomplete="cc-name"></label>'
+        + "".join(map(secret, ("key", "card", "csc", "otp")))
+        + f"<label>codes {codes}</label>",
     )
     source = leaf_page(
         "Sign in", f"<h1>Sign in</h1>{account}{ask('token', '', secret('pin'))}"
     )
     page = open_page(browser, live_url(serve(source)))
-    typed = {name: f"hunter-{name}" for name in ("scene-key", "key", "pin")}
+    typed = {name: f"hunter-{name}" for name in (*kinds, "codes")}
 
     def shown():
-        fields = page.locator("lf-playground input")
+        fields = page.locator("lf-playground :is(input, textarea)")
         return dict(fields.evaluate_all("all => all.map((f) => [f.name, f.value])"))
 
     def only_in_their_fields(*said):
@@ -1080,7 +1093,7 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     # The agent takes the user's answer into the page, so it is the page's value now.
     (serve.page_dir / "index.html").write_text(menu(" checked"))
     expect(page.locator("#tart input[checked]")).to_be_attached()
-    page.get_by_role("radio", name="Keep").click()
+    page.locator("#cheese-keep").click()
     assert sent()["changed"] == ["cheese"]
 
 

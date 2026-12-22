@@ -355,8 +355,7 @@ function environment(session: string) {
  * share, or nothing while paused. */
 async function announce($: EngineInterface) {
   const set = await $.env.set("LEAF_DELIVERS", paused ? undefined : claudePid);
-  if (set.deny)
-    $.ui.log(`Leaf: the watch was not told: ${set.deny}`, { to: "debug" });
+  if (set.deny) $.ui.log(`Leaf: the watch was not told: ${set.deny}`, { to: "debug" });
 }
 
 /** The launcher of the copy of Leaf the module came from. */

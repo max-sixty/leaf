@@ -110,7 +110,7 @@ class ClaudeCode:
         self.process.stdin.write(json.dumps(line) + "\n")
         self.process.stdin.flush()
 
-    def emit(self, event: str, e: dict | None = None) -> dict:
+    def emit(self, event: str, e: dict | list[dict] | None = None) -> dict:
         """Run one event through the module, and return what its hooks returned."""
         self.send({"emit": event, "e": e or {}})
         answer = self.read()

@@ -145,7 +145,7 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 The user is waiting, so give them the page, or the answer to what they wrote, as soon as it
 is right for them. Look at it once as they will see it, fix in one save what would stop or
 mislead them, such as an empty chart or a decision out of view, and stop there. Once your
-turn ends, Leaf checks a live page at every width itself and tells you what broke.
+turn ends, Leaf looks at a live page at other widths itself and tells you what broke.
 
 For a first page, run `leaf page check <page>`, fix every failure, and open all the pictures
 it saves (`browser.screens`) in one step: the top of the page at the user's window. Write a

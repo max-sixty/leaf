@@ -1493,7 +1493,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           const held = controls.get(field.name) ?? [];
           for (const control of held) {
             if (next.form) keeps(control, "form", next.form);
-            // Names a field with no `id` for the focus a redraw or a reload returns
+            // Lets a redraw or a reload return focus to a field with no `id`
             // (/runtime/records/carry.js).
             if (!control.id && held.length === 1)
               keeps(control, "data-lf-carry", field.name);

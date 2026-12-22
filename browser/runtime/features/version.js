@@ -90,12 +90,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
-import {
-  captureCarry,
-  pageState,
-  releaseSentAcross,
-  restoreCarry,
-} from "../records/carry.js";
+import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
   buildPageSource,
@@ -811,7 +806,6 @@ export function createVersionController({
     const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
-    const releaseSent = releaseSentAcross();
     const restoreSelection = keepSelectionAcross();
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
@@ -855,7 +849,6 @@ export function createVersionController({
       },
       draw: Effect.gen(function* () {
         revisionSources.delete(target.revision);
-        releaseSent();
         drawDescriptors(sourceDescriptors);
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
         // the revision publishes below (document-root.js), and puts the author's

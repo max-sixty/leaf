@@ -1136,20 +1136,16 @@ export function createVersionContinuity({
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
+    const control = (record                          ) =>
+      "words" in record ? fieldFor(record) : elementById(record.id, pageDocument());
     const first = new Map(
-      (initialCarry ?? []).map((record) => [
-        record,
-        "id" in record ? elementById(record.id, pageDocument()) : null,
-      ]),
+      (initialCarry ?? []).map((record) => [record, control(record)]),
     );
     const { edited } = getService(UserInputs);
     const unchanged = (records                                       ) =>
       records.filter(
         (record) =>
-          !("id" in record) ||
-          ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && edited(node),
-          ),
+          ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
     const restoreArrived = () => {
       if (initialCarry)

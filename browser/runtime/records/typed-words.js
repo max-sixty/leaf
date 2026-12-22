@@ -1,15 +1,14 @@
 /* Compiled from typed-words.ts by build/typescript.mjs; edit that file. */ /* The words the user typed in the page's own fields and editable boxes, kept across every
  * draw of the page: a live revision, a widget that fails or recovers, a text a widget
  * shows that changes. Whatever takes their editor away, its words go back in place where
- * the same field stands now (`fieldFor`), and otherwise join the page's own draft, once
- * (records/carry.js, the header). So no drawing has to know that the user may be writing
- * in what it replaces. The words typed in a field a widget's own view
+ * the same field stands now (`fieldFor`), and otherwise join the page's own draft, once,
+ * unless the agent has them (records/carry.js, the header). So no drawing has to know
+ * that the user may be writing in what it replaces. The words typed in a field a widget's own view
  * draws are the widget's to keep (`draft(id, verb)`, `Kept`), and a frame's document is
  * its own, so a view that stands in for a widget while it loads or fails draws each frame
  * without its document (host/widget-seat.ts, `unloaded`).
  *
  * What a page's own script takes out is the page's doing, and stays out. */
-import { typesText } from "../dom/focus-targets.js";
 
 import { captureTyped, fieldFor, keepTyped, putControlState } from "./carry.js";
 import { keepOnPage } from "./draft-resume.js";
@@ -28,11 +27,7 @@ export function createTypedWordsHook()            {
     after() {
       const displaced = typed.flatMap(([node, record]) => {
         if (node.isConnected && !revises) return [];
-        // A revision asks again each question it marks, though the last one marked it too.
-        const named = fieldFor(revises ? { ...record, restated: false } : record, node);
-        // A control of another kind, or one that now takes no typing, is a different one.
-        const same = named?.localName === node.localName && typesText(named);
-        const now = same ? named : null;
+        const now = fieldFor(record, node);
         if (now && now !== node) putControlState(now, { value: record.words });
         return keepTyped(record.words, now, node) ? [] : [record];
       });

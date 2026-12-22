@@ -13,7 +13,7 @@ import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
-import { namedIn, type TypedWords } from "./carry.js";
+import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
@@ -78,12 +78,11 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`). Words the agent has go nowhere.
+// they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
 export function keepOnPage(records: readonly TypedWords[]) {
   const words = records
-    .flatMap(({ words, label, sent }) =>
-      words.trim() && !sent ? [label ? `${label}: ${words}` : words] : [],
-    )
+    .filter((record) => !agentHas(record))
+    .map(({ words, label }) => (label ? `${label}: ${words}` : words))
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));

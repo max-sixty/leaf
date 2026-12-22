@@ -13,7 +13,6 @@
    A user in a thread a move takes elsewhere, and the reply they write there, go on
    where it stands, as the reading of where threads are drawn moves them
    (records/thread/destination.js, `carry`). */
-import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { readerAt } from "./primary-reader.js";
 import { declareOutletSide } from "./surfaces.js";
@@ -82,27 +81,25 @@ export function createThreadPresentation({
 
   return {
     /** Makes the package's view under `owner` the page's primary reader, taking the
-     *  place from the chrome's, until the returned end. The chrome's lets go and the
-     *  package's takes the place in one commit, so the opening never reads no primary
-     *  between them and carries the thread the chrome's showed to the package's
+     *  place from the chrome's, until the returned end. The place goes straight from one
+     *  to the other (records/thread/destination.js, `attachPrimary`), so the opening
+     *  carries the thread the chrome's showed to the package's
      *  (features/thread-routes.js, `leafMove`). */
     registerThreadPresentation: (owner         , spec                  ) => {
       const entry        = { owner, spec, detach: null };
-      Atom.batch(() => {
-        const held = chrome.peek();
-        const displaced = held?.detach ? held : null;
-        if (displaced) {
-          displaced.detach?.();
-          displaced.detach = null;
-        }
-        try {
-          entry.detach = attach(owner, spec);
-        } catch (error) {
-          if (displaced) restoreChrome();
-          throw error;
-        }
-        authored.set(entry);
-      });
+      const held = chrome.peek();
+      const displaced = held?.detach ? held : null;
+      if (displaced) {
+        displaced.detach?.();
+        displaced.detach = null;
+      }
+      try {
+        entry.detach = attach(owner, spec);
+      } catch (error) {
+        if (displaced) restoreChrome();
+        throw error;
+      }
+      authored.set(entry);
       return () => {
         if (!entry.detach) return;
         entry.detach();

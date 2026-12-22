@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Build a filter for a report</title>
+    <meta
+      name="description"
+      content="Choose releases for a report: add filters, check the matching rows, and ask the agent to build the query."
+    />
+    <style>
+      /* The playground's stage is taller than the explorer on a desktop window, so the
+         rows stand at the top rather than spread the stage's spare height between them. */
+      lf-release-query-explorer {
+        display: grid;
+        align-content: start;
+        gap: var(--lf-sp-3);
+        min-width: 0;
+      }
+
+      .query-rows {
+        display: grid;
+        gap: var(--lf-sp-2);
+      }
+
+      .query-toolbar,
+      .query-row,
+      .query-row-actions {
+        display: flex;
+        flex-wrap: wrap;
+        /* Wrapped rows keep each button's reach, which stands past its face
+           under a finger, clear of the row above it. */
+        gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
+        align-items: center;
+      }
+
+      .query-toolbar {
+        justify-content: space-between;
+      }
+
+      .query-row {
+        --lf-block-frame: 1;
+        padding: var(--lf-sp-2);
+        border: 1px solid var(--lf-border);
+        border-radius: var(--lf-r-s);
+        background: var(--lf-card);
+      }
+
+      .query-row > label {
+        display: grid;
+        gap: var(--lf-sp-1);
+        min-width: 8rem;
+        color: var(--lf-ink-2);
+        font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
+      }
+
+      .query-row-actions {
+        margin-inline-start: auto;
+      }
+
+      .query-result-count {
+        margin: 0;
+        color: var(--lf-ink-2);
+        font: 650 var(--lf-t-5) / 1.3 var(--lf-sans);
+      }
+
+      /* A table on the stage takes the stage's width; its frame scrolls it when the
+         stage is narrower than its columns. Custom widgets render inside `[data-lf-gen]`,
+         where the theme's flow face stops, so the explorer styles its own table cells. */
+      .query-results {
+        display: table;
+        table-layout: fixed;
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .query-results :is(th, td) {
+        padding: var(--lf-sp-2) var(--lf-sp-3);
+        border-bottom: 1px solid var(--lf-rule);
+        vertical-align: top;
+      }
+
+      .query-results :is(th, td):not([align]) {
+        text-align: start;
+      }
+
+      .query-results tr > :first-child {
+        padding-inline-start: 0;
+      }
+
+      .query-results tr > :last-child {
+        padding-inline-end: 0;
+      }
+
+      .query-results th {
+        color: var(--lf-muted);
+        font-size: var(--lf-t-working-label);
+        font-weight: 600;
+        border-bottom-color: var(--lf-border);
+      }
+
+      .query-table-frame {
+        min-width: 0;
+        overflow-x: auto;
+        padding-bottom: 15px;
+        --lf-block-frame: 1;
+      }
+
+      /* On a phone the filters stay short enough that their result shows below them
+         on the first screen, so a change to a filter shows what it matched without a
+         scroll. A filter's three fields share one line down to a 360px window: each
+         select is as wide as its longest option, with the fields' side padding at the
+         smaller step. In a narrower window the value wraps to a line of its own. The
+         buttons take the next line. The table's columns size to their words, since
+         equal columns split words below a 355px window. */
+      @media (width <= 42rem) {
+        .query-row > label {
+          flex: 1 1 auto;
+          grid-template-columns: minmax(0, 1fr);
+          min-width: 0;
+        }
+
+        .query-row > label input {
+          padding-inline: var(--lf-sp-2);
+        }
+
+        .query-row > label select {
+          padding-inline-start: var(--lf-sp-2);
+        }
+
+        .query-row > .query-value {
+          flex-basis: 5rem;
+        }
+
+        .query-row-actions {
+          flex: 1 1 100%;
+          margin-inline-start: 0;
+        }
+
+        .query-results {
+          table-layout: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="layout-workspace" id="release-query-workspace">
+      <header><h1>Risky releases report</h1></header>
+      <lf-group id="release-query-ask" label="Which releases should the report list?">
+        <h2>Which releases should the report list?</h2>
+        <lf-playground
+          id="release-query-playground"
+          contract="data-explorer-values"
+          submit-label="Build query"
+        >
+          <aside>
+            <label id="limit"
+              >Maximum results
+              <input type="range" name="limit" min="1" max="6" value="4"
+            /></label>
+          </aside>
+          <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
+            <lf-playground-setting for="limit" value="4"></lf-playground-setting>
+          </lf-playground-preset>
+          <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
+            <lf-playground-setting for="limit" value="6"></lf-playground-setting>
+          </lf-playground-preset>
+          <lf-release-query-explorer
+            id="release-query-explorer"
+          ></lf-release-query-explorer>
+          <lf-playground-output id="release-query-instruction">
+            Implement the default release query in <code>release-report.sql</code> and
+            show the query plus its result-table test.
+          </lf-playground-output>
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

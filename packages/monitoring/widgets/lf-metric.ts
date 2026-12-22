@@ -21,8 +21,7 @@
  *   amber, then red.
  * - A figure shows three significant figures, and whole numbers from 100 up, unless
  *   `digits` fixes the digits after the point. Seconds (`unit: "s"`) take the largest of
- *   d, h, min, s and ms whose rounded figure has a whole number in front, and
- *   milliseconds show three fewer digits, the same precision. A unit that
+ *   d, h, min, s and ms whose rounded figure has a whole number in front. A unit that
  *   starts with a letter follows the figure after a no-break space, and any other, such
  *   as `%` or `/min`, joins it.
  * - A `null` value, a key the source lacks, a source with no value yet and a source that
@@ -96,8 +95,7 @@ const parts = (
     const cutoff = roundsToOne(digits);
     const [size, symbol] =
       DURATIONS.find(([size]) => Math.abs(value / size) >= cutoff) ?? DURATIONS[4];
-    const shown = size < 1 && digits !== undefined ? Math.max(0, digits - 3) : digits;
-    return [figure(value / size, shown), "\u00a0", symbol];
+    return [figure(value / size, digits), "\u00a0", symbol];
   }
   if (!unit) return [figure(value, digits), "", ""];
   return [figure(value, digits), /^\p{L}/u.test(unit) ? "\u00a0" : "", unit];

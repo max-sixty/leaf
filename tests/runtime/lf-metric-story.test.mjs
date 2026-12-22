@@ -72,13 +72,6 @@ test(
       s.expect(figure).toHaveText("100%");
       at({ value: 2.5, unit: "%" }, { digits: "2" });
       s.expect(figure).toHaveText("2.50%");
-      // `digits` counts from the reading's own seconds, whichever unit they show in.
-      at({ value: 0.01794, unit: "s" }, { digits: "4" });
-      s.expect(figure).toHaveText("17.9 ms");
-      at({ value: 0.222, unit: "s" }, { digits: "1" });
-      s.expect(figure).toHaveText("222 ms");
-      at({ value: 1.2, unit: "s" }, { digits: "3" });
-      s.expect(figure).toHaveText("1.200 s");
       // No reading reads as none, never as the last figure or as zero.
       at({ value: null, unit: "s" });
       s.expect(figure).toHaveText("no data");

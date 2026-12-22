@@ -22,6 +22,9 @@ Each cell is Claude Code sessions that opened a page, of sessions run.
 
 Codex opened no page in 12 sessions before. Now it opened none in 6, and offered none.
 
+With “Only open a Leaf page when I ask for one.” in `CLAUDE.md`, Claude Code opened none in 8
+sessions, 6 of them asking for designs, and offered one in all 8.
+
 What an unasked page cost before, in Claude Code:
 
 | Asked for                | With a page                      | Now, in the terminal               |

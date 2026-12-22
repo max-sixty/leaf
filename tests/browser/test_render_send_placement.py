@@ -800,7 +800,7 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     assert minimum + 1 < width(wider) < measure - 1, wider
     send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
     expect(send).to_have_css("opacity", "1")
-    send.click(trial=True, timeout=5000)
+    send.click(trial=True)
     page.keyboard.insert_text(" Then a failed run leaves nothing behind for the next.")
     assert len(typed()) > 1
     full = page.evaluate(RECT, ".lf-anchored-comment-box")

@@ -427,7 +427,7 @@ export function createAnchorTravel({
   // passage together, taking over any native smooth travel still in progress. With
   // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
   // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
-  // the editor drops them (annotations/composing/surface.js, `commentOnTarget`), so the box is
+  // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
   // where the user is and where `c` writes.
   async function arriveEditor(
     resolve: () => EditorDestination | null | undefined,

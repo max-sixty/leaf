@@ -32,10 +32,9 @@
 
    Each asks what the browser asks of an ordinary control: whether the user sees all of
    it (dom/geometry.js, `seenRect`), clear of the room the floating panel takes. A surface
-   waiting hidden for room to stand says so (`away`), since its hidden box measures
-   wherever it was left. A surface whose size has changed since its placement stood it
-   measures where the layout that resized it left it, which can reach past the window,
-   as a card held by its foot does when a send adds a turn near the window's head. It
+   whose size has changed since its placement stood it measures where the layout that
+   resized it left it, which can reach past the window, as a card held by its foot does
+   when a send adds a turn near the window's head. It
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
@@ -60,7 +59,6 @@ import { isElement, under } from "../lib/shadow-tree.js";
 
 
 
-
 const surfaces = new Map                         ();
 
 // A pixel's slack, so a card the boundary holds flush at the room's edge reads as shown.
@@ -76,13 +74,13 @@ const unseen = (node         , surface         ) => {
 };
 
 function follow(
-  { surface, floats, away, standing, bringBack }                ,
+  { surface, floats, standing, bringBack }                ,
   node         ,
 ) {
   const judge = () => {
-    if (floats() && (away() || unseen(node, surface))) bringBack();
+    if (floats() && unseen(node, surface)) bringBack();
   };
-  const landing = floats() && !away() ? standing() : null;
+  const landing = floats() ? standing() : null;
   if (landing) void landing.then((stood) => stood && judge());
   else judge();
 }
@@ -91,7 +89,6 @@ export function declareOffFlowSurface(
   surface         ,
   {
     floats = () => true,
-    away = () => false,
     standing = () => null,
     box = () => surface,
     bringBack,
@@ -99,10 +96,9 @@ export function declareOffFlowSurface(
 
 
 
-
    ,
 ) {
-  const reading = { surface, floats, away, standing, box, bringBack };
+  const reading = { surface, floats, standing, box, bringBack };
   surfaces.set(surface, reading);
   const listening = new AbortController();
   surface.addEventListener(

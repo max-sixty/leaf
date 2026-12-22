@@ -16,7 +16,8 @@ one line the user sees identifies Leaf as its source.
 
 Input in the queue is still unread, so the page doesn't acknowledge it and the hooks of
 whichever turn runs next hand it over. The adapter queues each input once
-(`codex.needs_turn`), whether or not Codex ever opens its pointer.
+(`codex.needs_turn`), whether or not Codex ever opens its pointer. It queues one pointer
+at a time: that turn's hooks also hand over whatever comes before it opens.
 
 On the macOS desktop, the adapter wakes a queued chat
 through the app's background deep link: an external queue write alone waits for
@@ -159,6 +160,8 @@ class Offers:
         self.harness = harness
         self.session_id = harness.session
         self.handed: Handed | None = None
+        # The turn that was the session's latest when Codex's queue last took a pointer.
+        self.queued_after: str | None = None
 
     def step(self, waits: bool) -> bool:
         """Settle the last offer, then offer the task what waits on its pages where the
@@ -171,7 +174,14 @@ class Offers:
             self._settle()
         if self.handed is not None or not waits:
             return False
-        if (hooks_ran(self.session_id) or self._transcript()) and self._turn_running():
+        pointer_waits = (
+            self.queued_after is not None
+            and observed is not None
+            and observed["turn"] == self.queued_after
+        )
+        if (hooks_ran(self.session_id) or self._transcript()) and (
+            pointer_waits or self._turn_running()
+        ):
             # Codex runs a queued pointer only once the running turn ends, as a turn
             # of its own on a message in the user's name. So the input waits for the
             # turn's hooks to hand it in quietly, from the turn's start, wherever
@@ -179,7 +189,8 @@ class Offers:
             # this instance, or through Codex's transcript, read above, which shows
             # a turn before the instance's first hook has run. With neither, nothing
             # shows the end before the claim's turn ages out, so the input goes to
-            # the queue at once.
+            # the queue at once. While no turn has opened since the last pointer was
+            # queued, that pointer's turn is still to come and takes this input too.
             return False
         # An interrupted turn runs no later hook to confirm what it read.
         self._confirm_entered()
@@ -198,6 +209,7 @@ class Offers:
         # second turn's `leaf delivery read` says it repeats the first
         # (`delivery.earlier_pickup`).
         self.handed = Handed(payload)
+        self.queued_after = observed["turn"] if observed else None
         self._settle()
         _wake_desktop_queue(self.session_id)
         return True
@@ -247,6 +259,8 @@ class Offers:
         ):
             return
         else:
+            # A turn the user prompted meanwhile may have been handed the same input.
+            self._confirm_entered()
             fail_unconfirmed(payload, self.session_id)
         self.handed = None
 

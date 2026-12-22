@@ -189,8 +189,9 @@ UNCONFIRMED_TEXT = (
 
 def fail_unconfirmed(payload: dict, session_id: str) -> None:
     """Tell the user, on each input of a delivery whose start nothing confirmed, that no
-    answer is coming, and let the cursor pass it, so nothing sends it again. A call cut
-    short can be repeated (`attempt`)."""
+    answer is coming, and let the cursor pass it, so nothing sends it again. Input another
+    turn has read since is that turn's to answer. A call cut short can be repeated
+    (`attempt`)."""
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
         try:
@@ -199,8 +200,11 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
                 PageTransaction(page_dir) as page,
                 receive_batch(page, batch, session_id=session_id, confirm=False),
             ):
-                pass
-            for event in batch["events"]:
+                unread = [e for e in batch["events"] if e["seq"] > page.cursor]
+            if not unread:
+                continue
+            batch = {**batch, "events": unread}
+            for event in unread:
                 fail_answer(
                     page_dir,
                     event["id"],

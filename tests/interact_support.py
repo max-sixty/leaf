@@ -54,7 +54,6 @@ from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import agent_queue as agent_queue_model
-from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
@@ -69,7 +68,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
-from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.base.standing import collection
@@ -3170,16 +3168,6 @@ class CodexRollout:
                 "output": output,
             },
         )
-
-
-def _codex_delivery(page_dir, text="Answer this"):
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": text}
-    )
-    return codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
 
 
 # A page whose suggestion answers c1, which is the one shipped shape where the

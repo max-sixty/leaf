@@ -160,7 +160,7 @@ def chat_exists(record: dict | None) -> bool:
 
 
 # A Stop hook's reason, as Codex hands it to the model.
-HOOK_PROMPT = re.compile(r"<hook_prompt\b[^>]*>(.*)</hook_prompt>", re.DOTALL)
+HOOK_PROMPT = re.compile(r"<hook_prompt\b[^>]*>(.*?)</hook_prompt>", re.DOTALL)
 
 
 def codex_entered(transcript: Path, marker: str) -> list[str]:
@@ -186,9 +186,10 @@ def codex_entered(transcript: Path, marker: str) -> list[str]:
         except (ValueError, KeyError, TypeError, AttributeError):
             # A line still being written, or a record of a shape this Leaf doesn't know.
             continue
-        for text in texts:
-            hooked = HOOK_PROMPT.fullmatch(text)
-            entered.append(html.unescape(hooked[1]) if hooked else text)
+        entered += [
+            HOOK_PROMPT.sub(lambda prompt: html.unescape(prompt[1]), text)
+            for text in texts
+        ]
     return entered
 
 

@@ -574,9 +574,10 @@ CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 ATTENTION_OPENING = "Leaf needs attention:"
 
 
-def _note_pointed(sid: str, expected: dict, delivery: dict, deadline: float) -> None:
-    """Note that the turn `expected` was pointed at `delivery`'s input."""
-    note_pointed(
+def _note_pointed(sid: str, expected: dict, delivery: dict, deadline: float) -> bool:
+    """Note that the turn `expected` was pointed at `delivery`'s input, and return
+    whether it was noted."""
+    return note_pointed(
         sid,
         expected["turn"],
         expected["turn_opened"],
@@ -619,9 +620,6 @@ def _delivery_message(
             confirm=harness.delivery_ack == "on_return",
         )
         if not recorded:
-            now = session_record(sid)
-            if now != expected and turn_open(now, expected["turn"]):
-                return None
             reason = "no_batches_opened"
         elif len(recorded) < len(batches):
             opened = {batch["page"] for batch in recorded}
@@ -637,7 +635,10 @@ def _delivery_message(
                 ]
             )
     if reason:
-        _note_pointed(sid, expected, delivery, deadline)
+        if not _note_pointed(sid, expected, delivery, deadline):
+            now = session_record(sid)
+            if now != expected and turn_open(now, expected["turn"]):
+                return None
         message = "\n".join([pointer_context(delivery), *trailing])
     note_pages(
         (Path(batch["page"]) for batch in batches),

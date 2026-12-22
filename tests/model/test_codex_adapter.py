@@ -2,6 +2,7 @@
 task between turns through `codex queue` or the desktop app, how each is confirmed on the
 page, the website's App Server turns, and the adapter process's lifetime."""
 
+import html
 import itertools
 import json
 import os
@@ -173,6 +174,11 @@ def pointed(context: str) -> str:
     """The delivery a hook's context points at."""
     [delivery_id, *_] = re.findall(r'<leaf-delivery id="(\w+)"', context)
     return delivery_id
+
+
+def hook_prompt(reason: str) -> str:
+    """A Stop hook's reason as Codex writes it in the transcript."""
+    return f'<hook_prompt hook_run_id="stop:0">{html.escape(reason)}</hook_prompt>'
 
 
 def pickups(page_dir) -> list[tuple[str, str | None, list[str]]]:
@@ -968,6 +974,102 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
     assert acknowledged_through(page_dir) == asked["seq"]
 
 
+@pytest.mark.parametrize(
+    "text", ["Keep the layout", LONG_INPUT], ids=["inline", "pointer"]
+)
+@pytest.mark.parametrize("beside", ["read_plans", "freeze_delivery"])
+def test_two_codex_hooks_at_once_hand_a_comment_over_once(
+    page_dir, task, capsys, monkeypatch, text, beside
+):
+    """Codex runs a tool hook for each of a step's parallel tool calls. Here the second
+    runs whole while the first is reading the pages (`beside`), or has read them and is
+    about to hand over what it found. Only one of the two hands the comment over, and the
+    turn's later steps say nothing more of it."""
+    begin(task)
+    asked = comment(page_dir, text)
+    paused = getattr(hook_transport_model, beside)
+    printed = []
+
+    def run_the_other_hook(*args, **kwargs):
+        monkeypatch.setattr(hook_transport_model, beside, paused)
+        hook("PostToolUse")
+        printed.append(capsys.readouterr().out)
+        return paused(*args, **kwargs)
+
+    monkeypatch.setattr(hook_transport_model, beside, run_the_other_hook)
+    hook("PostToolUse")
+    printed.append(capsys.readouterr().out)
+
+    assert len(printed) == 2
+    [context] = [hook_context(output) for output in printed if output]
+    inline = delivery_model.inline_delivery(context)
+    envelope = inline[0] if inline else delivery_model.read_delivery(pointed(context))
+    assert [event["id"] for event in envelope["batches"][0]["events"]] == [asked["id"]]
+    hook("PostToolUse")
+    assert not capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "joined",
+    [
+        "Another plugin asks for tests.\n\n{}",
+        "{}\n\nAnother plugin asks for tests.",
+    ],
+    ids=["Leaf's last", "Leaf's first"],
+)
+@pytest.mark.parametrize("wrapped", ["together", "apart"])
+def test_a_stop_reason_joined_to_another_plugins_still_shows_its_input_was_read(
+    page_dir, task, capsys, joined, wrapped
+):
+    """Codex can hand the model several plugins' Stop reasons in one text. The transcript
+    shows Leaf's among them, so the comment it carried opens no second turn."""
+    begin(task)
+    asked = comment(page_dir, "Is 3 < 4 & 5 > 4?")
+    hook("Stop")
+    reason = json.loads(capsys.readouterr().out)["reason"]
+    if wrapped == "together":
+        text = hook_prompt(joined.format(reason))
+    else:
+        other, leaf_first = "Another plugin asks for tests.", joined.startswith("{}")
+        parts = [reason, other] if leaf_first else [other, reason]
+        text = "".join(map(hook_prompt, parts))
+    task.rollout.write(
+        "response_item",
+        type="message",
+        role="user",
+        content=[{"type": "input_text", "text": text}],
+    )
+    task.rollout.completed("user-turn")
+
+    for _ in range(2):
+        assert not task.adapter.run()
+    assert task.adapter.queued == []
+    assert acknowledged_through(page_dir) == asked["seq"]
+
+
+def test_a_transcript_confirms_input_only_on_the_page_it_came_from(
+    page_dir, task, capsys, tmp_path
+):
+    """A copy of a page repeats its log, ids included. What the agent read from the page
+    is still unread on the copy, whose thread is another one to answer."""
+    begin(task)
+    asked = comment(page_dir)
+    copy = tmp_path / "copy"
+    shutil.copytree(page_dir, copy)
+    hook("PostToolUse")
+    output = capsys.readouterr().out
+    record_claim(copy, id="codex-thread", harness="codex", agent="Codex")
+    task.rollout.hooked(output)
+
+    delivery_model.confirm_entered(
+        task.adapter.harness, {"transcript_path": str(task.rollout.path)}
+    )
+
+    assert acknowledged_through(page_dir) == asked["seq"]
+    assert acknowledged_through(copy) == 0
+    assert pickups(copy) == []
+
+
 @pytest.mark.parametrize("ending", ["Stop", "Interrupt"])
 def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
     page_dir, task, capsys, ending
@@ -1604,8 +1706,7 @@ def test_input_codex_queued_and_never_opens_is_queued_once_and_stays_unread(
 ):
     """Codex can take a pointer and keep it: its chat is closed, or it lost the message.
     However long the session stays idle, and whichever adapter looks, the comment is
-    queued once. The page goes on saying the agent hasn't read it, and a later comment
-    still gets a turn, whose delivery carries both."""
+    queued once, and the page goes on saying the agent hasn't read it."""
     asked = comment(page_dir)
     assert task.adapter.run()
     for _ in range(3):
@@ -1618,6 +1719,56 @@ def test_input_codex_queued_and_never_opens_is_queued_once_and_stays_unread(
         ("waiting", False)
     ]
     assert page_state(page_dir)["user_unacknowledged"] == 1
+
+
+def test_comments_sent_while_a_pointer_waits_share_the_turn_it_opens(
+    page_dir, task, capsys
+):
+    """Codex can take seconds to open a queued pointer, and the user goes on commenting.
+    The turn it opens is handed the later comment by its hooks, so a second pointer would
+    only open a second turn on input the first had read."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    later = comment(page_dir, "And the footer")
+    assert not task.adapter.run()
+    [queued] = task.adapter.queued
+
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    delivery_ack_model.cmd_delivery_read(queued)
+    capsys.readouterr()
+    hook("PostToolUse", "queued-turn")
+    output = capsys.readouterr().out
+    assert [
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [later["id"]]
+    task.rollout.hooked(output)
+    task.rollout.completed("queued-turn")
+    for _ in range(2):
+        assert not task.adapter.run()
+    assert task.adapter.queued == [queued]
+    assert pickups(page_dir)[1:] == [
+        ("opened", "queued-turn", [asked["id"]]),
+        ("opened", "queued-turn", [later["id"]]),
+    ]
+
+
+def test_a_comment_after_an_interrupted_queued_turn_gets_a_turn_with_what_it_left(
+    page_dir, task
+):
+    """The user interrupts the turn a pointer opened before the agent read it. The
+    pointer is spent, so their next comment opens a turn, which carries both."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    task.rollout.started("queued-turn")
+    hook(
+        "UserPromptSubmit",
+        "queued-turn",
+        prompt=queue_prompt(task.adapter.queued[0]),
+    )
+    task.rollout.aborted("queued-turn")
+    hook("Interrupt", "queued-turn")
+    assert not task.adapter.run()
 
     later = comment(page_dir, "And the footer")
     assert task.adapter.run()
@@ -1857,6 +2008,41 @@ def test_a_desktop_start_the_transcript_never_shows_fails_once_the_chat_is_idle(
         for event in events_model.read_events(page_dir)
         if event["kind"] == "reply"
     ] == ([codex_model.UNCONFIRMED_DELIVERY] if failed else [])
+
+
+def test_a_desktop_start_nothing_confirms_fails_only_what_no_turn_has_read(
+    page_dir, desktop_chat, monkeypatch, capsys, socket_dir
+):
+    """While Leaf waits to learn whether the app started its turn, the user prompts the
+    chat, and that turn's hook hands the comment over. The agent has it, so once the wait
+    runs out the user isn't told to send it again."""
+    adapter, rollout = desktop_chat.adapter, desktop_chat.rollout
+    monkeypatch.setattr(codex_desktop_model, "START_TIMEOUT", 0.2)
+    with desktop_router(monkeypatch, socket_dir, {"thread-owner-discovery": OWNED}):
+        assert not adapter.run()
+    rollout.started("typed-turn")
+    capsys.readouterr()
+    hook("UserPromptSubmit", "typed-turn")
+    rollout.hooked(capsys.readouterr().out)
+    rollout.completed("typed-turn")
+    past = time.monotonic() + codex_adapter_model.SETTLE_WINDOW + 1
+    monkeypatch.setattr(
+        codex_adapter_model, "time", SimpleNamespace(monotonic=lambda: past)
+    )
+
+    for _ in range(2):
+        assert not adapter.run()
+
+    asked = desktop_chat.asked
+    assert pickups(page_dir) == [("opened", "typed-turn", [asked["id"]])]
+    assert acknowledged_through(page_dir) == asked["seq"]
+    assert not any(
+        event["kind"] == "reply" for event in events_model.read_events(page_dir)
+    )
+    later = comment(page_dir, "And the footer")
+    assert adapter.run()
+    [batch] = delivery_model.read_delivery(adapter.queued[0])["batches"]
+    assert [event["id"] for event in batch["events"]] == [later["id"]]
 
 
 def test_a_refused_desktop_start_stays_for_the_queue_when_the_queue_fails(

@@ -323,12 +323,12 @@ def note_pointed(
     pages: dict[str, int],
     *,
     deadline: float,
-) -> None:
+) -> bool:
     """Note that the session's turn `turn`, which opened at `opened`, was pointed
     at each page's input through the log position `pages` gives it, unless that turn
-    has since ended or opened again (`session_record`). A session lock still held at
-    `deadline` leaves the note unwritten, since a hook that waited on it could
-    outlive its timeout and lose the pointer itself."""
+    has since ended or opened again (`session_record`), and return whether it was noted.
+    A session lock still held at `deadline` leaves the note unwritten, since a hook that
+    waited on it could outlive its timeout and lose the pointer itself."""
 
     def add_pages(cur: dict) -> dict | None:
         lifecycle = session_record(session_id)
@@ -355,7 +355,7 @@ def note_pointed(
             },
         }
 
-    _update_runtime(session_id, add_pages, deadline=deadline)
+    return _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def session_record(session_id: str) -> dict | None:

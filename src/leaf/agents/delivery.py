@@ -525,9 +525,10 @@ def inline_context(delivery: dict) -> str:
 def inline_delivery(context: str) -> tuple[dict, str] | None:
     """The delivery a context handed over inline (`inline_context`) and the
     lines after its block, or None where it handed none over: a pointer, a reminder,
-    or a context cut short."""
-    opening, _, rest = context.partition("\n\n")
-    if opening != INLINE_OPENING:
+    or a context cut short. Another plugin's text may come first, where a harness joins
+    several hooks' output."""
+    _, opening, rest = context.partition(f"{INLINE_OPENING}\n\n")
+    if not opening:
         return None
     try:
         return read_json_block(rest)
@@ -1422,18 +1423,24 @@ def confirm_entered(harness, payload: dict) -> None:
     reads the page, so the prompt a nudge wakes after an interrupt confirms what the
     interrupted turn read before it hands anything over.
 
-    An input the record shows and no pickup names takes its pickup here too: a turn the
-    desktop app started and never confirmed (`codex_adapter.Offers`)."""
-    entered, refs = set(), {}
-    for context in harness.entered_context(payload, INLINE_OPENING):
-        if (inline := inline_delivery(context)) is None:
-            continue
-        for batch in inline[0]["batches"]:
-            entered.update(event["id"] for event in batch["events"])
-            refs.update(batch_refs(batch))
-    if not entered:
+    A batch confirms only the page it names, since a copied page repeats the ids of the
+    log it was copied from. An input the record shows and no pickup names takes its
+    pickup here too: a turn the desktop app started and never confirmed
+    (`codex_adapter.Offers`)."""
+    shown = [
+        batch
+        for context in harness.entered_context(payload, INLINE_OPENING)
+        if (inline := inline_delivery(context)) is not None
+        for batch in inline[0]["batches"]
+    ]
+    if not shown:
         return
     for page_dir in held_pages(harness.session):
+        entered, refs = set(), {}
+        for batch in shown:
+            if batch["page"] == str(page_dir):
+                entered.update(event["id"] for event in batch["events"])
+                refs.update(batch_refs(batch))
         try:
             with (
                 reading_page(),

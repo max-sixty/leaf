@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
+description: Builds a live page for the user to inspect, explore and act on the work. Use when the user or their instructions ask for a page, and for input from a Leaf page. Otherwise answer in chat, and where a page would help, as with findings, options or a review, end with one line that offers a Leaf page and says what it would add.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)

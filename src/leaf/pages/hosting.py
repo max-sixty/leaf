@@ -692,8 +692,9 @@ def handoff_page(page_dir: Path) -> dict:
     }
     if not written:
         result["next"] = (
-            "Give the user the URL now, in the message with your next command: the page"
-            " appears there when you first save index.html."
+            "Write the URL out for the user now, in the message with your next command,"
+            " since they may not see this output. The page appears there when you first"
+            " save index.html."
         )
     return {"user_instructions": instructions, **result} if instructions else result
 

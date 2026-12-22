@@ -21,9 +21,9 @@ $ARGUMENTS
 leaf page init --package ui <page> && leaf page reference <page> && leaf server start <page>
 ```
 
-Give the user the `url` it ends with before you write, in the message with your next command.
-The page appears there when you first save it, and each later save replaces what they are
-looking at.
+Before you write, give the user the `url` it ends with, written out in the message with your
+next command, since they may not see a command's output. The page appears there when you
+first save it, and each later save replaces what they are looking at.
 
 `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds a
 theme or widgets, and a page takes as many as it needs, each with its own `--package`.

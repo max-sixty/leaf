@@ -913,7 +913,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert unwritten.exit_code == 0, unwritten.output
     unwritten_body = json.loads(unwritten.stdout)
     assert unwritten_body["source_error"] is None
-    assert "Give the user the URL" in unwritten_body["next"]
+    assert "Write the URL out for the user" in unwritten_body["next"]
     source.write_text(markup)
 
     # A persistent server skips handoff notes, both for `--lifetime persistent`

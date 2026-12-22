@@ -47,6 +47,7 @@ from leaf.log.event_log import (
     append_event_unlocked,
     end_last_line,
     initialized,
+    only_newline_missing,
     read_events,
     session_context,
 )
@@ -83,7 +84,8 @@ class PageTransaction:
         self._lock = flocked(self.page_dir / EVENTS_FILE, deadline=self.deadline)
         self._log = self._lock.__enter__()
         try:
-            end_last_line(self._log)
+            if only_newline_missing(self._log):
+                end_last_line(self._log)
             if pending := unfinished_activations(self.page_dir, self.events):
                 from leaf.records.revision_activation import finish_activations
 

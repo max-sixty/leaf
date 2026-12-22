@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Release triage</title>
+    <title>Release triage: v2.4</title>
     <meta
       name="description"
-      content="Order the v2.4 release defects on a board, and keep the migration that would apply account credits twice ahead of the cosmetic work."
+      content="Seven open bugs on a board, sorted by whether they should hold up Thursday’s release. Drag a card to disagree with the agent."
     />
     <style>
       main {
@@ -43,52 +43,52 @@
     <main>
       <header>
         <hgroup>
-          <p>triage · v2.4 release · cut Thursday</p>
+          <p>v2.4 · ships Thursday</p>
           <h1>Release triage</h1>
         </hgroup>
         <p class="lf-lede" id="triage-lede">
-          Migration 0041 reruns on every deploy. Today that is harmless. Once 0042
-          ships, the same failure will apply account credits twice. It is the only
-          release blocker. Move a card if you would ship differently.
+          Seven bugs are open, and I think only one should hold the release: a database
+          migration that runs again on every deploy. The next migration pays out account
+          credits, so it would pay them twice. Drag a card if you’d decide differently.
         </p>
       </header>
 
       <lf-board id="release-board">
         <lf-column id="col-blocking" label="Blocking release" tone="danger">
           <lf-card id="card-migration" label="Migration reruns on every deploy"
-            ><strong>Migration reruns on every deploy</strong> The version stamp never
-            lands. The next migration applies credits and is not idempotent.</lf-card
+            ><strong>Migration reruns on every deploy</strong> The next one, 0042, pays
+            out credits.</lf-card
           >
         </lf-column>
         <lf-column id="col-next" label="Fix in 2.4.1">
           <lf-card id="card-tz" label="Digest email uses server timezone"
-            ><strong>Digest email uses server timezone</strong> Cosmetic for most,
-            wrong-day for UTC+13.</lf-card
+            ><strong>Digest email uses server timezone</strong> Cosmetic for most
+            people. In Auckland it shows the wrong day.</lf-card
           >
           <lf-card id="card-export" label="CSV export quotes numerics"
-            ><strong>CSV export quotes numerics</strong> Breaks one customer's
-            downstream import.</lf-card
+            ><strong>CSV export quotes numerics</strong> One customer’s import can’t
+            read the file.</lf-card
           >
           <lf-card id="card-retry" label="Webhook retries ignore Retry-After"
-            ><strong>Webhook retries ignore Retry-After</strong> Three partners rate
-            limit us during their own deploys; we back off on a fixed schedule.</lf-card
+            ><strong>Webhook retries ignore Retry-After</strong> Three partners ask us
+            to slow down during their deploys, and we retry on our own
+            schedule.</lf-card
           >
         </lf-column>
         <lf-column id="col-defer" label="Defer from 2.4">
           <lf-card id="card-logout" label="Logout fails with an expired session"
-            ><strong>Logout fails with an expired session</strong> The user can retry
-            safely, and the shared-session cleanup is not ready for this
-            release.</lf-card
+            ><strong>Logout fails with an expired session</strong> Trying again works.
+            The fix depends on session changes that aren’t ready.</lf-card
           >
           <lf-card id="card-avatar" label="Avatar upload rejects HEIC"
-            ><strong>Avatar upload rejects HEIC</strong> iPhone photos need a conversion
-            step. Four reports this quarter.</lf-card
+            ><strong>Avatar upload rejects HEIC</strong> We’d have to convert iPhone
+            photos. Four reports this quarter.</lf-card
           >
         </lf-column>
         <lf-column id="col-repro" label="Needs a repro" tone="warn">
           <lf-card id="card-search" label="Search misses renamed projects"
-            ><strong>Search misses renamed projects</strong> One report, on a workspace
-            migrated from v1. The reindex job ran clean.</lf-card
+            ><strong>Search misses renamed projects</strong> One report, from a
+            workspace that began on v1. I couldn’t reproduce it.</lf-card
           >
         </lf-column>
       </lf-board>
@@ -96,27 +96,24 @@
       <aside id="triage-status">
         <div id="triage-counts">
           <dl id="count-cut" class="lf-metric">
-            <dt>to the Thursday cut</dt>
+            <dt>until Thursday</dt>
             <dd><strong>2 days</strong></dd>
           </dl>
           <dl id="count-open" class="lf-metric">
-            <dt>open since Monday</dt>
-            <dd><strong>7</strong> <small>change: -3</small></dd>
+            <dt>open bugs</dt>
+            <dd><strong>7</strong> <small>3 fixed since Monday</small></dd>
           </dl>
         </div>
         <section id="triage-why">
           <h2>Why only the migration blocks</h2>
           <p>
-            The deploy script writes the schema version after the post-deploy hook, and
-            the hook exits non-zero on a warning. So the stamp never lands, and every
-            deploy runs 0041 again. 0041 only adds a column, so rerunning it is a no-op.
-            0042 credits every account that was billed twice in March. Run twice, it
-            pays twice.
+            The deploy script marks a migration as done only if the post-deploy hook
+            succeeds, and the hook fails on any warning. So 0041 is never marked and
+            runs every time. It adds a column only if it’s missing, so running it again
+            does nothing. 0042 credits everyone we billed twice in March, and a second
+            run would credit them again.
           </p>
-          <p>
-            None of the other cards gets worse by waiting a week. Each is cosmetic for
-            most users, safe to retry, has a manual workaround, or has few reports.
-          </p>
+          <p>The other six look safe to leave for a week.</p>
         </section>
         <section id="triage-moves">
           <h2>Recent moves</h2>

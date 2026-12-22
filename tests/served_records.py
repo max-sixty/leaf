@@ -274,8 +274,8 @@ def build() -> dict:
                 presence=HELD,
             ),
             # Two own tasks on a page the agent is working on: a start another session
-            # left on one went quiet past the working grace, and the agent's own on
-            # the other is current.
+            # left on one, while this one held the page, went quiet past the working
+            # grace, and the agent's own on the other is current.
             "quiet start": served_reading(
                 ON_LISTS_PAGE,
                 (
@@ -307,7 +307,7 @@ def build() -> dict:
                         )
                     ),
                 ),
-                presence=HELD,
+                presence={**HELD, "claimed_at": QUIET},
             ),
             # The user asked for a change in a thread, and the agent answered with a
             # page suggestion whose acceptance closes that thread.
@@ -383,6 +383,7 @@ HELD = {
     "claim_session": "served-records",
     "turn": "turn-1",
     "session_began": NOW,
+    "claimed_at": NOW,
 }
 QUIET = "2026-09-19T11:30:00+00:00"
 

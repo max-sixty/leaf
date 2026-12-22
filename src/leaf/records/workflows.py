@@ -42,8 +42,8 @@ owe one reply, since two would say the same thing twice. That reply is addressed
 newest and settles them all, so each older input opens no task, and its workflow names
 the newest input's task. Similarly, an answered page widget's unsettled actions the agent
 owes share one task addressed to the newest of them, so one `leaf task status <page>
-<action> done` settles the widget's batch; removing the widget from a revision settles
-it too, while a late `done` after removal is still admitted cleanly. A widget action
+<action> done` settles the widget's batch, as does removing the widget from a revision,
+after which a `done` is still let in (`work.task_error`). A widget action
 that answers no question, such as an edit to a user-owned draft or a moved card, owes
 nothing and opens no task. The log goes on applying it to later readings of the
 document. Its receipt shows until the page takes it in: on the page, until a later stamp
@@ -83,7 +83,6 @@ from leaf.log.events import (
     event_coordinate,
     exchange,
     is_answer,
-    retractions,
     settle,
     turn_message,
 )
@@ -209,78 +208,19 @@ def _page_action_unsettled(
     )
 
 
-def _removed_page_action_unsettled(
-    events: list, withdrawn: set, live_widgets, item: str
-) -> bool:
-    """Whether `item` names an answered page action whose widget a revision removed
-    and that stays unsettled under `_page_action_unsettled` (not withdrawn, restated,
-    reopened, superseded by a newer answering action on the widget, or settled)."""
-    by_id = {event["id"]: event for event in events}
-    action = by_id.get(item)
-    if (
-        action is None
-        or action["kind"] != "action"
-        or action["author"] != "user"
-        or action["meaning"]["scope"] != "page"
-        or "answer" not in action["meaning"]
-        or item in withdrawn
-        or action["widget"] in live_widgets
-    ):
-        return False
-    widget = action["widget"]
-    ret = retractions(events)
-    if any(
-        ret.get(dep, 0) > action["revision"]
-        for dep in (widget, *action["meaning"]["depends"])
-    ):
-        return False
-    for logged in events:
-        if logged["seq"] <= action["seq"] or logged["id"] in withdrawn:
-            continue
-        if (
-            logged["kind"] == "action"
-            and logged["author"] == "user"
-            and logged["widget"] == widget
-            and ("answer" in logged["meaning"] or logged.get("answered") is False)
-        ):
-            return False
-        if (
-            logged["kind"] == "undo"
-            and logged.get("answered") is False
-            and (gone := by_id.get(logged["undoes"])) is not None
-            and gone.get("widget") == widget
-        ):
-            return False
-    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
-    return _page_action_unsettled(action, coord_seq, settled_widget_seq)
-
-
-def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]:
+def page_action_batches(work) -> dict[str, str]:
     """Input id -> batch-head id for each open or handed-back page action batch in
-    `work`. When `done_item` names an unsettled answered page action whose widget a
-    revision removed, maps `done_item` to itself so a late `done` is still admitted."""
+    `work`."""
     page_records = {
         record["id"]: record["source"]["id"]
         for record in work.updates["all"]
         if record["thread"] is None
     }
-    batches = {
+    return {
         wf["id"]: page_records[wf["task"]]
         for wf in work.workflows
         if wf["task"] in page_records
     }
-    if (
-        done_item is not None
-        and done_item not in batches
-        and _removed_page_action_unsettled(
-            work.events,
-            work.structure.withdrawn,
-            work.page.document.by_id if work.page is not None else {},
-            done_item,
-        )
-    ):
-        batches[done_item] = done_item
-    return batches
 
 
 class Handover(NamedTuple):

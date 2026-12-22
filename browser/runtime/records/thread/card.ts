@@ -714,7 +714,6 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
-            decideFor(args);
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
         );

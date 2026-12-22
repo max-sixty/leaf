@@ -3015,6 +3015,80 @@ def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve)
     assert on_lists.on_lists(page)["onUser"] == []
 
 
+def test_a_second_form_keeps_what_the_user_set_and_records_none_of_it(browser, serve):
+    """In an explorer and beside a form that is sent, a form with no submit button and
+    the preview it drives stand as the user left them after a reload and after a revision that changes
+    the page's script. One they left alone takes the revision's value, Reset leaves them
+    all, and neither the settings nor the choice sent names one."""
+
+    def cards(script, zoom):
+        return leaf_page(
+            "Cards",
+            "<h1>Cards</h1>"
+            + "".join(
+                f"""<lf-group id="{kind}-q" label="Which {kind} card?">
+<lf-playground id="{kind}">
+<form>
+  <label>Theme <select id="{kind}-theme" name="theme"><option>light</option><option>dark</option></select></label>
+  <label><input type="checkbox" name="grid"> Grid</label>
+  <label>Caption <input name="caption" value="A card"></label>
+  <label>Zoom <input type="number" name="zoom" value="{zoom}"></label>
+</form>
+<form><label>Radius <input type="number" name="radius" value="4"></label>
+  {"" if kind == "explorer" else "<button>Use these settings</button>"}<button type="reset">Reset</button></form>
+<p id="{kind}-says"><output for="theme"></output>, <output for="grid"></output>,
+  <output for="caption"></output>, <output for="zoom"></output></p>
+<lf-playground-output>Use radius <output for="radius"></output>.</lf-playground-output>
+</lf-playground></lf-group>"""
+                for kind in ("explorer", "sender")
+            )
+            + f"<script>window.script = '{script}';</script>",
+        )
+
+    page = open_page(browser, live_url(serve(cards("one", 100))))
+    kinds = {kind: page.locator(f"#{kind}") for kind in ("explorer", "sender")}
+
+    def stands(kind, caption, zoom):
+        playground = kinds[kind]
+        expect(page.locator(f"#{kind}-says")).to_have_text(
+            f"dark, on, {caption}, {zoom}"
+        )
+        expect(playground).to_have_attribute("data-lf-playground-field-theme", "dark")
+        expect(playground.get_by_label("Theme")).to_have_value("dark")
+        expect(playground.get_by_label("Grid")).to_be_checked()
+        expect(playground.get_by_label("Caption")).to_have_value(caption)
+        expect(playground.get_by_label("Zoom")).to_have_value(str(zoom))
+
+    for kind, playground in kinds.items():
+        playground.get_by_label("Theme").select_option("dark")
+        playground.get_by_label("Grid").check()
+        playground.get_by_label("Caption").fill(f"The {kind}")
+        playground.get_by_label("Radius").fill("8")
+    page.get_by_role("heading", name="Cards").click()
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    for kind in kinds:
+        stands(kind, f"The {kind}", 100)
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+    stamp_page(serve.page_dir, cards("two", 50), "an answer")
+    wait_for_revision(page, 2)
+    for kind in kinds:
+        stands(kind, f"The {kind}", 50)
+    kinds["sender"].get_by_role("button", name="Reset", exact=True).click()
+    stands("sender", "The sender", 50)
+    with sending(page, "the card"):
+        kinds["sender"].get_by_role("button", name="Use these settings").click()
+    recorded = [
+        (event["widget"], *event["detail"]["values"])
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") in ("tune", "choose")
+    ]
+    assert set(recorded) <= {("sender",), ("sender", "radius")}
+    assert recorded[-1] == ("sender", "radius")
+
+
 def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, serve):
     """The settings of a form that sends nothing stand after the page's script changes and
     after the reload that follows, whether or not a field has an id."""

@@ -120,6 +120,9 @@ lf-playground {
       white-space: nowrap;
     }
   }
+  &[data-lf-playground-note="refused"] > .lf-chrome > span {
+    white-space: normal;
+  }
   /* The sentence's own line says it, so Undo stands alone, except in a row that says it
    * for the sentence. */
   &[data-lf-playground-note="said"] > .lf-chrome > span {
@@ -459,6 +462,9 @@ lf-playground[controls] {
     margin-block-end: 0;
     font: var(--lf-font-small);
 
+    &[data-lf-playground-note="refused"] {
+      block-size: auto;
+    }
     &[data-lf-playground-note="none"] {
       visibility: hidden;
     }

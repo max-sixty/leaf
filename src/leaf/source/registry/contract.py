@@ -9,7 +9,6 @@ from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
-from leaf.base.files import read_json
 from leaf.base.findings import Finding, Rejected, admitted_parts, element_at
 from leaf.base.schema import (
     ASSETS,
@@ -19,6 +18,7 @@ from leaf.base.schema import (
     INPUT_BINDINGS,
     WIDGET_NAME,
 )
+from leaf.source.package import Package
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -373,38 +373,44 @@ def gathering():
         raise RegistryError(found)
 
 
-def read_registry_declarations(path: Path):
-    """Read the top-level declarations one registry layer contributes."""
-    registry = read_registry_object(path)
-    if registry is None:
-        return None
-    non_objects = [
-        name for name, entry in registry.items() if not isinstance(entry, dict)
-    ]
-    if non_objects:
-        raise registry_error("declaration-not-object", path, names=non_objects)
-    return registry
-
-
-def read_registry_object(path: Path) -> dict | None:
-    """Read a registry file as the JSON object it must be, before any check of what
-    its entries hold, or None where there is no file."""
-    if (path.exists() or path.is_symlink()) and not path.is_file():
+def read_registry_declarations(path: Path) -> dict | None:
+    """The top-level declarations of the registry file at `path`
+    (`registry_declarations`), or None where there is no file."""
+    if path.is_file():
+        return registry_declarations(path.read_bytes(), path)
+    if path.exists() or path.is_symlink():
         raise registry_error("registry-not-file", path)
+    return None
+
+
+def package_declarations(package: Package) -> dict:
+    """The declarations `package` contributes, none where it holds no registry. Each
+    call parses a new copy, which composition writes into."""
+    if "registry.json" not in package.files:
+        return {}
+    return registry_declarations(
+        package.files["registry.json"], package.root / "registry.json"
+    )
+
+
+def registry_declarations(data: bytes, path) -> dict:
+    """The top-level declarations a registry file's bytes hold, before any check of
+    what an entry says. `path` names the file in a refusal."""
     try:
-        registry = read_json(path)
+        registry = json.loads(data.decode("utf-8"))
     except json.JSONDecodeError as error:
         raise registry_error(
             "registry-json", path, error=error.msg, line=error.lineno
         ) from error
     except UnicodeDecodeError:
         raise registry_error("registry-not-utf8", path) from None
-    if registry is None:
-        if not path.is_file():
-            return None
-        raise registry_error("registry-not-object", path)
     if not isinstance(registry, dict):
         raise registry_error("registry-not-object", path)
+    non_objects = [
+        name for name, entry in registry.items() if not isinstance(entry, dict)
+    ]
+    if non_objects:
+        raise registry_error("declaration-not-object", path, names=non_objects)
     return registry
 
 

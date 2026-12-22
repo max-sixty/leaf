@@ -512,8 +512,8 @@ LAYER_TOP_FILES = (
     "registry.json",
     "icon.svg",
 )
-# The kernel's sheets that `layer.composed_sheets` reads, and every file of the
-# kernel's a layer names (`layer.input_paths`).
+# The kernel's sheets that `layer.composed_sheets` places, and every top-level file the
+# kernel gives a layer (`layer.kernel_package`).
 KERNEL_STYLES = (
     "shadow.css",
     "base.css",

@@ -11,6 +11,7 @@ from interact_support import (
     PAGE,
     ROOT,
     append_command,
+    checked_package,
     fresh_process,
     model_layer,
     stamp_version,
@@ -331,7 +332,9 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
 def test_a_package_with_no_worked_examples_gets_no_screens():
     """A theme with no widgets of its own draws nothing in `package check --render`,
     so the check saves no screens and opens no browser page for them."""
-    assert save_example_screens(None, ROOT / "packages/reading") is None
+    assert (
+        save_example_screens(None, *checked_package(ROOT / "packages/reading")) is None
+    )
 
 
 def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(

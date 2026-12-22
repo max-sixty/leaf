@@ -5,8 +5,8 @@ pictures and words.
 
 ## What reaches you
 
-A press on a submit button sends you the form, so take out any `fetch` of your own. Hold
-a form back with the browser's validation, such as `required` or `setCustomValidity`; a
+A press on a submit button sends you the form, so take out your own `fetch`. Hold a form
+back with the browser's validation, such as `required` or `setCustomValidity`; a
 handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 
 ```json
@@ -18,17 +18,18 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 ```
 
 `values` holds every named field, an empty one as `""`, or as `null` for a number or a
-radio group with none picked. A lone checkbox is `true` or `false`, and several with one
-name are a list. `changed` lists the fields that differ from your markup. Go ahead with
-the others and name them in your reply, since the reader may not have looked at them.
-Where you need a decision on each row, write radio buttons with none picked.
+radio group with none picked. A lone checkbox is `true` or `false`, in CSS and presets
+too, and several with one name are a list. `changed` lists the fields that differ from
+your markup. Go ahead with the others and name them in your reply. Where you need a
+decision on each row, write radio buttons with none picked.
 
 One button with no `name` sends the settings together, and gives its place to “✓ Sent to
 Claude” and Undo until something changes. Where one press decides, make each answer a
-button with a `name` and a `value`: those stay, and that line comes below the form.
+button with the same `name` and its own `value`, which arrives in `values`, with the
+button's words in `says`. Those buttons stay, and that line comes below the form.
 
 A form with no submit button sends nothing. Use one for a page that only explores, and a
-second one for settings that change just how a preview is seen, such as its theme.
+second one in the same playground for how a preview is seen, such as its theme.
 
 In `lf-playground-output`, beside the button, say in one sentence what you will do with
 the answer. `<output for="radius">` shows the field with that `name` or `id`, there or

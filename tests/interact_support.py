@@ -78,6 +78,7 @@ from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
@@ -93,6 +94,7 @@ from leaf.source import layer as layer_model
 from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import structure as structure_model
+from leaf.source.package import Package, read_package
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.revision_artifact import active_enclosing, read_artifact
@@ -153,6 +155,19 @@ import sys
 
 from leaf.commands import cli as cli_model
 """
+
+
+def composed_sheet(path: Path, root: Path) -> str:
+    """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
+    name = path.relative_to(root).as_posix()
+    return read_package(root, (name,), ()).sheet(name)
+
+
+def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
+    """The package at `root` and the layer it composes, as `package check` hands them to
+    its render check."""
+    package = packages_model.existing_package(root)
+    return package, packages_model.check_package(package)
 
 
 def leaf(*args: object, **options) -> Result:
@@ -3312,10 +3327,12 @@ READING_DEPENDENCIES = EVERY_TURN_DEPENDENCIES | {
     "mdit-py-plugins",
     "psutil",
     "pywhatwgurl",
+    "tinycss2",
     "turbohtml",
 }
 """What a hook that reads a page its session holds may load as well: the parsers of
-the page's markup, URLs and messages, and psutil, which reads the harness's processes.
+the page's markup, URLs, messages and sheets, and psutil, which reads the harness's
+processes.
 It loads no schema validator: `page init` validated the page's layer, and `page check`
 and serving validate it again (`layer-registry.md`)."""
 

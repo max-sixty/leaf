@@ -909,21 +909,19 @@ function restore(model       , props       ) {
 
 function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
-  if (!props.state?.tune?.available)
-    return {
-      retained: model.retained,
-      commands: [stop, ...keepUnsent(props, model)],
-    };
   const names = sentNames(props, model);
   const held = picked(model.values, names);
   // A field the user left alone isn't recorded, so it follows the page's next version.
   const values = differing(held, model.defaults);
   const recorded = tuneValues(props.state) ?? {};
-  if (same(values, recorded)) {
+  if (!props.state?.tune?.available || same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
     const retained = Object.fromEntries(
-      Object.entries(model.retained).filter(([, needsSend]) => !needsSend),
+      Object.entries(model.retained).filter(
+        ([name, needsSend]) =>
+          !needsSend || !same(held[name], { ...model.defaults, ...recorded }[name]),
+      ),
     );
     return {
       retained,
@@ -1887,7 +1885,14 @@ export const Playground = Html.component({
     WasReset: ($, { names }) => {
       const held = picked($.model.values, names);
       const start = picked($.model.defaults, names);
-      const next = edited($.props, $.model, start);
+      const reset = edited($.props, $.model, start);
+      // What the record holds goes too, so a field the author now writes the same
+      // follows them again.
+      const theirs = { ...tuneValues($.props.state), ...$.model.retained };
+      const next = {
+        ...reset,
+        retained: picked(reset.retained, Object.keys(theirs))                     ,
+      };
       const { retained, commands } = commit($.props, next);
       const cleared = same(held, start) ? null : held;
       return $.set({ ...next, retained, cleared }).run(...commands);
@@ -2081,7 +2086,13 @@ export const Playground = Html.component({
             .attrs({
               "data-lf-gen": "1",
               "data-lf-playground-note":
-                note === null ? "none" : saidAbove ? "said" : "",
+                note === null
+                  ? "none"
+                  : saidAbove
+                    ? "said"
+                    : refused && !chosen
+                      ? "refused"
+                      : "",
               [PLACED]: placed ? "" : undefined,
               tabindex: placed ? "-1" : undefined,
             })
@@ -2199,7 +2210,7 @@ export const Playground = Html.component({
                       return drawSource(h, node, {
                         attrs: {
                           [STANDING]:
-                            standsOn(node) ?? (refused && !standing ? "refused" : ""),
+                            refused && !chosen ? "refused" : (standsOn(node) ?? ""),
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
                             : undefined,

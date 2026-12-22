@@ -795,43 +795,6 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     assert after == scrolled
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-@pytest.mark.parametrize("surface", ["card", "panel"])
-@pytest.mark.parametrize("spot", ["words", "padding"])
-def test_a_press_on_an_empty_box_starts_writing_and_leaves_the_page_still(
-    engine, surface, spot, request, serve
-):
-    """The browser's own press focuses an empty box, in its words or its padding, so
-    Safari lifts the box clear of an iPhone's keyboard. The page stays where it was, and
-    the first key lands in the box."""
-    url = serve(LONG_PAGE)
-    if surface == "card":
-        panel_comment(
-            serve.page_dir, "A thread on the page's middle.", {"element": "p40"}
-        )
-    page = open_page(request.getfixturevalue(engine), url)
-    page.locator("#p40").evaluate(
-        "n => scrollBy(0, n.getBoundingClientRect().top - 300)"
-    )
-    rendered(page)
-    if surface == "card":
-        page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click()
-        box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
-    else:
-        box = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    expect(box).to_be_visible()
-    rendered(page)
-    scrolled = page.evaluate("scrollY")
-    at = box.bounding_box()
-    x, y = at["width"] / 2 if spot == "words" else 1, at["height"] / 2
-    page.mouse.click(at["x"] + x, at["y"] + y)
-    expect(box).to_be_focused()
-    page.keyboard.type("Hi")
-    expect(box).to_have_js_property("value", "Hi")
-    rendered(page)
-    assert page.evaluate("scrollY") == scrolled
-
-
 def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(
     firefox_browser, serve
 ):

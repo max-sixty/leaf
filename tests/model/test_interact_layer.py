@@ -4470,6 +4470,11 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
+    # A selector's entry answers to any word of it.
+    word = leaf("page", "reference", instruction_page, "video", "data-bound")
+    assert (
+        "## `img, video, audio`" in word.output and "## `[data-bound]`" in word.output
+    )
     unknown = leaf("page", "reference", instruction_page, "lf-nothing")
     assert unknown.exit_code == 1 and "lf-instruction-owner" in unknown.output
     # Underlying candidate registry stays free of CLI-only `$instructions`.

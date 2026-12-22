@@ -13,6 +13,7 @@ producer reads, prints as the registry's own JSON.
 """
 
 import json
+import re
 from pathlib import Path
 
 from leaf.base.locations import paths_same
@@ -55,17 +56,26 @@ def _elements(registry: dict) -> list[str]:
 
 
 def _named(entries: dict, names: tuple[str, ...]) -> str:
-    if missing := [name for name in names if name not in entries]:
+    found = {name: _answering(entries, name) for name in names}
+    if missing := [name for name, keys in found.items() if not keys]:
         raise Refused(
             f"no {', '.join(missing)} on this page; it has {', '.join(entries)}"
         )
     elements = _elements(entries)
     return "\n\n".join(
-        _in_full(name, entries[name])
-        if name in elements and "schema" not in entries[name]
-        else f"## `{name}`\n```json\n{json.dumps(entries[name], ensure_ascii=False)}\n```"
-        for name in names
+        _in_full(key, entries[key])
+        if key in elements and "schema" not in entries[key]
+        else f"## `{key}`\n```json\n{json.dumps(entries[key], ensure_ascii=False)}\n```"
+        for key in dict.fromkeys(key for keys in found.values() for key in keys)
     )
+
+
+def _answering(entries: dict, name: str) -> list[str]:
+    """The keys `name` asks for: the entry of that name, or each selector it is a word
+    of, as `img` is of `img, video, audio`."""
+    if name in entries:
+        return [name]
+    return [key for key in entries if name in re.findall(r"[\w-]+", key)]
 
 
 def _in_full(name: str, entry: dict) -> str:

@@ -38,13 +38,16 @@
             <tr id="basics-words">
               <th scope="row">Comment on some words</th>
               <td>
-                Select them, and a box opens. Click it or press <kbd>c</kbd>, type, and
-                press <kbd>Enter</kbd>.
+                Select them, then click the box that opens or press <kbd>c</kbd>. Type,
+                and press <kbd>Enter</kbd>.
               </td>
             </tr>
             <tr id="basics-element">
               <th scope="row">Comment on a chart or table</th>
-              <td>Hold <kbd>⌥</kbd> (<kbd>Alt</kbd>) and click it, then type.</td>
+              <td>
+                Hold <kbd>⌥</kbd> (<kbd>Alt</kbd>), click the table or a part of the
+                chart, and type.
+              </td>
             </tr>
             <tr id="basics-page">
               <th scope="row">Comment on the whole page</th>
@@ -52,7 +55,7 @@
             </tr>
             <tr id="basics-answer">
               <th scope="row">Answer a question</th>
-              <td>Click an option. That sends it.</td>
+              <td>Click an option. That sends it. Click it again to clear it.</td>
             </tr>
             <tr id="basics-waiting">
               <th scope="row">See what is waiting for you</th>
@@ -75,8 +78,7 @@
           On the page below, suppose the backups have to be kept for 90 days. Select “30
           days” and comment that it should be 90. Then pick an option, and the number on
           that page’s Leaf icon goes away. Press <kbd>⌘Z</kbd> or <kbd>Ctrl+Z</kbd> to
-          take your pick back. No agent is connected to the practice page, so you won’t
-          get a reply there.
+          take your pick back. No agent is connected to the practice page.
         </p>
         <script id="practice-history" type="application/json">
           [
@@ -146,7 +148,7 @@
         <p id="stages-lede">
           Each comment starts a thread beside the words you selected, and the agent
           replies in it. Until then, a label on your comment says how far it has got.
-          Where these examples say Claude, your page names your own agent.
+          Your page names your own agent, not always Claude.
         </p>
         <table id="stages-table" class="site-compact">
           <thead>
@@ -172,20 +174,17 @@
         </table>
         <p id="stages-busy">
           A busy agent gets your comment between two steps of its work, and your comment
-          wakes an idle one. The comment field shows what the agent is doing in its own
-          words, such as “Rewriting the restore steps”. If the field says
+          wakes an idle one. The comment field shows what the agent says it is doing. If
+          the field says
           <em>Claude awaits</em>, the agent is idle and ready for your next comment.
         </p>
         <p id="here">
-          This guide is a Leaf page too. If you are reading it on leaf.page, comment on
-          this sentence to see the labels change. A demo agent replies in about half a
-          minute, on <a href="/#try-data">your own copy of the page</a>.
+          On leaf.page this guide is a Leaf page too, so comment on this sentence to see
+          the labels change. A demo agent replies in about half a minute, on your own
+          copy of the page (<a href="/#try-data">what leaf.page keeps</a>).
         </p>
         <h3 id="status">If nothing happens</h3>
-        <p id="status-lede">
-          The label or the comment field says why, and what to do depends on what it
-          says.
-        </p>
+        <p id="status-lede">The label or the comment field says why:</p>
         <ul id="status-list">
           <li>
             <em>Still queued for Claude</em>: two minutes on, the agent hasn’t picked up
@@ -224,14 +223,17 @@
         <p id="on-me-what">
           The Leaf icon counts what is waiting for you: each choice the page asks you to
           make, each question the agent asks you in a thread, and each comment that
-          failed to send. Click the icon to open On Me, the list of them. The
-          <strong>Next On Me</strong> button takes you through them one at a time.
+          failed to send. Click the icon to open On Me, the list of them, or Threads if
+          nothing waits.
+          <strong>Next On Me</strong>, or <kbd>m</kbd>, takes you through them one at a
+          time.
         </p>
         <p id="on-me-answer">
-          You can answer an item in the list, or press <strong>Show</strong> to go to
-          its place on the page and answer it there. The count goes down as you answer.
-          Where you can pick several options, <strong>Done</strong> sends them. The tab
-          beside On Me, named for your agent, lists what the agent still owes you.
+          You can answer an item in the list, or press <strong>Show</strong>, the
+          crosshair, to answer it on the page. Where you can pick several options,
+          <strong>Done</strong> sends them. The next tab, such as
+          <strong>On Claude</strong>, lists what the agent still owes you, with a label
+          for each comment and pick.
         </p>
       </section>
       <section id="thread-readings">
@@ -239,20 +241,22 @@
         <p id="thread-find">
           A marker beside the text shows where each thread is, with a dot while it holds
           a reply you haven’t read. Click the marker to open the thread and reply.
-          <strong>Resolve</strong> puts away a thread you have finished with.
+          <strong>Resolve</strong>, the tick on a thread, puts away one you have
+          finished with.
         </p>
         <p id="thread-list">
-          The <strong>Threads</strong> tab, in the same row as On Me, has every thread,
-          the resolved ones included. If you close a comment box without sending, Leaf
-          keeps your words, and the same tab lists them under Drafts.
+          The <strong>Threads</strong> tab, in the same row, has every thread, the
+          resolved ones included. It also keeps, under Drafts, the words in any comment
+          box you closed without sending.
         </p>
       </section>
       <section id="changes">
         <h2>Changes to the page</h2>
         <p id="changes-what">
-          While you have the page open, the agent’s edits appear as it saves them. You
-          keep your place, your picks and any half-written comment. To see what changed
-          since an earlier version, click the Leaf icon, open the
+          While you have the page open, the agent’s edits appear as it saves them. An
+          edit to words you are commenting on waits until you finish. You keep your
+          place, your picks and any half-written comment. To see what changed since an
+          earlier version, click the Leaf icon, open the
           <strong>Menu</strong> tab and then <strong>Versions</strong>, and press
           <strong>Compare</strong>.
         </p>
@@ -311,8 +315,8 @@
       <section id="phone">
         <h2>On a phone</h2>
         <p id="phone-what">
-          Select some words, then tap the comment field to comment on them. To comment
-          on a chart or table, tap the Leaf icon, then <strong>Menu</strong>,
+          Select some words, tap the comment field, type, and tap the arrow to send. To
+          comment on a chart or table, tap the Leaf icon, then <strong>Menu</strong>,
           <strong>Annotations</strong> and <strong>Select mode</strong>, and then the
           chart. <strong>Undo</strong> is in the menu too.
         </p>
@@ -327,13 +331,14 @@
         </p>
         <p id="sending">
           A page has one user, so every comment made on it counts as yours and none
-          carries a name. To send the page to someone, ask your agent to export it. They
+          carries a name. To show the page to someone, ask your agent to export it. They
           get one HTML file that opens in any browser. It shows your picks but not the
-          comments, and nothing they do in it comes back to you.
+          comments, and nothing they do in it comes back to you. Don’t send the link,
+          which gives anyone who can reach your machine
+          <a href="/how-it-works/#access">all your pages</a>.
         </p>
         <p id="more">
-          The guide <a href="/how-it-works/">How it works</a> follows a comment to the
-          agent and back, and says what runs on your machine.
+          <a href="/how-it-works/">How it works</a> says what runs on your machine.
         </p>
       </section>
       <footer class="site-footer" id="colophon">

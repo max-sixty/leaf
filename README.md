@@ -63,8 +63,8 @@ codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”, so that Leaf can pass on your
-comments while the agent works.
+When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
+your comments while the agent works.
 
 </details>
 

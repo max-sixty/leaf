@@ -18,7 +18,7 @@ import turbohtml
 
 from leaf.base.files import latest_revision
 from leaf.base.findings import Rejected, note
-from leaf.records.authored_checks.documents import message_static_stages
+from leaf.records.authored_checks.documents import message_static_findings
 from leaf.source.browser_judged import places_judged_widget
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.revision_artifact import capture_artifact
@@ -71,9 +71,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
         return
     fragment = SourceDocument(markup, fragment=True)
     if any(
-        finding.refuses
-        for stage in message_static_stages(fragment, layer.registry)
-        for finding in stage
+        found.refuses for found in message_static_findings(fragment, layer.registry)
     ):
         # Markup the static gate already refuses is that gate's to report with its
         # own drawn-HTML lines, where a browser run would report only the downstream
@@ -95,7 +93,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     snapshot = capture_page_snapshot(
         page_dir, document, revision, url="/", artifact=artifact, log=[]
     )
-    ran = browser_check(page_dir, snapshot, page_code=True, render=False)
+    ran = browser_check(page_dir, snapshot, render=False, screens=False)
     # What explains a failure without deciding one, such as a request that failed,
     # and a run the browser couldn't finish, which posts the message as a host with
     # no browser does, go beside the result.

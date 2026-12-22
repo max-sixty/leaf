@@ -99,11 +99,14 @@ lf-code {
   color: var(--lf-code-muted);
   font-variant-numeric: tabular-nums;
 }
+/* A press on the number reaches the line, whose text a drag from there selects: Firefox
+   starts no selection on generated content. */
 .lf-code-line::before {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   text-indent: 0;
+  pointer-events: none;
 }
 /* The lines an excerpt leaves out: a row of its own with a mark in the gutter and the
    count beside it, both painted, so the copy and the anchors see only quoted source.

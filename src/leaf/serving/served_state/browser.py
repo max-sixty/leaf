@@ -73,7 +73,7 @@ def _view_threads(
                 quiet_reaction_only
                 and record["source"]["kind"] == "update"
                 and record["state"] == "waiting"
-                and record["reason"] is None
+                and record["reason"] != "handed_back"
                 and record["id"] not in widget_updates
             )
         ]

@@ -915,6 +915,26 @@ lf-trace-compare > [data-lf-view] {
   padding-block: var(--lf-trace-chooser-padding);
   border-block-end: 1px solid var(--lf-border);
 }
+/* A recording's name opens its frame where the recordings stand one after another, in an
+ * exported file and on paper; the live page's chooser says it. It takes the label font
+ * (elements.css, `.lf-label`), which a generated name can't wear as a class. */
+lf-trace-compare lf-trace::before {
+  content: attr(source);
+  margin-block-end: var(--lf-sp-2);
+  break-after: avoid;
+  font: var(--lf-font-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+}
+lf-trace-compare lf-trace[label]::before {
+  content: attr(label);
+}
+@media screen {
+  html[data-lf-interactive] lf-trace-compare lf-trace::before {
+    content: none;
+  }
+}
 lf-trace-compare .lf-trace-heading {
   position: static;
   --lf-head-inset: initial;

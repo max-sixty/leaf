@@ -426,15 +426,6 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
-  .lf-fleet-sub-age {
-    flex: none;
-    font: var(--lf-font-fine);
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-    opacity: var(--lf-fleet-age-opacity, 1);
-    transition: opacity var(--lf-motion-disclosure);
-  }
-
   .lf-fleet-unpark-btn {
     flex: none;
     margin-inline-end: var(--lf-sp-1);
@@ -924,6 +915,17 @@ lf-fleet {
   .lf-fleet-composer-field > :is(input, select) {
     inline-size: 100%;
   }
+}
+
+/* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
+ * `lf-age` has. */
+lf-fleet .lf-fleet-sub-age {
+  flex: none;
+  font: var(--lf-font-fine);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  opacity: var(--lf-fleet-age-opacity, 1);
+  transition: opacity var(--lf-motion-disclosure);
 }
 
 lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,

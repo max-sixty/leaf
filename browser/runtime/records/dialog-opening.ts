@@ -35,12 +35,13 @@
 
    Each belongs to the place it opened on, and its opening records the history entry the
    user stood on (`placeHere`). A navigation that commits a move to another entry, as the
-   browser's Back or a page's push of a fragment, ends the opening in its own task, and so does one made before the dialog's `keepPlace` Mount
-   starts, as its search takes focus. The dialog closes, the platform returning the user
-   to where they stood as it opened, and the opening ends, so nothing it offered runs on
-   the place they left, and the navigation places them. The words in the dialog's
-   search and their selection, read from the field as it closes, go to the ended
-   opening, since the user didn't put them away, and the next opening starts with them.
+   browser's Back or a page's push of a fragment, ends the opening in its own task, and
+   so does one made before the dialog's `keepPlace` Mount starts, as its search takes
+   focus. The dialog closes, the platform returning the user to where they stood as it
+   opened, and the opening ends, so nothing it offered runs on the place they left, and
+   the navigation places them. The words in the dialog's search and their selection, read
+   from the field as it closes, go to the ended opening, since the user didn't put them
+   away, and the next opening starts with them.
    A write to the entry's own address (`replaceState`) or state (`updateCurrentEntry`), or
    a navigation the page cancels, leaves the opening standing. */
 import {

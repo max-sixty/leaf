@@ -1471,6 +1471,42 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     ]
 
 
+def test_alt_takes_the_dot_under_the_pointer_while_the_ring_is_on_another(
+    browser, serve
+):
+    """With the pointer resting on a dot, Escape from a comment on the chart puts the
+    ring on the chart's first point. Alt still aims at the dot under the pointer, and
+    Alt and a click comment on it."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
+    chart = page.locator("#p-dots")
+    draft = page.locator(".lf-anchored-comment-box-draft")
+    x, y = _shape_middle(page, "p-dots", 2)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    page.keyboard.press("c")
+    expect(draft).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(draft).to_be_hidden()
+    first_x, _ = _shape_middle(page, "p-dots", 0)
+    ring = chart.locator(".lf-chart-at circle")
+    expect(ring).to_be_visible()
+    at = ring.bounding_box()
+    assert abs(at["x"] + at["width"] / 2 - first_x) <= 1.5
+
+    page.keyboard.down("Alt")
+    aim = chart.locator(".lf-chart-aim[data-lf-aimed]")
+    expect(aim).to_have_count(1)
+    at = aim.bounding_box()
+    assert abs(at["x"] + at["width"] / 2 - x) <= 1.5
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "\u00a7 chart \u00b7 week 3, sessions 8,412"
+    )
+
+
 def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     """Alt aims at a dot's point while the pointer stands on the dot, and at the whole
     chart once the pointer moves off it, though the dot's reading still stands there,
@@ -2076,7 +2112,7 @@ def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator("#p-line")).not_to_be_focused()
     expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
-    expect(page.locator("#p-line .lf-chart-aim")).to_have_attribute("display", "none")
+    expect(page.locator("#p-line [data-lf-aimed]")).to_have_count(0)
 
 
 def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(

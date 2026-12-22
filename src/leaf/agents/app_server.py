@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import TypedDict
 from urllib.parse import urlsplit
 
+from websockets.sync.client import connect, unix_connect
+
 from leaf.base.json_block import json_value
 from leaf.base.refusals import Refused
 
@@ -51,8 +53,6 @@ _ConnectionOptions = TypedDict(  # noqa: UP013
 
 def app_server_connect(endpoint: str, *, open_timeout: float = START_TIMEOUT):
     """Open one connection to a local App Server, by socket or by loopback."""
-    from websockets.sync.client import connect, unix_connect
-
     socket_path = _socket_path(endpoint)
     options: _ConnectionOptions = {
         "open_timeout": open_timeout,

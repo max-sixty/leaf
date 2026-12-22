@@ -78,7 +78,6 @@ def starting_detached(
     log: Path | None = None,
     deadline: float | None = None,
     module: str = "leaf",
-    launcher: Path | None = None,
 ):
     """Spawn `python -P -m MODULE ARGUMENTS --starter FD` in a session of its own,
     and yield its announcement, then accept and confirm on context exit. `-P` keeps
@@ -86,23 +85,16 @@ def starting_detached(
 
     Detached children outlive their caller and run in `state_home()` rather than
     inheriting the caller's working directory, which a hook running inside a
-    replaceable plugin tree or a removed worktree can unlink under them (causing
-    `uv` in a later follow launch to fail on `getcwd`).
+    replaceable plugin tree or a removed worktree can unlink under them.
 
     Raises `StartRefused` with the child's reason when it refuses or exits, and
     `StillStarting` where it has not answered or confirmed by `deadline`, a
     `time.monotonic()` reading; a child that has not answered by then is accepted as it
     is left, so only a caller with nothing to decide in the block passes one.
     `lock` is the descriptor of the lock the child holds with its starter
-    (`state.flocked_for_start`). It travels over the handshake socket rather than as an
-    inherited descriptor, of which the `uv` that `launcher` runs would keep a copy for
-    as long as the child lives.
+    (`state.flocked_for_start`), sent over the handshake socket.
     `what` names the child in a refusal that carries no reason of its own.
-    sys.executable is the resolved uv environment, so this skips uv. A child that
-    the copy now at this one's path runs, as the successor of a server or adapter
-    whose copy was replaced in place does, starts through that copy's `launcher`
-    instead; the handshake descriptor passes through the launcher's exec chain
-    unchanged.
+    sys.executable is the resolved uv environment, so this skips uv.
     """
     caller, child = socket.socketpair()
     try:
@@ -111,11 +103,7 @@ def starting_detached(
         with open(log or os.devnull, "wb", buffering=0) as output:
             subprocess.Popen(
                 [
-                    *(
-                        [str(launcher)]
-                        if launcher
-                        else [sys.executable, "-P", "-m", module]
-                    ),
+                    *(sys.executable, "-P", "-m", module),
                     *arguments,
                     "--starter",
                     str(child.fileno()),

@@ -13,7 +13,10 @@ which forwards its arguments to Leaf unparsed.
 import atexit
 import gc
 
+# isort: off
+import leaf.base.loaded_copy  # noqa: F401  Reads which copy this is before the rest loads.
 from leaf.commands.cli import cli
+# isort: on
 
 
 def main() -> None:

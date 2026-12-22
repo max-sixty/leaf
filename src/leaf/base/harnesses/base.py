@@ -97,6 +97,9 @@ class Harness:
     name: ClassVar[str]
     # How a hook confirms input it hands into a turn (`DeliveryAck`).
     delivery_ack: ClassVar[DeliveryAck] = "none"
+    # Whether an update of Leaf replaces the copy this harness runs, rather than
+    # installing another beside it (`loaded_copy.py`).
+    updates_in_place: ClassVar[bool] = True
     # Whether a detached adapter opens this session's turns for input between them.
     adapter: ClassVar[bool] = False
     # Whether what a Stop hook prints continues the turn. Where it doesn't, Stop only

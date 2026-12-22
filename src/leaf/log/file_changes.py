@@ -72,16 +72,20 @@ import threading
 import weakref
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING
+
+from watchdog import events
+from watchdog.observers.api import BaseObserver, EventEmitter
+from watchdog.observers.polling import PollingObserver
 
 from leaf.base.findings import Finding, note
 from leaf.base.leases import end_if_terminated
 from leaf.base.page_memory import memo
 from leaf.source.page_inputs import outside_inputs, page_input, page_roots
 
-if TYPE_CHECKING:
-    from watchdog.events import FileSystemEventHandler
-    from watchdog.observers.api import BaseObserver
+if sys.platform == "darwin":
+    from watchdog.observers.fsevents import FSEventsEmitter, FSEventsObserver
+else:
+    from watchdog.observers.inotify import InotifyObserver
 
 # How often an owner looks for itself where the system refused it a native watch.
 REFUSED_LOOK_S = 1.0
@@ -287,7 +291,7 @@ class _Native:
         self.watches: dict[tuple[Path, bool], _Watch] = {}
         # The native observer, and the polling one, each by whether it polls.
         self.observers: dict[bool, BaseObserver] = {}
-        self.handler: FileSystemEventHandler | None = None
+        self.handler: events.FileSystemEventHandler | None = None
         # The limits this process has said it found spent. Each is the machine's, so
         # it is said once, however many directories are refused for it.
         self.spent: set[str] = set()
@@ -360,11 +364,13 @@ class _Native:
         return None
 
     def _schedule(self, path: Path, recursive: bool, *, polling: bool):
-        from watchdog import events
-
         observer = self.observers.get(polling)
         if observer is None:
-            observer = _polling_observer() if polling else _native_observer()
+            observer = (
+                PollingObserver(timeout=POLLED_LOOK_S)
+                if polling
+                else _native_observer()
+            )
             observer.start()
             self.observers[polling] = observer
         if self.handler is None:
@@ -439,7 +445,7 @@ class _Native:
             wake()
 
 
-def _native_observer() -> "BaseObserver":
+def _native_observer() -> BaseObserver:
     """The platform's observer.
 
     On macOS watchdog 7.0 reports a directory made in a non-recursive watch's
@@ -450,11 +456,7 @@ def _native_observer() -> "BaseObserver":
     path, or whose path's parent, is the watched directory, as inotify reports
     it."""
     if sys.platform != "darwin":
-        from watchdog.observers.inotify import InotifyObserver
-
         return InotifyObserver()
-    from watchdog.observers.api import BaseObserver, EventEmitter
-    from watchdog.observers.fsevents import FSEventsEmitter, FSEventsObserver
 
     class Emitter(FSEventsEmitter):
         def __init__(self, *args, **kwargs):
@@ -482,18 +484,10 @@ def _native_observer() -> "BaseObserver":
     return Fixed()
 
 
-def _polling_observer() -> "BaseObserver":
-    """watchdog's polling observer."""
-    from watchdog.observers.polling import PollingObserver
-
-    return PollingObserver(timeout=POLLED_LOOK_S)
-
-
-def _handler(native: _Native) -> "FileSystemEventHandler":
+def _handler(native: _Native) -> events.FileSystemEventHandler:
     """The handler watchdog calls with each event, which hands it to `native`."""
-    from watchdog.events import FileSystemEventHandler
 
-    class Handler(FileSystemEventHandler):
+    class Handler(events.FileSystemEventHandler):
         def dispatch(self, event) -> None:
             native.dispatch(event)
 

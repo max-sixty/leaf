@@ -13,7 +13,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from leaf.agents.agent_queue import QUEUED, heard, waking
 from leaf.agents.presence import read_work, turn_ending
 from leaf.agents.wake import (
     Left,
@@ -35,7 +34,6 @@ from leaf.base.leases import (
     take_wait_lease,
     waiter_lease_path,
 )
-from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
 from leaf.base.refusals import PageUnreadable
 from leaf.base.server import read_service, running_server
@@ -44,7 +42,6 @@ from leaf.base.sessions import (
     SESSION_SUFFIX,
     count_input_wake,
     input_wakes,
-    session_live,
     session_record,
     turn_closed,
 )
@@ -178,13 +175,6 @@ class Watch:
         self.claims = (
             session_claims(self.session_id) if self.session_id else claims_home()
         )
-        # The lines Leaf queued for the session's next step, some of which wake it
-        # (`agent_queue.waking`); no page's reading stamps them.
-        self.told = (
-            QUEUED.file(session_file(self.session_id, QUEUED.kind)).resolve()
-            if self.session_id
-            else None
-        )
         self.watched: list[Path] = []
         self.skipped: PageUnreadable | None = None
         self.changes = None
@@ -237,7 +227,6 @@ class Watch:
             file_stamp(self.claims),
             tuple((target, file_stamp(target)) for target in sorted(discovery)),
             tuple(map(file_stamp, self.lease_paths)),
-            self.told and file_stamp(self.told),
             *map(_page_reading_or_none, self.watched),
         )
 
@@ -257,8 +246,6 @@ class Watch:
                         session_file(self.session_id, SESSION_SUFFIX)
                     ).resolve()
                 )
-            if self.told:
-                targets.add(self.told)
             targets.update(path.resolve() for path in self.lease_paths)
             roots = {self.claims} | {target.parent for target in targets}
             for page in pages:
@@ -716,9 +703,8 @@ class WatchGate:
         live_turn: Callable[[], dict | None],
         prompt_dropped: Callable[[str], bool],
     ) -> bool:
-        """Whether wakeable events on a page, or a line queued for the session, may
-        wake the session now, by the turn `claim` reads: a page's claim, or the
-        record of the live session, whose turn its claims carry."""
+        """Whether wakeable events on a page may wake the session now, by the turn its
+        `claim` carries."""
         if self.interrupted:
             return True
         if claim is not None and claim["turn"] != self.followed:
@@ -759,23 +745,15 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     Settled thread input alone never wakes; it remains in the next delivery batch.
     Input that never enters the conversation wakes it `MAX_INPUT_WAKES` times.
     Once the turn has closed, the watch also wakes for what it left owed
-    (`wake.left_owed`), and for a line Leaf queued that tells the session of work it
-    now owes, such as why Leaf held back or refused a renewal of one of its pages
-    (`agent_queue.waking`). The wake says either whole and records that it did, so
-    neither comes twice (`wake.record_reminder`, `agent_queue.heard`). Such a line
-    belongs to no page, so the watch follows the queue's file itself (`Watch.told`) and reads the
-    turn from the session's record. Until the session ends, the line wakes it
-    whether or not a page it holds reads, and keeps the watch running while no
-    page is left to watch. Escape leaves the turn open, so after it both wait for the
-    user's next prompt, as input the stopped turn confirmed does. The session lease
+    (`wake.left_owed`). The wake says it whole and records that it did, so it doesn't
+    come twice (`wake.record_reminder`). Escape leaves the turn open, so after it that
+    waits for the user's next prompt, as input the stopped turn confirmed does. The
+    session lease
     and each page transaction retain ownership of delivery, revival and
     competing-watch decisions. The newest watch takes the lease from any holder, and
     a watch superseded that way ends without a word, save a reminder it has recorded: the newest runs the Leaf its
     harness runs now, while an older one may run a Leaf the session has since left,
-    one that cannot read a page the session now holds. Nor does a watch read a page
-    once its harness has put another copy in place of the copy it loaded:
-    it ends at its next pass, which comes within `REVIVAL_CHECK_S`, by raising
-    `CopyReplaced`, and that copy's watch goes on in its place.
+    one that cannot read a page the session now holds.
     """
     interrupted = payload.get("hook_event_name") == "Interrupt"
     at_prompt = payload.get("hook_event_name") == "UserPromptSubmit"
@@ -784,7 +762,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     began = int(time.time() * 1000) / 1000
     # The concurrent Stop hook has its timeout to close the turn.
     settled = time.monotonic() + HOOK_TIMEOUT_S
-    copy = LoadedCopy()
     watch = Watch(harness)
     watch.acquire(supersede=True)
     # The turn this watch follows, none for a prompt's watch, and when it first saw
@@ -857,9 +834,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     ended = "stopped"
     try:
         while harness.process_runs():
-            if copy.replaced():
-                ended = "copy-replaced"
-                raise CopyReplaced
             mark = watch.mark()
             reading = read_watch_pass(
                 watch,
@@ -873,24 +847,11 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             if not watch.holds() and not (woke and isinstance(found, Left)):
                 ended = "superseded"
                 return None
-            # A line Leaf queued to tell the session of work it now owes belongs to
-            # no page, so the session's record says whether the session lives and
-            # its turn has closed, and the line keeps the watch running while no
-            # page is left to watch.
-            record = session_record(harness.session)
-            told = (
-                waking(harness.session)
-                if session_live(record) and not interrupted
-                else []
-            )
-            if woke is None and told and turn_closed(record) and may_wake(record):
-                heard(harness.session, told)
-                woke = "\n".join(told)
             if woke is not None:
                 ended = "woke"
                 note_woken(harness.session)
                 return woke
-            if not reading.live and not told:
+            if not reading.live:
                 # No page it watches is live, or none has a server and reviving
                 # them failed. It ends without waking the session: the next
                 # prompt's hook serves a session page again or says why it can't

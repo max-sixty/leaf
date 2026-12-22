@@ -57,10 +57,11 @@ in `~/.config/leaf/config.toml`.
 
 ## Leaf updates
 
-A running server keeps the Leaf it started under until the holding session loads an
-update, the harness updates its copy in place (Codex, Pi, Antigravity), or
-`leaf server start` runs from another Leaf — restarting at the same URL and reloading
-open tabs.
+A running server keeps the Leaf it started under, and goes on taking the user's input,
+until the holding session's next prompt after an update or a `leaf server start` from
+another Leaf restarts it at the same URL and reloads open tabs. In Codex, a prompt does
+that only once the user has trusted the updated hooks. No prompt restarts a page no
+session holds, so run `leaf server start <page>` for a persistent one.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
 turn or write command, keeping its log and source; a read-only command such as `leaf

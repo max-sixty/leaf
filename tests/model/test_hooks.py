@@ -61,7 +61,6 @@ from interact_support import (
 from interact_support import declare as declare_status
 from model_folds import leaf_page
 
-from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
@@ -3402,49 +3401,6 @@ def test_a_wait_says_what_repairs_the_page_it_was_to_watch(claimed, tmp_path, br
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
     drop_claim(claimed)
     assert "leaf page init --package" in refusal()
-
-
-@pytest.mark.parametrize(
-    ("ending", "wakes"),
-    [(sessions_model.close_session_turn, True), (sessions_model.end_session, False)],
-    ids=["turn-closes", "session-ends"],
-)
-def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
-    claimed, interactive, monkeypatch, ending, wakes
-):
-    """A server following the session's new copy of Leaf that can't read the page
-    it renews queues the session a line saying why, which wakes the session while
-    it is idle (`vendoring.follow_copy`). Where that page is the only one the
-    session holds, the watch between turns has no page left to read, and it still
-    waits for the Stop hook beside it to close the turn and wakes for the line,
-    rather than leaving it for the user's next prompt. A session that ends instead,
-    as `/clear` ends one in a process that goes on, is not woken."""
-    sessions_model.record_hook_seen("s1")
-    logged_under_an_older_protocol(claimed)
-    vendoring_model.renew_layer(claimed, harness_model.session_harness())
-    told = f"{claimed}: Leaf can't read the page"
-    wake_model.queue_waking("s1", [told])
-    await_news = session_model.Watch.await_news
-    waits = []
-
-    def the_turn_ends_during_the_first_wait(watch, mark, *args, **kwargs):
-        assert not waits, "the watch passed over the line once the turn had ended"
-        waits.append(mark)
-        ending("s1")
-        return await_news(watch, mark, *args, **kwargs)
-
-    monkeypatch.setattr(
-        session_model.Watch, "await_news", the_turn_ends_during_the_first_wait
-    )
-
-    woke = hooks_model.cmd_watch(
-        "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
-    )
-
-    # One wait: the first pass, with the turn still open, did not wake.
-    assert (woke, len(waits)) == (told if wakes else None, 1)
-    # The wake said the line, so no later turn's end wakes for it again.
-    assert agent_queue_model.waking("s1") == ([] if wakes else [told])
 
 
 def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monkeypatch):

@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works:
-  someone deciding whether to use Leaf. Extending: whoever builds pages and packages.
+  Each guide has one reader. Using: the person working on a page. How it works: someone
+  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
+  Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -507,6 +508,8 @@
               <p id="status-lede">
                 The panel’s line says what the agent is doing on this page, here for an
                 agent named Claude.
+                <a href="/internals/#updates-silence">Status readings</a>
+                in Leaf’s internals says how Leaf decides which one to show, and when.
               </p>
               <table id="status-table" class="site-compact">
                 <thead>
@@ -539,7 +542,7 @@
                       <em>Stopped 3m ago</em>, <em>Last checked in 20m ago</em>
                     </th>
                     <td>
-                      Its work stopped, or nothing has been heard for 15 minutes. It
+                      Its work stopped, or Leaf hasn’t heard from it for a while. It
                       still takes comments.
                     </td>
                   </tr>
@@ -580,6 +583,8 @@
                 control of its own to end one. The tab named for the agent holds what it
                 still owes: answers to your updates, and its own open tasks. Done holds
                 each list's finished items.
+                <a href="/internals/#progress-on-lists">The On lists</a> in Leaf’s
+                internals says exactly what belongs on each.
               </p>
             </section>
             <section id="updates-notices">
@@ -834,6 +839,8 @@
                 Each comment, and each choice the agent has to act on, carries a label
                 until it is answered. The labels in italics are what Leaf observed; the
                 agent only says <strong>On it</strong>.
+                <a href="/internals/#stages">Stages of an update</a> in Leaf’s internals
+                gives the evidence behind each.
               </p>
               <table id="stages-table" class="site-compact">
                 <thead>
@@ -846,8 +853,8 @@
                   <tr>
                     <th scope="row"><em>Queued for Claude</em></th>
                     <td>
-                      Leaf has saved it and the agent hasn’t got it yet. After two
-                      minutes it reads <em>Still queued for Claude</em>.
+                      Leaf has saved it and the agent hasn’t got it yet. After a wait it
+                      reads <em>Still queued for Claude</em>.
                     </td>
                   </tr>
                   <tr>
@@ -871,7 +878,7 @@
                   </tr>
                   <tr>
                     <th scope="row"><em>Gone quiet</em></th>
-                    <td>Nothing has been heard about it for 15 minutes.</td>
+                    <td>Leaf hasn’t heard about it for a while.</td>
                   </tr>
                   <tr>
                     <th scope="row"><em>No session holding page</em></th>
@@ -1022,7 +1029,7 @@
                   <td>Choose a destination</td>
                   <td>
                     <kbd>g</kbd> opens hints and the
-                    <a href="#navigation-go-to">Go-to map</a>.
+                    <a href="/internals/#navigation-go-to">Go-to map</a>.
                   </td>
                 </tr>
                 <tr>
@@ -1073,96 +1080,14 @@
                 </tr>
               </tbody>
             </table>
-            <details id="navigation-go-to">
-              <summary>The Go-to map</summary>
-              <p id="navigation-go-to-how">
-                Press <kbd>g</kbd>, release it, then a key below or the letter drawn on
-                the control you want. <kbd>Escape</kbd> cancels.
-              </p>
-              <table id="navigation-go-to-routes">
-                <thead>
-                  <tr>
-                    <th scope="col">After g</th>
-                    <th scope="col">Goes to</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><kbd>C</kbd></td>
-                    <td>The comment field</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>T</kbd></td>
-                    <td>Threads</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>M</kbd></td>
-                    <td>On Me</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>A</kbd></td>
-                    <td>The agent’s list, such as On Claude</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>P</kbd></td>
-                    <td>Page Map, a searchable outline</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>V</kbd></td>
-                    <td>Versions, once the page has some</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>H</kbd></td>
-                    <td>Hide or show pins and passage marks</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>g</kbd> / <kbd>G</kbd></td>
-                    <td>The top or bottom of what you are scrolling</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>u</kbd></td>
-                    <td>The first unread message</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>b</kbd></td>
-                    <td>The last thread you were in</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>i</kbd></td>
-                    <td>Where you were last writing</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>v</kbd></td>
-                    <td>The passage you last selected</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>z</kbd></td>
-                    <td>Scroll the current item to the top</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>k</kbd> / <kbd>j</kbd></td>
-                    <td>Put the focused thread at the top or bottom of its list</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>p</kbd></td>
-                    <td>Back to the page, letting go of the current target</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>m</kbd>, <kbd>t</kbd>, <kbd>h</kbd>, <kbd>f</kbd></td>
-                    <td>
-                      Show only the hints on margin entries, threads, links or folds
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
             <p id="navigation-context">
               <kbd>?</kbd> opens the command reference for the current context. A menu
               row shows its shortcut only where that key works from where you are, so
               none while you type in the menu’s search. On touch screens, use thread
               titles, markers, Page Map and the <a href="#phone-scope">Leaf menu</a>.
-              <kbd>t</kbd>, <kbd>m</kbd>, <kbd>h</kbd> and <kbd>n</kbd> come round to
-              the start after the last item; the arrow keys stop at a list’s ends.
+              The
+              <a href="/internals/#navigation-tab-rule">movement rules</a>
+              distinguish walks that wrap from lists that stop.
             </p>
           </section>
           <section id="phone">

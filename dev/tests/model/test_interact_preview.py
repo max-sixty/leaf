@@ -130,13 +130,13 @@ def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatc
     document.write_text(
         '<nav class="sitenav"></nav>'
         '<a href="/examples/comparison/"><img alt="Comparison"></a>'
-        '<nav class="reference-index"></nav>'
+        '<table id="all-verbs"><tbody></tbody></table>'
     )
 
     assert page_fixtures.media_source(fixture) == pinned / "examples" / "media"
     composed = SourceDocument(page_fixtures.authored_markup(document)).tree
     assert composed.select("nav.sitenav a[aria-current=page]")
-    assert composed.select("nav.reference-index a")
+    assert composed.select("table#all-verbs tr")
     [image] = composed.select("img")
     assert image.attrs["src"] == docs.media_url(catalog_preview)
     assert page_fixtures.composition_inputs(document) == (docs.registries(), [])

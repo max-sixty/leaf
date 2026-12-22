@@ -3,7 +3,7 @@
   The reader is technical, has just met Leaf and is deciding whether to trust it. Each
   section answers a question that reader asks, in the order they ask it. Using is for
   the person working on a page, and Extending for whoever builds pages and packages.
-  A maintainer's detail belongs in the contract that owns it (`src/AGENTS.md`).
+  The mechanism in full is Leaf's internals (`docs/internals.html`).
 
   The log lines under "What happens to a comment" are from a real exchange on the
   sample page above them.
@@ -16,6 +16,15 @@
       content="How a comment on a Leaf page reaches your coding agent and comes back as a revision, what Leaf runs and stores on your machine, what it costs in tokens, and where it falls short."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      // A link to a section that this page doesn't have opens it in Leaf's internals,
+      // which has the ids this address used to hold.
+      {
+        const id = location.hash.slice(1);
+        if (/^[\w-]+$/.test(id) && !document.getElementById(id))
+          location.replace(`/internals/#${id}`);
+      }
+    </script>
     <style>
       /* The parts, and what passes each way between them. On a narrow window the parts
          stack and the ways run down and up between them. */
@@ -528,8 +537,8 @@
             the full rate, so it costs more on a long page. There is no setting to turn
             them off. They stop when you ask the agent to close the page. Closing the
             tab isn’t enough. A widget or script on a page can ask a model through the
-            same login too. <a href="/model-calls/">Model calls</a> shows the exact
-            prompts.
+            same login too. The exact prompts are in
+            <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>
       </section>
@@ -624,6 +633,11 @@
       <section id="more">
         <h2>More detail</h2>
         <ul id="more-list">
+          <li>
+            <a href="/internals/">Leaf’s internals</a>: how each part works in full,
+            from the event log, revisions and threads to the browser runtime, each
+            agent’s integration and the prompts Leaf sends.
+          </li>
           <li><a href="/#install">Install Leaf</a>: the command for each agent.</li>
           <li><a href="/using/">Using a page</a>: the panel, threads and keys.</li>
           <li>

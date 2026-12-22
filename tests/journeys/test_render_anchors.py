@@ -1642,13 +1642,18 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
     expect(page.locator("#ret-cost-keep")).to_have_count(0)
 
 
-def test_page_search_reads_a_docs_captions_title_apart_from_its_text(browser, serve):
+@pytest.mark.parametrize(
+    ("source", "words"),
+    [("extending", "window The workspace"), ("internals", "there The quote")],
+)
+def test_page_search_reads_a_docs_captions_title_apart_from_its_text(
+    browser, source, words, serve
+):
     """A figure caption in the product docs draws its title on a line of its own above
     its text, and page search finds the title's last word and the text's first apart."""
-    page = open_page(browser, serve(named_source("extending")))
+    page = open_page(browser, serve(named_source(source)))
     page.keyboard.press("/")
-    search = page.get_by_role("searchbox", name="Search page text")
-    search.fill("window The workspace")
+    page.get_by_role("searchbox", name="Search page text").fill(words)
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 

@@ -88,7 +88,7 @@ body.site-page footer.site-footer p + p {
 .topic-outline ul {
   margin-block: var(--lf-sp-2);
 }
-/* Who wrote each message in the recorded run on Leaf's model calls page: a rule
+/* Who wrote each message in the Forks topic's "Anatomy of a fork journey": a rule
    beside each message, and a tint on each quoted piece and on the key. */
 #anatomy .from-cc {
   --from: light-dark(oklch(0.6 0.01 250), oklch(0.68 0.01 250));
@@ -132,7 +132,7 @@ body.site-page footer.site-footer p + p {
   white-space: nowrap;
 }
 
-/* Comparison matrices (survival, container wake): uniform geometric
+/* Comparison matrices (harness support, survival, container wake): uniform geometric
    marks instead of mismatched Unicode glyphs, and quiet hairline micro-pills with a
    circled-i cue for cells carrying a hover/tap note. */
 .site-matrix :is(th, td):not(:first-child) {
@@ -142,8 +142,20 @@ body.site-page footer.site-footer p + p {
 .site-matrix thead th:not(:first-child) {
   white-space: nowrap;
 }
+:is(.site-matrix, .site-compact) .site-group-row th {
+  text-align: start;
+  padding-block: 16px 6px;
+  color: var(--lf-muted);
+  font-size: var(--lf-t-6);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:is(.site-matrix, .site-compact) tbody tr:first-child.site-group-row th {
+  padding-block-start: 8px;
+}
 @media (hover: hover) {
-  :is(.site-matrix, .site-compact) tbody tr:hover :is(th, td) {
+  :is(.site-matrix, .site-compact) tbody tr:not(.site-group-row):hover :is(th, td) {
     background: color-mix(in srgb, var(--lf-rule) 30%, var(--lf-ground));
   }
 }
@@ -190,6 +202,12 @@ body.site-page footer.site-footer p + p {
   border-radius: 999px;
   background: var(--lf-muted);
   vertical-align: middle;
+}
+.site-matrix .m-val {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: var(--lf-t-5);
+  color: var(--lf-ink);
 }
 
 /* In interactive docs tables, style matrix glosses and explicit note-cue pills with a

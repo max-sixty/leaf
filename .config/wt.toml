@@ -13,8 +13,9 @@
 # the lint rewrites the tree the suite reads, and the suite and Node checks need the
 # install the first block makes.
 #
-# Setup waits for any background preparation, then verifies the dependencies the
-# suite reads. It owns installation and serialization for both entry points.
+# Setup waits for any install already writing this checkout's `node_modules`, then
+# verifies the dependencies the suite reads. `dev/leaf_dev/commands/setup.py` says what
+# it waits for in other checkouts.
 # Installs write only ignored files, so they run beside the lint.
 [[pre-merge]]
 checks = "wt lint"
@@ -56,8 +57,9 @@ command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" 
 exec flock -o -n "$lock" sh -c "$refresh" _ "$p"
 '''
 
-# Prepare a new worktree while the agent starts working. The setup command also
-# serializes overlapping installs; its foreground entry below is the test barrier.
+# Prepare a new worktree while the agent starts working. The foreground entry below is
+# the test barrier: it waits for any install already writing this checkout's
+# `node_modules`, then verifies the dependencies itself.
 [post-start]
 setup = "uv run --frozen leaf-dev setup"
 

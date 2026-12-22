@@ -353,7 +353,7 @@ test("a value the widget holds keeps its source and revision however many newer 
 });
 
 // Readers of a widget's data keep one search of it until one of its items changes
-// (readings/anchor-resolution.js, `drawnData`), which the page's reader hears and takes
+// (readings/passages.js, `drawnData`), which the page's reader hears and takes
 // first, so a reader in the task that drew the data, as travel to a datum a widget has
 // just revealed is, finds the widget's data as it now stands.
 test("readers find a widget's data as it stands in the task that drew it", () => {

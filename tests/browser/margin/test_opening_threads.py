@@ -502,7 +502,7 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(
     )
     wait_for_revision(page, 2)
     # The card keeps to its thread as the revision moves it to its section's row
-    # (margin-projection.js, `followCardThread`).
+    # (margin-projection.js, `followCard`).
     expect(card).to_be_visible()
     if reader == "in-card":
         # The card keeps the user on its thread as it moves with it, with the card's
@@ -1786,7 +1786,7 @@ def test_revision_moving_a_quoted_thread_keeps_transcript_scroll_and_focus(
     browser, serve
 ):
     """When a revision rewrites a quoted passage and moves its thread to its section row,
-    the margin card keeps the same session and ThreadView, preserves a scrolled-back
+    the margin card keeps the same session and thread view, preserves a scrolled-back
     transcript position with zero focus churn, and displays the revision's quote."""
     root = {
         "id": "a" * 32,

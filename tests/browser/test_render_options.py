@@ -835,14 +835,13 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                        const held = field && getComputedStyle(field);
                        return {
                          kind: c.tagName.toLowerCase(),
-                         says: c.matches('[part~="says"]'),
                          what: c.tagName.toLowerCase()
                                 + (c.className ? '.' + c.className.trim().split(/\s+/)[0] : ''),
                          opens: field
                            ? Math.round(field.getBoundingClientRect().left - r.left
                                + px(held.paddingInlineStart) + px(held.borderInlineStartWidth))
                            : Math.round(px(s.paddingInlineStart) + px(s.borderInlineStartWidth)),
-                         clear: clear(s.backgroundColor),
+                         edge: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
                          ground: clear(s.backgroundColor)
                            ? getComputedStyle(el).backgroundColor : s.backgroundColor,
                          picked: c.hasAttribute('selected'),
@@ -857,27 +856,24 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                 f"a control of {len(cells)} cells proves little: {cells}"
             )
 
-            # The grid's gap is the only space between cells. A cell further from its
-            # neighbour brings a margin.
+            # The grid's gap is the only space between cards. Names alone, and the field
+            # that adds one, share an edge.
             gap = page.locator(f"#{group}").evaluate(
                 "el => parseFloat(getComputedStyle(el).rowGap)"
             )
-            apart = [
-                c for c in cells if c["gap"] is not None and abs(c["gap"] - gap) > 0.5
-            ]
-            assert not apart, (
-                f"cells of #{group} stand further apart than the group's gap: {apart}"
-            )
-
-            # What a press does is said at the group's edge, under the question's words,
-            # and Done is a button of its own, apart from the option text column.
+            # Done is a button of its own, apart from the option text column.
             done_cells = [c for c in cells if c["kind"] == "lf-options-done"]
             assert len(done_cells) <= 1
             if done_cells:
                 assert cells[-1] is done_cells[0], "Done should close the group"
-            option_cells = [
-                c for c in cells if c["kind"] != "lf-options-done" and not c["says"]
-            ]
+            option_cells = [c for c in cells if c["kind"] != "lf-options-done"]
+            between = gap if group == "cards" else -1
+            assert [c["gap"] for c in option_cells[:-1]] == pytest.approx(
+                [between] * (len(option_cells) - 1), abs=0.5
+            ), cells
+            if done_cells:
+                assert option_cells[-1]["gap"] == pytest.approx(gap, abs=0.5), cells
+
             bare = [c for c in option_cells if c["opens"] < 0.5]
             assert not bare, (
                 f"cells of #{group} open on their edge while their neighbours hold off it: "
@@ -897,11 +893,15 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                 "the option the user writes read as more than one column"
             )
 
-            # And the line for the user's own option has no ground of its own at rest, so
-            # nobody takes it for one more answer with its circle missing. It takes an
-            # option's ground and frame once the user is in it.
-            user = next(c for c in cells if "lf-another" in c["what"])
-            assert user["clear"], f"#{group}'s field stands on {user['ground']} at rest"
+            # And the user's own option is framed and filled as an option nobody has picked
+            # is, so it reads as one of the answers.
+            face = [
+                (c["ground"], c["edge"])
+                for c in cells
+                if "lf-another" in c["what"]
+                or (c["kind"] == "lf-option" and not c["picked"])
+            ]
+            assert len(set(face)) == 1, f"#{group}'s field and options differ: {face}"
 
     with subtests.test(
         "a picked card wears its wash and a thin edge; multiple bare names show the checkbox only"
@@ -1262,9 +1262,9 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
           const box = group.getBoundingClientRect();
           const inner = box.right - parseFloat(getComputedStyle(group).borderRightWidth);
           const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
-          // Done is a button, as wide as its word, and what a press does is a line of text.
+          // Done is a button, as wide as its word.
           const cells = flat(group).filter(
-            (cell) => cell.checkVisibility() && !cell.matches('lf-options-done, [part~="says"]'));
+            (cell) => cell.checkVisibility() && cell.localName !== 'lf-options-done');
           const prose = group.closest('lf-group').querySelector(':scope > p');
           return {
             id,
@@ -1274,7 +1274,6 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
             cells: cells.map((cell) => {
               return {
                 what: cell.id || cell.className || cell.tagName.toLowerCase(),
-                option: cell.localName === 'lf-option',
                 short: inner - cell.getBoundingClientRect().right,
                 edge: parseFloat(getComputedStyle(cell).borderTopWidth),
               };
@@ -1286,9 +1285,8 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
         # The premise: the frame the group stands in is wider than the measure, which
         # is the only place the two readings of a group can differ.
         assert group["holder"] > group["prose"] + 100, group
-        options = [cell for cell in group["cells"] if cell["option"]]
-        assert len(options) == 2 and len(group["cells"]) == 3, group
-        assert all(cell["edge"] > 0 for cell in options), group
+        assert len(group["cells"]) == 3, group
+        assert all(cell["edge"] > 0 for cell in group["cells"]), group
         short = [cell for cell in group["cells"] if abs(cell["short"]) > 0.5]
         assert not short, f"#{group['id']}'s cells stop short of its edge: {short}"
 

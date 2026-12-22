@@ -146,8 +146,9 @@ PICTURED_QUESTION_PAGE = leaf_page(
 
 
 def test_titled_options_stand_apart_and_names_alone_join(browser, serve):
-    """A live group draws titled options as framed cards a gap apart, and options that are
-    names alone as one list, each sharing an edge with the next.
+    """A live group draws titled options and the add field as framed cards a gap apart, and
+    options that are names alone and their field as one list, each sharing an edge with the
+    next.
 
     The cards read down unless the author asks for `across`, so each picture stands at
     the size its author gave it, in the reading column or a group given `data-width`;
@@ -169,14 +170,15 @@ def test_titled_options_stand_apart_and_names_alone_join(browser, serve):
               gap: Math.round(
                 no.top > yes.top ? no.top - yes.bottom : no.left - yes.right),
               spacing: parseFloat(getComputedStyle(group).rowGap),
-              edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s)))},
+              edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s))),
+                      add: edge(group.querySelector('.lf-another'))},
               pictures: ['yes', 'no'].map((s) =>
                 Math.round(el(`${s}-picture`)?.getBoundingClientRect().width ?? 0)),
             }];
           }))"""
     )
     for id in ("pictured", "widened", "across", "captured", "rowed", "worded"):
-        assert at[id]["edges"] == {"group": 0, "options": [1, 1]}, (id, at)
+        assert at[id]["edges"] == {"group": 0, "options": [1, 1], "add": 1}, (id, at)
         joined = id == "rowed"
         assert at[id]["gap"] == (-1 if joined else at[id]["spacing"]), (id, at)
     for id in ("pictured", "widened", "captured", "rowed", "worded"):
@@ -549,65 +551,6 @@ def test_clearing_an_answer_reopens_its_question(browser, serve):
     expect_questions_answered(page, "0/1")
 
 
-def test_a_page_says_once_that_one_press_answers_and_says_when_each_answer_is_sent(
-    browser, serve
-):
-    """A press is the whole answer, which circles alone don't say. The page's first
-    question says it, and each question says its answer was sent, or a changed one, only
-    once the log holds it. No option moves as the words change. A question its Done ends,
-    or a settled one, says neither."""
-
-    def question(id, attrs=""):
-        return f"""
-<lf-group id="{id}-q"><h2>Ship {id}?</h2>
-  <lf-options id="{id}"{attrs}>
-    <lf-option id="{id}-ship" label="Ship it"><strong>Ship it</strong> Today.</lf-option>
-    <lf-option id="{id}-hold" label="Hold it"><strong>Hold it</strong> A week.</lf-option>
-  </lf-options>
-</lf-group>
-"""
-
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "one press",
-                "<h1>Releases</h1>"
-                + question("past", " settled")
-                + question("many", " multiple")
-                + question("one")
-                + question("two"),
-            )
-        ),
-    )
-    resized(page, 390, 844)
-    offer = "One press sends your answer. You can change it."
-    expect(page.locator("#one > [part~=says]")).to_have_text(offer)
-    expect(page.locator("#past > [part~=says], #many > [part~=says]")).to_have_count(0)
-
-    held = []
-    for id, unanswered in (("one", offer), ("two", "")):
-        says = page.locator(f"#{id} > [part~=says]")
-        ship, hold = page.locator(f"#{id}-ship"), page.locator(f"#{id}-hold")
-        expect(says).to_have_text(unanswered)
-        stood = ship.evaluate("option => option.offsetTop")
-        for option in (ship, hold):
-            held.clear()
-            page.route("**/api/event", lambda route: held.append(route))
-            option.locator(".lf-pick").click()
-            holding(page, held, 1, "the pick")
-            expect(says).to_have_text("Sending…")
-
-            held[0].continue_()
-            page.unroute("**/api/event")
-            round_trip(page)
-            expect(says).to_have_text("Sent. Press another to change it.")
-            assert ship.evaluate("option => option.offsetTop") == stood
-        hold.locator(".lf-pick").click()
-        round_trip(page)
-        expect(says).to_have_text(unanswered)
-
-
 def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serve):
     """A version that restates a single choice keeps the user's pick and asks again.
     The user answers by pressing the option they see picked, once: while the question
@@ -652,30 +595,6 @@ def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serv
     round_trip(page)
     expect_questions_answered(page, "1/1")
     expect(hold).to_have_attribute("selected", "")
-
-
-def test_a_question_a_live_revision_puts_first_is_the_one_that_says_one_press_answers(
-    browser, serve
-):
-    def source(*asks):
-        return leaf_page(
-            "a question put first",
-            "<h1>Releases</h1>"
-            + "".join(
-                f'<lf-group id="{id}-q" label="Ship {id}?"><lf-options id="{id}">'
-                f'<lf-option id="{id}-yes">Yes</lf-option>'
-                f'<lf-option id="{id}-no">No</lf-option></lf-options></lf-group>'
-                for id in asks
-            ),
-        )
-
-    page = open_page(browser, live_url(serve(source("old"))))
-    offer = "One press sends your answer. You can change it."
-    expect(page.locator("#old > [part~=says]")).to_have_text(offer)
-    revised = stamp_page(serve.page_dir, source("new", "old"), "Asks a question first")
-    wait_for_revision(page, revised["revision"])
-    expect(page.locator("#new > [part~=says]")).to_have_text(offer)
-    expect(page.locator("#old > [part~=says]")).to_have_text("")
 
 
 def test_the_question_reading_counts_completed_questions_against_the_active_total(

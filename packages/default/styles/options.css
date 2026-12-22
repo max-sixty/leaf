@@ -67,15 +67,6 @@ lf-options {
   }
 }
 
-lf-options > [part~="says"] {
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  min-block-size: 1lh;
-  &[part~="sent"] {
-    color: var(--lf-ok-ink);
-  }
-}
-
 lf-option {
   --lf-ground: var(--lf-card);
   --lf-block-frame: 1;
@@ -97,22 +88,26 @@ lf-option {
   }
 }
 
-/* Options that are names alone are a list, each sharing an edge with the next. */
-lf-options:not([across]):not(:has(> lf-option[label])) > lf-option {
+/* Options that are names alone are a list, each sharing an edge with the next, and the
+ * field that adds one is its last line. */
+lf-options:not([across]):not(:has(> lf-option[label])) {
   --lf-option-pad: 8px;
-  border-radius: 0;
-  &:first-of-type {
+  & > :is(lf-option, [part~="another"]) {
+    border-radius: 0;
+  }
+  & > lf-option:first-of-type {
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);
   }
-  &:last-of-type {
+  & > lf-option:last-of-type:not(:has(+ [part~="another"])),
+  & > [part~="another"] {
     border-end-start-radius: var(--lf-r);
     border-end-end-radius: var(--lf-r);
   }
-  & + lf-option {
+  & > lf-option + :is(lf-option, [part~="another"]) {
     margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
   }
-  &:is([selected], :hover) {
+  & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
 }
@@ -409,26 +404,18 @@ lf-option[selected] > [part~="mark"]::before {
   }
 }
 
-/* The option the user writes: a line whose words stand in the options' names' column, led
- * by a plus where an answer has its circle. It has no frame until the user reaches it,
- * so nobody takes it for one more answer. Its words are set as the option they become
- * will be, in a row as tall, so they stay where they were written. The field fills the
+/* The option the user writes: framed as the options are, its words in their names' column,
+ * led by a plus where an answer has its circle. Its words are set as the option they
+ * become will be, in a row as tall, so they stay where they were written. The field fills the
  * row, so a press anywhere on it, its digit included, puts the user in the field. */
 lf-options > [part~="another"] {
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
-  border: 1px solid transparent;
+  border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
+  background: var(--lf-card);
   color: var(--lf-ink);
   font: inherit;
-  &:focus-within {
-    background: var(--lf-card);
-  }
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--lf-rule);
-    }
-  }
   /* Once the field holds words, the plus is the button at its end that adds them. */
   &:has(.lf-option-add[data-lf-empty])::before {
     content: "";

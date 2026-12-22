@@ -89,11 +89,6 @@ import { SettledRow } from "./lf-options-settled.js";
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
-const SAYS = {
-  asked: "One press sends your answer. You can change it.",
-  sending: "Sending…",
-  sent: "Sent. Press another to change it.",
-};
 
 function choiceIds(value: unknown): readonly string[] {
   if (!Array.isArray(value))
@@ -179,37 +174,20 @@ const optionValue = (option: SourceElement): string =>
   option.attrs.value || option.attrs.id || "";
 
 type GroupRef = Readonly<{ target: string; text: Inline }>;
-type Standing = keyof typeof SAYS | null;
 type GroupFacts = Readonly<{
-  standing: Standing;
-  first: boolean;
+  asking: boolean;
   changes: number;
   refs: Readonly<Record<string, GroupRef>>;
   labels: Readonly<Record<string, Inline>>;
 }>;
 
-// Where the page has this group's question. One word, so answering an unrelated question
-// stops propagating here.
-const standingAtom = Atom.family((id: string) =>
-  Atom.make((get): Standing => {
+// Narrow boolean projection of whether the page currently asks this group's question, so
+// answering an unrelated question stops propagating at `boolean === boolean`.
+const askingAtom = Atom.family((id: string) =>
+  Atom.make((get): boolean => {
     const record = readWork(get).byId.get(`widget:${id}`);
-    if (record && record.state !== "ended") return "asked";
-    return record?.answer ? (record.answer.event ? "sent" : "sending") : null;
+    return record !== undefined && record.state !== "ended";
   }),
-);
-
-// The page's first question that one press answers, which says so.
-const firstAtom = Atom.make(
-  (get) =>
-    readWork(get).all.find(({ source, thread }) => {
-      if (source.kind !== "widget" || source.tag !== "lf-options" || thread)
-        return false;
-      // A revision's questions arrive before its source.
-      const { attrs } = (sourceById(get, source.id) ?? {}) as Partial<SourceElement>;
-      return (
-        attrs && !Object.hasOwn(attrs, "multiple") && !Object.hasOwn(attrs, "settled")
-      );
-    })?.source.id,
 );
 
 /** What a group's page facts read: its id, whether it is `settled`, whether its
@@ -225,8 +203,7 @@ type FactsKey = Readonly<{
 
 const pageFactsOf = Atom.family((key: FactsKey) =>
   Atom.make((get): GroupFacts => {
-    const standing = key.checkAsking && key.id ? get(standingAtom(key.id)) : null;
-    const first = key.checkAsking && key.id === get(firstAtom);
+    const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
     const refs: Record<string, GroupRef> = {};
     for (const target of key.targets) {
@@ -247,7 +224,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
         if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
-    return { standing, first, changes, refs, labels };
+    return { asking, changes, refs, labels };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 
@@ -642,8 +619,7 @@ export const Options = Html.component({
       // While a single choice's question is asked, a press on the pick it shows answers
       // with that pick rather than taking it back: a revision that asks again keeps the
       // user's pick, as an authored default is shown picked.
-      const dropped =
-        was.includes(id) && (config.multiple || $.reads.facts.standing !== "asked");
+      const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
       if (!dropped) next.push(id);
       const says = !next.length
         ? "Cleared selection"
@@ -697,7 +673,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes, first, standing } = h.reads.facts;
+    const { changes } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -709,9 +685,6 @@ export const Options = Html.component({
     const answered = isAnswered(state);
     const canChoose = available(state, "choose");
     const canAdd = available(state, "add");
-    const takesOne = canChoose && !multiple && !settled;
-    const said = standing ?? "asked";
-    const says = said === "asked" && !first ? "" : SAYS[said];
     const drawnOptions: DrawnOption[] = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
@@ -734,8 +707,6 @@ export const Options = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OptionsRoot)
-        .attr("role", takesOne ? "group" : undefined)
-        .attr("aria-description", (takesOne && says) || undefined)
         .onMount(ShowChoice({ onPage: props.surface === "page" }))
         .children(
           OptionsReport(h, {
@@ -762,13 +733,6 @@ export const Options = Html.component({
                     changes,
                     toggled: OptionsMessage.ToggledSettled(),
                   })
-                : null,
-              takesOne
-                ? h.div
-                    .key("says")
-                    .attrs(offerAttributes("div"))
-                    .attr("part", standing === "sent" ? "cell says sent" : "cell says")
-                    .children(says)
                 : null,
               ...renderGroupChildren(
                 h,

@@ -83,9 +83,8 @@ they are in and the secondary controls named below.
 
 - The result is the confirmation: the new content and its Undo, with no message that it
   was sent or saved beyond the announcement a screen reader hears. Use status words in
-  three cases: for a state the user must come back to, such as a failure; as a quiet cue
-  at rest where edits save themselves; and where one press is the whole answer but the
-  control looks like a form's, so the reader would look for its button (`lf-options`).
+  two cases: for a state the user must come back to, such as a failure, and as a quiet
+  cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their

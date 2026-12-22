@@ -133,12 +133,10 @@ def end_browser(browser) -> None:
     killed instead; the processes it started end with it. The process id is Chrome's own
     word, which names another process where `LEAF_BROWSER_EXECUTABLE` runs Chrome in a
     container, so only a process whose command line names this launch's profile is
-    killed. Where none is, as with Firefox, the close ends the browser as it always
-    has."""
-    from playwright.sync_api import Error as PlaywrightError
-
+    killed. Where none is, as with Firefox, or where asking fails, the close ends the
+    browser as it always has, and the check keeps what it read."""
     if browser.browser_type.name == "chromium":
-        with contextlib.suppress(PlaywrightError, OSError):
+        with contextlib.suppress(Exception):
             session = browser.new_browser_cdp_session()
             launched = session.send("SystemInfo.getInfo")["commandLine"]
             _, _, given = launched.partition("--user-data-dir=")

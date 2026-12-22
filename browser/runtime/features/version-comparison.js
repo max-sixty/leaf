@@ -7,11 +7,11 @@
  * (`changeRuns`), which a reader counts and visits. A base is a stamped version,
  * the one a Compare names.
  *
- * "Changes since vN": blocks (paragraphs, list items, Leaf elements) whose text
- * isn't present in the base version are marked, each with a bar beside it, and a gap
- * where blocks were taken out with a short one (margin-bars.js), so re-reading a
- * revision is cheap. Block-level, and a widget that renders its own body is opaque to
- * it. The base is any version older than the one being read, offered by its own row
+ * "Changes since vN": blocks whose text isn't present in the base version are marked,
+ * each with a bar beside it, and a gap where blocks were taken out with a short one
+ * (margin-bars.js), so re-reading a revision is cheap. A block is an element that holds
+ * words itself, whatever its tag (`blockOf`), and a widget that renders its own body is
+ * opaque to it. The base is any version older than the one being read, offered by its own row
  * in the picker's menu, where the note saying what changed in words sits beside the
  * press that marks it on the page.
  *
@@ -20,9 +20,9 @@
  * neither, so it can't read as a change, marked or not. A changed block then marks the
  * live node its source node stands for (`standingFor`).
  *
- * Which blocks and which widgets is the registry's answer both times, so a widget added
- * to the vocabulary diffs on the strength of its declaration: a compound member whose
- * content model is prose is a block of the page's prose the same way a paragraph is.
+ * What a block is comes from the page's reading (`words`, readings/passages.js), which
+ * says for a quote too where one line's words end, and which widgets are opaque from the
+ * registry, so a widget added to the vocabulary diffs on the strength of its declaration.
  *
  * The change's card (margin-bars.js draws it) answers what a change replaced without
  * travel to the other version and back, and without moving the page under the reader:
@@ -46,17 +46,19 @@ import { alignInlineText } from "../lib/text-alignment.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import {
+  SILENT_TAGS,
   elementById,
   pageDocument,
+  phrasing,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
+
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
-import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { declaredElements } from "../state/registry.js";
 import { foldWidgetStates, questionValue } from "../state/projection/model.js";
 import {
@@ -98,6 +100,12 @@ import { getService } from "../base/document-context.js";
 
 
 
+/** A marked block's own words in the two versions (`ownWords`), and all it holds now,
+ * the blocks inside it included. */
+
+
+
+
 
 
 
@@ -105,24 +113,6 @@ import { getService } from "../base/document-context.js";
 // Where each block a change took out stood among the base version's blocks, so its card
 // reads it in its place (`buildChangeRedline`).
 const stoodAt = new WeakMap                 ();
-
-const diffBlockSel = () =>
-  [
-    TEXT_BLOCK,
-    "aside",
-    ...tagsDeclaring((e) => e.owners && (e.content ?? "markup") === "markup"),
-    // Preserving widgets contribute their own prose. The leaf-blocks-only rule below
-    // avoids counting nested blocks twice. One set among the words around it
-    // (`inline`), such as a gloss, is part of its paragraph's words instead, or
-    // that rule would skip the paragraph and miss a change to the words around it. A
-    // suggestion's slots stay blocks: the decision retiring one makes the suggestion
-    // opaque, and its paragraph's words would run across it.
-    ...tagsDeclaring((e) => !e.inline && e.verbatim),
-    // A pane or a named group (`reading-role`) is one part of the page, so one that
-    // holds no other block is the block of its words, such as a pane's bare header and
-    // footer beside a widget that draws its own body.
-    ...tagsDeclaring((e) => e["reading-role"] !== undefined),
-  ].join(",");
 
 // Opaque: a widget whose upgrade renders its data body or its bound data, so the text on
 // screen is the module's and can't compare; and one whose slots a decision retires,
@@ -141,34 +131,66 @@ const diffOpaqueSel = () =>
     "svg",
   ].join(",");
 
-// A containing prose block owns its words, not an opaque child's rendered data.
+// A containing prose block owns its words, not an opaque child's rendered data, nor
+// what the page never says, such as a style sheet standing among them.
 // Use the same boundary for comparison keys, stored words and inline ranges.
 // The child has its own identity and binding key in diffBlocks below.
 const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
-  textNodesUnder(root, "wrote", (child) => child.matches(opaque));
+  textNodesUnder(
+    root,
+    "wrote",
+    (child) => SILENT_TAGS.has(child.localName) || child.matches(opaque),
+  );
 const comparisonWords = (root         , opaque         ) =>
   quoteFrom(comparisonTextNodes(root, opaque));
 
-// The blocks of a painted source (`paintedSource`), each keyed by its authored text
-// (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
+// Phrasing elements whose parts, such as a menu's options, HTML allows nowhere else and
+// draws as one thing in the line, so those parts are no blocks of their own.
+const DRAWN_WHOLE = "select, datalist, math, ruby";
+// The block a segment's words belong to: the element they are read in (`words`,
+// readings/passages.js), which is the nearest around them that no line of words runs
+// through, whatever its tag. A data body is one source value. Its formatted paragraphs
+// are its reading, not independent source units, so its owner is their block.
+function blockOf({ node, words }         ) {
+  const body = words?.closest(".lf-markdown-body");
+  if (body) return body.parentElement;
+  let block = node.parentElement?.closest(DRAWN_WHOLE) ?? words;
+  while (block && phrasing(block)) block = block.parentElement;
+  return block;
+}
+// The words a block holds itself, leaving those of the blocks inside it to them.
+const ownWords = (block         , opaque         ) =>
+  quoteFrom(
+    comparisonTextNodes(block, opaque).filter((segment) => blockOf(segment) === block),
+  );
+
+// The blocks of a painted source (`paintedSource`), each keyed by the authored text
+// (`wrote`) it holds itself, which leaves out what formatting generated, such as
+// Markdown's media button. So a change marks the innermost block it stands in, and not
+// the wrapper round that block.
 function diffBlocks(root         , get          )                      {
-  const pairs                      = [];
-  const [blocks, opaque] = [diffBlockSel(), diffOpaqueSel()];
-  // A data body is one source value. Its formatted paragraphs are its reading,
-  // not independent source units; comparing the source also detects changed emphasis.
+  const keys = new Map                 ();
+  const opaque = diffOpaqueSel();
+  // Comparing a Markdown body's source also detects changed emphasis.
   const bodies                          = root.querySelectorAll(".lf-markdown-body");
   for (const body of bodies) {
     const owner = body.parentElement;
     if (!owner) throw new Error("A Markdown body must retain its containing owner");
     if (owner.closest(opaque)) continue;
-    pairs.push([owner, `markdown:${body.dataset.lfSourceWords}`]);
+    keys.set(owner, `markdown:${body.dataset.lfSourceWords}`);
   }
-  for (const b of root.querySelectorAll(blocks)) {
-    if (b.closest(opaque) || b.closest(".lf-markdown-body")) continue;
-    if ([...b.querySelectorAll(blocks)].some((child) => !child.closest(opaque)))
-      continue; // leaf blocks only, excluding opaque children on both sides
-    const key = comparisonWords(b, opaque);
-    if (key) pairs.push([b, key]);
+  const held = new Map                    ();
+  for (const segment of comparisonTextNodes(root, opaque)) {
+    const block = blockOf(segment);
+    // Words standing straight in the page have no element to mark.
+    if (!block || block === root || keys.has(block)) continue;
+    const segments = held.get(block);
+    if (segments) segments.push(segment);
+    else held.set(block, [segment]);
+  }
+  for (const [block, segments] of held) {
+    const key = quoteFrom(segments);
+    if (key) keys.set(block, key);
   }
   // Opaque widgets key by identity, not body, since the user reads their module's
   // rendering rather than those words — but a widget the base didn't have still marks.
@@ -182,10 +204,10 @@ function diffBlocks(root         , get          )                      {
     const binding = Object.entries                  (
       registry[w.localName]?.inputs ?? {},
     ).map(([input, declaration]) => inputBinding(declaration, input, attrs, meta));
-    pairs.push([w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`]);
+    keys.set(w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`);
   }
   // In document order, which the comparison's ordered diff lines up.
-  return pairs.sort(([a], [b]) =>
+  return [...keys].sort(([a], [b]) =>
     a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
   );
 }
@@ -498,6 +520,8 @@ export function changedSince(
   // child holding `by`, beside which a gap between them stands.
   const sharedWith = (by        , near         ) => {
     let child = by.source;
+    // A block holding both its own words and the taken one is what they share.
+    if (by.was?.contains(near)) return { holder: child, child };
     const shared = by.was && around(near, by.was);
     if (shared)
       for (let up = by.was; up?.parentElement && up.parentElement !== shared;) {
@@ -606,6 +630,17 @@ export function changedSince(
     gapIn: taken(gapIn),
     order: new Map(baseBlocks.map(([block], i) => [block, i])),
   };
+}
+
+/** The blocks of `blocks`, in page order, that stand in no other of them, so what is
+ * drawn over a block isn't drawn again over a block inside it. */
+export function outermost(blocks                   ) {
+  const outer            = [];
+  for (const block of blocks) {
+    const last = outer.at(-1);
+    if (!last || !under(block, last)) outer.push(block);
+  }
+  return outer;
 }
 
 // An element's part in a key: its id where it has one, so the element a revision draws
@@ -829,8 +864,9 @@ export function diffWith(
     if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
     const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
     words.set(block, {
-      was: was ? comparisonWords(was, opaque) : null,
-      is: is ? comparisonWords(is, opaque) : null,
+      was: was ? ownWords(was, opaque) : null,
+      is: is ? ownWords(is, opaque) : null,
+      holds: is ? comparisonWords(is, opaque) : null,
     });
   }
   // What each base block a hunk took out said, read while its source is in hand.
@@ -840,7 +876,7 @@ export function diffWith(
         id: block.id,
         tag: block.localName,
         word: kindWord(block),
-        words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
+        words: block.matches(opaque) ? "" : ownWords(block, opaque),
       });
       stoodAt.set(record, order.get(block)          );
       return record;
@@ -893,7 +929,7 @@ function blockWords(
   diffWordsOf                                       ,
 ) {
   const words = diffWordsOf.get(target);
-  return words && words.is === comparisonWords(target) ? words : null;
+  return words && words.holds === comparisonWords(target) ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".
@@ -965,7 +1001,8 @@ function redlineOf(
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
-  const text = words?.is ?? (comparisonWords(block) || kindWord(block));
+  const text =
+    words?.is || ownWords(block) || comparisonWords(block) || kindWord(block);
   return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
 }
 

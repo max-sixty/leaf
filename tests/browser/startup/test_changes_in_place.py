@@ -642,7 +642,8 @@ WORDS_ANYWHERE = leaf_page(
 <h2 id="kept-3">Plan</h2>
 <section id="holder"><style>#holder { color: inherit }</style>
 <p id="only">The plan holds.</p>
-<select id="size" aria-label="Size"><option>Small</option></select></section>
+<div id="sizes"><select id="size" aria-label="Size"><option>Small</option></select></div>
+</section>
 <h2 id="kept-4">Risks</h2>
 <div id="risks">Known risks
 <p id="risk">A slow disk.</p></div>
@@ -674,15 +675,17 @@ def test_words_change_wherever_they_stand(browser, serve):
     page = open_page(browser, url)
     compare_with(page, 1)
     marked = page.locator("main [data-lf-ins-block]")
-    expect(marked).to_have_count(7)
-    assert marked_ids(page) == ["a", "b", "c", "wrap", "inner", "step", "only"]
+    expect(marked).to_have_count(8)
+    expected = ["a", "b", "c", "wrap", "inner", "step", "only", "sizes"]
+    assert marked_ids(page) == expected
     bars = page.locator(".lf-change-bar:not([data-lf-gap])")
-    expect(bars).to_have_count(6)
+    expect(bars).to_have_count(7)
     assert sorted(bars.evaluate_all("bars => bars.map(b => b.dataset.lfFor)")) == [
         "a",
         "b",
         "c",
         "only",
+        "sizes",
         "step",
         "wrap",
     ]
@@ -695,8 +698,8 @@ def test_words_change_wherever_they_stand(browser, serve):
         expect(page.locator(expected)).to_be_focused()
     page.locator('[data-lf-margin-for="wrap"] [data-lf-kinds~="change"]').click()
     card = page.locator("#lf-change-card")
-    expect(card.locator("ins")).to_have_text(["Cy", "Tuesday."])
-    expect(card.locator("del")).to_have_text(["Ana", "Monday."])
+    expect(card.locator("ins")).to_have_text(["Cy", "Tuesday"])
+    expect(card.locator("del")).to_have_text(["Ana", "Monday"])
 
 
 def test_a_change_s_card_reads_it_in_order(browser, serve):

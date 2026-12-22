@@ -18,7 +18,7 @@
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside it. Both kinds of bar stand in one lane, clear of the
+   in the change's muted ink beside it, one bar for a block and those inside it. Both kinds of bar stand in one lane, clear of the
    ring and reference contours Leaf draws round the block and round the boxes about it
    (`barLeft`), so none of the user's marks there touches a bar; where the agent works on a block that has already changed, its bar
    covers the change's until the work ends, and the Change entry still names the
@@ -100,7 +100,7 @@ import {
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { changeKey, elementKey, gapHolder } from "./version-comparison.js";
+import { changeKey, elementKey, gapHolder, outermost } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
@@ -379,7 +379,7 @@ const paintAtom = Atom.family((ringed               ) =>
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items         = [
       ...changes.flatMap((change) =>
-        change.blocks.map((block) => bar("change", block)),
+        outermost(change.blocks).map((block) => bar("change", block)),
       ),
       ...gaps.map(gapBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),

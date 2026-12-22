@@ -575,7 +575,7 @@ const chromeMark = (el: Element) => (el.matches(UI_MARKS) ? !el.matches(SAID) : 
 // decision retired, a native field's default value and the no-script fallback. A
 // widget's source the widget's own drawing takes over is gone with what that drawing
 // leaves out; where its drawing shows it, it is the page's words.
-const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
+export const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
 const silences = (el: Element) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there

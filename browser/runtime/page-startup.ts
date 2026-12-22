@@ -195,8 +195,7 @@ export const pageStartup = ({
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);
           },
-          openPageThread: (id, options) =>
-            threadDestinations.openPageThread(id, options),
+          openPageThread: anchorTravel.openPageThread,
         });
         mountHistory({
           followFragment: (url) =>

@@ -37,9 +37,12 @@ import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
-import type {
-  createThreadDestinations,
-  ThreadDrawn,
+import {
+  drawn,
+  handedOn,
+  leave,
+  primaryOwner,
+  type ThreadDrawn,
 } from "../records/thread/destination.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -528,10 +531,6 @@ export function createPanelStore(
 }
 
 export type SearchMode = "" | "menu" | "threads" | "page";
-type ThreadDestinations = Pick<
-  ReturnType<typeof createThreadDestinations>,
-  "drawn" | "handedOn" | "primaryOwner" | "leave"
->;
 
 // Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
 // `chromeRest` preference untouched while anchored. Pages without a seat never write
@@ -564,31 +563,18 @@ export const restSeated = (rest: ChromeRest) => anchoredRest.set(rest);
 // from a thread let go of it: the editing session of its reply ends, keeping the
 // draft, since the field no longer draws that reply, and the thread closes unless the
 // reading has moved it to the page, where it stays (`leave`).
-// The application makes the thread destinations and the panel each with acts of the
-// other's, so the destinations come to this module as a registration for the life of
-// the panel's Layer (panel.js, `features`), until the destination is a Layer of its own
-// that the panel's acquires as it is built.
-const destinations = createStateAtom<ThreadDestinations | null>(null);
-/** Reads where the open thread is drawn from `from` until what this returns lets go. */
-export function readThreadsFrom(from: ThreadDestinations) {
-  destinations.set(from);
-  return () => {
-    if (destinations.peek() === from) destinations.set(null);
-  };
-}
 const store = createPanelStore(document, {
   reading: (get) => {
-    const from = get(destinations.atom);
-    const owner = from?.primaryOwner(get) ?? null;
+    const owner = primaryOwner(get);
     return {
-      drawn: from?.drawn(get) ?? null,
-      handedOn: from?.handedOn(get) ?? null,
+      drawn: drawn(get),
+      handedOn: handedOn(get),
       primary: owner !== null && owner === panelNodes(get)?.host,
     };
   },
   letGo: (key) => {
     dismissReply(key);
-    destinations.peek()?.leave(key);
+    leave(key);
   },
 });
 /** The panel's state, as its views, keys and parts read it. */

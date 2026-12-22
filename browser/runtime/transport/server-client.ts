@@ -18,11 +18,12 @@
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. A forced
-   delivery reload waits while the user types (`dom/focus.js`, `typing`) and while
-   anything they did is still being sent, since the reload would drop it, and runs once
-   both have ended. A server updated under the page still takes the page's gestures, so
-   an answer to one that this document can't read still says the log holds it
-   (`logged`). A page's record survives replacement of its serving process, including a website
+   delivery reload waits while the field the user is in holds words and while anything
+   they did is still being sent, since the reload would drop it, and runs once neither
+   holds (`onceIdle`). A server updated under the page still takes the page's gestures,
+   and its answer still says what became of each, so an answer to one is read whichever
+   Leaf gave it, and only the state it carries is refused (`EventAnswer`). A page's record
+   survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -30,12 +31,12 @@
    status names the link that ends it.
 
    A request can wait forever on a connection that died without a word, as one to a
-   server that hangs or across a network that changed. So every request whose answer the
-   page waits for, a read or a send, ends as a lost one when the page's news stream
-   fails, the sign that the server no longer answers (host/state-feed.js,
-   `abandonRequests`), and at `ANSWER_TIMEOUT_MS` where no stream stands to say so
-   (`answerSignal`). Each is asked again as any lost request is, and a gesture's attempt
-   keeps a send the server did take from being logged twice.
+   server that hangs or across a network that changed. So every read of the page's state
+   and drafts, and every write of an event or a draft, ends as a lost request
+   (`whileAnswering`) when the page's news stream fails, the sign that the server no
+   longer answers (host/state-feed.js, `abandonRequests`), and at `ANSWER_TIMEOUT_MS`
+   where no stream stands to say so. Each is asked again as any lost request is, and a
+   gesture's attempt keeps a send the server did take from being logged twice.
 
    `reportPageError` is the common runtime error surface. A widget failure shows in the
    widget so the rest of the page and Threads remain usable, but a presentation
@@ -61,25 +62,27 @@
 import {
   Atom,
   AtomRegistry,
+  type Cause,
   Context,
   Effect,
   FiberHandle,
   FiberSet,
   HttpClient,
+  Latch,
   Layer,
   Queue,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { typing } from "../dom/focus.js";
+import { fieldHoldsWords } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { Errors, type ErrorsService } from "./errors.js";
 import { DocumentConfig, runtime, type DocumentConfigShape } from "../state/context.js";
-import { applicationState } from "../state/semantic-state.js";
+import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { createStateAtom, type StateAtom } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
@@ -87,6 +90,7 @@ import { executeHttp } from "./http.js";
 import type {
   BrowserCommand,
   ServedChange,
+  ServedEvent,
   ServedFileSnapshot,
   ServedMediaResponse,
   ServedRefusal,
@@ -94,7 +98,7 @@ import type {
   ServedState,
   ServedTail,
 } from "../../types/contract.js";
-import type { Event as LoggedEvent, SourceReading } from "../../types/domain.js";
+import type { SourceReading } from "../../types/domain.js";
 
 type WholeResponse = ServedState & {
   active: NonNullable<ServedState["active"]>;
@@ -246,6 +250,12 @@ class EventPostError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+// A request ended as the server stopped answering (`abandonRequests`).
+class RequestLost extends Schema.TaggedError<
+  RequestLost,
+  { readonly brand: unique symbol }
+>()("RequestLost", {}) {}
+
 /** The structured HTTP failure produced by requestJson, including a file conflict. */
 export class RequestError extends Schema.TaggedError<
   RequestError,
@@ -276,19 +286,29 @@ const KEY_REFUSED = 401;
 // for it.
 const ANSWER_TIMEOUT_MS = 120_000;
 
-/** What the server answered a gesture or a bookkeeping event: the answer decoded, or
- *  why it couldn't be, or, from a server running another Leaf, whose state this
- *  document can't read, only the event the log holds for it. */
-export type EventAnswer =
-  | { response: Response; decoded: { answer: any } | { error: unknown } }
-  | { logged: LoggedEvent };
+// What an answer to an event may say (`ServedEventResponse`). Something between the page
+// and its server, such as a login page, can answer in its place, so a reader takes no
+// field for granted.
+type EventAnswerBody = {
+  event?: ServedEvent;
+  final?: true;
+  error?: string;
+  attempt?: unknown;
+  state?: StateResponse;
+};
+/** What came back for an event, whichever Leaf gave it: the answer, null where it was no
+ *  JSON object, and the state it carries, completed, null where it carries none this
+ *  document can read. */
+export type EventAnswer = Readonly<{
+  answer: EventAnswerBody | null;
+  state: CompletedState | null;
+}>;
 
 export type ServerClientService = Readonly<{
   pageUrl: (path: string) => string;
   takeLeafUnload: () => boolean;
   reloadDocument: () => void;
   deliveryReloading: () => boolean;
-  flushDeliveryReload: () => void;
   layerHeaders: (headers?: HeadersInit) => Headers;
   requestJson: <T>(url: string, init: RequestInit, what: string) => Promise<T>;
   requestJsonEffect: <T>(
@@ -303,13 +323,12 @@ export type ServerClientService = Readonly<{
   onSessionActive: (listener: () => void) => () => void;
   writeLaunchesAgent: () => boolean;
   revealLayer: () => void;
-  answerSignal: () => AbortSignal;
-  abandonRequests: () => void;
-  postEvent: (event: BrowserCommand, held?: Held) => Promise<EventAnswer | null>;
-  postEventEffect: (
-    event: BrowserCommand,
-    held?: Held,
-  ) => Effect.Effect<EventAnswer | null, unknown>;
+  whileAnswering: <A, E, R>(
+    request: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
+  abandonRequests: Effect.Effect<unknown>;
+  postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
+  postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
   uploadMedia: (file: Blob) => Promise<string | null>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
@@ -381,24 +400,20 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  // The reload a forced delivery owes and what it tells the user, which the page
-  // falling idle (`onceIdle`) or a Send pays (`payReload`), whichever comes first.
-  let owedReload: string | null = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
     Promise.withResolvers();
   let layerKnown = false;
-  let abandonment = new AbortController();
-  const answerSignalFn = () =>
-    globalThis.AbortSignal.any([
-      globalThis.AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-      abandonment.signal,
-    ]);
-  // End every request still out as a lost one, and give later ones a signal of their own.
-  const abandonRequestsFn = () => {
-    abandonment.abort();
-    abandonment = new AbortController();
-  };
+  // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
+  // on it anew.
+  const answersFail = Latch.makeUnsafe(false);
+  const whileAnsweringFn = <A, E, R>(request: Effect.Effect<A, E, R>) =>
+    request.pipe(
+      Effect.raceFirst(
+        answersFail.await.pipe(Effect.andThen(Effect.fail(new RequestLost()))),
+      ),
+      Effect.timeout(ANSWER_TIMEOUT_MS),
+    );
   const reportedReasons = new WeakSet();
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
@@ -408,22 +423,19 @@ function createServerClient({
     location.reload();
   }
 
-  function payReload() {
-    const message = owedReload;
-    if (message === null) return;
-    owedReload = null;
-    notify(message);
-    reloadDocumentFn();
-  }
-
-  function reloadNow(message: string) {
+  // Say what is about to happen before it happens. The user is looking at a page whose
+  // Leaf or packages have moved out from under it, and a tab that reloads itself with
+  // nothing said is a page that appears to have lost their place for no reason.
+  function reloadNow() {
     if (layerReloading) return;
     layerReloading = true;
-    owedReload = message;
-    onceIdle(payReload);
+    onceIdle(() => {
+      notify("Leaf has been updated — reloading this page.");
+      reloadDocumentFn();
+    });
   }
 
-  function reloadDelivery(message: string) {
+  function reloadDelivery() {
     if (layerReloading) return;
     runProbe(
       Effect.gen(function* () {
@@ -436,7 +448,7 @@ function createServerClient({
           holdWaiting("Waiting for Leaf to finish updating.");
           return;
         }
-        reloadNow(message);
+        reloadNow();
       }),
     );
   }
@@ -476,11 +488,7 @@ function createServerClient({
 
   function sameLayerFn(identity: string) {
     if (identity === layerIdentity) return true;
-    // Say what is about to happen before it happens. The user is looking at a page
-    // whose packages `page init` or `package install` has moved out from under it, and
-    // a tab that reloads itself with nothing said is a page that appears to have lost
-    // their place for no reason.
-    reloadDelivery("Leaf has been updated — reloading this page.");
+    reloadDelivery();
     return false;
   }
 
@@ -496,13 +504,13 @@ function createServerClient({
     // has moved on.
     const responseRelease = response.headers.get("Leaf-Release");
     if (release && responseRelease && responseRelease !== release) {
-      reloadNow("Leaf has been updated — reloading this page.");
+      reloadNow();
       return false;
     }
     const identity = response.headers.get("Leaf-Layer");
     if (ofThisLayer && identity && !sameLayerFn(identity)) return false;
     if (!sameRuntime(response)) {
-      reloadDelivery("Leaf has been updated — reloading this page.");
+      reloadDelivery();
       return false;
     }
     holdWaiting(null);
@@ -578,29 +586,29 @@ function createServerClient({
   const requestJsonFn = <T>(url: string, init: RequestInit, what: string): Promise<T> =>
     runPromise(requestJsonEffectFn<T>(url, init, what));
 
-  // What an answer this document can't read says of `event`: the event the log holds for
-  // it, from a server whose layer gate let it through (http_routes.py, `layer_gate`), as
-  // an updated Leaf's does, or null where the gate turned it away. Any other answer, as
-  // one from something between the page and its server, says nothing of the event, so the
-  // send is tried again.
-  const logged = async (response: Response, event: BrowserCommand) => {
-    const layer = response.headers.get("Leaf-Layer");
-    if (layer && layer !== layerIdentity) return null;
-    const answer = await response.json();
-    if (answer.event?.attempt !== event.attempt)
-      throw new EventPostError({ message: "the answer names no event for this send" });
-    return { logged: answer.event as LoggedEvent };
+  // The state an answer carries, completed from what its request named, or null where it
+  // carries none this document can read: another Leaf's, or a malformed one, which is
+  // reported. What became of the event is in the answer beside it either way.
+  const stateIn = (response: Response, answer: EventAnswerBody | null, held: Held) => {
+    if (!admitResponseFn(response) || !sameRuntime(response) || !answer?.state)
+      return null;
+    try {
+      return completeState(answer.state, held);
+    } catch (error) {
+      reportCarriedFn(error, "state in event response");
+      return null;
+    }
   };
 
   const postEventEffectFn = (
     event: BrowserCommand,
-    held = heldReading(),
-  ): Effect.Effect<EventAnswer | null, unknown> =>
+  ): Effect.Effect<EventAnswer, unknown> =>
     Effect.gen(function* () {
       if (config.offlineInteractive)
         return yield* new EventPostError({
           message: "no agent or server is available in an interactive export",
         });
+      const held = heldReading();
       if (!layerKnown) yield* Effect.promise(() => layerReady);
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => {
@@ -627,7 +635,6 @@ function createServerClient({
               // keepalive bodies in flight and the browser refuses a request past that, so
               // a longer message goes out tied to its document.
               keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
-              signal: answerSignalFn(),
             },
             (response) =>
               Effect.gen(function* () {
@@ -636,8 +643,10 @@ function createServerClient({
                   attempt: event.attempt ?? null,
                   status: response.status,
                 });
-                if (!admitResponseFn(response))
-                  return yield* Effect.tryPromise(() => logged(response, event));
+                const answer: EventAnswerBody | null = yield* Effect.promise(() =>
+                  response.json().catch(() => null),
+                );
+                const state = stateIn(response, answer, held);
                 // A refused key is no answer to the event: the server read none of it, so the
                 // send failed the way a lost connection fails and is retried as one. The page
                 // status names the link that ends it.
@@ -645,18 +654,10 @@ function createServerClient({
                   return yield* new EventPostError({
                     message: "the server refused this page's key",
                   });
-                const decoded: { answer: any } | { error: unknown } =
-                  response.status === 503
-                    ? { error: "503" }
-                    : yield* Effect.promise(() =>
-                        response.json().then(
-                          (answer) => ({ answer }),
-                          (error) => ({ error }),
-                        ),
-                      );
-                return { response, decoded };
+                return { answer, state };
               }),
           ).pipe(
+            whileAnsweringFn,
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.tapError((error) =>
               error instanceof EventPostError
@@ -675,12 +676,8 @@ function createServerClient({
       );
     });
 
-  // A page about to reload sends no bookkeeping: the next document observes it again.
-  const postEventFn = (
-    event: BrowserCommand,
-    held = heldReading(),
-  ): Promise<EventAnswer | null> =>
-    layerReloading ? Promise.resolve(null) : runPromise(postEventEffectFn(event, held));
+  const postEventFn = (event: BrowserCommand): Promise<EventAnswer> =>
+    runPromise(postEventEffectFn(event));
 
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
@@ -740,7 +737,6 @@ function createServerClient({
       },
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
-      flushDeliveryReload: payReload,
       layerHeaders: layerHeadersFn,
       requestJson: requestJsonFn,
       requestJsonEffect: requestJsonEffectFn,
@@ -755,8 +751,8 @@ function createServerClient({
         layerKnown = true;
         layerRevealed();
       },
-      answerSignal: answerSignalFn,
-      abandonRequests: abandonRequestsFn,
+      whileAnswering: whileAnsweringFn,
+      abandonRequests: answersFail.release,
       postEvent: postEventFn,
       postEventEffect: postEventEffectFn,
       uploadMedia: uploadMediaFn,
@@ -786,8 +782,9 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const runOnceIdle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
-      const sending = applicationState.select((root) => root.effective.sending);
-      const busy = Atom.make((get) => typing(get) || get(sending.atom).length > 0);
+      const busy = Atom.make(
+        (get) => get(sendingAtom).length > 0 || fieldHoldsWords(get),
+      );
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -811,10 +808,11 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing and nothing they did is still being sent, or
-        // at once where neither holds, read as each move is delivered, once the script
-        // that made it has ended, so focus a script passes through on its way to another
-        // editor ends nothing.
+        // Acts once nothing the user did is still being sent and the field they are in
+        // holds no words, or at once where neither holds. A Send therefore ends the wait
+        // with its answer, though focus stays in the box it emptied. Each move is read as
+        // it is delivered, once the script that made it has ended, so focus a script
+        // passes through on its way to another editor ends nothing.
         onceIdle: (act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(

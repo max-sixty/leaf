@@ -451,8 +451,6 @@ test("a read and a send wait while the news stream stands and end when the strea
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  // Only the stream ends a request here: no bound comes due on its own.
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   heldTimers(t);
   const server = newsServer(() => "initial");
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -506,7 +504,6 @@ test("a matching response completes from its held data after a newer admission",
   };
   const { acceptData } = await import("/runtime/host/data.js");
   applicationState.acceptData(held, ++taken);
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   const response = Promise.withResolvers();
   const earlier = state("initial-response");
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -528,8 +525,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     sources: { builds: { contract: "c", value: "green" } },
   };
   applicationState.acceptData(held, ++taken);
-  // The read's bound would otherwise hold the test open for two minutes.
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/state");
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
@@ -540,7 +535,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
 });
 
 test("a live server's error is its fault, while a gateway with nothing behind it is no answer", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer;
   t.mock.method(globalThis, "fetch", async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
@@ -564,7 +558,6 @@ test("a live server's error is its fault, while a gateway with nothing behind it
 });
 
 test("a state body lost in transit is no answer, while malformed JSON remains a fault", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer = new Response(
     new globalThis.ReadableStream({
       start(controller) {
@@ -717,13 +710,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  /** @type {AbortController[]} */
-  const timeouts = [];
-  t.mock.method(globalThis.AbortSignal, "timeout", () => {
-    const controller = new AbortController();
-    timeouts.push(controller);
-    return controller.signal;
-  });
   const run = heldTimers(t);
 
   const stalledBody = () =>
@@ -763,8 +749,8 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   assert.equal(stateSignals.length, 1);
   assert.equal(stateSignals[0].aborted, false);
 
-  // Aborting its timeout after headers arrived must abort the wire request signal and free the slot.
-  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  // Its bound coming due after headers arrived must abort the wire request signal and free the slot.
+  run(120_000);
   await setImmediate();
   await setImmediate();
   assert.equal(

@@ -32,7 +32,7 @@ import { keeps } from "../lib/keeps.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import {               } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
-import { agentAtom, reachAtom } from "../state/semantic-state.js";
+import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { upgradedAtom } from "../readings/presentation.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Errors } from "../transport/errors.js";
@@ -62,7 +62,12 @@ function computeStatus(get          ) {
   const status =
     answer.reach === "waiting"
       ? LOADING
-      : pageStatus(get, get(runtimeAtoms.state), answer);
+      : pageStatus(
+          get,
+          get(runtimeAtoms.state),
+          answer,
+          get(sendingAtom).length > 0,
+        );
   return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
 }
 

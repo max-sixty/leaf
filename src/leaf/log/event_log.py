@@ -22,7 +22,7 @@ from leaf.base.page_memory import memo
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
 from leaf.base.state import EVENTS_FILE, flocked, now_iso, replace_bytes
-from leaf.source.registry.kernel import kernel_event_ownership
+from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
 def jsonl_line(event: dict) -> str:
@@ -71,22 +71,24 @@ APPEND_STAMPED = {"id": "pending", "ts": "pending", "seq": 1}
 
 
 def _attempt_payload(event: dict) -> dict:
-    # Kind is part of the command. The equality check leaves out the fields the server
-    # assigns: the append envelope, what admission derives, the author each writer
-    # stamps, and the activation a revision write names with what it records of the
-    # revision it replaces. It also leaves out where the sender stood, the revision it
-    # read and the sections in view: one draft generation keeps its attempt in every tab
-    # that shows it and across a reload, so the same act can come again from another
-    # place.
+    # Kind is part of the command. Only fields the server assigns disappear from
+    # the equality check: the append envelope, what admission derives, the author
+    # each writer stamps, and the activation a revision write names with what it
+    # records of the revision it replaces.
     left_out = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
         "activation",
         "replaced",
-        "revision",
-        "viewing",
     }
+    # A message's words, or an edit's, are sent from a draft, which keeps one attempt in
+    # every tab that shows it and across a reload. So the same words can come again from
+    # another place, and the revision and sections the sender had in view say only where
+    # that was. In any other kind the revision is part of the command: `seen` records
+    # it, and an action answers the question as that revision asks it.
+    if event["kind"] in {*kinds_declaring("message"), "edit"}:
+        left_out |= {"revision", "viewing"}
     return {key: value for key, value in event.items() if key not in left_out}
 
 

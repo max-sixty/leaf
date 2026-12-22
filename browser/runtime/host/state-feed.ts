@@ -16,12 +16,12 @@
    chrome reports the loss; a request still in flight remains loading. A request in
    flight, a read or a send, waits for its answer, however slow, until the news stream
    fails, the page's sign that the server no longer answers: every one still out then
-   ends as a lost request (transport/server-client.js, `abandonRequests`, whose header
-   gives the bound on what the stream doesn't cover). A successful response with malformed state is not an
-   offline answer. A live server's error is no state either, but the status names it as
-   the server's fault. Parsing or rendering errors pass to the recovery boundary and
-   leave the candidate sequence unresolved; authored content stays readable while
-   state-dependent controls remain unavailable. */
+   ends as a lost request (transport/server-client.js, `whileAnswering`, whose header
+   gives the bound on what the stream doesn't cover). A successful response with
+   malformed state is not an offline answer. A live server's error is no state either,
+   but the status names it as the server's fault. Parsing or rendering errors pass to the
+   recovery boundary and leave the candidate sequence unresolved; authored content stays
+   readable while state-dependent controls remain unavailable. */
 
 import {
   Atom,
@@ -44,7 +44,11 @@ import { Traffic, type TrafficService } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
 import { DocumentConfig, type DocumentConfigShape, runtime } from "../state/context.js";
 import { readAtom } from "../base/state-atom.js";
-import { applicationState, stateApplying } from "../state/semantic-state.js";
+import {
+  applicationState,
+  sendingAtom,
+  stateApplying,
+} from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp, streamHttp } from "../transport/http.js";
 import { Drafts } from "../records/drafts.js";
@@ -52,6 +56,7 @@ import {
   completeState,
   heldHeaders,
   heldReading,
+  LayerRefused,
   ServerClient,
   type ServerClientService,
 } from "../transport/server-client.js";
@@ -125,10 +130,7 @@ function readStateEffectWith({
         // state decoding escapes so the caller retains the recovery boundary.
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
-          {
-            headers: serverClient.layerHeaders(heldHeaders(held)),
-            signal: serverClient.answerSignal(),
-          },
+          { headers: serverClient.layerHeaders(heldHeaders(held)) },
           (res) =>
             Effect.gen(function* () {
               if (!serverClient.admitResponse(res))
@@ -158,6 +160,7 @@ function readStateEffectWith({
               return { kind: "text", text } as const;
             }),
         ).pipe(
+          serverClient.whileAnswering,
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING }) as const),
         );
@@ -521,7 +524,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                 serverClient.admitResponse(response),
               );
               if (!admitted)
-                return yield* new NewsError({
+                return yield* new LayerRefused({
                   message: "news belongs to another delivery",
                 });
               if (!response.ok)
@@ -535,9 +538,8 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           // it: once every send has answered, the page asks for that reading only if
           // the answers didn't bring it.
           let heardWhileSending: string | null = null;
-          const sending = applicationState.select((root) => root.effective.sending);
           cleanups.push(
-            sending.subscribe((attempts) => {
+            registry.subscribe(sendingAtom, (attempts) => {
               if (attempts.length || heardWhileSending === null) return;
               const observed = heardWhileSending;
               heardWhileSending = null;
@@ -564,7 +566,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                 const next = observeNews(state.freshness, observed, held);
                 state.freshness = next.freshness;
                 if (next.shouldRead) {
-                  if (applicationState.peek().effective.sending.length)
+                  if (readAtom(sendingAtom).length)
                     heardWhileSending = observed;
                   else item(observed);
                 }
@@ -591,7 +593,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
             // page's sign that the server no longer answers: every request still out ends
             // as a lost one, and the page asks for state at once. Interrupting the fiber
-            // aborts the stream and skips the failure handler, so hiding the tab never
+            // aborts the stream and skips the failure handlers, so hiding the tab never
             // mutates session state, abandons a request, or reschedules.
             const follow: Effect.Effect<never> = streamHttp(
               config.pageUrl(path),
@@ -607,14 +609,14 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               Stream.pipeThroughChannel(Sse.decode()),
               Stream.runForEach((event) => hear(state, event)),
               Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.catch(() =>
-                Effect.sync(() => {
-                  // An updated server refuses this document its news, and still takes the
-                  // gestures the owed reload waits for.
-                  if (!serverClient.deliveryReloading()) serverClient.abandonRequests();
-                  item();
-                }),
+              // A server that answered in another delivery's name still answers, and may
+              // be taking the gestures a reload onto it waits for.
+              Effect.tapError((error) =>
+                error instanceof LayerRefused
+                  ? Effect.void
+                  : serverClient.abandonRequests,
               ),
+              Effect.catch(() => Effect.sync(() => item())),
               Effect.andThen(Effect.sleep(TICK_MS)),
               Effect.forever,
             );

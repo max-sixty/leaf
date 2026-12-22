@@ -554,10 +554,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            {
-              headers: serverClient.layerHeaders(),
-              signal: serverClient.answerSignal(),
-            },
+            { headers: serverClient.layerHeaders() },
             (response) =>
               Effect.gen(function* () {
                 if (!serverClient.admitResponse(response)) {
@@ -574,7 +571,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                   response.json(),
                 ))                 ;
               }),
-          );
+          ).pipe(serverClient.whileAnswering);
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
         }).pipe(
           Effect.repeat({
@@ -604,7 +601,6 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               record,
             }),
             keepalive,
-            signal: serverClient.answerSignal(),
           },
           (response) =>
             Effect.gen(function* () {
@@ -622,7 +618,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                 response.json(),
               ))                      ;
             }),
-        );
+        ).pipe(serverClient.whileAnswering);
 
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a

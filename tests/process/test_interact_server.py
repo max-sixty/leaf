@@ -820,8 +820,9 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
 
 
 def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
+    """A tab speaking another layer hears that its event is refused for good, in the
+    shape every refusal has, so it stops sending it and says so to the user."""
     stamp_version(page_dir)
-    current = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     before = event_model.read_events(page_dir)
 
     status, body = fetch(
@@ -831,7 +832,9 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     )
 
     assert status == 200, body
-    assert json.loads(body) == {"layer": current}
+    answer = json.loads(body)
+    assert (answer["ok"], answer["final"]) == (False, True)
+    assert answer["error"] == "Leaf has been updated"
     assert event_model.read_events(page_dir) == before
 
 
@@ -1992,18 +1995,86 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    # The same words sent again from where another tab, or this one reloaded, stands:
-    # its revision and the sections in view differ, and the comment is still the one
-    # the log holds, so nobody is told their saved words weren't.
-    moved = {**draft, "revision": 1, "viewing": ["plan"]}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(moved).encode())
-    assert status == 200, body
     comments = [
         event
         for event in event_model.read_events(page_dir)
         if event["kind"] == "comment"
     ]
     assert [event["id"] for event in comments] == [accepted["id"]]
+
+
+def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
+    server, page_dir
+):
+    """A draft keeps its attempt in every tab that shows it and across a reload, so its
+    words can be sent twice from different revisions, with different sections in view.
+    The log holds them once and says so, rather than telling the user that saved words
+    weren't. A pick and a `seen` are made on the revision they name, so the same attempt
+    from another revision is another command, and is refused."""
+    source = page_dir / "index.html"
+    question = (
+        '<lf-group id="ship" label="When should this ship?"><h3>When?</h3>'
+        '<lf-options id="when"{asked}><lf-option id="now">Now</lf-option>'
+        '<lf-option id="later">Later</lf-option></lf-options></lf-group></section>'
+    )
+    before = source.read_text()
+    source.write_text(before.replace("</section>", question.format(asked="")))
+    stamp_version(page_dir)
+
+    def send(event):
+        status, body = fetch(f"{server}/api/event", data=json.dumps(event).encode())
+        return status, json.loads(body)
+
+    comment = {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Which section?",
+        "attempt": "attempt-comment-01",
+    }
+    message = send(comment)[1]["event"]["id"]
+    sent = [
+        comment,
+        {
+            "kind": "reply",
+            "revision": 1,
+            "parent": message,
+            "text": "The plan.",
+            "attempt": "attempt-reply-0001",
+        },
+        {
+            "kind": "edit",
+            "revision": 1,
+            "message": message,
+            "base": message,
+            "text": "Which part?",
+            "attempt": "attempt-edit-00001",
+        },
+    ]
+    held = [send(event)[1]["event"]["id"] for event in sent]
+    pick = {
+        "kind": "action",
+        "revision": 1,
+        "widget": "when",
+        "verb": "choose",
+        "detail": {"value": ["now"]},
+        "answered": True,
+        "attempt": "attempt-pick-00001",
+    }
+    seen = {"kind": "seen", "revision": 1, "attempt": "attempt-seen-00001"}
+    for event in (pick, seen):
+        assert send(event)[0] == 200
+
+    source.write_text(before.replace("</section>", question.format(asked=" restated")))
+    stamp_version(page_dir)
+    logged = event_model.read_events(page_dir)
+
+    again = [{**event, "revision": 2} for event in sent]
+    again[0]["viewing"] = ["plan"]
+    assert [send(event)[1]["event"]["id"] for event in again] == held
+    for event in (pick, seen):
+        status, body = send({**event, "revision": 2})
+        assert status == 409, body
+    assert event_model.read_events(page_dir) == logged
 
 
 def test_action_door_owns_created_child_meaning(server, page_dir):

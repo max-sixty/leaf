@@ -360,7 +360,7 @@ export function createField({
   // page, waits until the user has taken it.
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
-  // The same words while the page's field can't say them, for a line over the row
+  // The same words while the page's field can't say them, for the panel to say elsewhere
   // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
   // thread's reply, a search or the seated comment box stands in its place. Rejected:
   // Open latest beside Send in the field's corner, which had to rewrap or cover the words

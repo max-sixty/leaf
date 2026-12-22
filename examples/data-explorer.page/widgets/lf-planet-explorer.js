@@ -183,6 +183,10 @@ function startOf(range, filters, counts) {
 
 // ---- The pointer on the bars and the chart -------------------------------------------
 
+/* `user-select: none` on the host doesn't stop WebKit selecting the words a drag passes
+ * once it leaves the host. */
+const noSelection = (event) => event.preventDefault();
+
 const fraction = (event, box) => ({
   x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
   y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)),
@@ -205,6 +209,7 @@ const Bars = Mount.makeStream(
       const runNow = () => host.dataset.run?.split(" ").map(Number) ?? null;
       let drag = null;
       const on = (type, act) => host.addEventListener(type, act, { signal });
+      on("selectstart", noSelection);
       on("pointerdown", (event) => {
         if (event.button !== 0) return;
         const bin = binAt(event);
@@ -252,16 +257,22 @@ const Bars = Mount.makeStream(
         }
         drag = null;
       });
-      on("pointercancel", () => (drag = null));
+      on("pointercancel", () => {
+        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
+        drag = null;
+      });
       on("pointerleave", () => send(Msg.PointedBar({ at: null })));
     }),
 );
 
-/* A drag draws a box, which filters by light and size; a press picks the planet nearest. */
+/* A drag draws a box, which filters by light and size; a press picks the planet nearest.
+ * A finger that moves up or down scrolls the page instead: the browser cancels the
+ * drag, here and on the bars, and the filters go back to what they were. */
 const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   listenEvents((send, signal) => {
     let drag = null;
     const on = (type, act) => host.addEventListener(type, act, { signal });
+    on("selectstart", noSelection);
     const spot = (event) => {
       const box = host.getBoundingClientRect();
       return { at: fraction(event, box), ratio: box.height / box.width };
@@ -272,6 +283,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
           x: event.clientX,
           y: event.clientY,
           from: spot(event).at,
+          filters: host.dataset.filters,
           moved: false,
         };
     });
@@ -292,7 +304,10 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       if (drag && !drag.moved) send(Msg.PressedPlot(spot(event)));
       drag = null;
     });
-    on("pointercancel", () => (drag = null));
+    on("pointercancel", () => {
+      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
+      drag = null;
+    });
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
   }),
 );
@@ -820,6 +835,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
           "aria-label",
           `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
         )
+        .attr("data-filters", spell(filters))
         .style({ "--dot": `${dot}px` })
         .onMount(Plot())
         .children(

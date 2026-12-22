@@ -41,7 +41,7 @@ const HINT: KeyScope = {
   rows: [
     {
       command: "hint.dismiss",
-      title: "put the tooltip away",
+      title: "close the tooltip",
       keys: ["Escape"],
       does: "runs",
     },

@@ -87,7 +87,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
         "part": "moment:random:7:0",
     }
 
-    page.get_by_role("button", name="Close thread card").click()
+    page.get_by_role("button", name="Close thread").click()
     layout = page.evaluate(
         """async () => {
           const film = document.querySelector('#sort-film');

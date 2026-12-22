@@ -63,7 +63,7 @@
    (`g i`) opens a rewrite whose words were kept on the message where a message part
    opens (`openMessageEditIn`). Opening brings the editor into view. Enter and Mod+s save;
    Discard closes it and throws away changed words; Escape and Back close it while
-   keeping changed words (showing an "Edit kept" notice and an "unsaved edit" badge until
+   keeping changed words (showing an "Unsaved edit kept" notice and an "unsaved edit" badge until
    reopened or resumed); opening another rewrite in the thread puts this one aside,
    keeping them. Discard and an unchanged Escape take back the gesture that opened the
    rewrite, so they return the user to where that gesture started. A rewrite ↑ opened is
@@ -508,7 +508,7 @@ export function discardRewrite(ending: RewriteEnding) {
 export function keepRewrite(ending: RewriteEnding) {
   if (rewriteUnchanged(ending.id, ending.said)) return discardRewrite(ending);
   finish(ending, false, false, null);
-  getService(Notifications).notice("Edit kept", { about: "edit" });
+  getService(Notifications).notice("Unsaved edit kept", { about: "edit" });
 }
 
 /** Save: words the message already says close the editor and send nothing; any others

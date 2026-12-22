@@ -2574,7 +2574,9 @@ def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
         expect(page.locator(".lf-trace-compare-controls")).to_be_in_viewport(ratio=1)
 
     page.get_by_role("radio", name="After the fix", exact=True).press("Tab")
-    start = page.locator("#fix-after").get_by_role("button", name="First capture", exact=True)
+    start = page.locator("#fix-after").get_by_role(
+        "button", name="First capture", exact=True
+    )
     expect(start).to_be_focused()
     scroll_settled(page)
     chooser = page.locator(".lf-trace-compare-controls").bounding_box()

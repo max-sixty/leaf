@@ -908,9 +908,7 @@ const sending = <M, S, R, L, W>(
   const { raw } = shownDraft(props, reads.draft);
   const stopped = $.run(acting("stop-dictating", props));
   if (!holdsWith(props, raw))
-    return stopped.run(
-      acting("say", props, `Nothing to ${props.sends} — the box is empty`),
-    );
+    return stopped.run(acting("say", props, "Nothing to send — the box is empty"));
   return stopped.emit(
     CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate }),
   );
@@ -1025,14 +1023,14 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
         "picture",
         "lf-media-open lf-compose-media-open",
         undefined,
-        { key: "drawing", name: "Inspect drawing", detail: [detail?.trim()] },
+        { key: "drawing", name: "View drawing", detail: [detail?.trim()] },
         (press) =>
           press
             .attr("data-lf-frame", "")
             .attr("data-lf-media-canvas", "")
             .attr(
               "aria-label",
-              `Inspect drawing, ${counted(picture.strokes.length, "stroke")}${
+              `View drawing, ${counted(picture.strokes.length, "stroke")}${
                 context === "unavailable" ? "; page preview unavailable" : ""
               }`,
             )

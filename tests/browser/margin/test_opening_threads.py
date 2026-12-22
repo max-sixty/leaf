@@ -682,7 +682,7 @@ def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     preview = page.locator(".lf-margin-preview")
     expect(preview).to_be_visible()
 
-    preview.get_by_role("button", name="Close thread card").focus()
+    preview.get_by_role("button", name="Close thread").focus()
     page.keyboard.press("l")
     expect_design_mode(page)
     expect(preview).to_be_hidden()
@@ -1389,7 +1389,7 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
     scroll_settled(page)
     previous.click()
     expect(next_thread).to_be_visible()
-    expect(preview.get_by_role("button", name="Close thread card")).to_be_visible()
+    expect(preview.get_by_role("button", name="Close thread")).to_be_visible()
     expect(reply).to_be_focused()
     scroll_settled(page)
     next_thread.click()

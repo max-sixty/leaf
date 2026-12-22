@@ -345,7 +345,7 @@ function reactionPlace(event
 
 
  )         {
-  if (event.kind === "reply") return "the reply";
+  if (event.kind === "reply") return "the message";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }

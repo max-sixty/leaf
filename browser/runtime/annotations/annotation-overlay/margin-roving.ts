@@ -436,7 +436,7 @@ export function createMarginRoving({
           {
             command: "margin.controls",
             keys: ["ArrowLeft", "ArrowRight"],
-            title: "move through margin entries",
+            title: "move through the margin",
             repeat: true,
             does: steps ? "runs" : "unavailable",
           },

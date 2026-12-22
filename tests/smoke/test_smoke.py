@@ -254,7 +254,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
             )
             scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
             page.locator(".lf-margin-preview").get_by_role(
-                "button", name="Close thread card"
+                "button", name="Close thread"
             ).click()
             expect(page.locator(".lf-margin-preview")).to_be_hidden()
 

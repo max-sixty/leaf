@@ -3959,7 +3959,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     render_floating_panel.raise_error(
-        page, "That selected passage is unavailable", False
+        page, "The selected words are not on the page shown", False
     )
     expect(dot).to_be_visible()
 
@@ -3986,7 +3986,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     ).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
-    assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
+    assert raised.startswith("Leaf error: That draft can't be opened\nraised: ")
     assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
     shown = next(block for block in details if block.startswith("Page version\n"))
@@ -7564,7 +7564,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     expect(field(page)).to_have_js_property("value", "Make it the weekend.")
     # The resume has drawn whatever it decided, an error included.
     rendered(page)
-    expect(page.get_by_text("That writing place is unavailable")).to_have_count(0)
+    expect(page.get_by_text("That draft can't be opened")).to_have_count(0)
 
 
 def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
@@ -7594,7 +7594,7 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         "\n".join(faults)
     )
 
-    raised_errors.raise_about(field(page), "That writing place is unavailable")
+    raised_errors.raise_about(field(page), "That draft can't be opened")
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "under an error")), "\n".join(

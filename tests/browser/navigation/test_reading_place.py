@@ -2229,7 +2229,7 @@ def test_restore_selection_rebinds_revisions_and_refuses_missing_words(browser, 
     page.keyboard.press("g")
     page.keyboard.press("v")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", "That selected passage is unavailable on this version"
+        "placeholder", "The selected words are not on the page shown"
     )
     assert page.evaluate("() => getSelection().toString()") == ""
 
@@ -2249,7 +2249,7 @@ def test_restore_selection_rebinds_revisions_and_refuses_missing_words(browser, 
     page.keyboard.press("g")
     page.keyboard.press("v")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", "That selected passage is unavailable on this version"
+        "placeholder", "The selected words are not on the page shown"
     )
     assert page.evaluate("() => getSelection().toString()") == ""
     assert take_browser_errors(page) == []
@@ -2388,7 +2388,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
         # The page's field wears `c` once the key has let go of the line scrolled away.
         expect(panel_field(page)).to_have_attribute(
             "placeholder",
-            re.compile(r"^That selected passage is unavailable on this version"),
+            re.compile(r"^The selected words are not on the page shown"),
         )
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"

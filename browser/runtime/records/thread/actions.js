@@ -153,7 +153,7 @@ export function createThreadActions({
         revision,
         emoji,
       },
-      `${message.agent}'s reply`,
+      `${message.agent}'s message`,
       post,
     );
   };

@@ -1254,7 +1254,7 @@ export function createGoToSequence({
     onMiss: (key, say) => bounceMiss([...sequenceKeys(readAtom), key], say),
     words: {
       describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
-      all: "All go-to hints.",
+      all: "All targets.",
     },
   };
   const hints = createHintSession(goToHints, hintOptions);
@@ -1342,7 +1342,7 @@ export function createGoToSequence({
         if (hints.backOneLetter(say)) return;
         targetFilter.set(null);
         hints.narrow();
-        return say.announce("All go-to targets.");
+        return say.announce("All targets.");
       case GO_TO_CLOSE:
         setGoToSequence(false);
         return say.announce("Go to cancelled");

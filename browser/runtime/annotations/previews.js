@@ -66,7 +66,7 @@ const dismissal = (of        )           => ({
   rows: [
     {
       command: "preview.dismiss",
-      title: "put the preview away",
+      title: "close the preview",
       keys: ["Escape"],
       does: "runs",
     },

@@ -591,7 +591,7 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
   ]);
   assert.equal(
     press.getAttribute("aria-label"),
-    "Inspect drawing, 2 strokes; page preview unavailable",
+    "View drawing, 2 strokes; page preview unavailable",
   );
   assert.equal(press.getAttribute("data-lf-media-alt"), "Drawing");
   assert.equal(

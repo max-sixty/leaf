@@ -345,7 +345,7 @@ function reactionPlace(event: {
   anchor?: Anchor | null | undefined;
   about?: EventMap["comment"]["about"];
 }): Inline {
-  if (event.kind === "reply") return "the reply";
+  if (event.kind === "reply") return "the message";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }

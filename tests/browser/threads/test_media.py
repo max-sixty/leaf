@@ -438,7 +438,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
     expect(zoom).to_have_text("Fit")
     viewer.get_by_role("button", name="Next image").click()
     stage = viewer.locator(".lf-media-viewer-stage")
-    expect(stage).to_contain_text("Image viewer unavailable")
+    expect(stage).to_contain_text("This image can't be shown")
     expect(stage.get_by_role("link", name="Open original")).to_have_attribute(
         "href", re.compile(re.escape(f"/media/{name}") + "$")
     )

@@ -431,7 +431,7 @@ const readBox = (get          )             => {
       hint: get(suggesting.atom)
         ? "Replacement text"
         : draft.about
-          ? "Comment on the interface…"
+          ? "Comment on the design…"
           : COMMENT_HINT,
       sends: get(suggesting.atom) ? "suggest" : "comment",
       refusesMedia: get(suggesting.atom)
@@ -1079,7 +1079,7 @@ const AnchoredCommentBoxNoDeps = Html.component({
                         .key("reactions")
                         .class("lf-react-palette")
                         .attr("role", "group")
-                        .attr("aria-label", "Reactions for this selection or element")
+                        .attr("aria-label", "Reactions")
                         .children(
                           reactions.chips.map(({ emoji, pressed }, at) => {
                             const chip = responsePress(h, "lf-react", {

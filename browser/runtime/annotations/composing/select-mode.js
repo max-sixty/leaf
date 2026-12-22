@@ -430,9 +430,9 @@ const lettersTyped = (get          ) =>
 const backTitle = (get          ) =>
   pageSearchOpen(get)
     ? get(searchReturnsToHints.atom)
-      ? "back to hints"
+      ? "back to all targets"
       : "close search"
-    : "close picker";
+    : "exit Select mode";
 const runsIf = (live         ) => (live ? ("runs"         ) : ("unavailable"         ));
 const searchDoor = (get          )         => ({
   command: "page.search.open",
@@ -512,7 +512,7 @@ const pickerScopes = Atom.make((get)                      => {
         rows: [
           {
             command: "select.mode.hint.type",
-            title: "type hint",
+            title: "type a target's letters",
             keys: HINT_KEYS,
             label: "a–z",
             travels: true,
@@ -1316,7 +1316,7 @@ export function createSelectMode({
     take: chooseTarget,
     words: {
       describe: (target) => captured(target).label,
-      all: "All target hints.",
+      all: "All targets.",
     },
   };
   const hints = createHintSession(pickerHints, hintOptions);

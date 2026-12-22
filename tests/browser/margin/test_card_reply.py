@@ -331,7 +331,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    margin_card.fail_draft(reply, "That writing place is unavailable")
+    margin_card.fail_draft(reply, "That draft can't be opened")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -1921,7 +1921,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     expect(preview).to_be_visible()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    preview.get_by_role("button", name="Close thread card").focus()
+    preview.get_by_role("button", name="Close thread").focus()
     page.keyboard.press("g")
     page.keyboard.press("p")
     expect(preview).to_be_visible()

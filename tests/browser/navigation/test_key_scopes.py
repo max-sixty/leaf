@@ -1544,9 +1544,7 @@ def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
     page.goto(url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     page.keyboard.press("t")
-    expect_panel_says(
-        page, "Threads couldn't be loaded"
-    )
+    expect_panel_says(page, "Threads couldn't be loaded")
     page.keyboard.press("m")
     expect_panel_says(page, "On Me couldn't be loaded")
 
@@ -1927,7 +1925,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         assert [event["detail"]["value"] for event in edits] == ["Unsent words."]
         return
 
-    expect(page.locator(".lf-live")).to_have_text("Edit kept")
+    expect(page.locator(".lf-live")).to_have_text("Unsaved edit kept")
     expect(kept).to_have_text("unsaved edit")
     # Beside the sign, on the control that reopens the words, not in a text box whose
     # caret would raise a phone's keyboard.

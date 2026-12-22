@@ -893,9 +893,7 @@ def test_the_g_chord_opens_an_empty_page_map(browser, serve):
         header_box,
         ink_end,
     )
-    expect(sheet).to_contain_text(
-        "Nothing marked on this page yet"
-    )
+    expect(sheet).to_contain_text("Nothing marked on this page yet")
     expect(sheet.locator(".lf-page-map-action")).to_have_count(0)
 
 

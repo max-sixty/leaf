@@ -1108,7 +1108,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(CHIPS).first).to_be_visible()
-    expect(page.locator(".lf-live")).to_have_text("All go-to targets.")
+    expect(page.locator(".lf-live")).to_have_text("All targets.")
     # Once Escape clears the filter's word, the waiting news takes the panel's seat
     # after the notices queued ahead of it retire. The live region speaks
     # announcements in the order they are made, so the next Escape's word arrives

@@ -140,5 +140,5 @@ def test_diagnostics_arrival_reveals_captured_location_and_rejects_replacement(
     )
     show.click()
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("This location changed")
+    expect(dialog).to_contain_text("This place on the page changed")
     page.keyboard.press("Escape")

@@ -200,7 +200,7 @@ def test_diagnostics_does_not_navigate_a_new_revision(browser, serve):
     )
     show.click()
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("This location changed")
+    expect(dialog).to_contain_text("This place on the page changed")
     expect(show).to_be_focused()
     assert page.evaluate("window.__lfFocusEvents") == []
     page.keyboard.press("Escape")

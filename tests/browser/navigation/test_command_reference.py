@@ -1049,7 +1049,9 @@ def test_the_reference_lists_what_the_user_is_on_then_the_page_then_the_browser(
             ? `# ${node.textContent}` : node.dataset.lfCommand)"""
     )
     heads = [item for item in order if item.startswith("# ")]
-    assert heads.index("# On a collapsible section") < heads.index("# On this page"), heads
+    assert heads.index("# On a collapsible section") < heads.index("# On this page"), (
+        heads
+    )
     own = order[order.index("# On this page") + 1 :]
     runs = [
         "thread.next",

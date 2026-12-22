@@ -164,7 +164,7 @@ export function createWritingResume({
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
         getService(Errors).raiseError(
-          `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
+          `That draft can't be opened${runtime.showsActive ? "" : " on this version"}`,
         );
         return;
       }
@@ -213,14 +213,14 @@ export function createWritingResume({
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice(
-        "Its box is gone, so its words moved to a comment on the page",
+        "What this draft was about is gone, so it is now a comment on the page",
       );
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
     getService(Errors).raiseError(
-      `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
+      `That draft can't be opened${runtime.showsActive ? "" : " on this version"}`,
     );
   };
   // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's

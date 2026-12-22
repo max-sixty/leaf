@@ -509,7 +509,7 @@ export const ThreadCardView = Html.component({
                       h,
                       "symbol",
                       "lf-margin-preview-close",
-                      "Close thread card",
+                      "Close thread",
                       { action: "close", key: "dismiss" },
                       (press) =>
                         press

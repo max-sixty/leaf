@@ -553,9 +553,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         target = page.locator(f"#patch [data-lf-datum='{key}']")
         expect(target).to_be_focused()
         expect(target).to_be_in_viewport()
-        expect(page.locator(".lf-live")).to_have_text(
-            f"Opened {location} in the diff"
-        )
+        expect(page.locator(".lf-live")).to_have_text(f"Opened {location} in the diff")
 
     # A note describes its exact holder, including the side, rather than reconstructing
     # a section-only address that makes two different source lines sound identical.
@@ -604,9 +602,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     told(page)
     expect(links).to_have_count(1)
     links.first.click()
-    expect(page.locator(".lf-live")).to_have_text(
-        "app.py:5 is not in the diff"
-    )
+    expect(page.locator(".lf-live")).to_have_text("app.py:5 is not in the diff")
     # Either old-side key names both rows, so a comment on it stands on the file's head
     # rather than on either row.
     assert resolved(["app.py", "source", "old", 5]) == head
@@ -791,9 +787,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     assert stat_after["x"] == pytest.approx(stat_before["x"], abs=0.5)
     assert stat_after["y"] == pytest.approx(stat_before["y"], abs=0.5)
     links.nth(1).click()
-    expect(page.locator(".lf-live")).to_have_text(
-        "a.py:2 is not in the diff"
-    )
+    expect(page.locator(".lf-live")).to_have_text("a.py:2 is not in the diff")
     assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
     assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
 
@@ -819,9 +813,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         )
         told(page)
         links.nth(1).click()
-        expect(page.locator(".lf-live")).to_have_text(
-            "a.py:2 is not in the diff"
-        )
+        expect(page.locator(".lf-live")).to_have_text("a.py:2 is not in the diff")
         assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
         assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
@@ -1502,6 +1494,4 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     expect(rebuilt).to_be_focused()
     page.evaluate(hide)
     page.locator("#calls .lf-call-location").last.click()
-    expect(page.locator(".lf-live")).to_have_text(
-        "app.py:2 is not in the diff"
-    )
+    expect(page.locator(".lf-live")).to_have_text("app.py:2 is not in the diff")

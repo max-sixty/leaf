@@ -60,7 +60,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
     rendered(page)
     controls = {
         name: preview.get_by_role("button", name=name, exact=True)
-        for name in ("Resolve thread", "Close thread card")
+        for name in ("Resolve thread", "Close thread")
     }
     opened = preview.bounding_box()
     boxes = {name: control.bounding_box() for name, control in controls.items()}
@@ -635,7 +635,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     expect(preview.locator(".lf-thread-news")).to_have_count(0)
     rendered(page)
     assert preview.bounding_box() == pytest.approx(reading, abs=0.5)
-    preview.get_by_role("button", name="Close thread card", exact=True).click()
+    preview.get_by_role("button", name="Close thread", exact=True).click()
     expect(preview).to_be_hidden()
     page.locator(".lf-margin-marker").first.click()
     expect(working).to_contain_text("contrast")

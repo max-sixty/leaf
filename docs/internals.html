@@ -2058,8 +2058,10 @@ flowchart TD
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
                   hooks module: <code>$.model.fork</code> denies every tool call, and
                   resends the main thread’s conversation with its model, system prompt
-                  and tools, so the prompt cache serves it. Module hooks expose running
-                  tool calls and turn endings. Leaf runs no forks in Codex, whose
+                  and tools, so the prompt cache serves it.
+                  <code>$.agent.spawn</code> starts the repair fork, which keeps the
+                  session’s tools. Module hooks expose running tool calls and turn
+                  endings. Leaf runs no forks in Codex, whose
                   <code>thread/fork</code> read at most 27% of a conversation from the
                   prompt cache when tried, or in Antigravity, where a fresh call such as
                   <code>agy -p</code> misses the live session’s cache and adds startup

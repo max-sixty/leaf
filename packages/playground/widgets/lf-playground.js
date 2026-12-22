@@ -257,10 +257,13 @@ const kindOf = ([first, ...others]                         )                => {
 
 // What the browser says controls start on, as it does when it resets their form.
 function startOf(kind               , controls                         ) {
+  const copies = controls.map((control) => control.cloneNode(true)                );
+  // One that names its form would not join this one.
+  for (const copy of copies) copy.removeAttribute("form");
   const form = document.createElement("form");
-  form.append(...controls.map((control) => control.cloneNode(true)));
+  form.append(...copies);
   form.reset();
-  return read(kind, [...form.elements].filter(isControl));
+  return read(kind, copies);
 }
 
 function fieldOf(

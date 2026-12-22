@@ -101,10 +101,10 @@ export class PageField extends Context.Service
 
 
 
-/** Where the user is among the page's threads, the thread opening's readings of the
- *  place they stand at (records/thread/destination.js, `createThreadDestinations`),
- *  which the application provides: the thread drawn there (`threadHere`), and the
- *  thread there whether or not it is drawn (`threadAtCurrentLocation`). */
+/** Where the user is among the page's threads, which the thread's destinations read
+ *  (records/thread/destination.js) and the application provides: the thread drawn with
+ *  the place they stand at (`threadHere`), and the thread there whether or not it is
+ *  drawn (`threadAtCurrentLocation`). */
 export class ThreadsHere extends Context.Service                   ()(
   "leaf/ThreadsHere",
 ) {}

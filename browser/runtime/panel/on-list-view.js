@@ -229,7 +229,7 @@ const workSummaryView =      (h             , summary             ) => {
             voicedNodes(
               h,
               leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
               ),
             ),
           )
@@ -451,7 +451,6 @@ const askedMessage =      (
             thread: threadKey,
             message: messageKey,
             notice: !drawn,
-            replies: false,
             commands: parts.commands,
           },
         }),

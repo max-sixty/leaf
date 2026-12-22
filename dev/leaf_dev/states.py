@@ -545,7 +545,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "That writing place is unavailable")
+    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -892,9 +892,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -1470,49 +1470,6 @@ def card_reply_large(page: Page) -> None:
     """A pasted reply exhausting the room below the thread, with its caret at the end."""
     card_reply(page)
     page.keyboard.insert_text("\n" + "\n".join(f"Reply line {n}" for n in range(40)))
-
-
-def card_reply_narrowed(page: Page) -> None:
-    """The first margin card with a reply being typed, once the window narrows to a
-    phone's: no card stands there, so the thread goes to the floating panel with the
-    user in its reply, words and caret and all (features/thread-routes.js, passive
-    moves)."""
-    card_reply(page)
-    page.set_viewport_size({"width": 390, "height": 844})
-    settle(page)
-
-
-def card_reply_hidden(page: Page) -> None:
-    """The first margin card with a reply being typed, once a revision hides the
-    passage it stands at: the card has nothing to stand beside, so the thread goes to
-    the floating panel with the user in its reply, words and caret and all
-    (features/thread-routes.js, passive moves)."""
-    card_reply(page)
-    source = served_page.get().directory / "index.html"
-    source.write_text(
-        source.read_text(encoding="utf-8").replace(
-            '<li id="plan-stop">', '<li id="plan-stop" hidden>', 1
-        ),
-        encoding="utf-8",
-    )
-    as_agent("page", "stamp", "--text", "Hid the stop step")
-    wait_until_ready(page, PageClient(served_page.get().address).state())
-    settle(page)
-
-
-def card_reply_hidden_resumed(page: Page) -> None:
-    """The hidden passage's reply after the user stepped out of it, resumed with
-    Resume writing (`g i`): in the floating panel, where the page draws the thread now,
-    with its words and caret."""
-    card_reply_hidden(page)
-    page.keyboard.press("Escape")
-    page.keyboard.press("g")
-    page.keyboard.press("i")
-    page.wait_for_function(
-        "() => document.activeElement?.matches('.lf-page-thread leaf-text,"
-        " .lf-fp-field leaf-text')"
-    )
-    settle(page)
 
 
 def card_reply_resolved(page: Page) -> None:
@@ -2710,7 +2667,8 @@ def error_about(page: Page, box: str) -> None:
     """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
     raised_errors.raise_about(
-        page.locator(f"{box} leaf-text"), "That writing place is unavailable"
+        page.locator(f"{box} leaf-text"),
+        "Unsent words are kept, but can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -5071,9 +5029,6 @@ STATES = (
     State("proxy-part", "pr-walkthrough", proxy_part),
     State("proxy-gloss", "pr-walkthrough", proxy_gloss),
     State("plan-card-reply-resolved", "review-a-plan", card_reply_resolved),
-    State("plan-card-reply-narrowed", "review-a-plan", card_reply_narrowed),
-    State("plan-card-reply-hidden", "review-a-plan", card_reply_hidden),
-    State("plan-card-reply-hidden-resumed", "review-a-plan", card_reply_hidden_resumed),
     State("section-ring-keyboard", "review-a-plan", section_ring_by_keyboard),
     State("plan-marks", "review-a-plan", plan_marks),
     State("plan-marks-draft", "review-a-plan", plan_marks_draft),

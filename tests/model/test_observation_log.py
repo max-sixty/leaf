@@ -338,6 +338,13 @@ def test_old_traces_go_only_where_no_settings_keep_them(
         aged(page_dir / "notes.jsonl", 400),
         aged(state_home() / OBSERVATIONS_FILE, 400),
     ]
+    # A page whose `observations/` is a link to another directory.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    others.append(aged(elsewhere / "20260101T000000Z-aaaaaaaa.jsonl", 400))
+    linked = state_home() / "pages" / "linked"
+    linked.mkdir()
+    (linked / OBSERVATIONS_ARCHIVE_DIR).symlink_to(elsewhere)
 
     expire_observations()
 

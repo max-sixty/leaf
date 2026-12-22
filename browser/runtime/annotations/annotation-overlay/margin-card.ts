@@ -278,9 +278,8 @@ import type {
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
-  OpenThread,
+  createThreadDestinations,
 } from "../../records/thread/destination.js";
-import type * as Opening from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
 
@@ -458,7 +457,7 @@ export function createMarginCard({
     options: { accompanies: boolean },
   ) => Element | null;
   placedAt?: ThreadPlacements["placedAt"];
-  openPageThread: OpenThread;
+  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;
   // The card's own close, from its Close and its Escape, which the margin lands.
@@ -467,9 +466,11 @@ export function createMarginCard({
   // says which thread the card shows.
   drawn: (get: AtomRead) => ThreadDrawn | null;
   // The opening the card's own acts change: a card shown for no route records its
-  // thread, a step to the next thread at its passage moves it on, and a close lets it go;
-  // and where the margin reports what its card can draw (`supplyCard`).
-  opening: Pick<typeof Opening, "record" | "advance" | "release" | "supplyCard">;
+  // thread, a step to the next thread at its passage moves it on, and a close lets it go.
+  opening: Pick<
+    ReturnType<typeof createThreadDestinations>,
+    "record" | "advance" | "release"
+  >;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -1873,5 +1874,21 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,
+    replying: () => {
+      const card = cardElement();
+      return (
+        under(focused(readAtom), card) &&
+        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
+      );
+    },
+    hasPlacement: () => {
+      const shown = readAtom(shownCardAtom);
+      const control = openerControl(readAtom);
+      return Boolean(
+        shown &&
+        control &&
+        threadCardPlace(shown.entry, shown.item.thread, control).place,
+      );
+    },
   };
 }

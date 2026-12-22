@@ -5,8 +5,8 @@
 
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
-   (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
-   laid out the threads it tells it of (threads.js, `PrimaryReader`). */
+   (host/widget-seat.js, `makeSeatLayer`) and a package's reader (threads.js,
+   `PrimaryReader`). */
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
@@ -47,6 +47,9 @@ export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;
+// The attempts of the gestures still waiting for their POST's answer, in ledger order.
+const sendingPart = selectPart((root) => root.effective.sending);
+export const sendingAtom = sendingPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js).
 const history = selectPart((root) => ({
   phase: root.phase,

@@ -19,11 +19,9 @@
  * own place, an open popover, the comparison, the pointer's place and a resolved
  * thread's reply session (the maintainer's pick).
  *
- * An in-place patch is no navigation, so it restores the page's place, focus, and the
- * selected question by id itself; it gives an unnamed replaced control no guessed focus.
- * The open thread, and the user's place and reply in it, are the thread opening's,
- * which outlives the patch (records/thread/destination.js; features/thread-routes.js,
- * passive moves).
+ * An in-place patch is no navigation, so it restores the page's
+ * place, the margin's and the panel's thread location, focus, and the selected
+ * question by id itself; it gives an unnamed replaced control no guessed focus.
  *
  * `captureView` records a place (readings/reading-place.js) for the page and each
  * reading region, and the decision landmark. `restoreView` returns the user to them.
@@ -126,9 +124,13 @@ import {
 } from "../records/draft-editors.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
+import { heldThread, replyDestination } from "../records/thread/focus.js";
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import { readAtom, stateOf } from "../base/state-atom.js";
+import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
+
 
 
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
@@ -145,11 +147,14 @@ import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 
 export function createVersionContinuity({
-  host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
+  host: { openThread, captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
+  sessions,
   edited,
   signal,
 }
+
+
 
 
 
@@ -170,14 +175,15 @@ export function createVersionContinuity({
   let departing = (held          )           => held;
 
   // Patch against the authored baselines. Retained nodes keep their live state;
-  // replacement nodes recover eligible state through carry and question restoration. A
-  // thread's reply is the thread opening's: the opening outlives the revision, and a
-  // user writing in a box the revision took away goes on where the thread is drawn now
-  // (features/thread-routes.js, passive moves).
+  // replacement nodes recover eligible state through carry and question restoration.
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
     return {
-      draftEditing: draftEditing?.mirrored ? null : draftEditing,
+      draftEditing,
+      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread(readAtom)) : null,
+      // A replaced reply box takes focus back either way, but is brought into view only
+      // where it was where the user is (readings/user-place.js, `focusPlace`).
+      replyInView: focusPlace() !== null,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
       questionCurrentLocation: draftEditing ? null : captureQuestionCurrentLocation(),
@@ -200,7 +206,8 @@ export function createVersionContinuity({
     currentIntent            ,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, questionCurrentLocation } = continuity;
+    const { draftEditing, replyThread, replyInView, questionCurrentLocation } =
+      continuity;
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -210,9 +217,40 @@ export function createVersionContinuity({
     );
     if (!mayRestore()) return;
     if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
-    const input = draftEditingDestination(draftEditing, mayRestore.handoff);
-    if (input) mayRestore.handoff(() => focusDestination(input, "return"));
+    const input = replyThread
+      ? await continueReply(draftEditing.context, async () => {
+          // Mechanical recovery changes which settled discussion currently stands.
+          // Placement places that writing before its route reads where the thread
+          // stands (records/thread/anchor-placement.js, `placeAgain`).
+          placeAgain();
+          return mayRestore()
+            ? replyDestination(replyThread, openThread, mayRestore, {
+                scroll: replyInView,
+              })
+            : null;
+        })
+      : draftEditingDestination(draftEditing, mayRestore.handoff);
+    if (!replyThread && input)
+      mayRestore.handoff(() => focusDestination(input, "return"));
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
+  }
+
+  // A revision carries the reply the user was writing: their writing there stands
+  // through the route's awaited landing (records/editor-sessions.js, `engage`), then
+  // goes on where a box presents the reply, and ends where none does.
+  async function continueReply(context        , land                               ) {
+    const begunHere = !sessions.engaged(context);
+    if (begunHere) sessions.engage(context);
+    try {
+      return await land();
+    } finally {
+      if (
+        begunHere &&
+        sessions.engaged(context) &&
+        !sessions.field(context)?.isConnected
+      )
+        sessions.end(context);
+    }
   }
 
   // ---------- reading continuity across a replacement ----------
@@ -1183,7 +1221,11 @@ export function createVersionContinuity({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
+          arrival.restoresSavedView(
+            Boolean(aimedAt),
+            runtime.currentRevision,
+            wasDraftOpened?.(),
+          )
         ) {
           restoreView(savedView, currentIntent);
         } else landDefaultFocus();

@@ -4,10 +4,11 @@
    Complete readings are ordered by transaction time, event sequence, and active
    revision. Preparation may overlap; the adoption boundary judges the candidate
    again and folds it with the latest local attempts. Adoption publishes the reading, and
-   each surface draws it from there, in the document's root's flush, which holds the
-   user's place across what it draws (readings/user-place.js, `ReadingPlace`). So
-   nothing here names a renderer or waits for one, and accepted truth never rolls back
-   when a view fails. A revision's install
+   each surface draws it from there: the document's root in its flush, which holds the
+   user's place across what it draws (readings/user-place.js, `ReadingPlace`), and a
+   package's reader in its own Mount, which holds it across its paint and reports its
+   own failure (threads.js, `PrimaryReader`). So nothing here names a renderer or waits
+   for one, and accepted truth never rolls back when a view fails. A revision's install
    returns its immutable document capture, the draw that follows adoption, and a
    mechanical landing, which follows the draw and the optional interface installation;
    declining stale focus never retracts accepted truth. The reading's data reaches its

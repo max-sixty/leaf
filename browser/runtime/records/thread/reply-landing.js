@@ -248,8 +248,8 @@ export function scrollThreadIntoView(
 // (`landSend`). Each surface that draws a reply box lands the sends it draws: the
 // thread's card in the run that draws the sent turn (card.ts, `CardWork`), the floating
 // panel's view as its card draws it (panel/thread.js, `drawn`), and a
-// package's reader's reply part once the reader's view has laid out the sent turn
-// (primary-reader.js, `LandsSend`). The box the user sent from
+// package's reader, whose sent turn is a message part it paints, in the paint that
+// draws it (primary-reader.js, `sends`). The box the user sent from
 // was under their aim, and Send and the caret stood at its foot. In flow,
 // its new turn grows the thread just above it, so the box goes down by what the turn
 // adds, less what the emptied box gives back, as an append region lets it

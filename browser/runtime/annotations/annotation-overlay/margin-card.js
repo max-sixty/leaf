@@ -283,7 +283,6 @@ import {
 
 
 
-
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
 
@@ -448,6 +447,8 @@ export function createMarginCard({
   drawn,
   opening,
 }
+
+
 
 
 
@@ -1873,5 +1874,21 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector             (".lf-page-thread") ?? null,
+    replying: () => {
+      const card = cardElement();
+      return (
+        under(focused(readAtom), card) &&
+        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
+      );
+    },
+    hasPlacement: () => {
+      const shown = readAtom(shownCardAtom);
+      const control = openerControl(readAtom);
+      return Boolean(
+        shown &&
+        control &&
+        threadCardPlace(shown.entry, shown.item.thread, control).place,
+      );
+    },
   };
 }

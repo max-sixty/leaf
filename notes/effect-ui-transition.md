@@ -330,27 +330,30 @@ The landings, in order:
   their forward declarations in `application.ts`, and the `standOverlay` slot.
   CodeMirror stays behind `<leaf-text>` (`text-field.ts`), whose textarea-like host 25
   runtime modules and 150 test files address.
-- **3c. Opening and moving a thread: done (#PR).** One opening
-  (`records/thread/destination.ts`) holds the open thread and the reader asked for, and
-  what each reader reports it can draw, each registered for its supplier's life: the
-  margin's card (`supplyCard`, `MarginCard`: its entries, their geometry, the opener)
-  and the page's primary reader (`attachPrimary`). Where the open thread is drawn is
-  one reading of those (`drawn`), which decides the yield: a card stands its thread
-  only while its passage is drawn. The margin still picks close and advance, through the
-  opening's acts (`release`, `advance`) in its own batch; that choice moves into the
-  opening in 3d. Anchor travel is the one navigation owner above it
-  (`features/anchor-travel.ts`, `features/thread-routes.ts`): every route to a thread,
-  Open in panel and Show on page (`moveThread`), Show in message, and the passive moves
-  that carry a user in a thread, on the same part with their words and caret, to where
-  it is drawn as the readers change, across a revision and a replaced primary reader
-  too, each user navigation superseding the one before (`navigate`). The floating panel
-  and the margin supply what they do as an arrival lands (`supplyClearance`,
-  `supplyFocus`). The comment box's `ThreadsHere` reads the opening's own readings. A
-  package's primary reader draws its parts in the page's tree (`ThreadPart`); one drawn
-  inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s
-  two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, the primary's open controller, the panel's and
-  margin's location keepers with `patchLocations`, `continueReply` and
-  `replyDestination`, the panel's reading landing, and the primary reader's own roots.
+- **3c. Opening and moving a thread** (`records/thread/`, `features/anchor-travel.ts`).
+  One destination owns the opening and decides how it changes: on a gesture, when the
+  readers that can draw it change, when the margin's entries change, and on restoration
+  across a revision. The margin supplies its entries, their geometry and the opener;
+  presentation supplies mounted readers. An entries change and its consequence for the
+  opening commit together: yield keeps the opening for another reader, close releases
+  it, advance changes the thread. The margin's install-in-place keeper
+  (`captureCurrentLocation`, `restoreCard`) retires into `carry`. Every entry point moves
+  with this decision: the panel, the card, a seat, the question walk, Resume writing,
+  history and revision restoration. Anchor travel becomes the surviving navigation owner
+  above, ordering reveal, presentation, handover, focus and history; passive moves and
+  restoration keep their scroll and history behavior. It removes the wiring that runs
+  both ways in `application.ts` (`threadFocusTarget`, `scrollToThread`,
+  `revealThread`, `arrive`, `primaryPresentation`, `primaryChanged`, `openInPanel`,
+  `clearFor`, `arriveEditor`, `focusForNavigation`). Proof: the existing reader-transfer,
+  editor Undo and history tests (`tests/browser/threads/test_threads_in_panel.py`,
+  `test_navigation.py`), the hidden-passage revision case
+  (`test_a_card_open_across_a_revision_opens_where_its_passage_stands`), a widget seat
+  and a package's primary reader, plus forced return after the available readers change
+  and a second navigation started during the first. 3d and the continuity half of 3e start
+  from 3c's branch once its destination is written, and merge after it. The
+  primary reader's own root (`primary-reader.ts:partView`) goes with this landing, with
+  its `mountChrome`, `relayedKeyboard` and `afterDraw` boundary and the props its `draw`
+  writes in from outside.
 - **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
   around 3c's destination. The margin reports what it can present and draws the result,
   and makes no second decision about which thread stays open (`followCard`'s choice
@@ -365,9 +368,10 @@ The landings, in order:
   (`prepareActivation`), the state feed reads again as a held revision's hold ends
   (`rereads`), as it does once the user asks for the latest over what they hold
   (`showLatest`, `latestAsked`), and the page's startup and history take arrival and
-  departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
-  the open thread and the reply in it are 3c's opening. Versions' presses call travel's
-  acts. The comparison is off, loading or showing, with one writer (`compare`), and the
+  departure from it. What it needs of the chrome above it is the root's `RevisionHost`,
+  which until 3c lands also carries the open thread a reply goes on in (`openThread`)
+  and the panel's and margin's location keepers (`patchLocations`); whichever of 3c and
+  3e lands second removes both. Versions' presses call travel's acts. The comparison is off, loading or showing, with one writer (`compare`), and the
   picker reads its selection; its load is mounted in Versions' scope with the services
   the Layer acquired, and continuity's watchers and listeners end with that scope. Gone:
   `createVersionController` and its forward closures, `getService(StateFeed)` and the

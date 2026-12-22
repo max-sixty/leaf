@@ -54,11 +54,7 @@ const latestVersionLabel = ({
 
 
  )                =>
-  failed
-    ? LATEST_FAILED
-    : activeLabel
-      ? `New page available → open ${activeLabel}`
-      : null;
+  failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
 
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which stamped rows the menu builds a press onto.

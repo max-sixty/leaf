@@ -234,7 +234,7 @@ async function boot() {
           // A page surface asks for the page's drawing first, whatever the panel
           // shows, with the panel as the last resort where the page draws no view.
           return Boolean(
-            await app.anchorTravel.openPageThread(id, {
+            await app.threadDestinations.openPageThread(id, {
               focus: false,
               travel: false,
               intent,

@@ -520,10 +520,11 @@ export class AnchorPlacement extends Context.Service
 }
 
 /** Whether authored content saying its layout changed (`lf-layout`) can have moved what
- *  an anchor names: the page's, and a message's markup, whose authored document is its
- *  body (`authoredScope`) though it stands in the runtime's chrome. The chrome's own
- *  scaffolding holds none, so a Threads card opening or closing asks for nothing. */
-const asksToPlaceAgain = (event       ) => {
+ *  an anchor names, or the outlets a reader draws in: the page's, and a message's
+ *  markup, whose authored document is its body (`authoredScope`) though it stands in the
+ *  runtime's chrome. The chrome's own scaffolding holds neither, so a Threads card
+ *  opening or closing asks for nothing. */
+export const asksToPlaceAgain = (event       ) => {
   const target = event.target;
   return (
     target instanceof Node &&

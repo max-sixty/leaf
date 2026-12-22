@@ -1,10 +1,10 @@
 /* The mount every Effect UI view Leaf draws stands on: the document's root
-   (`document-root.ts`), which draws the body and chrome. No view of the runtime's
-   stands on a root of its own any more; `mountChrome` mounts one, driven by a props atom
-   (`Atom.Atom<Props>`), for the runtime's tests, which draw a view alone: it runs
-   `mountRoot` under a scope of its own, and reports a root that fails, or an owner's
-   handling of its events that throws. The user stays on every node a draw keeps, as
-   Effect UI keeps them.
+   (`document-root.ts`), which draws the body and chrome, and the roots of a package
+   reader's parts, which `mountChrome` mounts into boxes the primary reader made
+   (records/thread/primary-reader.ts, `partView`). A part's view is `mountChrome`'s,
+   driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` under a scope of its
+   own, and reports a root that fails, or an owner's handling of its events that throws.
+   The user stays on every node a draw keeps, as Effect UI keeps them.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container` (an empty chrome container, or `<body>` for the
@@ -181,8 +181,8 @@ type ChromeMountOptions<Events> = Pick<
  *  before the last one committed chains onto, and `close`. Its root stands outside the
  *  document's tree, so it takes the services `R` its view needs from the document's
  *  context as it stands (`documentContextFor`), which names them by a cast. This is the
- *  one place a root takes the document's context other than from its caller, and only
- *  the runtime's tests call it. */
+ *  one place a root takes the document's context other than from its caller, and it
+ *  goes once a package reader's parts draw in the document's tree. */
 export function mountChrome<Props, Model, Msg, Events, R = never>(
   component: ChromeComponent<Props, Model, Msg, Events, R>,
   container: Element,

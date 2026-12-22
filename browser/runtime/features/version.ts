@@ -73,7 +73,9 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import type { UserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
+import { EditorSessions } from "../records/editor-sessions.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -97,6 +99,7 @@ import {
   type RevisionPlan,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
+import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -727,10 +730,16 @@ export function showVersion(
 
 // ---------- live revisions ----------
 
+// Where the user is in one of the chrome's thread views, taken before an install and
+// put back after it, or null where they are in none.
+type LocationKeeper = () => ((intent: UserIntent) => unknown) | null;
+
 /** What a revision asks of the chrome above this module, which the root provides
  *  (application.js): whether the user is mid-gesture in what an install would replace
  *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
- *  out again once a revision has drawn (panel/page-geometry.js), and the page question
+ *  out again once a revision has drawn (panel/page-geometry.js), the thread a reply
+ *  being written goes on in (`openThread`) and where the user is in the chrome's thread
+ *  views, a margin card and the panel's thread (`patchLocations`), and the page question
  *  the user works in, to return them to where a revision replaced the control they held
  *  (records/questions/view.js). */
 export type RevisionHostService = Readonly<{
@@ -739,6 +748,8 @@ export type RevisionHostService = Readonly<{
     intact?: (node: Element | null | undefined) => boolean,
   ) => boolean;
   refreshLayout: () => unknown;
+  openThread: Parameters<typeof replyDestination>[1];
+  patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
 }>;
@@ -801,6 +812,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const continuity = createVersionContinuity({
           host,
           serverClient,
+          sessions: yield* EditorSessions,
           edited,
           signal: yield* Effect.abortSignal,
         });
@@ -853,6 +865,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
           const view = continuity.captureView();
+          const restoreLocations = host.patchLocations
+            .map((keep) => keep())
+            .filter((restore) => restore !== null);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown;
@@ -960,6 +975,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
                   restoreCarryScroll();
+                  for (const restore of restoreLocations)
+                    void continuity.landContinuity(() => restore(currentIntent));
                   await continuity.restoreEditingContinuity(
                     editingContinuity,
                     currentIntent,
@@ -970,7 +987,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 const current = paintedSource(registry.get(pageSourceAtom), widgets);
                 for (const block of changedSince(outgoingSource, current).changed)
                   if (!ownRange(block)) backgroundFlash(block);
-                notifications.notice(`Updated to ${target.label}`, {
+                notifications.notice("Page updated", {
                   background: true,
                   about: "update",
                 });

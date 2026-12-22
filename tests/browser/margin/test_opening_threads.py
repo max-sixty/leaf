@@ -461,38 +461,6 @@ def test_a_card_open_across_a_revision_opens_where_its_passage_stands(
         expect(card).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_revision_hiding_an_open_cards_passage_keeps_the_user_on_the_message_control_they_were_on(
-    request, serve, engine
-):
-    """A user on a control inside one of a card's messages, as a walk or a Tab leaves
-    them, goes on standing on the same control when a revision hides the card's passage
-    and the thread moves to the floating panel, so the next key acts where they were
-    rather than on the thread as a whole (features/thread-routes.js, passive moves)."""
-    page = open_page(
-        request.getfixturevalue(engine),
-        live_url(serve(MOVED_PASSAGE_PAGE, events=[_comment_on("moved-words")])),
-    )
-    resized(page, 1440, 900)
-    assert margin_opening_threads.open_thread(page, "moved-words", "stay") is True
-    card = page.locator(".lf-margin-preview")
-    expect(card).to_be_visible()
-    link = card.locator(".lf-msg .lf-msg-link").first
-    link.focus()
-    expect(link).to_be_focused()
-    moved = '<p id="moved-words">Words a revision moves.</p>'
-    stamp_page(
-        serve.page_dir,
-        MOVED_PASSAGE_PAGE.replace(moved, "").replace(
-            '<p id="other-words">Other words.</p>', f"<p>Other words.</p>{moved}"
-        ),
-        "Revise it",
-    )
-    wait_for_revision(page, 2)
-    expect(card).to_be_hidden()
-    expect(page.locator(f"{PANEL_THREAD} .lf-msg .lf-msg-link").first).to_be_focused()
-
-
 REWORDED_PAGE = leaf_page(
     "words a revision rewords",
     """

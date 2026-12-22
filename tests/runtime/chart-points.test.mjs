@@ -225,17 +225,17 @@ function standsWherePlotDraws({ reading, svg }, what) {
     );
 }
 
-test("horizontal axes default to 40px margin unless label is null, keeping explicit margins and labelOffset", () => {
+test("horizontal axes default to 44px margin unless label is null, keeping explicit margins and labelOffset", () => {
   const dot = () => Plot.dotX([{ v: 1 }], { x: "v" });
   const margins = (/** @type {any} */ options) => {
     const f = drawn({ marks: [dot()], ...options }).reading.frames[0]?.frame;
     return [f?.marginTop, f?.marginBottom];
   };
-  assert.deepEqual(margins({ x: { label: "Pct" } }), [0, 40]);
-  assert.deepEqual(margins({}), [0, 40]);
+  assert.deepEqual(margins({ x: { label: "Pct" } }), [0, 44]);
+  assert.deepEqual(margins({}), [0, 44]);
   assert.deepEqual(margins({ x: { label: null } }), [0, 30]);
-  assert.deepEqual(margins({ x: { axis: "both", label: "Pct" } }), [30, 40]);
-  assert.deepEqual(margins({ x: { axis: "top", label: "Pct" } }), [40, 1]);
+  assert.deepEqual(margins({ x: { axis: "both", label: "Pct" } }), [30, 44]);
+  assert.deepEqual(margins({ x: { axis: "top", label: "Pct" } }), [44, 1]);
   assert.deepEqual(margins({ marginBottom: 25, x: { label: "Pct" } }), [0, 25]);
   assert.deepEqual(
     margins({ marks: [dot(), Plot.axisX({ marginBottom: 25 })] }),
@@ -246,7 +246,7 @@ test("horizontal axes default to 40px margin unless label is null, keeping expli
       fx: { label: "G" },
       marks: [Plot.dotX([{ g: "a", v: 1 }], { fx: "g", x: "v" })],
     }),
-    [40, 40],
+    [44, 44],
   );
   const { svg } = drawn({
     marks: [dot()],
@@ -259,10 +259,37 @@ test("horizontal axes default to 40px margin unless label is null, keeping expli
   );
 });
 
+test("a chart refuses a column no row has, wherever Plot reads it, and draws every other", () => {
+  const draw = (/** @type {any[]} */ ...marks) => Plot.plot({ marks });
+  const bars = (/** @type {any} */ options) => Plot.barY(HOURS, options);
+  const missing =
+    /a mark reads "hour", a column no row has\. The rows have week, kind, hours/;
+  for (const mark of [
+    bars({ x: "week", y: "hour" }),
+    bars({ fx: "hour", y: "hours" }),
+    bars(Plot.groupX({ y: "sum" }, { x: "week", y: "hour" })),
+    Plot.rectY(HOURS, Plot.binX({ y: "sum" }, { x: "hours", y: "hour" })),
+  ])
+    assert.throws(() => draw(mark), missing);
+
+  const none = { filter: (/** @type {any} */ row) => row.hours > 99 };
+  draw(bars(Plot.groupX({ y: "count" }, { x: "week", ...none })));
+  draw(Plot.rectY(HOURS, Plot.binX({ y: "count" }, { x: "hours", ...none })));
+  draw(bars(Plot.groupX({ y: "count" }, { x: "week", channels: { kind: "kind" } })));
+  draw(Plot.barY([], { x: "week", y: "hour" }));
+  draw(Plot.dot([{ week: 1 }, { week: 2, hour: null }], { x: "week", y: "hour" }));
+  draw(Plot.dot([[1, 2]], { x: "0", y: "1" }));
+  draw(Plot.barY(["ab", "c"], { y: "length" }));
+  const geometry = { type: "Point", coordinates: [0, 0] };
+  draw(
+    Plot.dot([{ type: "Feature", properties: { hour: 1 }, geometry }], { x: "hour" }),
+  );
+});
+
 test("each point stands where Plot draws it, in its facet, at its frame anchor and offset", () => {
   const anchored = drawn({ marks: [Plot.dotX([1, 2], { frameAnchor: "bottom" })] });
   standsWherePlotDraws(anchored, "a frame-anchored dot");
-  assert.equal(anchored.reading.points[0]?.y, 360);
+  assert.equal(anchored.reading.points[0]?.y, 356);
   const moved = drawn({
     marks: [Plot.dot([{ x: 5, y: 5 }], { x: "x", y: "y", dx: 70, dy: -20, r: 6 })],
   });

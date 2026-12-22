@@ -7,8 +7,7 @@
    - A thread arrives as any view does (`arrive`), and its card's first draw lands the
      reader where its visit asks (`visit`).
    - Its head line's news and Resolve hold the view's height through what they change.
-   A revision leaves the view standing, since the root keeps it, and the opening with
-   it (records/thread/destination.js). */
+   - Its place is carried across a revision (`captureCurrentLocation`). */
 import {
   fieldEditor,
   panelNodes,
@@ -42,29 +41,34 @@ import {
   threadArrived,
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
+
 import { coarsePointer } from "../base/pointer.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { currentLocationIn, focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
-import { retainUserIntent } from "../dom/user-intent.js";
+import { retainUserIntent,                 } from "../dom/user-intent.js";
+import { reveal } from "../dom/widget-elements.js";
 
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
-import {
-  drawn as whereDrawn,
-  record,
 
 
 
-} from "../records/thread/destination.js";
+
+import { openingPart } from "../records/thread/focus.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { PANEL, showHeld } from "../records/thread/held-news.js";
-import { showReturnTurn } from "../records/thread/reply-landing.js";
+import {
+  readingIn,
+  showReading,
+  showReturnTurn,
+} from "../records/thread/reply-landing.js";
 import {
   declareThreadParts,
   drawnThreadId,
@@ -72,6 +76,7 @@ import {
 } from "../records/thread/selectors.js";
 import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
 import {
+  chooseThreadsInPanel,
   threadsInPanel,
   BESIDE_PASSAGES,
   wouldChoose,
@@ -82,8 +87,10 @@ import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
- *  end; and after a press on its held news, at the first message the news showed, among
- *  those not `before` it. */
+ *  end; after a press on its held news, at the first message the news showed, among those
+ *  not `before` it; and reopened where the user had read it to (`reading`,
+ *  `restoreCurrentLocation`). */
+
 
 
 
@@ -137,11 +144,8 @@ export function createPanelThread({
   threadActions,
   registerChromeThreadPresentation,
   threadOpening,
-  showElement,
-  moveThread,
   firstUnread,
 }
-
 
 
 
@@ -236,6 +240,7 @@ export function createPanelThread({
     const { landing } = visiting();
     visitWith({ landing: null });
     if (landing?.at === "end") scrollToEnd(view);
+    else if (landing?.at === "reading") showReading(view, landing.reading);
     else if (landing?.at === "news") {
       const shown = messagesIn(outlet).find(
         ({ dataset }) => !landing.before.has(dataset.lfMessage ?? ""),
@@ -313,9 +318,11 @@ export function createPanelThread({
     key        ,
     {
       focus = true,
+      message = null,
       part = "reply",
       travel = true,
     }
+
 
 
 
@@ -326,6 +333,7 @@ export function createPanelThread({
     return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
+      message,
       travel,
     });
   }
@@ -379,6 +387,123 @@ export function createPanelThread({
     return opened;
   }
 
+  // A margin card's Open in panel hands its thread here, where a long thread reads
+  // wider than in the card's room beside the column (margin-card.js). It chooses
+  // this panel for the threads after it, offering this thread's Show on page back, and
+  // asks for the thread here with the choice, so the reading moves it as the user's
+  // act, not Leaf's, and the card goes as the panel takes it. It then lands the user by
+  // the route every opening takes (records/thread/destination.js).
+  function openThread(id        ) {
+    const thread = threadByKey(id, readAtom(threadStateAtom));
+    if (!thread) return;
+    const { key } = thread;
+    Atom.batch(() => {
+      chooseThreadsInPanel(true, () => showOnPage(key));
+      threadOpening.record(key, "primary");
+    });
+    void threadActions.open(key, {
+      part: openingPart({ moved: key }),
+      travel: false,
+      intent: retainUserIntent(),
+    });
+  }
+
+  // A thread's Show on page. On a window wide enough for cards it chooses them for the
+  // threads after this one too, which its tooltip says, offering this thread's Open in
+  // panel back, and the route then opens this one in its card; on a narrower one it
+  // leaves the choice as it stood.
+  function showOnPage(key        ) {
+    const thread = threadByKey(key, readAtom(threadStateAtom));
+    if (!thread) return;
+    chooseThreadsInPanel(false, () => openThread(key));
+    // The words come into view in the press's own task, so a widget hiding them, as a
+    // diff's file filter does, gives them up to this press rather than after the
+    // route's awaits (dom/widget-elements.js, `reveal`).
+    const intent = retainUserIntent();
+    const place = placedThread(readAtom, thread.id)?.place;
+    if (place) reveal(place, intent);
+    // The route reads where the user is before anything moves, so Back returns to this
+    // view, then draws the thread on the page, and this view goes once the user has
+    // landed there, the reply box the field drew handed to the page's drawing. Where the
+    // page draws no view of the thread, as a phone-width window does, it lands on the
+    // thread's place (records/thread/destination.js, `reader: "page"`) and the thread
+    // closes, keeping its reply's words as a close does. A route that lands nowhere
+    // leaves the view where the user was.
+    void threadActions.open(key, {
+      part: openingPart({ moved: key }),
+      intent,
+      reader: "page",
+    });
+  }
+
+  // A live revision carries the thread open here, and where its view was read to,
+  // across it (features/version.js, `patchLocations`): the reader is still at
+  // it, so the view comes back as they left it, with the user in it where they were,
+  // and with the reply's own editing continuity handing back the field. A revision
+  // installed in place keeps the view, which still shows the thread, so its restore
+  // changes nothing. A view opened by the user's next visit does not come back
+  // (state/restore-state.js); this is not that.
+  function captureCurrentLocation() {
+    const at = focused(readAtom);
+    const top = panelTop();
+    const view = threadView();
+    if (!top?.thread || !view) return null;
+    const inView = [view, panelNodes()?.head].some(
+      (part) => at && at !== document.body && renderedUnder(at, part),
+    );
+    // Where the user is in the thread, on its view, a message or its head line, whose
+    // Resolve and Show on page stand for the view, as history names it (records/carry.js,
+    // `focusKey`); the field's reply is its editing continuity's.
+    const focus = inView ? focusKey(at) : null;
+    return {
+      thread: threadByKey(top.thread, readAtom(threadStateAtom))?.key ?? top.thread,
+      reading: readingIn(view),
+      focus: focus?.on === "reply" ? null : focus,
+    };
+  }
+
+  // The view opens again through the thread's route, which keeps one thread open
+  // (records/thread/destination.js), so a card a walk opened since closes. The route has this
+  // panel open the view in the task that asks (`reveal`), so the landing set after it
+  // is the one the view's drawing lands at, and the user goes back to what they were on
+  // in it once it is drawn.
+  async function restoreCurrentLocation(
+    currentLocation                                           ,
+    intent             = retainUserIntent(),
+  ) {
+    const thread =
+      currentLocation && threadByKey(currentLocation.thread, readAtom(threadStateAtom));
+    if (!thread || !intent()) return false;
+    const { reading, focus } = currentLocation;
+    const returnFocus = () => {
+      const view = threadView();
+      if (focus && view)
+        intent.handoff(() =>
+          focusByKey(
+            focus,
+            () => view,
+            (target) => intent() && !currentLocationIn(readAtom, target),
+          ),
+        );
+    };
+    if (panelTop()?.thread === thread.key && threadView()) {
+      returnFocus();
+      return true;
+    }
+    const opened = threadActions.open(thread.key, {
+      reader: "primary",
+      part: "thread",
+      focus: false,
+      travel: false,
+      scroll: false,
+      intent,
+    });
+    if (reading) visitWith({ landing: { at: "reading", reading } });
+    const shown = Boolean(await opened);
+    if (shown) returnFocus();
+    return shown;
+  }
+
   // A thread arriving in the view, which the reading of where the open thread is drawn
   // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
   // own act does (`showThread`), opens as any view does (`transition`), once per
@@ -397,7 +522,7 @@ export function createPanelThread({
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
     const standing = drawnThreadId(shownView());
-    const drawn = whereDrawn(readAtom);
+    const drawn = threadOpening.drawn(readAtom);
     const again = standing !== null && standing === drawn?.id;
     const before = panelNow().under?.thread;
     if (standing && !again && before && before !== key) dismissReply(before);
@@ -423,7 +548,7 @@ export function createPanelThread({
       return Promise.resolve(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
-    record(key, "primary");
+    threadOpening.record(key, "primary");
     const route = panelTop();
     if (
       !route?.thread ||
@@ -475,6 +600,22 @@ export function createPanelThread({
       { beside: true },
     );
     const registered = registerChromeThreadPresentation(host, {
+      // A reader the page's package registers later takes the thread open here, and
+      // the user's place in it where they were in the panel, read before the panel's
+      // reader, and the message they were on, goes. The thread moves where the user
+      // stands, which is no step of theirs (records/history.js).
+      yielded: () => {
+        const top = panelTop();
+        if (!top?.thread) return null;
+        const focus = currentLocationIn(readAtom, host);
+        const message = focus
+          ? (closestAcross(focused(readAtom), ".lf-msg")?.getAttribute(
+              "data-lf-message",
+            ) ?? null)
+          : null;
+        const key = top.thread;
+        return () => openInPackage(key, { focus, message, travel: false });
+      },
       // A thread about the whole page opens here, and so does one about a passage once
       // the user has chosen the panel for threads (records/thread/threads-in-panel.js;
       // the rule is records/thread/destination.js's), even where a widget's seat draws
@@ -543,8 +684,8 @@ export function createPanelThread({
     const thread = panelThread();
     if (!thread) return;
     const target = placedThread(readAtom, thread.id)?.messageTarget;
-    if (target) void showElement(target, retainUserIntent());
-    else moveThread(thread.key, "page");
+    if (target) void threadOpening.showElement(target, retainUserIntent());
+    else showOnPage(thread.key);
   }
   return {
     head,
@@ -558,6 +699,9 @@ export function createPanelThread({
     hasPrimaryReader: () => presentation?.primary !== false,
     showThread,
     showForSample,
+    openThread,
+    captureCurrentLocation,
+    restoreCurrentLocation,
     bind,
   };
 }

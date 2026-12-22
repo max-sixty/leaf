@@ -286,11 +286,16 @@ const floatingPanel = (register = () => () => {}) =>
       step: () => false,
       advance: () => false,
     },
-    // No thread stands open, and no travel lands under the panel.
-    threadOpening: { showsOnPage: () => false },
-    showElement: () => Promise.resolve(false),
-    moveThread: () => {},
-    supplyClearance: () => () => {},
+    // No thread stands open.
+    threadOpening: {
+      showElement: () => Promise.resolve(false),
+      showsOnPage: () => false,
+      drawn: () => null,
+      handedOn: () => null,
+      primaryOwner: () => null,
+      record: () => {},
+      leave: () => {},
+    },
     resumeDraft: () => Promise.resolve(),
     commentOnTarget: () => {},
     // No thread's message is drawn or settled here.

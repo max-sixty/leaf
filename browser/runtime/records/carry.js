@@ -261,8 +261,7 @@ export function focusKey(active                )                  {
 // else the message, else the drawing; a margin control as the margin shows it; a page
 // element by its id or its owner's key, else at its place in its holder while the page
 // shows the key's revision, else that holder.
-/** The element `key` names, in the thread `drawing` gives for its thread, or null. */
-export function focusedBy(
+function focusedBy(
   key          ,
   drawing                                    ,
 )                 {

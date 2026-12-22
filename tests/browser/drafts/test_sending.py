@@ -1483,7 +1483,8 @@ def test_a_reply_logged_as_the_next_is_dictated_leaves_the_microphone_on(
     held_events, serve
 ):
     """A dictation begun in the box a reply emptied writes the next reply, so logging
-    the first doesn't stop it, and what the user says next lands in the box."""
+    the first doesn't stop it. It is still the user's writing there, so a press away
+    does."""
     browser, held = held_events
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
@@ -1500,13 +1501,10 @@ def test_a_reply_logged_as_the_next_is_dictated_leaves_the_microphone_on(
     held.pop(0).continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    assert page.evaluate("() => window.lfRecognizers[0].aborted") is False
-    page.evaluate(
-        """() => window.lfRecognizers[0].onresult({
-          results: [[{ transcript: "Next" }]],
-        })"""
-    )
-    expect(reply).to_have_js_property("value", "Next")
+    aborted = "() => window.lfRecognizers[0].aborted"
+    assert page.evaluate(aborted) is False
+    page.locator("#p3").click()
+    assert page.evaluate(aborted) is True
 
 
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):

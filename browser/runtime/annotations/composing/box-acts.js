@@ -187,9 +187,8 @@ export function newestDraft() {
 // (records/comment-field.js). It hears what comes from elsewhere: the draft it holds sent
 // or discarded, which leaves the box nothing to be open about; and a drawing or an anchor
 // another tab wrote, where the box's history starts again and the box stands again. A
-// send of its own only masks the draft, since a refusal gives the words back (`send`). A
-// box opened again on the passage before that send is answered holds none of its words,
-// so the answer leaves it open.
+// send of its own only masks the draft, since a refusal gives the words back (`send`),
+// and a box opened over the masked draft holds none of it (`holds`).
 let unfollow = () => {};
 function follow(ctx        ) {
   let was = readAtom(boxDraftAtom);

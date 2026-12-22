@@ -351,7 +351,10 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
         declare_work(d, "rerunning the failing shard")
         told(page)
 
-    record_claim(d, id="s")
+    # Each holder took the page before any start here was written, so none of them ended
+    # as it changed hands.
+    held_since = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+    record_claim(d, id="s", ts=held_since)
     claim(cleanup_model.now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)
@@ -399,6 +402,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     record_claim(
         d,
         id="watcher",
+        ts=held_since,
         turn_closed=(datetime.now().astimezone() - timedelta(minutes=5)).isoformat(
             timespec="seconds"
         ),
@@ -415,7 +419,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
 
     # And it goes when the claim is kept again, so the word tracks the claim rather
     # than latching on the first time it is late.
-    record_claim(d, id="s")
+    record_claim(d, id="s", ts=held_since)
     claim(cleanup_model.now_iso())
     expect(work_line).to_have_text("On it")
     expect(work_line).to_have_count(1)

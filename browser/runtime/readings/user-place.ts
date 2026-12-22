@@ -176,7 +176,7 @@ export function focusPlace() {
 declareFocusPlace(focusPlace);
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
-// whether the comment box waits beside the control (annotations/composing/surface.js,
+// whether the comment box waits beside the control (annotations/composing/box-acts.js,
 // `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
 // stands on is watched while it stands there (`whenChanges`): judged first in the frame
 // after focus reaches it, which a script's scroll bringing it into view precedes, then

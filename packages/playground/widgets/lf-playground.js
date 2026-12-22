@@ -448,7 +448,10 @@ const isOwnedStop = (node               )          =>
 
 
 
-const allFields = ({ fields, dialogFields }            ) => [...dialogFields, ...fields];
+const allFields = ({ fields, dialogFields }            ) => [
+  ...dialogFields,
+  ...fields,
+];
 
 const requiredSourceAttr = (node               , name        )         => {
   if (!Object.hasOwn(node.attrs, name)) throw new Error(`${node.tag} needs ${name}`);

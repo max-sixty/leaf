@@ -769,7 +769,9 @@ for (const explore of [true, false])
       // The author writes the zoom the user set, so it is the author's from here on.
       s.props((current) => ({ ...current, children: children("50") }));
       s.send(Message.ReadTune());
-      assert.deepEqual(command(s, "leaf/Kept.set").args.value, { "scene:theme": "dark" });
+      assert.deepEqual(command(s, "leaf/Kept.set").args.value, {
+        "scene:theme": "dark",
+      });
       settle(s);
     }).pipe(Effect.scoped, Effect.runSync));
 

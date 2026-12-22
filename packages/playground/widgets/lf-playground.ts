@@ -448,7 +448,10 @@ type ParsedForm = Readonly<{
   singleStageNode: SourceElement | null;
 }>;
 
-const allFields = ({ fields, dialogFields }: ParsedForm) => [...dialogFields, ...fields];
+const allFields = ({ fields, dialogFields }: ParsedForm) => [
+  ...dialogFields,
+  ...fields,
+];
 
 const requiredSourceAttr = (node: SourceElement, name: string): string => {
   if (!Object.hasOwn(node.attrs, name)) throw new Error(`${node.tag} needs ${name}`);

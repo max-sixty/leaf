@@ -1801,7 +1801,7 @@ input[data-lf-voice="leaf"]::placeholder {
    thing (`data-lf-corner`, below), as the floating panel's fold, an attachment's
    removal and a drawing's Undo last stroke do, or stands in a toolbar inside its
    block's corner (`.lf-mark-bar`, integration.css), as a code block's Copy and a
-   draft's Edit, Save and Discard do. Every mark wears this one face at one size: the
+   draft's Edit and Save do. Every mark wears this one face at one size: the
    face the user chose from the panel's fold, its icon in the dim ink and full ink
    under the pointer, at the fold's 20px (`--lf-mark-size`, tokens.css). The user gave
    it to the toolbars' marks as well, over 26px with a quiet wash under the pointer, a
@@ -2409,14 +2409,11 @@ input[data-lf-voice="leaf"]::placeholder {
     background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
   }
 }
-/* A step still ahead of the row a list stands on (`data-lf-ahead`), as a timeline's
-   are, stands in the muted ink. A row whose thread is on the user's turn says so in
-   its words alone (`.lf-row-end`, above), on the row's own ground: a wash would repeat
-   them, and touching turn rows would merge into one band. */
-.lf-row[data-lf-ahead] {
-  color: var(--lf-muted);
-}
-/* A row that is its group's band (`.lf-rows-group`, below), as Done and Resolved are
+/* A row whose thread is on the user's turn says so in its words alone (`.lf-row-end`,
+   above), on the row's own ground: a wash would repeat them, and touching turn rows
+   would merge into one band.
+
+   A row that is its group's band (`.lf-rows-group`, below), as Done and Resolved are
    (panel/panel-helpers.js, `BandedGroups`), takes the band's ink, so it reads as the
    list's other bands do. */
 .lf-row[data-lf-band] {

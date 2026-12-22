@@ -8,10 +8,13 @@ A script can be inline, under `page/` as `/page/…`, or at an external `http(s)
 which works online only. Leaf runs each once, in document order, after it has drawn the
 page, so `document.write` does nothing, an inline `onload` can fire before the function it
 calls is defined, and a script that waits for `DOMContentLoaded` or `load` checks
-`document.readyState` first. A revision to content or styles updates the open page in place,
-keeping nodes it didn't change. A change to a script or to the registry reloads the page,
-which keeps the reading position, drafts, focus, and the state of elements that keep their
-`id` and tag, and loses the script's memory.
+`document.readyState` first.
+
+Content- and style-only revisions update the open page in place. A JavaScript or registry
+change reloads it, which clears script variables but keeps reading position, drafts, focus,
+and the state of each `<details>` and form control, hidden inputs included, that keeps its
+`id` in your markup. That state is back before your script runs, so keep what the reader
+sets in those elements and draw from them.
 
 - **Custom elements.** `customElements.define` with a hyphenated tag that doesn't start with
   `lf-` keeps a part's code together, and Leaf leaves what is inside it alone. When it draws

@@ -8,7 +8,8 @@
  * host, keeps its component's face.
  *
  * It is a default, so it weighs nothing: any other rule that names one of these
- * properties outranks it, a component's, a package's or the page's own unlayered one.
+ * properties outranks it, a component's, a package's or a page rule heavy enough to pass
+ * chrome-guard.css.
  * Both trees read it, each in the tier where that holds (layer.py, `composed_sheets`).
  * In the document it stands at the head of `lf-base`, which ranks above the page's own
  * cascade layers, so a framework's reset there leaves Leaf's controls this face. In a

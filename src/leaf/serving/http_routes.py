@@ -63,7 +63,6 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
-from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -466,22 +465,18 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
 
 
 def capture_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Answer what the runtime sends of its own accord from a page shown from a capture
-    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
-    an error report with no content, and a bookkeeping event, such as the `read` a page
-    sends once it has shown an agent message whole, as refused for good, so the page
-    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    """Answer with no content the error reports the runtime sends of its own accord from
+    a page shown from a capture (`page_snapshot.PageSnapshot`), which records nothing, or
+    from one of its samples. The answer isn't an error status, because Chrome reports a
     failed fetch as a console error, which a check of the page would count against it.
-    A page that writes without a gesture still meets `writable_gate`'s refusal."""
-    if endpoint.interaction_owner().source.writable:
-        return None
-    kind = endpoint.posted.get("kind")
-    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+    Any other event goes on to `writable_gate`, which refuses the capture's own."""
+    if (
+        endpoint.interaction_owner().source.writable
+        or endpoint.posted.get("kind") != "error"
+    ):
         return None
     endpoint.housekeeping = True
-    if kind == "error":
-        return endpoint.content(204, "application/json", b"")
-    return endpoint.refuse("a capture records no reading", 200)
+    return endpoint.content(204, "application/json", b"")
 
 
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:

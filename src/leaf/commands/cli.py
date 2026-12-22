@@ -482,17 +482,21 @@ def codex() -> None:
 
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
+@click.option("--harness", required=True)
 @click.option("--handshake", type=int, required=True)
-def codex_run(codex_path: str, handshake: int) -> None:
+def codex_run(codex_path: str, harness: str, handshake: int) -> None:
     """Run the detached adapter child."""
     from leaf.base.detached import Handshake
+    from leaf.base.harness import harness_from_argument
     from leaf.base.leases import release_on_termination
     from leaf.commands.codex_run import run_adapter
 
     release_on_termination()
     # Exiting inside the handshake tells a parent still waiting on it the status.
     with Handshake(handshake) as answer:
-        sys.exit(run_adapter(codex_path, answer))
+        task = harness_from_argument(harness)
+        assert task is not None
+        sys.exit(run_adapter(task, codex_path, answer))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")

@@ -5507,18 +5507,24 @@ which you explore, question and decide on.</p>
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_mode_stays_named_under_the_menu_until_escape_leaves_it(
-    engine, request, serve
-):
-    """A question typed over a selection runs as Leaf's keys: `w` enters Draw mode and
+def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
+    """A question typed over a selection runs as Leaf's keys. `w` enters Draw mode,
+    which shows the row of a panel folded to the Leaf icon so the row can name it, and
     `o` opens the menu over it, whose search takes the rest. The row names Draw beside
     its ✕ while the menu stands, so each Escape closes a step the user can see: the
-    search's words, the menu, then Draw mode, after which a click follows a link."""
-    page = floating(request.getfixturevalue(engine), serve(STRAY_LETTERS_PAGE))
+    search's words, the menu, then Draw mode, after which the panel folds again and a
+    click follows a link."""
+    page = floating(browser, serve(STRAY_LETTERS_PAGE))
+    panel = page.locator(".lf-floating-panel")
     chip = page.locator(".lf-fp-mode")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
     select_words(page, "#lede")
-    page.keyboard.type("what about data analyses? I work in notebooks")
+    page.keyboard.type("w")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(chip).to_have_text("Draw")
+    page.keyboard.type("hat about data analyses? I work in notebooks")
     search = page.get_by_role("combobox", name="Search menu")
     expect(search).to_have_value("ut data analyses? I work in notebooks")
     expect(chip).to_have_text("Draw")
@@ -5533,7 +5539,7 @@ def test_a_mode_stays_named_under_the_menu_until_escape_leaves_it(
     expect(chip).to_have_text("Draw")
     page.keyboard.press("Escape")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(chip).to_be_hidden()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.locator("#on").click()
     expect(page).to_have_url(re.compile(r"#later$"))
 

@@ -49,11 +49,13 @@
  *   mode owns the
  *   row while it stands, on the page and in a thread alike: the field's mode chip names it
  *   beside its ✕ in a word ("Draw", "Go to"; its scope's `says`), as a search's chip
- *   names its scope beside its own ✕ (`modeName`). The menu opens over a mode and
- *   gives it back on Escape. While it stands, its search holds the field, and the
- *   mode's name and ✕ stay beside the search, which has no ✕ of its own, so a mode
- *   that still takes the user's presses is named whatever stands over it. Outside the
- *   menu the field takes no words
+ *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
+ *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
+ *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
+ *   the fold, since its hints show it (`panelRow`). The
+ *   menu opens over a mode and gives it back on Escape; while it stands its search
+ *   holds the field, and the mode's name and ✕ stay beside the search, which has no ✕
+ *   of its own. Outside the menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
@@ -504,7 +506,6 @@ function panelCore({
     const state = get(panelAtom);
     const top = state.trail.at(-1) ?? null;
     const search = panelSearch(get);
-    const searchLabel = `Search ${search}`;
     const words = hasFieldDraft(get);
     const reading = get(field.reading);
     const selection = !search && reading.says === "selection" && words;
@@ -563,13 +564,8 @@ function panelCore({
       query: state.query,
       queryEdit: state.queryEdit,
       mode,
-      modePreview: modeName
-        ? null
-        : search
-          ? searchLabel
-          : selection
-            ? wordsText(reading.words)
-            : null,
+      // The selected words, over the chip that names the selection.
+      modePreview: selection && !modeName ? wordsText(reading.words) : null,
       exit: exit && { label: exit.label, disabled: exit.disabled },
       leaf: leaf.face(get),
       badges: {

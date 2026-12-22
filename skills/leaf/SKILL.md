@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: Builds a live page for the user to inspect, explore and act on the work. Use when the user or their instructions ask for a page, and for input from a Leaf page. Otherwise answer in chat, and where a page would help, as with findings, options or a review, end with one line that offers a Leaf page and says what it would add.
+description: Shows work on a live page that the user can comment on and act on. Load it when the user or their instructions ask for a page, and for input from a Leaf page. After you give findings, a review, a plan or options in chat, always end with one line offering to put them on a Leaf page, and say what the page would add there.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)

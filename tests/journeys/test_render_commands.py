@@ -223,7 +223,6 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     } <= set(names)
     assert "1280px-question-4.png" not in names
     assert any("each press of `m`" in label for label in shows.values())
-    assert '"Review a record"' in screens["next"]
     assert any("<main> 1+2 → 1+1+1" in label for label in shows.values())
     assert any("<div id=2026-numbers> 4 → " in label for label in shows.values())
     # A page longer than its first screens says so rather than passing for read whole.

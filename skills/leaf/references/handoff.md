@@ -17,8 +17,8 @@ from what you expect, if `on_agent` is nonzero, if the page asks for something n
 records, or if you are handing over a review with proposals.
 
 Tell the user what they can do on the page. Every turn's final response includes the exact
-page URL (progress messages after the first omit it; exports give their file URL; harnesses
-with an embedded panel use their handoff link).
+page URL (progress messages omit it once one has given it; exports give their file URL;
+harnesses with an embedded panel use their handoff link).
 
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.

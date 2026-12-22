@@ -2,10 +2,10 @@
 
 ## Answer first
 
-The user is waiting for what they asked for, so give them that before you do anything more.
-As soon as you know the answer, say it where they wrote, chat included, and only then write
-the edit. As soon as the edit is written, save it to their page. Tests, checks and further
-digging come after that, and only where they could change what you gave them.
+As soon as you know the answer to a question or an objection, say it where they wrote, chat
+included, and only then write the edit it calls for. A change they asked for is its own
+answer, so save it to their page as soon as it is written. Tests, checks and further digging
+come after that, and only where they could change what you gave them.
 
 ## Read before editing
 
@@ -25,10 +25,9 @@ user's answer and presents it once the question is settled.
 
 ## Stamp several authored files together
 
-When the HTML and its modules must change together, take `source.digest` from `leaf page
-state <page>`, write the new `index.html` and the whole `page/` tree to a separate
-directory, and replace and stamp them, all in one command, since the user sees none of it
-until then:
+When the HTML and its modules must change together, write the new `index.html` and the whole
+`page/` tree to a separate directory, then replace and stamp them in the same command.
+`<digest>` is the `source.digest` of the `leaf page state <page>` you read before editing:
 
 ```sh
 leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'

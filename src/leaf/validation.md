@@ -90,11 +90,11 @@ be captured or never gets ready.
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the
 page, and draws in Firefox if that is what the reader uses and the host has it, and
-otherwise in Chromium (`render_check/command.py`). An agent runs it before first handing
-over a page's URL. The page's server runs it on each revision the agent hands over, and
-sends the agent a `render` event with the findings that the reading before it didn't
-have (`handover_pass.py`). `render_check.version.render_revision` is its one
-implementation, which the suite calls over the shipped examples.
+otherwise in Chromium (`render_check/command.py`). The page's server runs it on each
+revision the agent hands over, and sends the agent a `render` event with the findings
+that the reading before it didn't have (`handover_pass.py`).
+`render_check.version.render_revision` is its one implementation, which the suite calls
+over the shipped examples.
 
 - It fails a page only for a fault that the page's author can fix. A fault in Leaf's own
   chrome or theme belongs in the suite.

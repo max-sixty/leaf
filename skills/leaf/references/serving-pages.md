@@ -6,8 +6,8 @@ the flags; this reference says when to use them and what the user should know.
 
 ## Exported files
 
-When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check and
-review" in `SKILL.md`), then run `leaf page export <page> -o <file>`, writing the file
+When `$ARGUMENTS` asks for `--export`, build the page as a finished record, reviewed and
+stamped (`page-checkpoints.md`, "Review a record"), then run `leaf page export <page> -o <file>`, writing the file
 where the project keeps user files. Hand back the `file://` URL without starting a
 server or waiting. Exporting a live page does not end its loop, and a page with a live
 sample cannot be exported.

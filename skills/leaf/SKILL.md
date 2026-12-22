@@ -144,22 +144,21 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 The user is waiting, so give them the page, or the answer to what they wrote, as soon as it
 is right for them. Look at it once as they will see it, fix in one save what would stop or
-mislead them, such as an empty chart or a decision out of view, and stop there. When your
-turn ends, Leaf draws the page at every size itself and wakes you with what broke.
+mislead them, such as an empty chart or a decision out of view, and stop there. Once your
+turn ends, Leaf checks a live page at every width itself and tells you what broke.
 
 For a first page, run `leaf page check <page>`, fix every failure, and open all the pictures
-it saves (`browser.screens`) in one step: the top of the page at the user's window. Put a
+it saves (`browser.screens`) in one step: the top of the page at the user's window. Write a
 result on the page only once you have seen it. Then serve the page and give them its URL,
 before you try its controls or do anything else to it: each later save reaches their open
-tab, and `leaf server start` prints an error in the saved source as `source_error`.
+tab.
 
 A revision that answers a message needs a look only where it rebuilt something they look
 at, such as a chart or a table (`references/authoring-revisions.md`, "Answer first").
 
-A page used beyond this conversation is a record. Review it (`references/page-checkpoints.md`,
-"Review a record") once the user has it, and at later checkpoints such as an approved plan
-or a settled stage of work. After each review run
-`leaf page stamp <page> --text "<version note>"`.
+A page used beyond this conversation is a record. Once the user has its URL, and before you
+end the turn, review and stamp it (`references/page-checkpoints.md`, "Review a record"). Do
+the same at later checkpoints, such as an approved plan or a settled stage of work.
 
 Read `references/handoff.md` to serve the page and end that turn.
 

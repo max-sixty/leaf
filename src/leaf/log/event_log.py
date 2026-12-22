@@ -124,31 +124,42 @@ def new_event_id(events: list[dict]) -> str:
             return candidate
 
 
-def mend_last_line(f) -> None:
-    """Leave the log ending in a whole line, under its exclusive lease, before an
-    append and before a transaction reads the log (`transaction.PageTransaction`).
+def only_newline_missing(f) -> bool:
+    """Whether the log ends in a whole record that a crash cut off from its newline,
+    which a transaction ends before it reads the log (`transaction.PageTransaction`).
 
-    A crash or a full disk can tear an append mid-line, and the next event would
-    glue onto the fragment. The fragment is taken back: its sender was never told it
-    landed, and no reader took it, since each takes only whole lines (`_Tail`).
-    Taking it back needs no room, so a page still opens on the full disk that tore
-    its log. A record the tear left complete but for its newline gets the newline,
-    since a retry of its attempt has to find it."""
+    A fragment is left as it stands until an append ends it. Ending one needs room,
+    and a page has to open on the full disk that tore its log."""
     if not f.seek(0, os.SEEK_END):
-        return
+        return False
     f.seek(-1, os.SEEK_END)
     if f.read(1) == b"\n":
-        return
+        return False
     f.seek(0)
-    log = f.read()
-    tail = log[log.rfind(b"\n") + 1 :]
     try:
-        json.loads(tail)
+        json.loads(f.read().rpartition(b"\n")[2])
     except ValueError:
-        f.truncate(len(log) - len(tail))
-    else:
-        f.write(b"\n")
-        f.flush()
+        return False
+    return True
+
+
+def end_last_line(f) -> None:
+    """End the log's last line, under its exclusive lease, before an append and
+    before a transaction reads a log with only a newline missing
+    (`only_newline_missing`).
+
+    A crash can tear an append mid-line: SIGKILL under a buffered flush, a full
+    disk. The line discipline is the writer's, so the lease holder restores it.
+    Without this, the next event glues onto the torn fragment and one lost event
+    becomes an unreadable line mid-file. And a reader takes only whole lines
+    (`_Tail`), so a record the tear left complete but for its newline would stay
+    unread, and a retry of its attempt would be appended again."""
+    f.seek(0, os.SEEK_END)
+    if f.tell():
+        f.seek(-1, os.SEEK_END)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+            f.flush()
 
 
 def append_event_unlocked(
@@ -165,7 +176,7 @@ def append_event_unlocked(
     else:
         event["id"] = new_event_id(events)
     event.setdefault("ts", now_iso())
-    mend_last_line(f)
+    end_last_line(f)
     f.seek(0)
     seq = f.read().count(b"\n") + 1
     stored = event if context is None else {**event, "context": context}
@@ -261,11 +272,12 @@ def _stored_events(data: bytes, before: int = 0) -> list[dict]:
             event = json.loads(line.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             # The final line is a concurrent append mid-flush, complete on the
-            # next read, or the tear a crash left, which the next transaction takes
-            # back (`mend_last_line`). Leaf leaves no earlier one, but a file synced
-            # or edited from outside can hold one, and nobody could do anything with
-            # a fragment, so it is skipped, not raised over, and the page keeps
-            # reading.
+            # next read. An earlier one is the tear a crash left, standing alone
+            # because append_event_unlocked repairs the discipline before
+            # writing: that event's sender already saw its send fail, the seqs
+            # around it hold,
+            # and there is nothing anyone could do with a fragment — so it is
+            # skipped, not raised over, and the page keeps reading.
             continue
         event["seq"] = before + i + 1
         events.append(event)

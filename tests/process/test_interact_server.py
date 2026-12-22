@@ -3558,10 +3558,10 @@ def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
     assert raw.splitlines() == raw.rstrip("\n").split("\n")
 
 
-def test_a_torn_tail_is_taken_back_and_the_log_keeps_reading(page_dir):
-    """A crash tears an append mid-line. The next append takes the fragment back
-    rather than gluing onto it, so its event is gone (its sender saw the failure)
-    and the log holds only whole events."""
+def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
+    """A crash tears an append mid-line. The next append restores the line
+    discipline rather than gluing onto the fragment, the fragment's event is
+    gone (its sender saw the failure), and the seqs around it hold."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
     )
@@ -3572,7 +3572,7 @@ def test_a_torn_tail_is_taken_back_and_the_log_keeps_reading(page_dir):
     )
     events = event_model.read_events(page_dir)
     assert [e["text"] for e in events] == ["before", "after"]
-    assert [e["seq"] for e in events] == [1, 2]
+    assert [e["seq"] for e in events] == [1, 3]  # the torn line keeps its number
     # A tear lands mid-character as easily as mid-line — ensure_ascii=False
     # writes multi-byte UTF-8 — and a strict whole-file decode would raise
     # before any line-level tolerance could reach it.
@@ -3590,9 +3590,9 @@ def test_a_torn_tail_is_taken_back_and_the_log_keeps_reading(page_dir):
 
 def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
     """A full disk takes part of an append and refuses the rest. The page still opens
-    while the disk is full, and the same words sent again once there is room land
-    once. A limit on the file's size stands for the disk: it cuts a write short the
-    same way."""
+    while the disk is full, since reading it writes nothing, and the same words sent
+    again once there is room land once. A limit on the file's size stands for the
+    disk: it cuts a write short the same way."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
     )
@@ -3608,12 +3608,15 @@ def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
             return [event["text"] for event in page.events]
 
     unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
-    resource.setrlimit(resource.RLIMIT_FSIZE, (log.stat().st_size + 50, unlimited[1]))
+    full = log.stat().st_size + 50
+    resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
     try:
         with pytest.raises(OSError):
             send()
-        assert not log.read_bytes().endswith(b"\n")  # the disk took part of it
+        torn = log.read_bytes()
+        assert len(torn) == full, "the disk took part of the append"
         assert texts() == ["before"]
+        assert log.read_bytes() == torn
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
     send()

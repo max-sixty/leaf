@@ -16,11 +16,13 @@ runtime it runs with is named beside it by the delivering Leaf. Scripts include
 their patch region: head scripts stay installed while authored body content is patched.
 Moving a script between head and body reloads, so a retained script cannot duplicate
 an arriving body script. Moving among containers within body without changing
-script order, or editing prose, does not reload. The HTML revision file is the commit marker: the complete bundle is made durable before
-that file appears. Users never discover a staged or incomplete revision,
-including after a process crash. An activation that also changes the log stages
-its bundle, records the exact bundle name in its first admitted prerequisite,
-and writes this marker only after all dependent transitions are durable.
+script order, or editing prose, does not reload. The HTML revision file is the commit
+marker: the complete bundle is made durable first, its document in it as `index.html`,
+and activation renames that document out to be the marker. Users never discover a
+staged or incomplete revision, including after a process crash. An activation that
+also changes the log stages its bundle, records the exact bundle name in its first
+admitted prerequisite, and writes this marker only after all dependent transitions are
+durable.
 `revision_activation.finish_activations` completes that sequence before transaction
 consumers read the page.
 
@@ -65,7 +67,7 @@ from leaf.base.schema import (
     PACKAGES_DIR,
     SERVED_PATH,
 )
-from leaf.base.state import fsync_parents, replace_bytes
+from leaf.base.state import fsync_parents
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
 from leaf.source.layer import (
     LayerVocabulary,
@@ -766,14 +768,13 @@ def staged_reading(page_dir: Path, name: str) -> SourceReading:
 
 
 def activate_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path:
-    """Commit a staged bundle only after its dependent log transitions are durable."""
-    destination = page_dir / "revisions" / name
-    marker = destination.with_name(f"{name}.html")
-    html = (destination / "index.html").read_bytes()
-    if memo(page_dir, Disposable).held:
-        marker.write_bytes(html)
-    else:
-        replace_bytes([(marker, html, False)])
+    """Commit a staged bundle only after its dependent log transitions are durable, by
+    renaming its document out of it as the revision's marker."""
+    staged = page_dir / "revisions" / name / "index.html"
+    marker = staged.parent.with_name(f"{name}.html")
+    os.replace(staged, marker)
+    if not memo(page_dir, Disposable).held:
+        fsync_parents([marker, staged])
     marker = marker.absolute()
     stamp = file_stamp(marker)
     memo(page_dir, _Readings).hold(

@@ -18,14 +18,16 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   creates no revision, leaves the previous revision live, and shows its diagnostic in
   page state and the browser.
 
-- `revisions/rN-H.html` — the marker of one revision, a changed valid save once
-  activated, where N is the activation order and H the first 16 hex characters of the
-  artifact manifest's digest. Its sibling `revisions/rN-H/` holds everything the
-  page's author owns in that revision, durable before the marker appears: the document, its own declarations and modules, its
-  media references, and the layer selection its manifest names. The serving Leaf
-  supplies the runtime and the layer (`runtime_selection.py`). Identical artifacts
-  reuse a revision, and a bundle hard-links the resources whose bytes the previous
-  revision captured, where the filesystem has hard links, so no file is written in place
+- `revisions/rN-H.html` — the document of one revision, a changed valid save, where N is
+  the activation order and H the first 16 hex characters of the artifact manifest's
+  digest. Its presence is the marker that the revision is activated. Its sibling
+  `revisions/rN-H/` holds everything else the page's author owns in that revision: its
+  own declarations and modules, its media references, and the layer selection its
+  manifest names. All of it is durable, the document inside that directory, before
+  activation renames the document out to its place. The serving Leaf supplies the
+  runtime and the layer (`runtime_selection.py`). Identical artifacts reuse a revision,
+  and a bundle hard-links the resources whose bytes the previous revision captured,
+  where the filesystem has hard links, so no file is written in place
   (`revision_artifact.py`).
 
 - `/versions/v1.html…` — virtual addresses. Each `version` event maps a stamped

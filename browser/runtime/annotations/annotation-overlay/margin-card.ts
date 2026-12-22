@@ -164,13 +164,11 @@ import {
   AtomRegistry,
   Command,
   Component,
-  Context,
   Effect,
   Html,
   Layer,
   ListNavigation,
   Mount,
-  PubSub,
   Queue,
   Schema,
   Stream,
@@ -371,17 +369,6 @@ const MarginCardMessage = UiSchema.TaggedEnum({
 /** The key scope the card carries, which says the user is in it. */
 export const CARD_SCOPE = "margin.card";
 
-/** Each landing of the card's placement, which the card's Mount tells (`CardMount`) and
- *  the open card's thread hears (card.ts, `FloatingThread`, `placements`), for as long
- *  as the margin's chrome stands (`chrome`). */
-class CardLandings extends Context.Service<CardLandings, PubSub.PubSub<void>>()(
-  "leaf/MarginCard.landings",
-) {}
-const cardLandings = Layer.effect(
-  CardLandings,
-  Effect.acquireRelease(PubSub.unbounded<void>(), (hub) => PubSub.shutdown(hub)),
-);
-
 // Whether `node` is the first of the card's tab stops.
 const firstIn = (card: Element, node: Element | null) =>
   node !== null &&
@@ -581,6 +568,22 @@ export function createMarginCard({
   // next frame, as the room the chrome leaves it changed (`CardMount`).
   let asked: ((now: boolean) => void) | null = null;
   const ask = (now: boolean) => asked?.(now);
+  // Tells the open card's thread that a placement of the card has landed (card.ts,
+  // `FloatingThread`, `placements`).
+  let stood: (() => void) | null = null;
+  const placements = Stream.callback<void>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const tell = () => Queue.offerUnsafe(queue, undefined);
+        stood = tell;
+        return tell;
+      }),
+      (tell) =>
+        Effect.sync(() => {
+          if (stood === tell) stood = null;
+        }),
+    ).pipe(Effect.asVoid),
+  );
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
@@ -741,10 +744,8 @@ export function createMarginCard({
     { args: PlaceArgs.fields },
     (card: HTMLElement, _args, changes: Stream.Stream<PlaceArgs>) =>
       Stream.unwrap(
-        Effect.gen(function* () {
-          const registry = yield* AtomRegistry.AtomRegistry;
-          const landings = yield* CardLandings;
-          return Stream.callback<typeof MarginCardMessage.Type>((queue) =>
+        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+          Stream.callback<typeof MarginCardMessage.Type>((queue) =>
             Effect.gen(function* () {
               // Whether focus stands on the card's first stop, which its keys read
               // (`cardKeys`).
@@ -1291,7 +1292,7 @@ export function createMarginCard({
                     // The card's thread fits its answer to where it now stands, every
                     // placement, since the card's content may have changed with the draw
                     // before it.
-                    PubSub.publishUnsafe(landings, undefined);
+                    stood?.();
                     const { scale } = active.side.landed(position);
                     const anew = !active.followed;
                     if (anew) active.followed = true;
@@ -1477,8 +1478,8 @@ export function createMarginCard({
                 (key) => Effect.sync(() => settle(key, false)),
               ).pipe(Effect.forkScoped);
             }),
-          );
-        }),
+          ),
+        ),
       ),
   );
 
@@ -1703,15 +1704,9 @@ export function createMarginCard({
       Component.provide(
         MarginChromeView,
         Layer.merge(
-          Layer.effect(
-            FloatingThread,
-            Effect.gen(function* () {
-              const landings = yield* CardLandings;
-              return { endNewsMoves, placements: Stream.fromPubSub(landings) };
-            }),
-          ),
+          Layer.succeed(FloatingThread, { endNewsMoves, placements }),
           follows,
-        ).pipe(Layer.provideMerge(cardLandings)),
+        ),
       ),
     );
   };

@@ -114,7 +114,8 @@
    * none (surfaces.css). It is its digit's containing block only while the digit shows:
    * a positioned box is one Chromium's hit test visits on every call. Its digit stands
    * in the options' digit column, centred on the button, and at a card's end where its
-   * options are cards. */
+   * options are cards. Its padding, like Add's margin below, is in longhands because
+   * Safari 26 drops a logical shorthand holding a `var()` on what Leaf draws. */
   :scope > lf-options-done > .lf-done {
     position: static;
     width: 100%;

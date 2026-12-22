@@ -903,6 +903,7 @@ lf-option > [part~="mark"]:focus-visible {
       display: flow-root;
       --lf-block-frame: 1;
       --lf-row-gap: var(--lf-sp-2);
+      /* In a message, Safari 26 drops a logical shorthand holding a `var()`. */
       padding: var(--lf-option-pad-block) var(--lf-row-gap);
       padding-inline-start: calc(var(--lf-option-mark) + var(--lf-row-gap));
     }

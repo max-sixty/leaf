@@ -31,7 +31,7 @@ where it went, each moment once:
   none, to the response's first output, and its `generation`, from that output to
   the phase's end, reasoning included; model time without a first output stays
   unsplit;
-- the agent's own reads and edits (`otherTools`), the harness's busy time and idle
+- the agent's own reads and edits (`otherToolsMs`), the harness's busy time and idle
   time.
 
 It also groups the model phases into the model calls the harness made, each with

@@ -52,7 +52,6 @@ from leaf_dev.browser import (
 from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.in_page import quotes
 from leaf_dev.page_fixtures import source_packages
-from leaf_dev.recording import write_gif
 from leaf_dev.serving import PageClient
 
 DEMO_SOURCE = ROOT / "examples" / "alert-review.html"
@@ -207,6 +206,22 @@ def wait_for_title(page_dir: Path) -> None:
     # A generated title the server didn't write leaves the thread untitled.
     if ended[0]["type"] != "thread_title_generated" or not ended[0]["written"]:
         raise click.ClickException(f"the demo's thread got no title: {ended[0]}")
+
+
+def write_gif(frames: list[Image.Image], durations: list[int], output: Path) -> None:
+    """Encode the captured frames, each held for its duration in ms, as a looping GIF."""
+    first, *rest = (
+        frame.quantize(colors=192, method=Image.Quantize.MEDIANCUT) for frame in frames
+    )
+    first.save(
+        output,
+        save_all=True,
+        append_images=rest,
+        duration=durations,
+        loop=0,
+        optimize=True,
+        disposal=1,
+    )
 
 
 def record(

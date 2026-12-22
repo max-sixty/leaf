@@ -15,13 +15,8 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
-from leaf.records.authored_checks.declarations import declaration_advice
-from leaf.source.registry import validation as registry_validation
-from leaf.source.registry.contract import complete_declarations
-from leaf.source.registry.layer import stamp_composition
 from leaf.source.registry.schema import check_schema
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import load_registry
 from leaf_dev import declared_records, docs
 from leaf_dev.docs import EXAMPLES, product_sources
 from leaf_dev.example_data import named_source, published_sources
@@ -128,18 +123,28 @@ def test_package_catalog_routes_every_optional_package_to_inspectable_content():
             assert (ROOT / href.removeprefix(source_prefix)).is_file()
 
 
-def test_package_tutorial_registry_entry_is_valid(page_dir):
+def test_extending_declarations_are_valid(tmp_path):
+    """Each `registry.json` Extending shows passes `leaf package check` as printed, and
+    `lf-verdict`'s is the one the example package holds."""
     tree = SourceDocument(named_source("extending").read_text()).tree
-    select_one_result = tree.select_one("#callout-registry")
-    assert select_one_result is not None
-    entry = json.loads(select_one_result.text)
-    # As composing the tutorial's package completes each declaration.
-    registry = complete_declarations(load_registry(page_dir) | entry)
-
-    stamp_composition(
-        registry_validation.validate_registry(registry, "package tutorial")
-    )
-    assert declaration_advice(entry, registry, "package tutorial") == []
+    for block_id, tag in {
+        "verdict-registry": "lf-verdict",
+        "ranking-registry": "lf-ranking",
+        "data-registry": "lf-bars",
+    }.items():
+        block = tree.select_one(f"#{block_id}")
+        assert block is not None
+        package = tmp_path / block_id
+        (package / "widgets").mkdir(parents=True)
+        (package / "registry.json").write_text(block.text)
+        # The check reads that the tag has a module and runs none of it.
+        (package / "widgets" / f"{tag}.js").write_text("export default null;\n")
+        checked = leaf("package", "check", package)
+        assert checked.exit_code == 0, checked.output
+        assert json.loads(checked.output)["findings"] == [], block_id
+        if tag == "lf-verdict":
+            shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
+            assert json.loads(block.text) == json.loads(shipped)
 
 
 # The event log is How it works' "Event log" tab.
@@ -433,7 +438,10 @@ def test_every_command_the_docs_show_is_one_leaf_has():
     )
 
     def named(tokens):
-        """The subcommand path these tokens walk from the root Click group."""
+        """The subcommand path these tokens walk from the root Click group, or the
+        root's own option they open with."""
+        if any(tokens[0] in param.opts for param in cli_model.cli.params):
+            return tokens[:1]
         command, path = cli_model.cli, []
         for token in tokens:
             if not isinstance(command, click.Group):

@@ -42,7 +42,7 @@ const boardChildren = (columns, cards) =>
         ? cards.map((c) => ({
             tag: "lf-card",
             key: c.id,
-            attrs: { id: c.id, label: c.title, ...(c.shows ? { shows: c.shows } : {}) },
+            attrs: { id: c.id, label: c.title, ...(c.shows ? { for: c.shows } : {}) },
             children: [],
           }))
         : [],

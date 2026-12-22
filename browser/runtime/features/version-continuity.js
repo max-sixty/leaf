@@ -1059,8 +1059,8 @@ export function createVersionContinuity({
       // the root has since drawn anew (document-root.ts).
       if (first && aimedAt && location.hash === arrivedAt) retarget();
       // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
-      // A reload or a traversal keeps the views the user left (prepaint.js,
-      // `chooseView`), so it asks no widget that a closed box hides; a fresh URL does.
+      // A reload or a traversal keeps the views the user left (records/views.js,
+      // `openingOf`), so it asks no widget that a closed box hides; a fresh URL does.
       if (
         address?.key != null &&
         !fragmentShown(address) &&

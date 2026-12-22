@@ -1192,8 +1192,8 @@ function readRows(layer       , context             ) {
   );
   const parents = new Set            ();
   // What a picture draws (a tag declaring `visual`) is the picture's to report as it
-  // moves (state/visual-parts.js, `update`), and the picture may draw it afresh inside a size
-  // delivery (lf-chart.js), where a box the layer watched leaving the page is a
+  // moves (lib/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
+  // size delivery (lf-chart.js), where a box the layer watched leaving the page is a
   // ResizeObserver loop error. So a row standing by a part of a picture has the
   // picture's box watched, and those around it, never a box the picture draws.
   function observeGeometry(target         ) {

@@ -532,7 +532,7 @@ export const Timeline = Html.component({
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);
-    const label = h.props.attrs?.["aria-label"] ?? "Timeline";
+    const label = h.props.attrs?.label ?? "Timeline";
     const current = clamp(model.current, reading);
     const steps = timelineKeys(current, reading.steps.length - 1);
     const now = reading.steps[current]?.time ?? 0;

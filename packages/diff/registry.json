@@ -202,9 +202,9 @@
     "description": "A commentable call-tree diff, linked to the `lf-diff` that holds its patch.",
     "attributes": {
       "properties": {
-        "diff": { "type": "string" }
+        "for": { "type": "string" }
       },
-      "required": ["id", "source", "diff"]
+      "required": ["id", "source", "for"]
     },
     "content": "empty",
     "inputs": {
@@ -215,10 +215,10 @@
       }
     },
     "refers": {
-      "diff": {}
+      "for": {}
     },
-    "instructions": "Set `diff` to the id of the `lf-diff` holding the exact patch. Keep the unchanged items in the tree as landmarks. In a large repository, give each widget one file or entry point. Don't copy the output into markup, add attribute reads as calls, or draw separate before and after diagrams.",
-    "example": "<lf-call-diff id=\"request-calls\" source=\"request-call-diff\" diff=\"request-patch\"></lf-call-diff>"
+    "instructions": "Set `for` to the id of the `lf-diff` holding the exact patch. Keep the unchanged items in the tree as landmarks. In a large repository, give each widget one file or entry point. Don't copy the output into markup, add attribute reads as calls, or draw separate before and after diagrams.",
+    "example": "<lf-call-diff id=\"request-calls\" source=\"request-call-diff\" for=\"request-patch\"></lf-call-diff>"
   },
   "lf-worktree-diffs": {
     "description": "A supplied set of expandable worktree snapshots, with aggregate change totals and independent diff readers.",

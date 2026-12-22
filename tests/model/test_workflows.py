@@ -1385,8 +1385,8 @@ def test_no_reply_clears_ephemeral_progress_in_browser_thread(page_dir):
 def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     """A quiet `--no-reply` settlement leaves no visible message: it can title an
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
-    `<lf-history>`, cannot be named as a reply parent, and refuses an already-answered
-    reference with `no-reply-nothing-owed`."""
+    the log's history rows (`log_history`), cannot be named as a reply parent, and
+    refuses an already-answered reference with `no-reply-nothing-owed`."""
     from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
@@ -1428,7 +1428,8 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
         thread_model.post_reply(page_dir, {"parent": settled["id"]}, "Follow-up.")
     assert bad_parent.value.findings[0].code == "unknown-parent"
 
-    # `<lf-history>` omits quiet settlements instead of emitting a blank reply row.
+    # The log's history rows omit quiet settlements instead of holding a blank reply
+    # row.
     from leaf.log.events import build_threads
     from leaf.log.thread_context import thread_names
     from leaf.serving.served_state.context import read_page

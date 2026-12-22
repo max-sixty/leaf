@@ -450,8 +450,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         }
       }
       /* The rows hold only the labels, which stand out of flow in the layer, so each is a
-       box of no height. `display: contents` would do the same, but Safari 26 loses this
-       block's container query for a label as its row restyles. */
+       box of no height. `display: contents` would do the same, but Safari 26 then loses
+       the labels' place (`browser-support.md`, "Style rules Safari 26 loses"). */
       lf-toc .lf-toc-labels :is(.lf-toc-start, ol, li) {
         display: block;
         position: static;

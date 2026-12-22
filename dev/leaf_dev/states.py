@@ -461,7 +461,7 @@ def diff_file_comment(page: Page) -> None:
     file.locator(".lf-diff-file-comment").click()
     expect(
         page.locator(
-            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"
         )
     ).to_be_focused()
     settle(page)
@@ -2380,8 +2380,10 @@ def screenshot_view_hover(page: Page) -> None:
 
 
 def dial_press(page: Page) -> None:
-    """An unchosen depth held down under the pointer, before it is chosen."""
+    """An unchosen depth held down under the pointer, before it is chosen, with the
+    depths' pages hanging."""
     dial_depth(page, "Skim").hover()
+    page.locator(".lf-dial-hang-panel[data-lf-open]").wait_for(state="attached")
     page.mouse.down()
 
 
@@ -3130,7 +3132,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `admits`).
+    # under it (annotations/composing/box-acts.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )
@@ -4672,7 +4674,7 @@ STATES = (
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
-        "playground-short-window", "data-explorer", page_end, window=Window((844, 390))
+        "playground-short-window", "release-query", page_end, window=Window((844, 390))
     ),
     State(
         "margin-gallery",
@@ -5235,7 +5237,7 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
-    State("explorer-answer-held", "data-explorer", on_me_long_answer_held),
+    State("explorer-answer-held", "release-query", on_me_long_answer_held),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

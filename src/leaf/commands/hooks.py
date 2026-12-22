@@ -54,9 +54,12 @@ same follower for completions only; both report what each instruction came to
 with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
-Claude Code's PostToolBatch carries pending input before the next model call,
-after successful or failed tools, using the same envelope and ack as its
-prompt hook. A boundary with nothing pending adds no response-debt reminders.
+Leaf's Claude Code module runs PostToolBatch after a tool call, successful or
+failed, where something waits for the model's next request (`hook_transport.step_waits`),
+and it carries that with the same envelope and ack as the prompt hook. A boundary adds
+no response-debt reminders. Stop closes the turn and carries nothing, since no event
+Claude Code raises for every user's plugins continues a turn; the watch opens the next
+for what waits, and a plain `claude --print` run ends with it unsaid.
 Claude Code and Codex may still drop what a hook hands over, so each of their hooks first
 records the ack of what its transcript shows entered the model's context
 (`delivery.confirm_entered`). Claude Code's hooks name the turn by `prompt_id`
@@ -66,8 +69,8 @@ Before it opens its turn, the prompt hook serves again each page the session sti
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
 turn and claims nothing; after a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`). Claude Code's module
-runs Leaf's start hook only then (`hooks/claude-code.ts`), since a resumed session's
+Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs
+Leaf's start hook only then (`hooks/hooks.json`), since a resumed session's
 first reply waits for its start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
@@ -116,17 +119,6 @@ from leaf.log.observation_log import record_follower
 from leaf.records.transaction import held_pages
 
 
-def worker_tool_batch(harness: str, payload: dict) -> bool:
-    """A Claude Code subagent's batch, which names its parent's session and the
-    subagent (`agent_id`), but receives none of that session's input: the main
-    session owns its delivery and passes a subagent what it needs."""
-    return (
-        harness == "claude-code"
-        and payload.get("hook_event_name") == "PostToolBatch"
-        and bool(payload.get("agent_id"))
-    )
-
-
 def cmd_hook(
     harness: str,
     payload: dict,
@@ -145,14 +137,14 @@ def cmd_hook(
     from leaf.base.harness import hook_harness
 
     sid = payload.get("session_id") or ""
-    if worker_tool_batch(harness, payload):
-        return
     if not sid:
         return
-    # Capability evidence for hook transport and open-turn activity, plus the
-    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    moved = record_hook_seen(sid)
     hooked = hook_harness(harness, sid)
+    # Capability evidence for hook transport and open-turn activity, plus the
+    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`). A command hook that runs
+    # where nothing hands over input, as Claude Code's after a compaction does without
+    # Leaf's module, is no such evidence.
+    moved = not hooked.hooks_silent() and record_hook_seen(sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
     if moved and event != "UserPromptSubmit":
@@ -227,7 +219,8 @@ def cmd_hook(
         from leaf.agents.delivery import confirm_entered
 
         confirm_entered(hooked, payload)
-    if not unserved and not held_pages(sid):
+    closes = event == "Stop" and not hooked.stop_continues
+    if closes or (not unserved and not held_pages(sid)):
         if event == "Stop":
             close_session_turn(
                 sid,
@@ -384,6 +377,8 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     if not held_pages(sid):
         print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
+    if claude:
+        from leaf.commands.hook_transport import step_waits
 
     from leaf.agents.completions import listed as completions_listed
     from leaf.agents.completions import watch
@@ -458,6 +453,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                             *(item for items in lines.values() for item in items),
                         ],
                         counted,
+                        waiting=claude and bool(held) and step_waits(sid),
                     )
                 )
                 if listed != shown:
@@ -477,11 +473,18 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
 
 def _listing(
-    sid: str, claude: bool, live: list, do: list, counted: bool = True
+    sid: str,
+    claude: bool,
+    live: list,
+    do: list,
+    counted: bool = True,
+    *,
+    waiting: bool = False,
 ) -> dict:
     """What the follower prints: the pages `live` holds, each marked where it is a
     developer preview (`preview`), the instructions `do`,
-    and under Claude Code the name the session takes to show how much On Me holds
+    and under Claude Code whether anything waits for the turn's next step
+    (`hook_transport.step_waits`), and the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`). Where `counted` is false, a served page had no listing
@@ -505,6 +508,7 @@ def _listing(
     if claude:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
+        listed["waiting"] = waiting
         on_me = sum(len(listing["on_user_items"]) for _, listing in live)
         if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title

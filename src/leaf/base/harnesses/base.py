@@ -99,6 +99,9 @@ class Harness:
     delivery_ack: ClassVar[DeliveryAck] = "none"
     # Whether a detached adapter opens this session's turns for input between them.
     adapter: ClassVar[bool] = False
+    # Whether what a Stop hook prints continues the turn. Where it doesn't, Stop only
+    # closes it.
+    stop_continues: ClassVar[bool] = True
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
@@ -170,6 +173,12 @@ class Harness:
             self.session
         )
 
+    def hooks_silent(self) -> bool:
+        """Whether nothing hands this session its input, as this command's environment
+        shows it, so that only a `leaf wait` the agent runs brings it any. Taking a page
+        says so (`hosting.handoff_page`)."""
+        return False
+
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
         hooks hand pending input into the turn between steps and as it would end.
@@ -208,16 +217,8 @@ class Harness:
     @classmethod
     def hook_context(cls, event: str, message: str) -> dict:
         """The output of hook `event` that puts `message` in the turn's context:
-        at a prompt, before the turn's work; at Stop, as new context that keeps
-        the ending turn going.
-
-        Every harness Leaf's hooks run under reads `additionalContext` at a prompt.
-        At Stop, Claude Code continues a turn on it as it does on a block, and
-        labels it "Stop hook additional context" rather than "Stop hook error":
-        its schema calls that field non-error feedback after which the
-        conversation continues, and a probe at 2.1.284 saw the turn go on and the
-        next Stop arrive with `stop_hook_active`. Nothing Leaf's Stop hook says is
-        an error, so it takes this channel where the harness has one."""
+        at a prompt, before the turn's work; at Stop, where it continues the turn
+        (`stop_continues`), as new context that keeps the ending turn going."""
         return {
             "hookSpecificOutput": {"hookEventName": event, "additionalContext": message}
         }
@@ -265,6 +266,12 @@ class Harness:
         watcher that is a process of its own is either running, and needs no
         telling, or gone along with the session it served."""
         return False
+
+    def input_reaches(self) -> bool:
+        """Whether Leaf brings this session its input, as another process, such as the
+        page's server, can tell. Where it doesn't, the page asks the user to have the
+        agent read it (`activity.py`, `relay`)."""
+        return True
 
     def input_wakes(self) -> bool:
         """Whether `nudge` would now start a turn of this session's for the page's

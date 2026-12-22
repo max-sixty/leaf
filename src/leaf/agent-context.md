@@ -19,8 +19,9 @@ one. Each line says when, what the text is, and which function or file holds the
   noted (`agent_queue.tell`), and Leaf what its forks wrote, changed or found
   (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`) and why it held back a
   page's renewal (`vendoring.follow_copy`).
-- **Stop** (`Stop`, `agent_before_settle`): why the turn goes on
-  (`hook_transport.remedies`), with new input where no watch follows the turn.
+- **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
+  the turn: why the turn goes on (`hook_transport.remedies`), with new input where no
+  watch follows the turn.
 - **A compaction** (`SessionStart`): what to read again, and the user's `instructions`
   from `~/.config/leaf/config.toml`, if the session holds a page
   (`hooks.reload_skill`).

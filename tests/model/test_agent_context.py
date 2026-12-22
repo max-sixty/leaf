@@ -431,7 +431,7 @@ def test_agent_context_map_matches_code():
         payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         registered_events.update(payload[key].keys())
     module_text = (_REPO_ROOT / "hooks" / "claude-code.ts").read_text(encoding="utf-8")
-    registered_events.update(re.findall(r'on\("classic\.([^"]+)"', module_text))
+    registered_events.update(re.findall(r'deliver\(\$, "(\w+)"', module_text))
     pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
     pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
     assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"

@@ -39,7 +39,8 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script").
+  page script"). Leaf records what the user enters in an ordinary field, as in a form
+  or a quiz, only inside a widget such as `lf-playground`.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better

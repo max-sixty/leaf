@@ -317,11 +317,14 @@ if (inSample) {
   // (dom/user-inputs.js, `onUserInput`). A click is input of its own, since by pointer or by
   // Enter or Space it lands after the press that began it.
   const input = (event: Event) => {
-    if (!event.isTrusted || event.type === "blur") return;
+    if (event.type === "blur") return;
     sendToHost({ type: "input", detail: { type: event.type } });
   };
   onUserInput(input);
-  window.addEventListener("click", input, { capture: true, passive: true });
+  window.addEventListener("click", (event) => event.isTrusted && input(event), {
+    capture: true,
+    passive: true,
+  });
   registerSampleCommand("restore-current-location", () => {
     if (!currentLocation?.isConnected || !canPlaceFocus()) return false;
     focusDestination(currentLocation, "return");

@@ -39,7 +39,6 @@ export function holdsWhenRemoved(scope         )          {
 
 
 
-
 /** Close a layer the user stands in and hand them back (dom/focus-layers.ts,
  *  `handBack`) as `step` says, then answer where they stand two frames later, by id
  *  or else tag. The layer holds the button they stand on, and hiding it drops their
@@ -77,11 +76,6 @@ export async function handBackAfter(step              )                  {
   if (step === "user moved on") {
     handBack(shut);
     open.focus();
-    shut.hidden = false;
-  }
-  if (step === "user pressed another key") {
-    handBack(shut);
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
     shut.hidden = false;
   }
   if (step === "user landed and let go") {

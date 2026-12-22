@@ -1,13 +1,13 @@
 """CSS readings of authored HTML.
 
-Delivery's reader (`_read_css`) parses a sheet once for its text and parsing mode,
-whichever address delivers it, and reads from that parse what the sheet loads
-(`css_dependencies`), what no address can deliver in it, and the sheet re-addressed
-(`rewrite_css`). Capture, export, delivery and layer composition all read a sheet
-through it.
-
-Bounded readings of exact CSS text keep state requests from reparsing unchanged
-stylesheets. Their results are read-only; edits select a new cache entry.
+A sheet is parsed once, into a `CssReading`: `read_css` for a sheet delivered as its
+author wrote it, whichever address delivers it, and `package_css` for one of a
+package's. The reading holds what the sheet loads (`css_dependencies`), what no address
+can deliver in it, what a browser drops from it, and where its URLs stand
+(`CssReading.marked`), so capture, layer composition, delivery and export
+(`rewrite_css`) take it rather than parse the text again. What needs a sheet's rules
+still parses it: a check that walks them (`css_stylesheet`), a syntax error to place, a
+URL to omit, and `layer.chrome_restyle`.
 
 Each stylesheet is parsed on its own, matching browser EOF recovery. Composition
 serializes that reading before adding wrappers, so a missing delimiter cannot put
@@ -17,7 +17,7 @@ the wrapper or a later sheet inside this sheet's last block, string or comment.
 import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from functools import cached_property, lru_cache
+from functools import lru_cache
 from pathlib import Path
 
 from leaf.base.findings import Finding
@@ -34,30 +34,26 @@ def css_block(css):
 
 @lru_cache(maxsize=32)
 def css_stylesheet(css: str):
-    """One independent stylesheet's read-only syntax tree, including EOF recovery,
-    without its comments, which no reading needs and no page receives."""
+    """One independent stylesheet's read-only syntax tree, without its comments, for a
+    check that walks its rules."""
     import tinycss2
 
     return tinycss2.parse_stylesheet(css, skip_comments=True)
 
 
-def dropped_css(css: str, sheet: str, *, block=False) -> tuple[Finding, ...]:
-    """Each declaration or nested rule a browser drops from a sheet that delivery's
-    reader reads whole (`_read_css`), as `css-dropped`.
+def _dropped(nodes) -> tuple[Finding, ...]:
+    """Each declaration or nested rule a browser drops from a parsed sheet that delivery
+    reads whole, as `css-dropped`.
 
-    The reader parses a stylesheet into its rules and their tokens, and refuses
+    The parser reads a stylesheet into its rules and their tokens, and delivery refuses
     what it can't read: an error token anywhere, or a malformed top-level rule. A
     rule's block it keeps as tokens, which a browser parses as declarations and
     nested rules, dropping each one that doesn't parse, such as `broken;` in
     `p { color: red; broken; }`. Those are what this reports, so no problem is
-    reported by both. A style attribute (`block`) the reader parses as its list of
-    declarations, so it holds nothing more to drop. `sheet` names the sheet as its
-    author finds it: a file, the page's <style>, or one element's style attribute.
+    reported by both.
     Advice, by the maintainer's decision: delivery reads such a sheet whole, so
     refusing it protects nothing of Leaf's, and the browser forgives the author's
     mistake."""
-    if block:
-        return ()
     errors = {}
 
     def walk(nodes):
@@ -66,23 +62,22 @@ def dropped_css(css: str, sheet: str, *, block=False) -> tuple[Finding, ...]:
                 inner = css_block(node.content)
                 for item in inner:
                     if item.type == "error":
-                        key = (item.source_line, item.source_column, item.message)
                         errors.setdefault(
-                            key,
-                            Finding(
-                                "css-dropped",
-                                values={
-                                    "sheet": sheet,
-                                    "row": item.source_line,
-                                    "column": item.source_column,
-                                    "message": item.message,
-                                },
-                            ),
+                            (item.source_line, item.source_column, item.message),
+                            _placed("css-dropped", item, message=item.message),
                         )
                 walk(inner)
 
-    walk(css_stylesheet(css))
+    walk(nodes)
     return tuple(errors.values())
+
+
+def _placed(code: str, node, **values) -> Finding:
+    """A finding at a node's place in its sheet, whose name the reader adds."""
+    return Finding(
+        code,
+        values={"row": node.source_line, "column": node.source_column, **values},
+    )
 
 
 # How a sheet or module sets a custom property by name: a declaration, an `@property`,
@@ -186,7 +181,7 @@ def _css_references(tokens, refused: list[Finding], invalid: list):
     """Yield each token in parsed CSS whose value is a URL the stylesheet loads, add
     each finding about one that it doesn't yield to `refused`, whose code says whether
     it refuses (`css-import`) or advises (`css-url`), and each parse error to
-    `invalid`, which `_read_css` reports as the sheet's syntax error rather than a
+    `invalid`, which `CssReading` reports as the sheet's syntax error rather than a
     refused URL.
 
     Those are a `url()` in either spelling, a string argument of `image-set()`, and
@@ -215,15 +210,7 @@ def _css_references(tokens, refused: list[Finding], invalid: list):
             # A parse error among its arguments is the sheet's syntax error, which
             # the walk into them below records, so the url() isn't reported too.
             elif not any(value.type == "error" for value in values):
-                refused.append(
-                    Finding(
-                        "css-url",
-                        values={
-                            "row": token.source_line,
-                            "column": token.source_column,
-                        },
-                    )
-                )
+                refused.append(_placed("css-url", token))
         elif token.type == "function" and token.lower_name in {
             "image-set",
             "-webkit-image-set",
@@ -258,109 +245,128 @@ def _parse_css(source: str, declarations: bool):
     return tinycss2.parse_stylesheet(source)
 
 
+# Stands on either side of each URL in `CssReading.marked`. No parsed sheet holds one,
+# since CSS reads a NUL as U+FFFD.
+_MARK = "\0"
+
+
 @dataclass(frozen=True)
-class _CssReading:
-    """One stylesheet's parse, kept with the URLs it loads and split lazily around them.
+class CssReading:
+    """What one parse of a stylesheet says, for every address that delivers it.
 
-    `refused` holds what the walk refused, which no address can deliver, and
-    `invalid` each syntax error in the parse, which none can deliver either: this
-    reader is the one judge of what a sheet must not hold, and `dropped_css`
-    reports only what it reads but a browser drops. `advice` holds what the walk
-    found that delivery carries as written but a browser drops, such as a url() of
-    two values (`css_drops`).
-    `references` holds each URL token as `_css_references` finds it, as its value,
-    its written representation and its type. `split` caches the serialized sheet
-    split around them, one more segment than references (or None where the split
-    cannot be made), and `order` naming the reference between each pair of segments:
-    the walk visits an `image-set`'s strings before its `url()`s, so the order a
-    sheet writes its URLs in is not the order they are found in. Joining the segments
-    with each reference's representation is the serialization `rewrite_css` would
-    write with that reference changed, so repeated re-addressing costs a join rather
-    than a parse."""
+    `text` is the sheet, and `marked` its serialization with a `_MARK` on either side of
+    each URL it loads, which concatenates and nests as the text does. The rest is empty
+    in a sheet Leaf composed (`composed_css`), whose parts were checked as each was read.
+    `references` holds each URL as `_css_references` finds it.
+    `invalid` holds each syntax error and `refused` each reference that no address can
+    deliver. `advice` holds what delivery carries as written but a browser drops: a url()
+    of two values, and, unless the sheet is `invalid` and its later rules misread, each
+    declaration or rule that doesn't parse (`_dropped`). `resets` holds the line of each
+    universal reset, with the names of the layers around it (`unlayered_resets`).
+    A finding here names no sheet, since every sheet with the same text shares it."""
 
-    source: str
-    declarations: bool
-    references: tuple[tuple[str, str, str], ...]
-    refused: tuple[Finding, ...] = ()
+    text: str
+    marked: str
+    declarations: bool = False
+    references: tuple[str, ...] = ()
     invalid: tuple[Finding, ...] = ()
+    refused: tuple[Finding, ...] = ()
     advice: tuple[Finding, ...] = ()
+    resets: tuple[tuple[int, tuple[str, ...]], ...] = ()
 
-    @cached_property
-    def split(self) -> tuple[tuple[str, ...] | None, tuple[int, ...]]:
-        """Serialized segments around `references` and their index order, computed
-        only when `rewrite_css` actually replaces a reference. Parsed afresh with
-        comments intact so byte-for-byte rewriting keeps them and `css_stylesheet`'s
-        cached tree is never mutated."""
-        if (
-            self.refused
-            or self.invalid
-            or not self.references
-            or any(mark in self.source for mark in _CSS_MARK)
-        ):
-            return None, ()
-        import tinycss2
-
-        tokens = _parse_css(self.source, self.declarations)
-        ignored: list = []
-        found = list(_css_references(tokens, ignored, ignored))
-        if len(found) != len(self.references) or len(set(map(id, found))) != len(found):
-            return None, ()
-        for index, token in enumerate(found):
-            token.representation = f"{_CSS_MARK[0]}{index}{_CSS_MARK[1]}"
-        parts = re.split(
-            f"{_CSS_MARK[0]}([0-9]+){_CSS_MARK[1]}", tinycss2.serialize(tokens)
-        )
-        order = tuple(int(index) for index in parts[1::2])
-        if sorted(order) != list(range(len(found))):
-            return None, ()
-        return tuple(parts[0::2]), order
+    def errors(self, sheet: str) -> list[Finding]:
+        """Every syntax error in it: what delivery can't read, or else what it reads
+        but a browser drops. `sheet` names it as `css_dependencies` does."""
+        return [
+            finding.but(values={"sheet": sheet})
+            for finding in self.invalid or self.advice
+        ]
 
 
-# Delimits each URL in a sheet's serialization while `_CssReading.split` splits it.
-# Private use code points, so a sheet that contains one is read without a split.
-_CSS_MARK = ("", "")
+def composed_css(marked: str) -> CssReading:
+    """The reading of a sheet made by joining the `marked` text of others, each of which
+    was read whole."""
+    return CssReading(marked.replace(_MARK, ""), marked)
+
+
+def read_css(source: str, declarations: bool = False) -> CssReading:
+    """Read a stylesheet delivered as written, or with `declarations` the body of a
+    `style` attribute, kept by its text rather than by the address that delivers it."""
+    return _read_css(source, declarations)
+
+
+# A sheet's text is the same for every revision that captured it, while the address it
+# is delivered at names one revision. The bound is in entries: a document's `style`
+# attributes are sheets too.
+@lru_cache(maxsize=512)
+def _read_css(source: str, declarations: bool) -> CssReading:
+    import tinycss2
+
+    nodes = _parse_css(source, declarations)
+    references, refused, invalid, advice = _mark_urls(nodes, declarations)
+    if not declarations and (invalid or advice):
+        # The parser places an unfinished rule at its last token, so a comment after it
+        # would move the line a finding names.
+        plain = tinycss2.parse_stylesheet(source, skip_comments=True)
+        *_, invalid, advice = _mark_urls(plain)
+    return CssReading(
+        text=source,
+        marked=tinycss2.serialize(nodes)
+        if references and not (invalid or refused)
+        else source.replace(_MARK, "\ufffd"),
+        declarations=declarations,
+        references=references,
+        refused=refused,
+        invalid=invalid,
+        advice=advice,
+        resets=() if invalid or declarations else tuple(_resets(nodes)),
+    )
 
 
 @lru_cache(maxsize=512)
-def _read_css(source: str, declarations: bool) -> _CssReading:
-    """Parse a stylesheet, kept by its text and parsing mode (`declarations`) rather than
-    by the address that delivers it.
+def package_css(source: str) -> tuple[tuple[Finding, ...], tuple]:
+    """A package's sheet, whose comments no page receives: every syntax error in it, as
+    `CssReading.errors` gives them, and its `@import` rules interleaved with the text
+    between them, marked as `CssReading.marked` is."""
+    import tinycss2
 
-    A sheet's text is the same for every page that selects the same layer and every
-    revision that captured it, while the address it is delivered at names one
-    revision. Full stylesheets share `css_stylesheet`'s comment-free cached parse,
-    since `_css_references` ignores comments; only `_CssReading.split` reparses with
-    comments preserved when `rewrite_css` replaces a URL.
-    The bound is in entries: a document's `style` attributes are sheets too, and a
-    few large layer sheets must outlast a page's worth of them."""
-    tokens = _parse_css(source, True) if declarations else css_stylesheet(source)
-    problems = []
-    invalid = []
-    found = list(_css_references(tokens, problems, invalid))
-    refused = tuple(problem for problem in problems if problem.refuses)
-    advice = tuple(problem for problem in problems if not problem.refuses)
-    references = tuple(
-        (token.value, token.representation, token.type) for token in found
+    nodes = tinycss2.parse_stylesheet(source, skip_comments=True)
+    _, _, invalid, advice = _mark_urls(nodes)
+    if invalid:
+        return invalid, tuple(filter(is_import, nodes))
+    return advice, tuple(
+        node if is_import(node) else tinycss2.serialize([node]) for node in nodes
     )
-    return _CssReading(
-        source,
-        declarations,
-        references,
-        refused=refused,
-        advice=advice,
-        invalid=tuple(
-            {
-                (node.source_line, node.source_column, node.message): Finding(
-                    "css-syntax",
-                    values={
-                        "row": node.source_line,
-                        "column": node.source_column,
-                        "message": node.message,
-                    },
-                )
-                for node in invalid
-            }.values()
-        ),
+
+
+def is_import(node) -> bool:
+    return node.type == "at-rule" and node.lower_at_keyword == "import"
+
+
+def _mark_urls(nodes, declarations: bool = False) -> tuple:
+    """Mark each URL that a sheet's parsed nodes load, in place, so that they serialize
+    as `CssReading.marked`. Returns its `references`, `refused`, `invalid` and
+    `advice`."""
+    found: list[Finding] = []
+    errors: list = []
+    tokens = list(_css_references(nodes, found, errors))
+    for token in tokens:
+        token.representation = f"{_MARK}{token.representation}{_MARK}"
+    invalid = {
+        (node.source_line, node.source_column, node.message): _placed(
+            "css-syntax", node, message=node.message
+        )
+        for node in errors
+    }
+    advice = [finding for finding in found if not finding.refuses]
+    # What a style attribute's list of declarations drops is an error in it.
+    if not (errors or declarations):
+        advice += _dropped(nodes)
+    return (
+        tuple(token.value for token in tokens),
+        tuple(finding for finding in found if finding.refuses),
+        tuple(invalid.values()),
+        tuple(advice),
     )
 
 
@@ -370,13 +376,11 @@ def css_dependencies(
     declarations: bool = False,
     refused: list[Finding] | None = None,
 ) -> tuple[str, ...]:
-    """The URLs a stylesheet loads, collecting what delivery's reader can't read in
+    """The URLs a stylesheet loads, collecting what delivery can't read in
     it as `resource_urls.javascript_imports` does: each syntax error, and each URL no
     address can deliver. `sheet` names the stylesheet as its author finds it: a file's
-    path, the page's <style>, or one element's style attribute. The parse is shared by
-    every sheet with the same text (`_read_css`), so a refusal of the text is told its
-    sheet here."""
-    reading = _read_css(source, declarations)
+    path, the page's <style>, or one element's style attribute."""
+    reading = read_css(source, declarations)
     problems = [
         *(finding.but(values={"sheet": sheet}) for finding in reading.invalid),
         *(finding.but(values={"file": sheet}) for finding in reading.refused),
@@ -385,24 +389,19 @@ def css_dependencies(
         refused.extend(problems)
     elif problems:
         raise ArtifactError(problems)
-    return tuple(value for value, _, _ in reading.references)
+    return reading.references
 
 
 def css_drops(
     source: str, sheet: str, declarations: bool = False
 ) -> tuple[Finding, ...]:
-    """What a browser drops from a sheet delivery's reader reads whole: what the
-    reader's walk advises (`_CssReading.advice`) and what `dropped_css` finds,
-    and nothing from one it refuses, whose syntax error `css_dependencies` reports
-    and whose later rules a reparse would only misread. `sheet` names it as
-    `css_dependencies` does."""
-    reading = _read_css(source, declarations)
+    """What a browser drops from a sheet delivery reads whole (`CssReading.advice`), and
+    nothing from one it can't, whose syntax error `css_dependencies` reports. `sheet`
+    names it as `css_dependencies` does."""
+    reading = read_css(source, declarations)
     if reading.invalid:
         return ()
-    return (
-        *(finding.but(values={"sheet": sheet}) for finding in reading.advice),
-        *dropped_css(source, sheet, block=declarations),
-    )
+    return tuple(finding.but(values={"sheet": sheet}) for finding in reading.advice)
 
 
 _RESET_PROPERTIES = frozenset(
@@ -484,14 +483,32 @@ def _has_bare_universal_selector(prelude) -> bool:
     return False
 
 
-def _in_safe_reset_layer(prelude, safe_layers: frozenset[str]) -> bool:
-    """Whether a `@layer` block sits in one of `safe_layers`."""
-    parts = [
-        token.lower_value if token.type == "ident" else token.value
-        for token in prelude
-        if token.type not in {"whitespace", "comment"}
-    ]
-    return bool(parts) and "".join(parts).split(".", 1)[0] in safe_layers
+def _resets(nodes, layers: tuple[str, ...] = ()) -> Iterator[tuple[int, tuple]]:
+    """The line of each universal reset among a sheet's rules, with the outermost part
+    of each layer name around it."""
+    import tinycss2
+
+    for node in nodes:
+        if node.type not in ("at-rule", "qualified-rule") or node.content is None:
+            continue
+        if node.type == "at-rule":
+            layer = node.lower_at_keyword == "layer"
+            if layer or node.lower_at_keyword in _CONDITIONAL_GROUP_AT_RULES:
+                yield from _resets(
+                    tinycss2.parse_rule_list(node.content, skip_comments=True),
+                    (*layers, _outer_layer(node.prelude)) if layer else layers,
+                )
+        elif _has_bare_universal_selector(node.prelude) and any(
+            item.type == "declaration" and item.lower_name in _RESET_PROPERTIES
+            for item in css_block(node.content)
+        ):
+            yield node.source_line, layers
+
+
+def _outer_layer(prelude) -> str:
+    """The first part of the name a `@layer` block gives, or nothing where it gives none."""
+    first = next(iter(_css_meaningful(prelude)), None)
+    return first.lower_value if first is not None and first.type == "ident" else ""
 
 
 def unlayered_resets(
@@ -508,73 +525,27 @@ def unlayered_resets(
     universal reset outside the early page layers (`PAGE_RESET_LAYER`,
     `PAGE_BASE_LAYER`) overrides every widget's spacing and borders, while a benign
     `* { box-sizing: border-box; }` or a reset wrapped in a safe layer does not."""
-    if declarations or _read_css(source, declarations).invalid:
-        return ()
-    import tinycss2
-
     safe = frozenset(safe_layers)
-    found: dict[int, Finding] = {}
-
-    def walk(nodes):
-        for node in nodes:
-            if node.type == "at-rule":
-                if node.content is None:
-                    continue
-                if node.lower_at_keyword == "layer":
-                    if not _in_safe_reset_layer(node.prelude, safe):
-                        walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
-                elif node.lower_at_keyword in _CONDITIONAL_GROUP_AT_RULES:
-                    walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
-                continue
-            if node.type != "qualified-rule" or node.content is None:
-                continue
-            if not _has_bare_universal_selector(node.prelude):
-                continue
-            inner = css_block(node.content)
-            if any(
-                item.type == "declaration" and item.lower_name in _RESET_PROPERTIES
-                for item in inner
-            ):
-                found.setdefault(
-                    node.source_line,
-                    Finding(
-                        "unlayered-reset",
-                        values={"sheet": sheet, "row": node.source_line},
-                    ),
-                )
-
-    walk(css_stylesheet(source))
-    return tuple(found.values())
+    rows = dict.fromkeys(
+        row
+        for row, layers in read_css(source, declarations).resets
+        if safe.isdisjoint(layers)
+    )
+    return tuple(
+        Finding("unlayered-reset", values={"sheet": sheet, "row": row}) for row in rows
+    )
 
 
-def css_syntax_errors(
-    source: str, sheet: str, declarations: bool = False
-) -> list[Finding]:
-    """Every syntax error in a stylesheet: what delivery's reader can't read
-    (`css-syntax`), or else what it reads but a browser drops (`css_drops`).
-    `sheet` names it as `css_dependencies` does."""
-    return [
-        *(
-            finding.but(values={"sheet": sheet})
-            for finding in _read_css(source, declarations).invalid
-        ),
-        *css_drops(source, sheet, declarations),
-    ]
-
-
-def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
-    """Re-address every URL `source` loads through `address`, the rest byte-for-byte.
+def rewrite_css(reading: CssReading, address) -> str:
+    """Re-address every URL a stylesheet loads through `address`, the rest byte-for-byte.
 
     `address` takes a URL as written and returns its replacement, or None when
     unavailable: the containing declaration or import is then omitted. Other
     declarations, including the enclosing layout rules, remain.
-    Delivery and export re-address through this, and capture collects its
-    dependencies from the same `_css_references`, so all three agree on which URLs a
-    sheet has.
     """
+    import tinycss2
     from tinycss2.serializer import serialize_string_value
 
-    reading = _read_css(source, declarations)
     if reading.refused or reading.invalid:
         raise ArtifactError(
             [
@@ -585,33 +556,27 @@ def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
                 *reading.refused,
             ]
         )
-    targets = {value: address(value) for value, _, _ in reading.references}
+    # Every other piece is a URL's token as the sheet writes it.
+    pieces = reading.marked.split(_MARK)
+    tokens = [tinycss2.parse_one_component_value(piece) for piece in pieces[1::2]]
+    targets = {token.value: address(token.value) for token in tokens}
     if all(target == value for value, target in targets.items()):
-        return source
-    if None not in targets.values():
-        segments, order = reading.split
-        if segments is not None:
-            written = [segments[0]]
-            for index, segment in zip(order, segments[1:], strict=True):
-                value, representation, kind = reading.references[index]
-                target = targets[value]
-                if target != value:
-                    quoted = '"' + serialize_string_value(target) + '"'
-                    representation = f"url({quoted})" if kind == "url" else quoted
-                written.extend((representation, segment))
-            return "".join(written)
-    return _rewrite_parsed(source, targets, declarations)
+        return reading.text
+    if omitted := {value for value, target in targets.items() if target is None}:
+        # A URL in neither a declaration nor an import stays as written.
+        held = {**targets, **{value: value for value in omitted}}
+        return rewrite_css(_without(reading, omitted), held.__getitem__)
+    for index, token in enumerate(tokens):
+        if (target := targets[token.value]) != token.value:
+            quoted = f'"{serialize_string_value(target)}"'
+            pieces[2 * index + 1] = f"url({quoted})" if token.type == "url" else quoted
+    return "".join(pieces)
 
 
-def _rewrite_parsed(source: str, targets: dict, declarations: bool) -> str:
-    """`rewrite_css` over a fresh parse, for an omitted URL or an unsplit sheet, which
-    `rewrite_css` has read with nothing refused."""
+def _without(reading: CssReading, omitted: set[str]) -> CssReading:
+    """The sheet without each declaration and import that loads a URL of `omitted`, which
+    only a parse of it can find the ends of."""
     import tinycss2
-    from tinycss2.serializer import serialize_string_value
-
-    tokens = _parse_css(source, declarations)
-    ignored = []
-    omitted = {reference for reference, value in targets.items() if value is None}
 
     def available(entries):
         kept = []
@@ -620,12 +585,9 @@ def _rewrite_parsed(source: str, targets: dict, declarations: bool) -> str:
             # node, which can't be serialized; drop it as the browser does.
             if entry.type == "error":
                 continue
-            if entry.type == "declaration" or (
-                entry.type == "at-rule" and entry.lower_at_keyword == "import"
-            ):
+            if entry.type == "declaration" or is_import(entry):
                 if any(
-                    token.value in omitted
-                    for token in _css_references([entry], ignored, ignored)
+                    token.value in omitted for token in _css_references([entry], [], [])
                 ):
                     continue
             elif getattr(entry, "content", None) is not None:
@@ -636,13 +598,5 @@ def _rewrite_parsed(source: str, targets: dict, declarations: bool) -> str:
             kept.append(entry)
         return kept
 
-    if omitted:
-        tokens = available(tokens)
-    for token in list(_css_references(tokens, ignored, ignored)):
-        value = targets[token.value]
-        if value == token.value:
-            continue
-        quoted = '"' + serialize_string_value(value) + '"'
-        token.representation = f"url({quoted})" if token.type == "url" else quoted
-        token.value = value
-    return tinycss2.serialize(tokens)
+    kept = tinycss2.serialize(available(_parse_css(reading.text, reading.declarations)))
+    return read_css(kept, reading.declarations)

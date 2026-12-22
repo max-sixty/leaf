@@ -126,8 +126,7 @@ lf-fleet {
 
   .lf-fleet-group-btn {
     font: var(--lf-font-small);
-    padding-block: 2px;
-    padding-inline: var(--lf-sp-2);
+    padding: 2px var(--lf-sp-2);
     min-block-size: 1.625rem;
   }
 
@@ -483,8 +482,8 @@ lf-fleet {
   .lf-fleet-ask-btn {
     --lf-fleet-ask-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
     flex: none;
-    padding-block: var(--lf-fleet-ask-reach);
-    margin-block: calc(-1 * var(--lf-fleet-ask-reach));
+    padding: var(--lf-fleet-ask-reach) 0;
+    margin: calc(-1 * var(--lf-fleet-ask-reach)) 0;
   }
 
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */

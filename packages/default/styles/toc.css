@@ -61,7 +61,7 @@ lf-toc .lf-toc-disclosure {
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
-  padding-block: max(7px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(7px, (var(--lf-aim-floor) - 1lh) / 2) 0;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 lf-toc .lf-toc-disclosure[open] .lf-toc-toggle {
@@ -118,7 +118,7 @@ lf-toc a {
   display: inline-block;
   color: inherit;
   text-decoration: none;
-  padding-block: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
 }
 /* In the list, the section in view and the active search match take the ink; the map
  * draws its own (below). */
@@ -460,12 +460,17 @@ html:not([data-lf-interactive]) [data-lf-view] {
         position: absolute;
         display: -webkit-box;
         top: calc(var(--lf-sp-4) + var(--lf-toc-at));
-        inset-inline: var(--lf-toc-ring-room) 0;
+        /* Longhands for Safari 26 (chrome-guard.css). */
+        inset-inline-start: var(--lf-toc-ring-room);
+        inset-inline-end: 0;
         overflow: visible clip;
         overflow-wrap: anywhere;
         max-height: 2lh;
         padding-block: 0 2px;
-        padding-inline: calc(14px - var(--lf-toc-ring-room) + var(--lf-toc-indent)) 2px;
+        padding-inline-start: calc(
+          14px - var(--lf-toc-ring-room) + var(--lf-toc-indent)
+        );
+        padding-inline-end: 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         translate: 0 -0.5lh;

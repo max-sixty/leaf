@@ -51,7 +51,7 @@ const run = (label, list) => `<lf-run label="${label}">${lanes(list)}</lf-run>`;
 const timeline = (markup, start, attributes = "") => {
   const id = `timeline-${Math.random().toString(36).slice(2)}`;
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}${attributes}>${markup}</lf-timeline>`;
+  tpl.innerHTML = `<lf-timeline id="${id}" label="Race"${start ? ` start="${start}"` : ""}${attributes}>${markup}</lf-timeline>`;
   const nodes = walkSource(tpl.content);
   const container = document.createElement("div");
   /** @type {string[]} */

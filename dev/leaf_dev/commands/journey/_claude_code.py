@@ -15,6 +15,13 @@ presses Escape, answers its permission prompts, and sends its comments at the
 journey's user end. It reads the page's log and claim in process, and stops at the
 first check that fails.
 
+The session runs under managed settings (`MANAGED`), as one on a machine an
+organization manages does, and on a Team or Enterprise login. Claude Code then seats
+its own guard above the plugins a person installed, which skips some of a hooks module's
+events and changes nothing else Leaf uses, so what works here works for everyone, while
+a delivery that works only without the guard fails here rather than for those users
+alone.
+
 The session runs in Claude Code's default permission mode, as a user's does. Every
 tool is allowed, but Claude Code still asks before a command it reads as touching a
 sensitive file, such as one under the plugin; the journey answers Yes and records
@@ -62,7 +69,7 @@ same choice once the session has taken the words in, and the thread gets one ans
 Then the delivery steps:
 
 - `mid-turn`: a comment sent during the user's own turn's shell command gets the
-  line fork's progress message as its first reply, and the turn's PostToolBatch context
+  line fork's progress message as its first reply, and the turn's tool-call context
   carries the exact input before another model call, rather than waiting for Stop;
 - `ending`: two comments sent during a shell command, the second after the turn
   picked up the first, both enter that turn at its tool boundaries;
@@ -202,6 +209,12 @@ DEFERRING_TURN = USER_TURN.replace(
 )
 
 
+# Managed settings that ask nothing of the session: any at all load Claude Code's guard,
+# which its debug log then says it seated.
+MANAGED = {"permissions": {"deny": ["WebSearch"]}}
+GUARD_SEATED = "cc-plugin-sec-default@builtin seated outermost"
+
+
 def claude_code_environment(place: Isolation) -> dict[str, str]:
     """The environment of an interactive Claude Code session in `place`: a home
     holding only the host's login (`sandbox.claude_home`), whose own
@@ -249,6 +262,7 @@ class ClaudeCode(Terminal):
             "claude", "--session-id", self.session, "--model", model,
             "--plugin-dir", str(place.payload),
             *(("--settings", json.dumps(settings)) if settings else ()),
+            "--managed-settings", json.dumps(MANAGED),
             "--strict-mcp-config", "--permission-mode", "default",
             "--add-dir", str(place.payload),
             "--allowedTools", "Bash Read Write Edit Glob Grep Skill",
@@ -276,6 +290,10 @@ class ClaudeCode(Terminal):
             self.until(
                 lambda: "? for shortcuts" in self.screen() or "❯" in self.screen(),
                 "Claude Code did not start",
+            )
+            require(
+                GUARD_SEATED in self.debug.read_text(),
+                "Claude Code did not seat its guard, so this is no managed session",
             )
         except BaseException:
             self.close()
@@ -522,10 +540,10 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         records = native_records(cc.home, session)
         require(
             any(
-                records[position]["attachment"].get("hookEvent") == "PostToolBatch"
+                records[position]["attachment"].get("hookName") == "tool.call"
                 for position in deliveries(records, mid_turn)
             ),
-            "mid-turn: PostToolBatch did not hand the exact input to the model",
+            "mid-turn: no tool call handed the exact input to the model",
         )
         first = lined("mid-turn")
         step(
@@ -691,7 +709,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"boundary: the comment Escape kept was handed over {len(handed)} times",
         )
         require(
-            records[handed[0]]["attachment"].get("hookEvent") == "PostToolBatch",
+            records[handed[0]]["attachment"].get("hookName") == "tool.call",
             "boundary: the comment reached the turn by a prompt, not a tool boundary",
         )
         require(
@@ -846,8 +864,8 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             ),
             f"{name}: the session answered the message itself as well",
         )
-        # A subagent's tool boundary carries nothing of the session's input
-        # (`hooks.worker_tool_batch`), so its transcript holds no delivery.
+        # The hooks module hands a subagent nothing of the session's input, so its
+        # transcript holds no delivery.
         require(
             not any(
                 inline_delivery(content) is not None
@@ -1057,7 +1075,7 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
             count("hook error")
         elif (
             attachment.get("type") == "hook_additional_context"
-            and attachment.get("hookEvent") in ("UserPromptSubmit", "PostToolBatch")
+            and attachment.get("hookName") in ("prompt.submit", "tool.call")
             and any(str(part).strip() for part in attachment.get("content") or [])
         ):
             opened = False

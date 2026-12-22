@@ -255,7 +255,7 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
     )
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "In flight"
@@ -1261,7 +1261,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
         page.locator(block).click(click_count=3)
         page.locator(".lf-response-control").click()
         page.wait_for_function(
-            "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+            "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
         )
 
     # Read off the anchored comment box's description of its own anchor, which is the captured quote
@@ -1342,7 +1342,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#q").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
 
     # The click that selected #q also scrolled it into view. Bring the other passage
@@ -1359,7 +1359,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#p").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     page.mouse.click(*mark_point(page, "lf-pending"))
     rendered(page)

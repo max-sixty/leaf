@@ -348,11 +348,19 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"], withdrawn
 
 
+@pytest.mark.parametrize("annotations", ["overlay", "page"])
 def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
-    browser, serve
+    browser, serve, annotations
 ):
-    """The shortcut unfolds the comment's reactions before digits become live."""
-    page = open_page(browser, serve(PANEL_PAGE))
+    """The shortcut unfolds the comment's reactions before digits become live, whether
+    the box stands beside the selected words or, on a page that draws its own
+    annotations, the words are offered to the panel's field."""
+    source = (
+        PANEL_PAGE
+        if annotations == "overlay"
+        else PANEL_PAGE.replace("<body>", '<body data-annotations="page">', 1)
+    )
+    page = open_page(browser, serve(source))
     select_paragraph(page, "#how-cap")
     focus.release_focus(page)
     page.keyboard.press("e")

@@ -184,12 +184,12 @@ export function computeDeclaredMarks(
       for (const child of childElements) {
         const childMarks = result.get(child);
         if (!childMarks) continue;
-        // A code block or table that states no width grows up to the wide room
-        // (layouts.css).
+        // A block sized by its content, as a code block or table that states no width
+        // is, grows up to the wide room (layouts.css).
         const space =
           childMarks[KERNEL_MARKS.space.attribute] ??
-          (child.tag === "pre" || child.tag === "table" ? "wide" : undefined);
-        if (space === "wide" || space === "available") found.add(space);
+          (child.tag === "pre" || child.tag === "table" ? "content" : undefined);
+        if (space) found.add(space);
         else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
           found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach] );
       }

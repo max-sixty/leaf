@@ -393,7 +393,7 @@ def test_a_new_day_starts_a_new_trace_file(tmp_path):
     assert [row["sequence"] for row in read_observations(tmp_path)] == [1, 2]
 
 
-def test_a_starting_server_deletes_old_traces(page_dir, tmp_path):
+def test_a_starting_server_deletes_old_traces(page_dir, tmp_path, spawn):
     neighbour = aged(state_home() / "pages" / "unserved" / OBSERVATIONS_FILE, 15)
     serve = """
 import pwd, sys
@@ -405,7 +405,7 @@ from leaf.pages.hosting import cmd_serve
 
 cmd_serve(Path(sys.argv[1]), persistent=True, harness=None)
 """
-    server = subprocess.Popen(
+    server = spawn(
         [sys.executable, "-c", serve, str(page_dir), str(tmp_path)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,

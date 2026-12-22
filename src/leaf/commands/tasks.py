@@ -145,9 +145,8 @@ def cmd_status(
         if status == "done" and (page_dir / "index.html").is_file():
             events = page.events
             checked = valid_source(page_dir, events, "end a task")
-            revision = activate_checked_source(page, checked).revision
-            assert revision is not None
-            edited = Activated(events, revision, checked)
+            activate_checked_source(page, checked)
+            edited = Activated(events, checked)
         else:
             activate_source(page_dir, transaction=page)
         if status == "running":

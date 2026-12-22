@@ -805,11 +805,10 @@ def valid_source(page_dir: Path, events: list, operation: str) -> SourceCheck:
 
 class Activated(NamedTuple):
     """The checked activation of a successful reply, or of a task's `done`: its
-    preceding log, the revision, the source check, and the thread whose place a reply
-    settles itself, by moving or resolving it, if it does."""
+    preceding log, the source check, and the thread whose place a reply settles
+    itself, by moving or resolving it, if it does."""
 
     events: list
-    revision: int
     checked: SourceCheck
     settled_thread: str | None = None
 
@@ -828,21 +827,20 @@ def revision_advice(page_dir: Path, activated: Activated) -> list[Finding]:
     data makes no revision, those whose data dropped their words
     (`source.dropped_quotes`)."""
     events, checked = activated.events, activated.checked
-    reported = max(
-        (
-            count
-            for count, event in enumerate(events, 1)
-            if (
+    last = live = 0
+    for event in events:
+        live = max(live, event.get("revision", 0))
+        if event["kind"] == "task_status":
+            reports = event["state"] == "done"
+        else:
+            reports = (
                 (event["kind"] == "reply" and event["author"] == "agent")
                 and "revision" in event
                 and "failure" not in event
             )
-            or (event["kind"] == "task_status" and event["state"] == "done")
-        ),
-        default=0,
-    )
-    last = max((event.get("revision", 0) for event in events[:reported]), default=0)
-    fresh = activated.revision > last
+        if reports:
+            last = live
+    fresh = checked.revision.candidate > last
     placements = [
         finding
         for finding in (
@@ -1261,7 +1259,6 @@ def _compose_and_append(
         if failure is None:
             activated = Activated(
                 events,
-                record["revision"],
                 checked,
                 thread_id if relocating or resolve else None,
             )

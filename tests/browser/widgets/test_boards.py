@@ -596,7 +596,7 @@ SLOTS = """(column, y) => {
   const { lfHand } = column.querySelector(".lf-inhand").dataset;
   return {
     line: cards.at(-1).matches(".lf-lands-after") ? cards.length : before,
-    words: Number(/position (\\d+)/.exec(lfHand)?.[1]) - 1,
+    words: Number(/, (\\d+) of/.exec(lfHand)?.[1]) - 1,
     pointer: cards.filter((card) => {
       const { top, height } = card.getBoundingClientRect();
       return top + height / 2 < y;
@@ -1100,7 +1100,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
                 page.mouse.move(*over_later)
                 expect(page.locator("#later.lf-lands-in")).to_have_count(1)
                 # The line can be far above the window, so the words say the place.
-                assert "Later, position " in page.locator(f"#report-{i}").evaluate(
+                assert "Later, " in page.locator(f"#report-{i}").evaluate(
                     "card => getComputedStyle(card, '::after').content"
                 )
                 scroll_settled(page)

@@ -1,8 +1,8 @@
 /* Compiled from lf-board.ts by build/typescript.mjs; edit that file. */ /* lf-board: the one widget the user edits directly, with every move sharing one send
  * path and one gesture gate. The user moves a card by its grip. While a pointer, a
  * finger or a pen drags it no card moves: the held one stays in its place with a dashed
- * border, its name and the place it would land follow the pointer, and its column and a
- * line mark that place (`Drag.to`, board.css). Phones show each card's other columns as
+ * border, the place it would land follows the pointer, and a column and a line mark that
+ * place (`Drag.to`, board.css). Phones show each card's other columns as
  * direct move buttons instead: the board stacks its columns there (board.css), so
  * another column is a long drag away, and the buttons name every destination where the
  * card is. The grip is a press, so the keyboard path needs no pointer: Enter grabs,
@@ -361,13 +361,15 @@ const labelOf = (columns                         , id        ) =>
 const titleOf = (cards                     , id        ) =>
   cardOf(cards, id)?.title ?? id;
 
-// Where a held card would land, in the idiom every arrow step announces.
+// Where a held card would land, in the idiom every arrow step announces. The words by the
+// pointer stand over the cards the user aims among, so they leave out `noun`.
 const where = (
   columns                         ,
   { placement, card }                                  ,
   { column, index }      ,
+  noun = "position ",
 ) =>
-  `${labelOf(columns, column)}, position ${index + 1} of ${others(placement, column, card).length + 1}`;
+  `${labelOf(columns, column)}, ${noun}${index + 1} of ${others(placement, column, card).length + 1}`;
 
 // The columns a card held from `from` can stand in: those that take it, and the one it
 // was picked up from, though its choice names that column with an option another one
@@ -650,9 +652,9 @@ export const Board = Html.component({
           : "";
     const hand = (cardId        ) =>
       cardId === model.drag?.card && model.drag.pointer
-        ? [titleOf(cards, cardId), mark && where(columns, model.drag, model.drag.to )]
-            .filter(Boolean)
-            .join("\n")
+        ? mark
+          ? where(columns, model.drag, model.drag.to , "")
+          : titleOf(cards, cardId)
         : undefined;
     return {
       cards: Component.childMany(BoardCardSlot, {

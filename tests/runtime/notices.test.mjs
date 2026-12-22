@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { byUser } from "./user-event.mjs";
 
 import {
   AtomRegistry,
@@ -55,7 +56,7 @@ const press = {
   stands: () => true,
 };
 const input = () =>
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+  window.dispatchEvent(byUser(new KeyboardEvent("keydown", { key: "ArrowDown" })));
 
 test("news passes with its press, and a gesture's press stays until the next input", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

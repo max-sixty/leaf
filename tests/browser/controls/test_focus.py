@@ -691,7 +691,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     """Every closer names where the user goes back to, most particular first, and
     `handBack` lands them on the first that takes focus. A place still in the document
     gets the next frame, for a close whose own paint still hides it, unless the user
-    moved, let go after a landing, or pressed another key first. With nowhere to go
+    moved or let go after a landing first. With nowhere to go
     the user is let go on the block they are reading, so their next Tab carries on
     from it: not from the closed layer, which is where the browser left them, and
     not from the top of the document, which is where focusing the body would. The
@@ -703,7 +703,6 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
             "first that lands",
             "shown by the next frame",
             "user moved on",
-            "user pressed another key",
             "user landed and let go",
             "disabled first",
         ]
@@ -712,7 +711,6 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         "first that lands": "open",
         "shown by the next frame": "shut",
         "user moved on": "open",
-        "user pressed another key": "body",
         "user landed and let go": "body",
         "disabled first": "open",
     }

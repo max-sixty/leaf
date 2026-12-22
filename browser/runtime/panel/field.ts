@@ -25,6 +25,7 @@ import {
   readPageControls,
   registerPageControl,
 } from "../base/page-controls.js";
+import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -36,7 +37,6 @@ import {
   type WordPart,
   wordsText,
 } from "../base/voice.js";
-import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
 import { letGo } from "../dom/focus-layers.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
@@ -740,20 +740,17 @@ export function createField({
   // them, as its placeholder says, rather than writing on the page (`offeredWords`).
   // The words are the ones the field quotes as the press begins, so the press does what
   // the field says (an error the field says instead hides the words, and the press
-  // writes on the page). The press's pointerdown is cancelled, so the editor never
-  // takes focus, a phone raises no keyboard for it, and the page's selection stands
-  // until the comment takes it. The comment opens as the press completes, since the
-  // press is still one away from whatever comment box stands open on the page, which
-  // goes as it completes (annotations/composing/page-selection.js). WebKit does
-  // not deliver a click after this cancelled touch pointerdown, so the release owns the
-  // handoff, and claims the click other engines deliver after it, which would land on
-  // the comment box the release opened under the pointer, as on its Other responses. A
-  // Tab through the row, or the runtime putting the caret there, writes on the page.
-  // The words are kept against the press (dom/press.js, `pressing`), so a press that
-  // never completes, cancelled or let go elsewhere, leaves none behind for a later
-  // release.
-  const pressedWords =
-    pressRecords<NonNullable<ReturnType<typeof offeredWords.peek>>>();
+  // writes on the page). The press's mousedown is cancelled, so the editor never takes
+  // focus and the page's selection stands until the comment takes it. The comment opens
+  // on the press's click, by when a box standing open on the page has gone with the
+  // press away from it (annotations/composing/page-selection.js). The click is the one
+  // ending every browser gives a press: Safari on iOS 27 can hold a finger's `pointerup`
+  // back until the next finger lands, and then calls that one no primary pointer, so the
+  // field asks neither. A Tab through the row, or the runtime putting the caret there,
+  // writes on the page. A press let go elsewhere or taken for a scroll has no click here:
+  // the next one quotes afresh, and a click no press began, as an assistive tool sends,
+  // takes no words from it.
+  let quoted: ReturnType<typeof offeredWords.peek> = null;
   const onPageField = (event: Event) => {
     const input = fieldEditor(PAGE_BOX);
     if (!input || !event.composedPath().includes(input)) return false;
@@ -778,18 +775,20 @@ export function createField({
     const holdCaret = (event: MouseEvent) => {
       if (event.target === event.currentTarget) event.preventDefault();
     };
-    const pressWords = (event: PointerEvent) => {
-      if (!event.isPrimary || !onPageField(event)) return;
-      const words = readAtom(reading).says === "selection" && offeredWords.peek();
-      if (!words) return;
-      pressedWords.keep(event, words);
-      event.preventDefault();
+    const quoteWords = (event: PointerEvent) => {
+      const quotes = onPageField(event) && readAtom(reading).says === "selection";
+      quoted = quotes ? offeredWords.peek() : null;
     };
-    const releaseWords = (event: PointerEvent) => {
-      const words = pressHolds(event) && pressedWords.kept();
-      if (!words || !onPageField(event)) return;
-      claimReleaseClick();
-      commentOnWords(words);
+    const holdWords = (event: MouseEvent) => {
+      if (!quoted) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const commentOnQuoted = (event: MouseEvent) => {
+      const words = quoted;
+      quoted = null;
+      if (words && !pressIsKeyboardActivation(event) && onPageField(event))
+        commentOnWords(words);
     };
     // The user's first edit in the field passes every error it could say to the menu's
     // list, read before the edit changes what it could say. The user chose this. The
@@ -805,8 +804,9 @@ export function createField({
       passing = [];
     };
     field.addEventListener("mousedown", holdCaret, { signal });
-    field.addEventListener("pointerdown", pressWords, { signal, capture: true });
-    field.addEventListener("pointerup", releaseWords, { signal });
+    field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
+    field.addEventListener("mousedown", holdWords, { signal, capture: true });
+    field.addEventListener("click", commentOnQuoted, { signal });
     field.addEventListener("beforeinput", readPassing, { signal, capture: true });
     field.addEventListener("input", pass, { signal, capture: true });
     const input = () => fieldEditor(PAGE_BOX);

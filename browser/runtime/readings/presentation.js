@@ -25,7 +25,7 @@
    (base/presentation.js), not this stamp, says so.
 
    Do not merge these stamps. A document can finish upgrading while its first state read
-   is pending, or the answer can wait unapplied while upgrades finish. A later semantic
+   is pending, or apply its first answer before its upgrade finishes. A later semantic
    publication or same-epoch renderer replacement leaves `data-lf-presented` set while
    the page has it to draw. A reader outside the page does not combine
    them itself: `pageReadiness` names the first of these facts, and of those below,

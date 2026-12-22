@@ -53,6 +53,8 @@ from journeys.test_render_export import (  # noqa: F401 (fixtures)
     requested_documents,
 )
 
+COPY = "this is a copy, so answer by replying to the message it came with"
+
 
 @pytest.mark.parametrize("draft", [False, True], ids=["stamped", "draft"])
 def test_interactive_export_with_a_question_reaches_application_presentation(
@@ -277,9 +279,7 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     assert page.url.endswith("#destination")
 
     expect(page.locator("#offline-widget #choose")).to_be_disabled()
-    expect(page.locator("#offline-widget #unavailable")).to_have_text(
-        "no agent or server is available"
-    )
+    expect(page.locator("#offline-widget #unavailable")).to_have_text(COPY)
     page.locator("#offline-widget #force-attempt").click()
     expect(page.locator("#offline-widget #attempt-results")).to_have_text(
         "unrecorded,unrecorded"
@@ -396,6 +396,73 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sample-code code").evaluate(
         "code => getComputedStyle(code).color"
     )
+
+
+def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
+    browser, serve, tmp_path
+):
+    """No press or Enter in a copy reloads it or clears a field, whichever kind of copy
+    it is and whether a widget or the author wrote the form, and each form says once how
+    to answer. A form that another server answers still sends."""
+    serve(
+        leaf_page(
+            "Forms in a copy",
+            """
+<h1>Forms in a copy</h1>
+<lf-group id="ask"><h2>Which venue?</h2>
+<lf-playground id="venue">
+<form><label id="note">Note <input type="text" name="note"></label>
+<button>Send my answer</button></form>
+<lf-playground-output>Book it.</lf-playground-output>
+</lf-playground></lf-group>
+<form id="food"><label>Diet <input name="method"></label>
+<label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
+<form id="find"><label>Find <input name="find"></label></form>
+<form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>
+""",
+        )
+    )
+    for kind, runtime in (("static", False), ("interactive", True)):
+        out = tmp_path / f"{kind}.html"
+        exporting_model.cmd_export(serve.page_dir, out, None, runtime=runtime)
+        page = browser.new_context(java_script_enabled=runtime).new_page()
+        page.route(
+            "https://example.com/**",
+            lambda route: route.fulfill(
+                body="<!doctype html>Found", content_type="text/html"
+            ),
+        )
+        page.goto(out.as_uri(), wait_until="load")
+        if runtime:
+            expect(page.locator("body")).to_have_attribute(
+                "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
+            )
+        loads = []
+        page.on("framenavigated", lambda frame, loads=loads: loads.append(frame.url))
+        note = page.locator("#venue input")
+        diet = page.locator("#food input[name=method]")
+        lunch = page.locator("#food input[name=lunch]")
+        find = page.locator("#find input")
+        for field in (note, diet, find):
+            field.fill("Nut allergy")
+        lunch.check()
+        for field in (note, find, diet):
+            field.press("Enter")
+        page.locator("#venue form button").first.click(force=True)
+        page.locator("#food button").click(force=True)
+        expect(page.locator("#food button")).to_be_disabled()
+        expect(page.locator("#food")).to_contain_text(f"{COPY[0].upper()}{COPY[1:]}.")
+        expect(page.locator("#venue").get_by_text(COPY)).to_have_count(1)
+
+        # A navigation any press began would land before this one does.
+        page.locator("#elsewhere input").fill("barn")
+        for field in (note, diet, find):
+            expect(field).to_have_value("Nut allergy")
+        expect(lunch).to_be_checked()
+        page.locator("#elsewhere button").click()
+        page.wait_for_url("https://example.com/**")
+        assert loads == ["https://example.com/search?q=barn"], kind
+        page.context.close()
 
 
 def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):

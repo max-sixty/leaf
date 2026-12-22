@@ -486,7 +486,9 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
     skill's `allowed-tools` lists. These ask, since each does more than change a page:
     it brings in or runs a package's scripts, writes a file of the user's, or gives a
     page one of their files or credentials. A new command asks until the list names it
-    or its group.
+    or its group. Help never asks, so the list names the `--help` of every group and
+    command it doesn't approve whole. A wildcard would also approve `leaf package run
+    PACKAGE SCRIPT --help`, which runs the script.
     """
     commands = {}
 
@@ -504,23 +506,20 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         for entry in entries
         if entry.endswith(":*)")
     }
-    # What takes no prefix is a flag that prints and exits.
-    assert set(entries) - {f"Bash({command}:*)" for command in approved} == {
-        "Bash(leaf --help)",
-        "Bash(leaf --root)",
-        "Bash(leaf --version)",
-        "Bash(leaf package --help)",
-        "Bash(leaf page --help)",
-        "Bash(leaf server --help)",
-    }
-    assert approved - commands.keys() == {"jq", "mktemp"}
-    assert {
+    asks = {
         name
         for name, command in commands.items()
         if not command.hidden
-        and not isinstance(command, click.Group)
         and not any(f"{name} ".startswith(f"{prefix} ") for prefix in approved)
-    } == {
+    }
+    # What takes no prefix is a flag that prints and exits.
+    assert set(entries) - {f"Bash({command}:*)" for command in approved} == {
+        "Bash(leaf --root)",
+        "Bash(leaf --version)",
+        *(f"Bash({name} --help)" for name in {"leaf", *asks}),
+    }
+    assert approved - commands.keys() == {"jq", "mktemp"}
+    assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
         "leaf connection bind",
         "leaf file bind",
         "leaf package init",
@@ -1335,12 +1334,13 @@ _CHROME_BLOCK = ":where(.lf-chrome)"
 
 def composed_sheets(kernel, *packages):
     """The sheets of a layer whose kernel and packages stand at these directories."""
-    return layer_model.composed_sheets(
+    composed = layer_model.composed_sheets(
         [
             read_package(kernel, schema_model.KERNEL_FILES, ("widgets",)),
             *(read_package(package) for package in packages),
         ]
     )
+    return {name: sheet.text.encode() for name, sheet in composed.items()}
 
 
 def _style_rules(sheet, *, whole=False):

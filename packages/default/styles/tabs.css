@@ -454,6 +454,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       grid-column: 1;
       grid-row: 1;
       flex-direction: column;
+      overflow-wrap: anywhere;
       --lf-tabstrip-bg: var(--lf-field);
       position: static;
       gap: 0;
@@ -580,7 +581,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
      * answer's title (lf-tabs.js, `TitleWhereCut`). */
     lf-tabs[list="side"] > .lf-tabstrip :focus-visible .lf-tab-answer {
       white-space: normal;
-      overflow-wrap: anywhere;
     }
     /* A summary is what the reader chooses an item by, read down the list, so it is set
      * just below the name's size. */

@@ -16,6 +16,13 @@ WIDGETS = {
         None,
         "#contents",
     ),
+    "a side list's drawer": (
+        f"""<lf-tabs id="queue" list="side">
+<lf-tab id="one" label="{ADDRESS}" group="{ADDRESS}" summary="{ADDRESS}"><p>One.</p></lf-tab>
+<lf-tab id="two" label="Two"><p>Two.</p></lf-tab></lf-tabs>""",
+        "#queue .lf-tabbar-toggle",
+        "#queue > .lf-tabstrip",
+    ),
 }
 
 

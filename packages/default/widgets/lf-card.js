@@ -17,9 +17,10 @@
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
 
-   A press on the grip puts the user on it, as Safari doesn't by itself, so the keys go on
-   from there, and so does a key on a phone's button, since the move takes the button
-   away. A tap on that button takes them off the board's cards (`LeaveCards`).
+   A press on the grip focuses it, which Safari doesn't do by itself, so the keys go on
+   from there. A key on a phone's button that moves the card focuses the grip too, since
+   the move takes that button away. A tap on the button instead takes focus off the
+   board's cards (`LeaveCards`).
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -399,7 +400,10 @@ export const Card = Html.component({
                     )
                     .on("pointercancel", () =>
                       pressing ? CardMessage.CancelledPointer() : undefined,
-                    ),
+                    )
+                    // Where the user's selection covers the grip, the browser drags the
+                    // selected words instead, which takes the pointer.
+                    .on("dragstart", () => undefined, { preventDefault: "always" }),
               ),
             )
           : null,

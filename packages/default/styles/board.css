@@ -190,7 +190,8 @@ lf-card {
    and takes the card's width. An inline child ignores `clear`. The word a screen reader
    hears for a card's provenance, such as "my change" once the user moves it, stands
    before the card's first child (readings/widget-primitives.js, `quietWord`) and out of flow, so
-   the child after it is still the card's first. */
+   the child after it is still the card's first. So is it once Leaf draws something else
+   of its own before it, such as the grip's tooltip. */
 @media screen {
   html[data-lf-interactive] lf-board:not(:where([data-lf-exhibit]) *) {
     --lf-grip-room: var(--lf-icon-action-hit);
@@ -212,7 +213,7 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not([data-lf-gen], :nth-child(1 of :not([data-lf-gen]))) {
+  lf-card > :not([data-lf-gen], .lf-ui, :nth-child(1 of :not([data-lf-gen], .lf-ui))) {
     clear: right;
   }
 }

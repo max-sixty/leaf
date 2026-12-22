@@ -104,7 +104,7 @@ def drop_then_click(d):
 # ---- a long column beside empty ones ----
 
 
-@act("long", arms=("base", "author", "head"))
+@act("long", arms=("base", "head"))
 def long_column(d):
     d.show("#c26")
     before = d.page.evaluate("scrollY")
@@ -131,7 +131,7 @@ def long_column(d):
 # ---- the author's version: what a key does after a drop ----
 
 
-@act("sort", arms=("base", "author", "head"))
+@act("sort", arms=("base", "head"))
 def keys_after(d):
     for key in ("Enter", "Tab", "Shift+Tab", "Space"):
         d.show("#c8")
@@ -238,7 +238,7 @@ def another_tab(d):
     print("      card gone before the frame:", page.evaluate("document.activeElement.localName"), served.directory.name)
 
 
-@act("answers", arms=("base", "author", "head"))
+@act("answers", arms=("base", "head"))
 def answer_frames(d):
     """When a card that stands for a question reaches its column, against the frame and the focus."""
     page = d.page
@@ -299,7 +299,7 @@ def tooltip_after(d):
 def mixed(d):
     d.show("#plan", 0.05)
     d.note("both kinds of card", "c1", still=True)
-    title = d.page.locator("#c3 strong")
+    title = d.page.locator("#c1 strong a, #c1 strong").last
     title.hover()
     d.page.wait_for_timeout(1200)
     d.note("resting on a question's title", "c3", still=True)
@@ -329,7 +329,7 @@ def run(base: str, author: str, engine: str, names: list[str]) -> None:
     with tempfile.TemporaryDirectory() as scratch_name:
         scratch = Path(scratch_name)
         arms = choose_arms(base, scratch)
-        arms["author"] = new_arm(author, scratch)
+
         with launch(engine) as browser:
             for name, (function, source, wanted, engines, window) in ACTS.items():
                 if engine not in engines or (names and name not in names):

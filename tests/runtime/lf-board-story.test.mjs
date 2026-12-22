@@ -107,7 +107,10 @@ const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = nul
 const release = (/** @type {any} */ s, /** @type {any} */ to = null) => {
   s.send(BoardMessage.ReleasedPointer({ at: at() }));
   if (s.model.drag?.pointer)
-    s.resolve(Follow, BoardMessage.Released({ to })).resolve(StandOnGrip, Component.noop);
+    s.resolve(Follow, BoardMessage.Released({ to })).resolve(
+      StandOnGrip,
+      Component.noop,
+    );
   return s;
 };
 
@@ -411,10 +414,7 @@ test("board card placement and drag/press invariants hold across every gesture i
       BoardMessage.MovedPointer({ at: at(60, 10) }),
       BoardMessage.ReleasedPointer({ at: at(60, 10) }),
       BoardMessage.CancelledPointer(),
-      BoardMessage.PressedDestination({
-        card: "heater",
-        column: "done",
-      }),
+      BoardMessage.PressedDestination({ card: "heater", column: "done" }),
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],

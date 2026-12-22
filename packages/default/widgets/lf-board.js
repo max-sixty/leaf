@@ -91,6 +91,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  focusDestination,
   motion,
   onCurrentLocation,
   scrollerFor,
@@ -366,9 +367,10 @@ export const Follow = Command.make(
     }),
 );
 
-/** Takes focus off `card`'s grip as a pointer starts to drag it, so Chromium holds the
- *  page still (browser-support.md, "State-preserving content reordering"). `StandOnGrip`
- *  puts it back. */
+/** Takes focus off `card`'s grip as a pointer starts to drag it, so the page holds still
+ *  as the card moves: `MoveCards` brings a moved card that holds focus into view, and
+ *  Chromium scrolls to one by itself (browser-support.md, "State-preserving content
+ *  reordering"). `StandOnGrip` puts the focus back. */
 export const LeaveGrip = Command.make(
   "BoardLeaveGrip",
   { args: { card: Schema.String } },
@@ -382,10 +384,10 @@ export const LeaveGrip = Command.make(
 );
 
 /** Puts the user back on `card`'s grip once a pointer has let it go, so the next key acts
- *  on the card they moved. A card that holds focus takes the page along when it moves, so
- *  this waits for the next frame, by when the board has drawn the drop, and a card with
- *  `for` stands where its owner's answer puts it. A user who has gone elsewhere by then,
- *  such as into a text box, stays there. */
+ *  on the card they moved. It waits for the next frame, since a card that moves while it
+ *  holds focus takes the page along. By then the board has drawn the drop, and has moved a
+ *  card with `for` to where its owner's answer puts it. A user who has gone elsewhere by
+ *  then, such as into a text box, stays there. */
 export const StandOnGrip = Command.make(
   "BoardStandOnGrip",
   { args: { card: Schema.String } },
@@ -396,8 +398,9 @@ export const StandOnGrip = Command.make(
       });
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
-      if (host && document.activeElement === document.body)
-        gripOf(host, card)?.focus({ preventScroll: true });
+      const grip = host && gripOf(host, card);
+      if (grip && document.activeElement === document.body)
+        focusDestination(grip, "return");
       return Component.noop;
     }),
 );

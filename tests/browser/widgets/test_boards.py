@@ -997,8 +997,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
     column are, both while they hold the card and once they drop it, which leaves them on
     its grip for the next key. So it does where the release arrives with the move that
     crosses, and where the card shows an answer, whose owner moves it once more after the
-    drop. WebKit has no `moveBefore`, so there the grip
-    leaves the document for an instant while the pointer holds it."""
+    drop."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.locator("#report-20").evaluate(
         "card => card.scrollIntoView({block: 'center'})"
@@ -1066,6 +1065,38 @@ def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve)
     rendered(page)
     page.keyboard.type("wellies")
     assert page.locator("#note").input_value() == "bring wellies"
+
+
+def test_a_grip_s_tooltip_leaves_the_cards_where_they_are(browser, serve):
+    """A user reaching for a grip has its card, and the cards below, stay under their
+    aim as the grip's tooltip opens."""
+    page = open_page(browser, serve(INBOX_PAGE))
+    cards = """() => [...document.querySelectorAll("lf-card")].map(
+      (card) => card.getBoundingClientRect().top)"""
+    before = page.evaluate(cards)
+    page.locator("#report-1 .lf-grip").hover()
+    expect(page.locator("#report-1 .lf-preview")).to_be_visible()
+    assert page.evaluate(cards) == before
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_grip_under_selected_words_drags_its_card(engine, request, serve):
+    """A user who first dragged across the cards has selected their words, grips
+    included. Pressing a grip then drags its card, not the words."""
+    page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
+    page.evaluate(
+        """() => getSelection().setBaseAndExtent(
+          document.querySelector("#report-1 strong"), 0,
+          document.querySelector("#report-4 strong"), 1)"""
+    )
+    x, y = centre(page.locator("#report-2 .lf-grip"))
+    later = page.locator("#later").bounding_box()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(later["x"] + later["width"] / 2, y, steps=6)
+    with sending(page, "the drop"):
+        page.mouse.up()
+    expect(page.locator("#later > #report-2")).to_have_count(1)
 
 
 ANSWERS_BOARD_PAGE = leaf_page(

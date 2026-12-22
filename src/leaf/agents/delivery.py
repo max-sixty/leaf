@@ -1278,16 +1278,80 @@ def deliverable(
 
     if write_refusal(page.page_dir):
         return []
-    # Advice wakes nobody, so it goes with what does (`handover_pass`).
+    # What the agent has been told through: a handover awaiting its ack told it too.
+    told = max([cursor, *(e["seq"] for e in page.events if e["id"] in held)])
+    # Advice (`handover_pass`) and the user's changes wake nobody, so they go with
+    # what does.
     advice = [
         event
         for event in page.events
-        if event["seq"] > cursor
-        and event["kind"] == "render"
-        and not event["attention"]
-        and event["id"] not in held
+        if event["seq"] > told and event["kind"] == "render" and not event["attention"]
     ]
-    return sorted([*owed, *pending, *advice], key=lambda event: event["seq"])
+    changes = changes_since(page.events, work, told) if work is not None else []
+    batch = {event["id"]: event for event in [*changes, *advice, *owed, *pending]}
+    return sorted(batch.values(), key=lambda event: event["seq"])
+
+
+def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict]:
+    """What the user has changed through the widgets of the page and its messages since
+    the agent was told of the log through seq `told`, by the page's work `work`: each
+    action that sets something now and didn't then, and the undo of each that did.
+
+    So thirty moves of six cards are six events, a change taken back before the agent
+    heard of it is none, and an undo that brings back an earlier change the agent never
+    heard of carries that change too. An action a revision retired is none, since the
+    agent wrote the revision.
+
+    What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
+    message about the widget carries (`unsent_at_messages`), and one on a widget that
+    last said its question was open, such as a tick before its group's Done, which goes
+    once the question is answered. So does an action in a sample, a demonstration
+    (`structure.shown_in`)."""
+    from leaf.log.events import InForce
+    from leaf.source.structure import shown_in
+
+    durable = work.durable
+    by_id = {event["id"]: event for event in events}
+    undos = {event["undoes"]: event for event in events if event["kind"] == "undo"}
+
+    def standing(through: int) -> dict[tuple, dict]:
+        walk, answered = InForce(durable.within), {}
+        for event in events:
+            if event["seq"] <= through:
+                walk.step(event)
+                if "answered" in event:
+                    acted = by_id[event.get("undoes", event["id"])]
+                    answered[acted["widget"]] = event["answered"]
+        return {
+            coordinate: action
+            for coordinate, action in walk.winners().items()
+            if answered.get(action["widget"], True)
+        }
+
+    page = durable.page
+    documents = [
+        *([(page.projection, page.document.by_id)] if page is not None else []),
+        (durable.thread.projection, durable.thread.by_id),
+    ]
+    tells = {
+        identity
+        for projection, elements in documents
+        for identity, (event, spec) in projection.classified.items()
+        if event["kind"] == "action"
+        and not spec.get("unsent")
+        and not shown_in(elements[event["widget"]], durable.registry)
+    }
+    then, now = standing(told), standing(events[-1]["seq"])
+    changes = [
+        action
+        for coordinate, action in now.items()
+        if action["id"] != then.get(coordinate, {}).get("id") and action["id"] in tells
+    ]
+    return changes + [
+        undos[action["id"]]
+        for action in then.values()
+        if action["id"] in undos and action["id"] in tells
+    ]
 
 
 def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
@@ -1457,7 +1521,14 @@ def confirm_entered(harness, payload: dict) -> None:
                 }
                 # An ack moves only past input the cursor hasn't passed.
                 if unacknowledged(page.events, page.cursor):
-                    receive_passed(page, shown)
+                    # What went along with that input has no pickup of its own.
+                    along = {
+                        event["id"]
+                        for event in page.events
+                        if event["id"] in entered
+                        and not requires_agent_attention(event)
+                    }
+                    receive_passed(page, shown | along)
         except FileNotFoundError:
             continue
         except Refused:
@@ -1472,10 +1543,11 @@ def receive_passed(page: PageTransaction, passed: set[str]) -> None:
     transaction (`record_ack`): the cursor passes every input before the
     position it moves to, so it stops at the first input nobody has taken."""
     through = page.cursor
-    for event in unacknowledged(page.events, page.cursor):
-        if event["id"] not in passed:
+    for event in page.events:
+        if event["id"] in passed:
+            through = max(through, event["seq"])
+        elif event["seq"] > page.cursor and requires_agent_attention(event):
             break
-        through = event["seq"]
     record_ack(page, through)
 
 

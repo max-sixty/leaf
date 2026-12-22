@@ -168,6 +168,78 @@ def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
     assert not codex_model.RECORD.file(path).exists()
 
 
+def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
+    page_dir, codex_loop, capsys, monkeypatch
+):
+    """A saved draft starts no delivery by any of Codex's routes: the tool hook and
+    Stop, which hand input into a running turn, the adapter's pass, which opens one, and
+    a host's start. A comment takes it along through the tool hook, and an edit saved
+    after that offer waits for the next comment."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+
+    def save(words):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "letter",
+                "verb": "edit",
+                "detail": {"value": words},
+                "answered": True,
+            },
+        )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    def hook(event):
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": event,
+                "session_id": "codex-thread",
+                "turn_id": "user-turn",
+            },
+        )
+        return capsys.readouterr().out
+
+    def offered(output):
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        [batch] = inlined(context)["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    codex_loop(page_dir)
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    save("Pay by 13 January.")
+    saved = save("Pay by 15 January.")
+    assert hook("PostToolUse") == ""
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
+    harness = harness_model.claim_harness(service_model.page_claim(page_dir))
+    with pytest.raises(RuntimeError, match="no Leaf input"):
+        codex_model.prepare_codex_delivery(page_dir, harness)
+    assert codex_records("codex-thread") == []
+
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [saved["id"], asked["id"]]
+    [(first, _)] = codex_records("codex-thread")
+    later = save("Pay by 17 January.")
+    assert hook("PostToolUse") == ""
+    assert [path for path, _ in codex_records("codex-thread")] == [first]
+    delivery_ack_model.cmd_delivery_ack(first.stem)
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [later["id"], asked["id"]]
+
+
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
 def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     page_dir, capsys, delivery_hook

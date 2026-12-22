@@ -50,8 +50,15 @@ lf-planet-explorer {
   grid-template-columns:
     minmax(130px, 1.1fr) 146px repeat(5, minmax(92px, 1fr))
     154px 30px;
+  align-content: start;
   gap: 0 clamp(12px, 1.5vw, 22px);
   font-variant-numeric: tabular-nums;
+}
+/* While it loads, its rows' room keeps the page's foot below the window. */
+@media screen {
+  lf-planet-explorer[inert][aria-busy] {
+    min-height: 100dvh;
+  }
 }
 lf-planet-explorer > * {
   grid-column: 1 / -1;
@@ -347,6 +354,13 @@ lf-planet-explorer .filters {
 }
 lf-planet-explorer .filter {
   min-width: 0;
+}
+/* The heights their controls draw, which the frame keeps while they load. */
+lf-planet-explorer .filter.name {
+  min-height: 56px;
+}
+lf-planet-explorer .filter.facet {
+  min-height: 144px;
 }
 lf-planet-explorer .sort {
   display: block;
@@ -664,6 +678,8 @@ lf-planet-explorer .change b {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 46px 34px;
     gap: 0 12px;
+    /* Room for a comment's marker between the chart's scale and the count. */
+    margin-top: 20px;
     border-bottom: 1px solid var(--line);
   }
   lf-planet-explorer .chips {
@@ -671,6 +687,9 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .hint {
     grid-area: 2 / 1 / auto / -1;
+    font-size: 13px;
+    line-height: 1.25;
+    white-space: normal;
   }
   lf-planet-explorer .clear {
     grid-area: 2 / 2;
@@ -718,6 +737,12 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .name input {
     min-height: 40px;
+  }
+  lf-planet-explorer .filter.name {
+    min-height: 64px;
+  }
+  lf-planet-explorer .filter.facet {
+    min-height: 184px;
   }
   lf-planet-explorer .bars {
     height: 60px;

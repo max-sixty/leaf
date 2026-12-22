@@ -16,12 +16,16 @@
  * thread rests on the count of every planet, which always shows (`standIn`). Leaf rests
  * one that names its data's source on the whole widget instead, where its card opens
  * over the filters at each Tab, so the data here name none. The filters and the order of
- * the rows are this tab's (`kept`). */
+ * the rows are this tab's (`kept`).
+ *
+ * What the page writes inside the element is its frame, in the classes drawn here, which
+ * stands until the planets arrive. */
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
   drawRoot,
+  drawSource,
   InputReading,
   Kept,
   widgetProps,
@@ -433,7 +437,7 @@ const Explorer = Html.component({
     const reading = readingOf(planets, model.filters);
     if (!planets.length)
       return drawRoot(h, (root) =>
-        root.children(h.p.class("empty").children("The catalog has yet to arrive.")),
+        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
       );
     return drawRoot(h, (root) =>
       root.children(

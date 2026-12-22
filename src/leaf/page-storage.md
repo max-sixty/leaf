@@ -25,10 +25,10 @@ In the page directory:
   author owns in that revision, and is complete on disk before the marker appears, so
   nobody finds half a revision. It holds neither the runtime nor the layer that the
   selected packages make: the Leaf serving the page supplies both
-  ([layer-registry.md](layer-registry.md)). Nothing under
-  `revisions/` is ever written in place, since these bundles share files by hard link
-  where the filesystem has hard links, and each holds a copy where it does not
-  (`revision_artifact.py`). A save that changes nothing makes no new revision.
+  ([layer-registry.md](layer-registry.md)). Nothing under `revisions/` is ever written
+  in place, because these bundles share files by hard link. On a filesystem without hard
+  links, each has its own copy (`revision_artifact.py`). A save that changes nothing
+  makes no new revision.
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session

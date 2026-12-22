@@ -269,7 +269,7 @@ function startOf(kind               , controls                         ) {
   for (const copy of copies) copy.removeAttribute("form");
   const form = document.createElement("form");
   form.append(...copies);
-  form.reset();
+  formMembers.reset.call(form);
   return read(kind, copies);
 }
 
@@ -430,8 +430,6 @@ const made = (node            )                    => {
 };
 
 // ---------- reading the forms from Source ----------
-
-
 
 
 
@@ -659,15 +657,6 @@ function readForms(children                       )              {
           ]
         : [],
     ),
-    startsEmpty:
-      fields.every(
-        (field) =>
-          !field.sent || !words(field.initial === false ? null : field.initial),
-      ) &&
-      !owned.some(
-        ({ node, form }) =>
-          form === sent && holdsValue(node) && Object.hasOwn(node.attrs, "required"),
-      ),
   };
 }
 
@@ -699,9 +688,7 @@ function tuneValues(state                         ) {
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct({
-  ...widgetProps,
-});
+const Props = Schema.Struct(widgetProps);
 
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
@@ -736,6 +723,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     showsOutput: Schema.Boolean,
     noteWidth: Schema.Number,
     labels: Schema.Array(Schema.String),
+    shut: Schema.Array(Schema.Boolean),
+    startsEmpty: Schema.Boolean,
   },
   MeasuredControls: { height: Schema.Number },
   RestoreSampleFocus: {},
@@ -779,6 +768,10 @@ const Model = Schema.Struct({
   showsOutput: Schema.Boolean,
   noteWidth: Schema.Number,
   labels: Schema.Array(Schema.String),
+  // The submit buttons that are disabled.
+  shut: Schema.Array(Schema.Boolean),
+  // Whether every field of the form that is sent starts empty and may stay so.
+  startsEmpty: Schema.Boolean,
   controlsHeight: Schema.NullOr(Schema.Number),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
@@ -805,8 +798,9 @@ export const ActOnForm = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
       const submit = host && submitsOf(host)[button ?? 0];
-      if (button === null) submit?.form?.reset();
-      else submit?.form?.requestSubmit(submit);
+      if (button === null) submit?.form && formMembers.reset.call(submit.form);
+      else if (submit?.form && enabled(submit))
+        formMembers.requestSubmit.call(submit.form, submit);
       return Component.noop;
     }),
 );
@@ -1047,6 +1041,14 @@ function wayBack(props       , model       , names                   ) {
 const belongsTo = (host         , member         ) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
+// A field may be named as one of its form's own members, which it then hides.
+const formMembers = HTMLFormElement.prototype;
+const elementsIn = (form                 ) => [
+  ...(Object.getOwnPropertyDescriptor(formMembers, "elements") .get .call(
+    form,
+  )                              ),
+];
+
 
 const isListed = (node         )                 =>
   node.matches("button, input, select, textarea");
@@ -1056,7 +1058,7 @@ const formsOf = (host             ) =>
 
 /** The form's own controls, wherever they stand in the playground. */
 const listedIn = (host             , form                 ) =>
-  [...form.elements].filter(
+  elementsIn(form).filter(
     (node)                 => isListed(node) && belongsTo(host, node),
   );
 
@@ -1096,7 +1098,7 @@ const submitOf = (host             ) => submitsOf(host)[0];
 function fieldControls(host             ) {
   const sent = submitOf(host)?.form;
   const listed = formsOf(host).flatMap((form) =>
-    [...form.elements]
+    elementsIn(form)
       .filter(isControl)
       .filter(({ name, type }) => name && !UNHELD.has(type)),
   );
@@ -1203,10 +1205,12 @@ const ShowArgs = Schema.Struct({
 
 
 
+
+
 // The user's edits and presses anywhere in the playground, its controls and preview.
 const hearing = (
   host             ,
-  { signal, send, look, instruction, telling, focusedSample }         ,
+  { signal, send, typed, look, instruction, telling, focusedSample }         ,
 ) => {
   const ownForm = (event       ) =>
     event.target instanceof window.HTMLFormElement && belongsTo(host, event.target)
@@ -1230,6 +1234,7 @@ const hearing = (
       (event) => {
         const { target } = event;
         if (telling() || !ours(event) || !(target instanceof Element)) return;
+        if (type === "input" && event.isTrusted && isControl(target)) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look();
         if (type !== "input" && target !== host) send(Message.Ended());
@@ -1269,7 +1274,7 @@ const hearing = (
       )
         return;
       event.preventDefault();
-      standing.form?.requestSubmit(standing);
+      if (standing.form) formMembers.requestSubmit.call(standing.form, standing);
     },
     { signal },
   );
@@ -1318,14 +1323,14 @@ const hearing = (
     (event) => {
       const form = ownForm(event);
       if (!form) return;
+      const method = form.getAttribute("method") ?? "";
       const submitter = event.submitter                                               ;
       const sender =
         submitter ?? submitsOf(host).find((each) => each.form === form && !each.name);
       const closes =
-        (submitter?.getAttribute("formmethod") ?? form.method).toLowerCase() ===
-        "dialog";
+        (submitter?.getAttribute("formmethod") ?? method).toLowerCase() === "dialog";
       // A dialog's form closes it; any other would leave the page.
-      if (!closes || form.method !== "dialog") event.preventDefault();
+      if (!closes || method.toLowerCase() !== "dialog") event.preventDefault();
       if (closes || !sender || form !== submitOf(host)?.form) return;
       look();
       send(
@@ -1474,6 +1479,9 @@ const showing = (host             , args          , changes                     
       const known = new WeakMap                      ();
       const knew = ({ name, initial }       ) =>
         told.has(name) ? told.get(name)  : initial;
+      // The fields the user has set here, which a page's script may clear in answer to a
+      // change from elsewhere.
+      const typed = new Set        ();
       let telling = false;
       // The fields as the model has them, or is about to.
       let { fields: reported } = args;
@@ -1537,6 +1545,11 @@ const showing = (host             , args          , changes                     
         // A page's script answers these events, and a value it works out stands. A field it
         // only cleared, as one that follows another, is filled again.
         const heard = news.length > 0;
+        const writing = document.activeElement;
+        const caret =
+          writing instanceof HTMLInputElement || writing instanceof HTMLTextAreaElement
+            ? [writing.selectionStart, writing.selectionEnd]
+            : [];
         telling = true;
         for (let pass = 0; news.length && pass < 2; pass++) {
           const now = fieldControls(host);
@@ -1551,12 +1564,26 @@ const showing = (host             , args          , changes                     
               for (const type of ["input", "change"])
                 control.dispatchEvent(new Event(type, { bubbles: true }));
           const after = fieldControls(host);
+          if (!pass)
+            news.push(
+              ...fields.flatMap((field) =>
+                typed.has(field.name) && !news.some((each) => each.field === field)
+                  ? [{ field, from: field.initial, to: told.get(field.name) ?? null }]
+                  : [],
+              ),
+            );
           news = news.filter(({ field, to }) => {
             const value = read(field.kind, after.get(field.name) ?? []);
             return !same(value, to) && same(value, field.initial);
           });
         }
         telling = false;
+        const [from, to] = caret;
+        if (typeof from === "number" && typeof to === "number") {
+          const field = writing                                          ;
+          if (field.selectionStart !== from || field.selectionEnd !== to)
+            field.setSelectionRange(from, to);
+        }
         look(heard);
         readPage();
         keepFocus();
@@ -1614,6 +1641,13 @@ const showing = (host             , args          , changes                     
               host.querySelector             (`.lf-playground-note[${PLACED}]`)
                 ?.offsetWidth ?? 0,
             labels: submits.map(labelOn),
+            shut: submits.map((button) => !enabled(button)),
+            startsEmpty: readForm(host, reported).every(
+              ({ field: { sent, initial }, controls }) =>
+                !sent ||
+                (!words(initial === false ? null : initial) &&
+                  !controls.some((control) => control.required)),
+            ),
           }),
         );
       };
@@ -1647,6 +1681,7 @@ const showing = (host             , args          , changes                     
             ? hearing(host, {
                 signal,
                 send,
+                typed: ({ name }) => typed.add(name),
                 look,
                 telling: () => telling,
                 focusedSample: () => latest.focusedSample,
@@ -1861,6 +1896,8 @@ export const Playground = Html.component({
       showsOutput: true,
       noteWidth: 0,
       labels: [],
+      shut: [],
+      startsEmpty: false,
       controlsHeight: null,
       focusedSample: false,
       restoreSampleFocus: 0,
@@ -1973,12 +2010,15 @@ export const Playground = Html.component({
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    ReadPage: ($, { showsOutput, noteWidth, labels }) =>
-      showsOutput === $.model.showsOutput &&
-      noteWidth === $.model.noteWidth &&
-      same(labels, $.model.labels)
+    ReadPage: ($, { showsOutput, noteWidth, labels, shut, startsEmpty }) => {
+      const { model } = $;
+      return showsOutput === model.showsOutput &&
+        noteWidth === model.noteWidth &&
+        startsEmpty === model.startsEmpty &&
+        same([labels, shut], [model.labels, model.shut])
         ? $
-        : $.evolve({ showsOutput, noteWidth, labels }),
+        : $.evolve({ showsOutput, noteWidth, labels, shut, startsEmpty });
+    },
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
   },
@@ -2047,17 +2087,18 @@ export const Playground = Html.component({
           ...submits.map((node, button)                => {
             const answers = Boolean(node.attrs.name);
             const offered = answers
-              ? forms.startsEmpty
+              ? model.startsEmpty
               : !fields.some(({ sent }) => sent);
+            const shut = model.shut[button] ?? false;
             const digit = button < 9 ? [String(button + 1)] : [];
             return {
               id: button ? `playground.choose-${button + 1}` : "playground.choose",
-              ...(offered
+              ...(offered && !shut
                 ? { contextKeys: digit, decision: true, commits: !answers }
                 : { keys: digit }),
               title: labelOf(node),
               chosen: standsOn(node) !== null,
-              when: ready,
+              when: ready && !shut,
               message: Message.PressedSubmit({ button }),
             };
           }),

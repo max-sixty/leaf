@@ -372,7 +372,15 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
         );
       }
       s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
-      s.mounted(Show, Message.ReadPage({ showsOutput: false, labels: [] }));
+      s.mounted(
+        Show,
+        Message.ReadPage({
+          shut: [],
+          startsEmpty: true,
+          showsOutput: false,
+          labels: [],
+        }),
+      );
       s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);
     }
 });

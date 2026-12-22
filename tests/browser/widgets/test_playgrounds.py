@@ -1066,6 +1066,37 @@ def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
     assert (choice["values"], choice["changed"]) == (proposals, ["monday"])
 
 
+def test_a_change_from_another_tab_leaves_the_words_being_typed(
+    browser, serve, one_user
+):
+    """The page's script clears the note as the quantity changes, which the user did in
+    another tab, and the note they are writing here stays, with its caret."""
+    url = serve(
+        leaf_page(
+            "Order",
+            """<h1>Order</h1><lf-playground id="order" label="How many?"><form id="order-form">
+<label>Quantity <input type="number" name="qty" value="1"></label>
+<label>Instead <input name="instead"></label>
+<button>Order them</button></form></lf-playground><script>
+  const { qty, instead } = document.getElementById("order-form").elements;
+  qty.addEventListener("input", () => { if (instead.value) instead.value = ""; });
+</script>""",
+        )
+    )
+    page, other = (open_page(browser, url, context=one_user) for _ in range(2))
+    instead = page.get_by_label("Instead")
+    instead.press_sequentially("Two trays")
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    other.get_by_label("Quantity").fill("3")
+    with sending(other, "the quantity"):
+        other.keyboard.press("Tab")
+    expect(page.get_by_label("Quantity")).to_have_value("3")
+    expect(instead).to_have_value("Two trays")
+    page.keyboard.type("big ")
+    expect(instead).to_have_value("Two big trays")
+
+
 def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     """The agent can tell the proposals the user left alone from those they changed. Each
     send is compared with the page, not with the send before it."""
@@ -2778,6 +2809,40 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
     }
 
 
+def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
+    """A button the page has disabled answers from nowhere, and a form that a field
+    elsewhere on the page has joined with a value is answered on the page."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Release",
+                """<h1>Release</h1>
+<p><label>Hours <input name="hours" form="later-form" value="4"></label></p>
+<lf-playground id="ship" label="Ship it?"><form>
+  <button id="yes" name="act" value="ship">Ship</button>
+  <button name="act" value="wait">Wait</button></form></lf-playground>
+<lf-playground id="later" label="Delay it?"><form id="later-form">
+  <button name="act" value="delay">Delay</button></form></lf-playground>
+<script>document.getElementById("yes").disabled = true;</script>""",
+            )
+        ),
+    )
+    card = open_on_me(page).locator(".lf-fp-on-item")
+    answers = ".lf-fp-answer"
+    expect(card.filter(has_text="Ship it?").locator(answers)).to_have_text(["Wait"])
+    expect(card.filter(has_text="Delay it?")).to_have_count(1)
+    expect(card.filter(has_text="Delay it?").locator(answers)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.locator("#ship").get_by_role("button", name="Wait").focus()
+    page.keyboard.press("1")
+    round_trip(page)
+    assert not actions(serve.page_dir)
+    with sending(page, "the answer"):
+        page.keyboard.press("2")
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"act": "wait"}
+
+
 def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     """A button whose styles choose its words by whether it is pressed has one name at a
     time: On Me, the record and the undo notice each say the words on the page, those of a
@@ -3119,6 +3184,31 @@ def test_words_beside_an_answer_are_part_of_it(browser, serve):
     assert actions(serve.page_dir)[-1]["detail"]["values"] == {
         "answer": "yes",
         "condition": "If Bea closes up and has the keys",
+    }
+
+
+def test_a_field_named_as_its_forms_own_members_is_a_field(browser, serve):
+    names = ("method", "elements", "reset", "requestSubmit")
+    fields = "".join(f'<label>{n} <input name="{n}"></label>' for n in names)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Test",
+                f"""<h1>Test</h1><lf-playground id="t" label="Which test?"><form>{fields}
+<button>Send it</button></form></lf-playground>""",
+            )
+        ),
+    )
+    url = page.url
+    page.get_by_label("method").fill("Taste it")
+    page.get_by_role("button", name="Send it").focus()
+    with sending(page, "the test"):
+        page.keyboard.press("1")
+    assert page.url == url
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        **dict.fromkeys(names, ""),
+        "method": "Taste it",
     }
 
 

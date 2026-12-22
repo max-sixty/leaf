@@ -474,8 +474,9 @@ ROUTED_PAGE = leaf_page(
 window.heard = [];
 addEventListener("hashchange", (event) => {
   heard.push(`${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`);
-  if (location.hash === "#lost") location.hash = "first";
-  else document.querySelector("#shown").textContent = location.hash || "Nothing yet";
+  if (location.hash === "#lost") return void (location.hash = "first");
+  const [shown, view] = [document.querySelector("#shown"), location.hash || "Nothing yet"];
+  if (shown.textContent !== view) shown.textContent = view;
 });
 </script>""",
 )
@@ -491,7 +492,9 @@ def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engi
     page = open_page(request.getfixturevalue(engine), live_url(serve(ROUTED_PAGE)))
 
     def set_address():
-        page.evaluate("() => { location.hash = 'two'; heard.push('the script goes on'); }")
+        page.evaluate(
+            "() => { location.hash = 'two'; heard.push('the script goes on'); }"
+        )
 
     def push_then_follow_unknown():
         page.evaluate("history.pushState(null, '', '#one')")

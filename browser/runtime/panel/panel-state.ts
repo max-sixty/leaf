@@ -13,9 +13,10 @@
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for the place kept in each list a
-     view opens over, panel-nav.js, `places`, and On Me seating), preserving the empty `trail` reference on no-op closes, allocating a new
-     `unfolded` Set on change, advancing `openingId` iff the top route key changes, and
-     resetting opening-scoped fields when `openingId` advances.
+     view opens over, panel-nav.js, and On Me seating), preserving the empty `trail`
+     reference on no-op closes, allocating a new `unfolded` Set on change, advancing
+     `openingId` iff the top route key changes, and resetting opening-scoped fields when
+     `openingId` advances.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -344,7 +345,7 @@ export interface PanelStore {
   /** The state, without following it. */
   peek(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
-  /** The thread `thread` arrives in the view (panel.js, `arrive`), a fresh
+  /** The thread `thread` arrives in the view (thread.js, `arrive`), a fresh
    *  opening of it unless the view already stands for it (`again`): the lists standing
    *  under it are the ones it stands over from now on, so its going takes them with it,
    *  and Expand stays as it stood where a view stood as it arrived. */
@@ -461,7 +462,7 @@ export function createPanelStore(
   );
   // A composed trail standing for the views the last did keeps its identity, and its
   // routes' with it, which readers of the trail compare and the panel keys each list's
-  // place by (panel-nav.js, `places`).
+  // place by (panel-nav.js).
   const atom = Atom.keepAlive(
     Atom.make((get): PanelUiState => {
       const next = composed(get(acted), get(readingAtom));

@@ -446,11 +446,11 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     )
 
 
-# The page's one read slot bounds the network, not the application: `askOnce` releases
-# the slot as soon as a body is in hand and lets that reading apply on its own. Answering
-# the trailing read from a queue the test filled first is what puts the next reading in
-# the page while the previous one is still being applied, rather than waiting for a
-# loaded machine to produce that overlap.
+# The page's one read slot bounds the network, not the application: `releaseReadSlot`
+# releases the slot as soon as a body is in hand and lets that reading apply on its own.
+# Answering the trailing read from a queue the test filled first is what puts the next
+# reading in the page while the previous one is still being applied, rather than waiting
+# for a loaded machine to produce that overlap.
 QUEUED_STATE_READS = """() => {
   window.__leafStateReads = [];
   window.__leafStateRequests = 0;

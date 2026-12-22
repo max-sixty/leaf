@@ -566,8 +566,7 @@ export class StateFeed extends Context.Service                             ()(
                 const next = observeNews(state.freshness, observed, held);
                 state.freshness = next.freshness;
                 if (next.shouldRead) {
-                  if (readAtom(sendingAtom).length)
-                    heardWhileSending = observed;
+                  if (readAtom(sendingAtom).length) heardWhileSending = observed;
                   else item(observed);
                 }
                 // There is no newer state to ask for: what this tab held before the

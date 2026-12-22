@@ -62,12 +62,7 @@ function computeStatus(get          ) {
   const status =
     answer.reach === "waiting"
       ? LOADING
-      : pageStatus(
-          get,
-          get(runtimeAtoms.state),
-          answer,
-          get(sendingAtom).length > 0,
-        );
+      : pageStatus(get, get(runtimeAtoms.state), answer, get(sendingAtom).length > 0);
   return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
 }
 

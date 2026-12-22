@@ -306,7 +306,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
 def compare_artifacts(
     before: RevisionArtifact, after: RevisionArtifact
 ) -> dict[str, dict]:
-    """Changed sources by path. The immutable bundle records every digest."""
+    """Changed sources by path. Each manifest records every digest."""
 
     def files(artifact: RevisionArtifact):
         manifest = json.loads(artifact.manifest)

@@ -70,20 +70,15 @@ def counted(call):
         return done
     return counting
 os.fsync, os.replace = counted(os.fsync), counted(os.replace)
-import leaf.records.transaction as transaction
-write = transaction.append_records_unlocked
-def appending(f, records, events, context):
-    class Log:
-        def __getattr__(self, name): return getattr(f, name)
-        def write(self, data):
-            global made
-            made += 1
-            if made == stop:  # half the line lands
-                f.write(data[: len(data) // 2]); f.flush()
-                os.kill(os.getpid(), signal.SIGKILL)
-            return f.write(data)
-    return write(Log(), records, events, context)
-transaction.append_records_unlocked = appending
+written = os.pwrite
+def writing(fd, data, at):
+    global made
+    made += 1
+    if made == stop:  # half the line lands
+        written(fd, data[: len(data) // 2], at)
+        os.kill(os.getpid(), signal.SIGKILL)
+    return written(fd, data, at)
+os.pwrite = writing
 bring("last", threads)
 print("survived", made)
 """

@@ -2072,11 +2072,15 @@ _TEXT = {
     ),
     "foreign-layer": _refuses(
         _READ_AS_WRITTEN,
-        lambda at, v: _unservable_layer(
-            v,
-            f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
-            f" ({v['leaf']}) speaks protocol {v['protocol']}",
-            "Update the page's Leaf runtime",
+        lambda at, v: (
+            _unservable_layer(
+                v,
+                f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
+                f" ({v['leaf']}) speaks protocol {v['protocol']}",
+                "Update the page's Leaf runtime",
+            )
+            + " Where that says this Leaf can't read the page, write it into a new"
+            " directory instead, restating what its log leaves open."
         ),
     ),
     "newer-layer": _refuses(

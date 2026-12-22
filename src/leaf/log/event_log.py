@@ -49,8 +49,8 @@ def write_json_line(record: dict) -> int:
 class EventRefused(Rejected):
     """The append door turned one event down, on the one finding that says why.
 
-    Raised by `event_contracts.append_admitted`, the one door every writer
-    appends through, and answered by the browser's endpoint as an event rejection.
+    Raised by `event_contracts`, the one door every writer appends through, and
+    answered by the browser's endpoint as an event rejection.
     The finding carries the refused event's `kind` beside what it names."""
 
     def __init__(self, finding: Finding, event: dict):
@@ -147,8 +147,8 @@ def end_last_line(f) -> None:
     before a transaction reads a log with only a newline missing
     (`only_newline_missing`).
 
-    A crash can tear an append mid-line: SIGKILL under a buffered flush, a full
-    disk. The line discipline is the writer's, so the lease holder restores it.
+    A crash can tear an append mid-line: a power cut, or SIGKILL during a long
+    write. The line discipline is the writer's, so the lease holder restores it.
     Without this, the next event glues onto the torn fragment and one lost event
     becomes an unreadable line mid-file. And a reader takes only whole lines
     (`_Tail`), so a record the tear left complete but for its newline would stay
@@ -166,7 +166,8 @@ def append_records_unlocked(
 ) -> list[dict]:
     """Append `records`, each with its `id` and `ts`, in one write, storing beside each
     the session `context` gives it, while the caller holds this log file's exclusive
-    lease.
+    lease. A write that fails, as on a full disk, leaves the log as it was, so the
+    records land together or not at all.
 
     Attempt identity is the append door's (`event_contracts.append_admitted`): it
     reads the log under this same lease before its gates, so two server threads
@@ -182,13 +183,21 @@ def append_records_unlocked(
         if (session := context(record)) is not None:
             stored["context"] = session
         lines.append(jsonl_line(stored) + "\n")
-    f.write("".join(lines).encode())
+    data = "".join(lines).encode()
+    end = f.seek(0, os.SEEK_END)
     # Synced before the caller is told it landed: an event is a decision, the
     # sender's 200 (or a CLI exit 0) is the claim it is kept, and events are rare
     # enough that a sync per append costs nothing. On macOS the sync ends in the
-    # drive's cache, so a power cut can still lose the last events (fsync(2)).
-    f.flush()
-    os.fsync(f.fileno())
+    # drive's cache, so a power cut can still lose the last events (fsync(2)). Written
+    # past the file's buffer, which would write what a failure left in it again.
+    try:
+        written = 0
+        while written < len(data):
+            written += os.pwrite(f.fileno(), data[written:], end + written)
+        os.fsync(f.fileno())
+    except OSError:
+        os.ftruncate(f.fileno(), end)
+        raise
     # The records as every reader reads them back: seq is the line number, which the
     # stored line does not carry.
     return [

@@ -2574,7 +2574,7 @@ def test_a_refusal_from_corrupt_page_state_is_an_answered_fault(server, page_dir
     with fresh_process():
         status, body = fetch(f"{server}/api/state")
     assert status == 500
-    assert f"it holds no files for {name}" in json.loads(body)["error"]
+    assert f"it lacks the files of {name}" in json.loads(body)["error"]
 
 
 def test_server_validates_an_action_against_its_version_and_widget(server, page_dir):
@@ -3614,10 +3614,10 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
     ]
 
 
-def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
-    """A full disk takes part of an append and refuses the rest. The page still opens
-    while the disk is full, since reading it writes nothing, and the same words sent
-    again once there is room land once. A limit on the file's size stands for the
+def test_a_page_opens_on_the_full_disk_that_refused_an_append(page_dir):
+    """A full disk takes part of an append and refuses the rest, which leaves the log as
+    it was. The page still opens while the disk is full, since reading it writes
+    nothing, and the same words sent again once there is room land once. A limit on the file's size stands for the
     disk: it cuts a write short the same way."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
@@ -3640,15 +3640,15 @@ def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
             return [event["text"] for event in page.events]
 
     unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
-    full = log.stat().st_size + 50
+    before = log.read_bytes()
+    full = len(before) + 50
     resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
     try:
         with pytest.raises(OSError):
             send()
-        torn = log.read_bytes()
-        assert len(torn) == full, "the disk took part of the append"
+        assert log.read_bytes() == before
         assert texts() == ["before"]
-        assert log.read_bytes() == torn
+        assert log.read_bytes() == before
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
     send()
@@ -3677,10 +3677,11 @@ def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):
         assert event_model.matching_attempt(page.events, torn) == {**torn, "seq": 2}
 
 
-def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
+def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
     page_dir, monkeypatch
 ):
-    """A writer can fail after durable bytes land; the transaction must read them."""
+    """The writer is told its records didn't land, so none stands for a retry to
+    repeat, though the disk took every byte."""
     real_fsync = event_model.os.fsync
 
     def sync_then_fail(fd):
@@ -3703,9 +3704,8 @@ def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
                         }
                     ]
                 )
-        assert [(event["text"], event["seq"]) for event in page.events] == [
-            ("landed", 1)
-        ]
+        assert page.events == []
+    assert (page_dir / "events.jsonl").read_bytes() == b""
 
 
 def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):

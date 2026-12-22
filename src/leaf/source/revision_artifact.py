@@ -57,7 +57,7 @@ from leaf.base.schema import (
     REVISIONS_DIR,
     SERVED_PATH,
 )
-from leaf.base.state import replace_bytes
+from leaf.base.state import fsync_parents, replace_bytes
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
 from leaf.source.layer import (
     LayerVocabulary,
@@ -663,20 +663,21 @@ def _stored(page_dir: Path, digest: str, path: str) -> Path:
     return page_dir / REVISIONS_DIR / (digest.removeprefix("sha256:") + suffix)
 
 
-def _manifest_path(page_dir: Path, name: str) -> Path:
+def manifest_path(page_dir: Path, name: str) -> Path:
     """Where the page keeps the manifest of the revision named `name`."""
     return page_dir / REVISIONS_DIR / (name.partition("-")[2] + ".json")
 
 
-def _stored_manifest(page_dir: Path, name: str) -> bytes:
-    """The manifest of the revision the log names `name`. A page without it, as one
-    copied without its `revisions/`, is unreadable rather than gone, which is how a
-    reader of all a session's pages takes a missing file (`refusals.reading_page`)."""
+def _read_stored(page_dir: Path, name: str, path: Path) -> bytes:
+    """What the revision the log names `name` holds in the file `path`. A page without
+    it, as one copied without its `revisions/`, is unreadable rather than gone, which is
+    how a reader of all a session's pages takes a missing file
+    (`refusals.reading_page`)."""
     try:
-        return _manifest_path(page_dir, name).read_bytes()
+        return path.read_bytes()
     except FileNotFoundError as error:
         raise PageUnreadable(
-            f"it holds no files for {name}, a revision its log names", page_dir
+            f"it lacks the files of {name}, a revision its log names", page_dir
         ) from error
 
 
@@ -684,7 +685,10 @@ def store_artifact(page_dir: Path, name: str, artifact: RevisionArtifact) -> Non
     """Make the files of the revision `name` (`artifact_name`) durable, writing those
     the page doesn't hold yet, and its manifest, whose write also syncs the entries of
     any an interrupted activation left."""
-    (page_dir / REVISIONS_DIR).mkdir(exist_ok=True)
+    directory = page_dir / REVISIONS_DIR
+    if not directory.exists():
+        directory.mkdir()
+        fsync_parents([directory])
     held = {
         _stored(page_dir, _digest(artifact.html), "index.html"): artifact.html,
         **{
@@ -695,7 +699,7 @@ def store_artifact(page_dir: Path, name: str, artifact: RevisionArtifact) -> Non
     replace_bytes(
         [
             *((path, data, False) for path, data in held.items() if not path.exists()),
-            (_manifest_path(page_dir, name), artifact.manifest, False),
+            (manifest_path(page_dir, name), artifact.manifest, False),
         ]
     )
 
@@ -791,11 +795,14 @@ class RevisionReading(SourceReading):
         """The file holding the document the author wrote."""
         return _stored(self.page_dir, self.manifest["html"], "index.html")
 
+    def _read(self, path: Path) -> bytes:
+        return _read_stored(self.page_dir, self.name, path)
+
     def _declarations(self) -> bytes | None:
         """The page declarations this revision captured, if it captured any."""
         digest = self.manifest["resources"].get(PAGE_DECLARATIONS)
         return (
-            _stored(self.page_dir, digest, PAGE_DECLARATIONS).read_bytes()
+            self._read(_stored(self.page_dir, digest, PAGE_DECLARATIONS))
             if digest is not None
             else None
         )
@@ -813,7 +820,7 @@ class RevisionReading(SourceReading):
         # Set before the hold, which charges a reading by whether its document is
         # set, so a concurrent `read_revision` of this one holds it charged too.
         document = vars(self)["document"] = SourceDocument(
-            self.path.read_bytes().decode("utf-8")
+            self._read(self.path).decode("utf-8")
         )
         memo(self.page_dir, _Readings).hold(self)
         return document
@@ -864,7 +871,7 @@ class RevisionReading(SourceReading):
 
     @cached_property
     def manifest_bytes(self) -> bytes:
-        return _stored_manifest(self.page_dir, self.name)
+        return self._read(manifest_path(self.page_dir, self.name))
 
     @cached_property
     def manifest(self) -> dict:
@@ -1060,10 +1067,10 @@ def _compose_revision(
 
 def _materialize(page_dir: Path, name: str) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
-    manifest_bytes = _stored_manifest(page_dir, name)
+    manifest_bytes = _read_stored(page_dir, name, manifest_path(page_dir, name))
     manifest = json.loads(manifest_bytes)
     return RevisionArtifact(
-        _stored(page_dir, manifest["html"], "index.html").read_bytes(),
+        _read_stored(page_dir, name, _stored(page_dir, manifest["html"], "index.html")),
         MappingProxyType(
             {
                 logical: Resource(

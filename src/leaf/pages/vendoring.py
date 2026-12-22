@@ -38,7 +38,6 @@ from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.event_reader import read_events
-from leaf.base.files import latest_revision
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -419,12 +418,10 @@ def _reinit(
 def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
     """Refuse a page this Leaf can't read, whose log is `events`, before a renewal takes
     it from the Leaf that can: every reading skips an event of a type this Leaf doesn't
-    know, as one an update renamed or dropped; a live version whose files the page lacks
-    shows nothing (`revision_artifact.read_revision`); and an event made on a revision the
-    log never put live would be read on whichever one next takes its number. The page
-    keeps its record, so each later renewal refuses it again, and its server goes on
-    serving the user."""
-    from leaf.source.revision_artifact import read_revision
+    know, as one an update renamed or dropped, and what was said on a version whose
+    files it can't find would be read on another, or nowhere. The page keeps its record,
+    so each later renewal refuses it again, and its server goes on serving the user."""
+    from leaf.source.revision_artifact import manifest_path
 
     if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
         raise PageUnreadable(
@@ -432,14 +429,15 @@ def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
             f"{', '.join(sorted(unknown))}",
             page_dir,
         )
-    put_live = {event["revision"] for event in events if "activation" in event}
-    if lost := {e["revision"] for e in events if "revision" in e} - put_live:
-        raise PageUnreadable(
-            f"it holds nothing of r{min(lost)}, a revision its log names",
-            page_dir,
-        )
-    if (live := latest_revision(page_dir)) is not None:
-        _ = read_revision(page_dir, live).manifest
+    names = {e["revision"]: e["activation"] for e in events if "activation" in e}
+    for revision in sorted({e["revision"] for e in events if "revision" in e}):
+        if (name := names.get(revision)) is None or not manifest_path(
+            page_dir, name
+        ).is_file():
+            raise PageUnreadable(
+                f"this Leaf finds no files for r{revision}, a revision its log names",
+                page_dir,
+            )
 
 
 def _unready(page_dir: Path, errors: list[Finding]) -> Finding | None:

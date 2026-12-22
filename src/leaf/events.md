@@ -132,10 +132,10 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). Admission also writes an `element` field beside the anchor of each message anchored to an element and
-no datum. It holds the element's tag, name and words, cut to fit, as they stood in the
-revision the message was made on, so a thread can still name an element that a later
-revision removed.
+(`events.build_threads`). Admission also writes an `element` field beside the anchor of
+each message anchored to an element and no datum. It holds the element's tag, name and
+words, cut to fit, as they stood in the revision the message was made on, so a thread can
+still name an element that a later revision removed.
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
 `viewing`, the ids of the elements around the words and pictures on the user's screen in
@@ -222,8 +222,8 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 
 ## Admission
 
-`event_contracts.append_admitted` is the one door to the log, under the page
-transaction's lease. A transport decides only which kinds and fields it accepts.
+Every event is admitted by `event_contracts.admitted_events` before it is written, under
+the page transaction's lease. A transport decides only which kinds and fields it accepts.
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same

@@ -121,8 +121,8 @@ def _activate_source(page_dir: Path, page: PageTransaction) -> Activation:
     except OSError as error:
         # The disk is full, or Leaf may not write here. The next read tries again.
         unstored = (
-            f"Leaf couldn't save this version ({error.strerror}), so the page still "
-            "shows the last one"
+            f"Leaf couldn't save this version ({error.strerror}). It goes live once "
+            "Leaf can write it"
         )
         return Activation(latest_revision(page_dir), unstored, False)
     hold_activated(page_dir, source, activation)

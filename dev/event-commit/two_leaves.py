@@ -22,6 +22,8 @@ if len(sys.argv) > 1:
         for suffix in (".yaml", ".toml", ".docx", ".ogg", ".gz", ".glb"):
             for table in revision_artifact._STANDARD_TYPES.types_map:
                 table.pop(suffix, None)
+    else:
+        revision_artifact._STANDARD_TYPES.add_type("application/yaml", ".yaml")
     from leaf.records.revisioning import activate_source
 
     print(activate_source(Path(sys.argv[1])))

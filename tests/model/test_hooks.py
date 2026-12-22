@@ -2949,7 +2949,7 @@ def said_on_a_version_the_log_lacks(page_dir: Path) -> None:
         ),
         (
             said_on_a_version_the_log_lacks,
-            "it holds nothing of r1, a revision its log names",
+            "this Leaf finds no files for r1, a revision its log names",
         ),
     ],
 )

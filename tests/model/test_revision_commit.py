@@ -29,7 +29,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records.revisioning import activate_source
 from leaf.records.stamping import cmd_stamp
 from leaf.serving.media import media_name
-from leaf.serving.served_state.service import LivePage
+from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.revision_artifact import read_artifact, read_revision
 
@@ -150,15 +150,24 @@ def test_a_save_with_no_room_leaves_the_last_revision_live(
     def full(*args, **kwargs):
         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
+    pwrite = os.pwrite
+    log = (page_dir / "events.jsonl").read_bytes()
+
+    def part_of_it(descriptor, data, at):
+        if at > len(log):
+            full()
+        return pwrite(descriptor, data[: len(data) // 2], at)
+
     with monkeypatch.context() as fault:
         if fails == "append":
-            fault.setattr(revisioning_model.PageTransaction, "_append_records", full)
+            fault.setattr(os, "pwrite", part_of_it)
         else:
             fault.setattr(revision_activation_model, "store_artifact", full)
         with LivePage(page_dir).state_read() as (context, _reading, _error):
             assert context.active["revision"] == 1
         error = activate_source(page_dir).error
         assert error is not None and "No space left on device" in error
+    assert (page_dir / "events.jsonl").read_bytes() == log
     append_command(
         page_dir,
         {
@@ -294,3 +303,17 @@ def test_a_check_another_process_overtook_is_made_again(page_dir, monkeypatch, b
     assert list_revisions(page_dir) == [1, 2]
     live = [event for event in read_events(page_dir) if "activation" in event]
     assert [event["kind"] for event in live] == ["version", "activation"]
+
+
+def test_a_reply_that_brings_a_version_serves_each_move_as_its_threads_place(page_dir):
+    """The event says where the version moved other threads. The page is served each
+    move as that thread's anchor, and never inside the reply it shows."""
+    threads = _commented(page_dir)
+    (page_dir / "index.html").write_text(REVISED)
+    _reply(page_dir, threads)
+    assert threads[1] in read_events(page_dir)[-2]["moved"]
+    state = PageStateService(page_dir, source=LivePage(page_dir)).page_state()
+    [shown] = state["browser"]["views"].values()
+    served = {thread["id"]: thread for thread in shown["thread"]["threads"]}
+    assert served[threads[1]]["anchor"] is None
+    assert not any("moved" in m for t in served.values() for m in t["msgs"])

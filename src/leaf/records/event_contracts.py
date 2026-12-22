@@ -941,7 +941,7 @@ def append_admitted(page: OpenTransaction, event: dict) -> tuple[dict, bool]:
     """Admit one event and append it, under the page transaction's log lease; the
     record, and whether this call appended it.
 
-    The one door. `page` is an open `transaction.PageTransaction`, whose lease makes
+    `page` is an open `transaction.PageTransaction`, whose lease makes
     every decision here one transaction: the current log the gates read, the
     meaning derived from it, and the write. A refusal raises `EventRefused` on the
     finding that says what to do about it, which the CLI presents as an error and the browser

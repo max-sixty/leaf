@@ -93,7 +93,7 @@ import { partsOf } from "./outlets.js";
  *  reply part draws (`replies`), and the part each thread drawn as parts says its notice
  *  in (`notice`). A part draws as its view first draws it, before its offer has
  *  reached the reader, so a route lands on it in the flush that drew it; one the offers
- *  then show another part covers stops drawing. */
+ *  then show the thread's whole drawing covers stops drawing. */
 
 
 
@@ -103,8 +103,8 @@ import { partsOf } from "./outlets.js";
 
 
 /** What the reader whose widget's id is `widget` draws (`ReaderParts`), read through
- *  `get`: a whole thread once, a part of a thread it doesn't draw whole once, and
- *  nothing for a message the thread lacks. */
+ *  `get`: each part where the view offers it, but a part of a thread it draws whole,
+ *  and a message part that names no message. */
 export const readerPartsAtom = Atom.family((widget        ) =>
   Atom.make((get)              => {
     const offers = partsOf(get, widget);
@@ -113,22 +113,15 @@ export const readerPartsAtom = Atom.family((widget        ) =>
     );
     const draws = new Set        ();
     const idle = new Set        ();
-    const drawn = new Set        ();
     const parted = new Map                  ();
     const replies = new Set        ();
     // The part that draws each thread's message, by the thread's key and the message's.
     const messages = new Map                             ();
     for (const { outlet, part, thread, message } of offers) {
-      const identity = JSON.stringify([part, thread, message]);
-      if (
-        drawn.has(identity) ||
-        (part !== "thread" && whole.has(thread)) ||
-        (part === "message" && message === null)
-      ) {
+      if ((part !== "thread" && whole.has(thread)) || (part === "message" && message === null)) {
         idle.add(outlet);
         continue;
       }
-      drawn.add(identity);
       draws.add(outlet);
       if (part === "thread") continue;
       const own = parted.get(thread) ?? [];
@@ -139,7 +132,7 @@ export const readerPartsAtom = Atom.family((widget        ) =>
       }
       own.push(message);
       const byMessage = messages.get(thread) ?? new Map                ();
-      messages.set(thread, byMessage.set(message, outlet));
+      if (!byMessage.has(message)) messages.set(thread, byMessage.set(message, outlet));
     }
     const notice = new Map                ();
     if (parted.size)
@@ -205,12 +198,11 @@ export const heldThreadsAtom = Atom.family((widget        ) =>
   ),
 );
 
-/** Shows what the places of each thread the reader whose widget's id is `widget` draws
- *  hold, its card's and its parts' (held-news.ts, `showHeld`), as its view asks
+/** Shows what the places of each thread a reader draws (`ReaderParts`) hold, its
+ *  card's and its parts' (held-news.ts, `showHeld`), as its view asks
  *  (threads.js, `PrimaryReader`'s `release`). A seat drawing the same thread keeps what
  *  it holds back, so its words stay where the user reads them. */
-export const showReaderHeld = (widget        ) => {
-  const { whole, parted } = readAtom(readerPartsAtom(widget));
+export const showReaderHeld = ({ whole, parted }             ) => {
   for (const key of [...whole, ...parted.keys()]) showHeld(key, [READER, PARTS]);
 };
 
@@ -224,17 +216,18 @@ const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
 
 // What the message parts the reader whose widget's id and thread's key `at` names in
 // JSON draw of the thread act by: the page's thread acts, with the thread's rewrites
-// over the message parts the reader draws, in the thread's order, and its reply part's
-// box, and opening one showing what the thread holds (message-edit.js,
-// `threadRewrites`). A whole thread's card keeps its own.
+// over the message parts the reader draws, in the thread's order as its parts show it,
+// and its reply part's box, and opening one showing what the thread holds
+// (message-edit.js, `threadRewrites`). A whole thread's card keeps its own.
 const readerCommandsAtom = Atom.family((at        ) =>
-  Atom.make(()               => {
+  Atom.make((get)               => {
     const [widget, key] = JSON.parse(at)                    ;
+    const shown = get(partsShownAtom(key));
     const view = () => elementById(widget) ?? document;
     return partCommands(getService(ThreadActions).commands, {
       messages: () => {
         const drawn = new Set(drawnParts(view(), key).map((part) => part.dataset.lfMessage));
-        return (readAtom(partsShownAtom(key))?.messages ?? []).filter(
+        return (shown?.messages ?? []).filter(
           (message) => drawn.has(message.key) && !message.progress,
         );
       },

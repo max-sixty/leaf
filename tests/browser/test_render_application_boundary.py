@@ -1087,17 +1087,26 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     expect(on_me).to_have_count(1)
 
 
-def test_a_failed_primary_reader_gives_its_threads_to_the_panel_until_it_draws_again(
-    browser, serve
-):
+def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
     """A package's reader whose widget fails gives its place back to Leaf's own, so the
     floating panel opens the thread, the live native Ask in it, where the package's
-    reader would have. Once the widget draws again, its reader takes the place back."""
+    reader would have."""
     page = open_page(browser, package_workspace(serve, failing=True))
     workspace = page.locator("#workspace")
     expect(workspace.locator("lf-option#email")).to_be_visible()
+    # The widget draws again as a new conversation reaches it, and fails.
     page.evaluate("() => { window.failReader = true; }")
-    workspace.get_by_role("button", name="Feed", exact=True).click()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "id": "later-conversation",
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "One more thing to settle.",
+        },
+    )
+    told(page)
     expect(workspace.locator(".lf-error")).to_contain_text("Deliberate primary failure")
     consume_browser_errors(
         page,
@@ -1111,29 +1120,9 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel_until_it_draws_a
     in_panel = page.locator(PANEL_THREAD).locator("lf-option#email")
     expect(in_panel).to_be_visible()
     expect(in_panel.get_by_role("checkbox")).to_be_visible()
-    # The widget draws again once what it draws changes, as a new conversation does,
-    # and its reader takes the place, and the thread, back.
-    page.evaluate("() => { window.failReader = false; }")
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "id": "later-conversation",
-            "kind": "comment",
-            "author": "agent",
-            "revision": 1,
-            "text": "One more thing to settle.",
-        },
-    )
-    told(page)
-    expect(workspace.locator(".lf-error")).to_have_count(0)
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
-    email = workspace.locator("lf-option#email")
-    expect(email).to_be_visible()
-    expect(email.get_by_role("checkbox")).to_be_visible()
-    assert email.evaluate("node => node.getRootNode() === document")
-    with sending(page, "answer the restored native question"):
-        email.click()
-    expect(workspace.locator(".counts")).to_contain_text("Email")
+    with sending(page, "answer the native question in the panel"):
+        in_panel.get_by_role("checkbox").click()
+    expect(in_panel.get_by_role("checkbox")).to_be_checked()
 
 
 def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(

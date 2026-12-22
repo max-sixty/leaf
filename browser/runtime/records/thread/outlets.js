@@ -62,9 +62,9 @@ export const SeatOffer = Schema.Struct({
   hold: Schema.NullOr(Schema.String),
 });
 
-/** What a primary reader's outlet offers (primary-reader.js): the id its element wears,
- *  and the part of a thread, by the thread's key, Leaf draws in it: the whole thread, one
- *  message of it, by the message's key, or its reply box. */
+/** What a primary reader's part offers (threads.js, `ThreadPart`; primary-reader.js):
+ *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
+ *  thread, one message of it, by the message's key, or its reply box. */
 export const PartOffer = Schema.Struct({
   outlet: Schema.String,
   part: Schema.Literals(["thread", "message", "reply"]),
@@ -151,7 +151,7 @@ const markAtom = Atom.family((widget        ) =>
  *  each by its datum, null for the widget's own, read through `get`. */
 export const outletsOf = (get          , widget        ) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
- *  through `get`, which its primary reader draws in. */
+ *  through `get`, which say what its primary reader draws. */
 export const partsOf = (get          , widget        ) => get(partsAtom(widget));
 /** The `<ThreadMark />` outlet the page widget with id `widget` offers now, or null. */
 export const markOf = (get          , widget        ) => get(markAtom(widget));

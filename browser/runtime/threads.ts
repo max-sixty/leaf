@@ -579,7 +579,7 @@ const PrimaryReaderMount = Mount.makeStream(
             ready = Math.max(ready, next.ready);
             if (next.release === release) return;
             release = next.release;
-            showReaderHeld(widget);
+            showReaderHeld(registry.get(readerPartsAtom(widget)));
           }),
         );
       }),

@@ -20,6 +20,7 @@
    what the place holds in its head. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -378,7 +379,7 @@ export const measuringParts = <R>(
   { shows }: { shows: boolean },
 ) =>
   Effect.gen(function* () {
-    const { registry } = documentRuntime;
+    const registry = yield* AtomRegistry.AtomRegistry;
     // The view's name among the drawings of each thread (held-news.ts, `decide`).
     const by = randomId();
     const measure = (key: string) => {

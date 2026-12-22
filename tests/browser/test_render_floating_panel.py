@@ -3383,14 +3383,15 @@ OVERLAPPING_READER = (WIDGET_FIXTURES / "overlapping-reader.js").read_text()
     [
         ("whole-first", {"a": "thread", "b": None}),
         ("message-first", {"a": None, "b": "thread"}),
-        ("twice", {"a": "message", "b": None}),
+        ("twice", {"a": "message", "b": "message"}),
     ],
 )
-def test_a_reader_draws_each_part_of_a_thread_once(browser, serve, layout, drawn):
-    """A package's reader that offers a thread's parts more than once gets each drawn
-    once: a whole thread draws every part of the thread, so a message of it draws
-    nothing wherever the view offers it, and a message offered twice draws in one
-    place."""
+def test_a_reader_draws_a_thread_s_parts_where_its_whole_drawing_doesn_t(
+    browser, serve, layout, drawn
+):
+    """A package's reader draws each part where its view offers it, but a whole thread
+    draws every part of the thread, so a message of it draws nothing wherever the view
+    offers it beside the whole thread."""
     url = serve(
         LONG_PAGE.replace(
             "</main>",
@@ -3406,7 +3407,9 @@ def test_a_reader_draws_each_part_of_a_thread_once(browser, serve, layout, drawn
     reader = page.locator("#reader")
     expect(reader.locator(".lf-msg")).to_have_count(1)
     reader.locator(f'[data-layout="{layout}"]').click()
-    expect(reader.locator(".lf-msg")).to_have_count(1)
+    expect(reader.locator(".lf-msg")).to_have_count(
+        len([kind for kind in drawn.values() if kind])
+    )
     for at, kind in drawn.items():
         slot = reader.locator(f".slot-{at}")
         expect(slot).to_have_count(1)

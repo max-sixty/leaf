@@ -33,6 +33,12 @@ padding fix for the old Submit button (#10744: that button is gone, so take your
    `@supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch))`, so those browsers keep the ordinary box. It was seen
    in Safari's engine; check Chromium and Firefox look as before. Put it in the first push, with items 1 and 2.
 
+7. **Added 18:45 UTC. `examples/code-comparison.html`** starts its three code listings with a blank line, which #10718 fixed on
+   `main`. Take `main`'s form of each listing, with the code starting straight after `<code>`.
+8. **Added 18:45 UTC. "Changes not sent to Claude yet" is wrong when it was the agent who changed the form,** as when it takes
+   away an option the user had sent. Say "Changed since you sent it to Claude", which is true whoever changed it, in
+   `lf-playground.ts` (about 2054) and wherever a test or the guide names the old words. Nothing else changes.
+
 ## Fix if it takes a few lines, and otherwise report
 
 - A field named `method`, `reset`, `elements` or `action` hides the form's own member of that name (272, 1106, 1315–1319), and

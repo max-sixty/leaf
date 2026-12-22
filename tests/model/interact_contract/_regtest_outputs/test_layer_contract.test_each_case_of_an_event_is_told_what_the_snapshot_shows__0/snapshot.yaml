@@ -89,7 +89,7 @@
 #              the change into the page as the Leaf skill's
 #              `references/extending-leaf.md` says, and note the package change on the
 #              stamp. A fix to Leaf itself is the user's to raise; offer to file it
-#              (SKILL.md, "Improve Leaf through use"). Your reply names the stamped
+#              (conversation-loop.md, "Preferences and problems"). Your reply names the stamped
 #              version that carries the fix.
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
@@ -623,7 +623,7 @@ design comment:
         for a wider fix, change the package and take the change into the page as
         the Leaf skill's `references/extending-leaf.md` says, and note the package
         change on the stamp. A fix to Leaf itself is the user's to raise; offer
-        to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
+        to file it (conversation-loop.md, "Preferences and problems"). Your reply names the
         stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any

@@ -225,7 +225,6 @@
        * hit test visits on every call. Under a mouse, Add's face meets the aim floor, so
        * it hangs no reach (surfaces.css); under a finger the floor is taller than the
        * face, so Add keeps its reach and is the reach's containing block. */
-      position: relative;
       & .lf-option-add {
         grid-area: 1 / 1;
         position: static;

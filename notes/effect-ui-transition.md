@@ -368,9 +368,10 @@ The landings, in order:
   (`prepareActivation`), the state feed reads again as a held revision's hold ends
   (`rereads`), as it does once the user asks for the latest over what they hold
   (`showLatest`, `latestAsked`), and the page's startup and history take arrival and
-  departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
-  the open thread and the reply in it are 3c's opening. Versions' presses call travel's
-  acts. The comparison is off, loading or showing, with one writer (`compare`), and the
+  departure from it. What it needs of the chrome above it is the root's `RevisionHost`,
+  which until 3c lands also carries the open thread a reply goes on in (`openThread`)
+  and the panel's and margin's location keepers (`patchLocations`); whichever of 3c and
+  3e lands second removes both. Versions' presses call travel's acts. The comparison is off, loading or showing, with one writer (`compare`), and the
   picker reads its selection; its load is mounted in Versions' scope with the services
   the Layer acquired, and continuity's watchers and listeners end with that scope. Gone:
   `createVersionController` and its forward closures, `getService(StateFeed)` and the

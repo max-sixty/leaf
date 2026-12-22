@@ -28,6 +28,7 @@ MAX_POSTED_DEPTH = 64
 MAX_POSTED_BYTES = 10 * 1024 * 1024
 _TOO_LARGE = f"exceeds the {MAX_POSTED_BYTES // (1024 * 1024)} MiB limit"
 TOO_DEEP = f"request body nests deeper than {MAX_POSTED_DEPTH} levels"
+NOT_JSON = "request body must be sent as application/json"
 
 # Every answer a Leaf server gives, on this machine or on leaf.page, may be stored but
 # is asked for again before each reuse, unless its address names its bytes
@@ -89,8 +90,14 @@ def _nests_deeper_than(value: object, limit: int) -> bool:
     return any(isinstance(held, (dict, list)) for held in level)
 
 
-def parse_posted_json(body: bytes | None) -> tuple[dict, str | None]:
-    """Decode one bounded JSON object body, or return its deterministic refusal."""
+def parse_posted_json(body: bytes | None, content_type: str) -> tuple[dict, str | None]:
+    """Decode one bounded JSON object body, or return its deterministic refusal.
+
+    The body must say it is JSON. A browser lets a page of another origin send a form's
+    types unasked, but asks this server before sending this one, and only a live sample's
+    routes allow another origin (`sample_cors_headers`)."""
+    if content_type.partition(";")[0].strip().lower() != "application/json":
+        return {}, NOT_JSON
     if body is None:
         return {}, f"request body {_TOO_LARGE}"
     try:
@@ -112,8 +119,11 @@ def parse_posted_json(body: bytes | None) -> tuple[dict, str | None]:
     return posted, None
 
 
-def parse_uploaded_media(body: bytes | None) -> tuple[bytes, str | None]:
-    """Validate one bounded uploaded image body, or return its deterministic refusal."""
+def parse_uploaded_media(
+    body: bytes | None, _content_type: str
+) -> tuple[bytes, str | None]:
+    """Validate one bounded uploaded image body, or return its deterministic refusal.
+    `media.store_uploaded_media` judges its type, which is never one a form sends."""
     if body is None:
         return b"", f"image {_TOO_LARGE}"
     if not body:

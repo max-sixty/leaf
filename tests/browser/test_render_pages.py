@@ -375,7 +375,7 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
     )
     assert code, "the summary had no select-mode hint"
     page.keyboard.type(code)
-    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Observed")
+    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Beta")
 
 
 def test_facts_layout_belongs_to_definition_lists(serve, browser):

@@ -1,4 +1,4 @@
-"""Isolated harness homes, Codex plugin setup, scratch workspaces, and macOS Seatbelt
+"""Isolated harness homes, Codex plugin setup, scratch workspaces, and operating-system
 sandboxes for child agents.
 
 A child runs from a scratch cwd outside any repository (`scratch`), so no project
@@ -6,7 +6,8 @@ instructions load, under a home of its own beside that cwd, so its bypassed perm
 write to that home rather than the user's `~` (children given the user's home once
 appended to the user's `~/.claude/CLAUDE.md`). The home carries only the host's login;
 on macOS, native authoring sessions run under `authoring_sandbox` to isolate shared
-`/tmp`, host plugin payloads and other processes.
+`/tmp`, host plugin payloads and other processes, and on Linux, Claude Code's run under
+`linux_sandbox` to isolate the first two.
 """
 
 import base64
@@ -27,6 +28,7 @@ import psutil
 
 from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.harnesses.codex import codex_home as host_codex_home
+from leaf.base.locations import PATH_LOCKS
 from leaf_dev.arms import environment
 
 
@@ -337,6 +339,39 @@ def scratch():
             stop_left_running(root)
 
 
+def host_plugins() -> tuple[Path, ...]:
+    """Where the host's harnesses keep installed plugins and rules, which must not
+    replace a sample's own instructions."""
+    return (
+        host_codex_home() / "plugins",
+        claude_code_config() / "plugins",
+        Path.home() / ".gemini" / "config" / "plugins",
+        Path.home() / ".gemini" / "config" / "rules",
+    )
+
+
+def linux_sandbox(*owned: Path) -> list[str]:
+    """The Bubblewrap command prefix that gives a child on Linux its own `/tmp`,
+    empty but for `owned`, and empty host plugin directories (`authoring_sandbox` says
+    why both are kept from it). A fixed name such as `/tmp/chk` works, and no other
+    sample sees it. Leaf's path locks and Claude Code's message sockets stay the
+    machine's, since processes outside the sandbox use them with the child."""
+    shared = (PATH_LOCKS, Path("/tmp/cc-socks"))
+    for path in shared:
+        path.mkdir(mode=0o700, exist_ok=True)
+    hidden = (Path("/tmp"), *(path for path in host_plugins() if path.is_dir()))
+    return [
+        "bwrap", "--dev-bind", "/", "/",
+        *(arg for path in hidden for arg in ("--tmpfs", str(path.resolve()))),
+        *(
+            arg
+            for path in (*shared, *owned)
+            for arg in ("--bind", str(path.resolve()), str(path.resolve()))
+        ),
+        "--",
+    ]  # fmt: skip
+
+
 def authoring_sandbox(*owned: Path) -> str:
     """Isolate native authoring sessions from the macOS host.
 
@@ -362,12 +397,6 @@ def authoring_sandbox(*owned: Path) -> str:
         rf"|leaf-path-locks-{uid}(/|$)|leaf-codex-[^/]+(/|$)"
         rf"|codex-daemon-{uid}(/|$)"
     )
-    host_plugins = (
-        host_codex_home() / "plugins",
-        claude_code_config() / "plugins",
-        Path.home() / ".gemini" / "config" / "plugins",
-        Path.home() / ".gemini" / "config" / "rules",
-    )
     return "\n".join(
         [
             "(version 1)",
@@ -379,7 +408,7 @@ def authoring_sandbox(*owned: Path) -> str:
             f'(allow file-read-data file-write* (regex #"^/private/tmp/({names})"))',
             *(
                 f"(deny file-read-data file-write* (subpath {json.dumps(str(path.resolve()))}))"
-                for path in host_plugins
+                for path in host_plugins()
             ),
             *(
                 f"(allow file-read-data file-write* (subpath {json.dumps(str(path.resolve()))}))"

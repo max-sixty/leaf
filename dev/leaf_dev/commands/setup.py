@@ -45,9 +45,10 @@ def install_system_packages() -> None:
     if run(*PLAYWRIGHT, "install-deps", "--dry-run", *BROWSERS, check=False):
         run(*PLAYWRIGHT, "install-deps", *BROWSERS)
     # Playwright installs browser libraries, but not the complete DejaVu faces the
-    # suite's fixed fontconfig requires.
+    # suite's fixed fontconfig requires, or the sandbox eval authors run in
+    # (`leaf_dev.sandbox.linux_sandbox`).
     privilege = () if os.geteuid() == 0 else ("sudo",)
-    run(*privilege, "apt-get", "install", "-y", "fonts-dejavu")
+    run(*privilege, "apt-get", "install", "-y", "fonts-dejavu", "bubblewrap")
 
 
 @click.command()

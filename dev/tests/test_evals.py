@@ -24,7 +24,13 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import child_home, private_program, sandboxed_browser, scratch
+from leaf_dev.sandbox import (
+    child_home,
+    linux_sandbox,
+    private_program,
+    sandboxed_browser,
+    scratch,
+)
 from leaf_dev.sessions import LiveSession
 
 
@@ -207,6 +213,26 @@ print("isolated")
         assert shot.is_file() and shot.stat().st_size > 0
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
+
+
+@pytest.mark.skipif(not shutil.which("bwrap"), reason="Linux's sandbox")
+def test_linux_sandbox_keeps_samples_and_host_plugins_apart(tmp_path, monkeypatch):
+    skill = tmp_path / "plugins/SKILL.md"
+    skill.parent.mkdir()
+    skill.write_text("other installed instructions")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    with tempfile.TemporaryDirectory(prefix="leaf-isolation-", dir="/tmp") as directory:
+        work, other = Path(directory, "work"), Path(directory, "other.txt")
+        work.mkdir()
+        other.write_text("unrelated sample")
+        script = (
+            f"test ! -e {other} && test ! -e {skill} && "
+            f"echo mine > {other} && echo kept > {work}/own"
+        )
+        subprocess.run([*linux_sandbox(work), "sh", "-c", script], check=True)
+        assert (work / "own").read_text() == "kept\n"
+        assert other.read_text() == "unrelated sample"
+    assert skill.read_text() == "other installed instructions"
 
 
 def test_scratch_stops_detached_writers_before_removing_workspace():

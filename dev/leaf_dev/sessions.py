@@ -32,6 +32,7 @@ from leaf_dev.sandbox import (
     claude_environment,
     claude_home,
     kill_process_group,
+    linux_sandbox,
     terminate_process_group,
 )
 from leaf_dev.serving import read_page_state
@@ -56,11 +57,11 @@ def claude_child(
     `args` follow `-p`, so a prompt goes first. `dirs` are what the child may read
     beyond `cwd`, and `env` adds to `environment()`. Output is verbose stream-json.
     `model` defaults to the Claude Code pin as `MODELS` holds it when called, which
-    a run's `--model` sets. On macOS the child runs under `authoring_sandbox`,
-    owning `cwd`, its home and `dirs`, unless `sandbox` is False, as a child that
-    drives the harness's own browser is. Its private-home CLAUDE.md names the
-    sandbox's scratch directory and restriction; an unsandboxed launch retires that
-    generated file."""
+    a run's `--model` sets. The child runs under `authoring_sandbox` on macOS and
+    `linux_sandbox` where Bubblewrap is installed, owning `cwd`, its home and `dirs`,
+    unless `sandbox` is False, as a child that drives the harness's own browser is. On
+    macOS its private-home CLAUDE.md names the sandbox's scratch directory and
+    restriction; any other launch retires that generated file."""
     dirs = list(dirs)
     (cwd / "tmp").mkdir(exist_ok=True)
     home = claude_home(child_home(cwd))
@@ -78,6 +79,8 @@ def claude_child(
         command = ["sandbox-exec", "-p", profile, *command]
     else:
         instructions.unlink(missing_ok=True)
+        if sandbox and shutil.which("bwrap"):
+            command = [*linux_sandbox(cwd, home, *dirs), *command]
     child_env = claude_environment(
         home,
         TMPDIR=str(cwd / "tmp"),

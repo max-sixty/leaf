@@ -229,19 +229,6 @@ A pane's body with an `auto` inline margin would draw 0px wide, so
 `-moz-available`. Once `CSS.supports("inline-size", "stretch")` is true in Firefox, drop
 the prefixed declaration.
 
-### A framed image's room in Firefox
-
-Firefox holds room for an image still loading by the ratio of its `width` and `height`
-attributes, and under `box-sizing: border-box` applies that ratio to the box with its
-border and padding, where Chromium and WebKit apply it to the picture alone. A 320px
-image with 12px of padding and a 2px border grew from 160px to 174px tall as it loaded.
-So `browser/base.css` counts an image's frame into its width everywhere but Firefox,
-where an image that fills its column stands past it by its frame. `max-width: stretch`
-instead would draw an image in a table cell, a flex item or an inline block at its file's
-full width, or in WebKit at none. Recheck with
-`test_a_framed_image_keeps_its_height_as_it_loads`: once it passes in Firefox without the
-`@supports` condition, drop the condition.
-
 ### A grid item's height after its grid changes width, in Safari
 
 WebKit reused the height a grid item had at its grid's previous width, where the row is

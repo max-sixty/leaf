@@ -629,14 +629,6 @@ svg:where(:not([data-lf-icon])),
 video {
   max-width: 100%;
 }
-/* Counted outside the width, an image's border would run past a column it fills. Firefox
- * is left out, since there the image would then grow as it loads
- * (browser/browser-support.md, "A framed image's room in Firefox"). */
-@supports not (-moz-appearance: none) {
-  img {
-    box-sizing: border-box;
-  }
-}
 img:where(:not([height]:not([width]))),
 svg:where(:not([data-lf-icon])),
 video {

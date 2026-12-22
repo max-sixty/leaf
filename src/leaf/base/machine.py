@@ -65,7 +65,7 @@ def settings(path: Path | None = None) -> dict:
         if expected is None:
             continue
         if type(value) is not expected:
-            kind = {str: "a string", bool: "true or false"}[expected]
+            kind = "true or false" if expected is bool else "a string"
             raise Refused(f"{path}: {key} takes {kind}, not {value!r}")
         resolved[key] = value
     return resolved

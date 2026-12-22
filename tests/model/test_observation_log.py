@@ -281,7 +281,8 @@ def test_a_record_keeps_only_what_the_batch_schema_lists():
 def aged(path, days):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(path.name)
-    os.utime(path, (time.time() - days * DAY,) * 2)
+    written = time.time() - days * DAY
+    os.utime(path, (written, written))
     return path
 
 
@@ -381,8 +382,8 @@ def test_a_new_day_starts_a_new_trace_file(tmp_path):
     is as old as its newest row, so an old row goes while the page is still in use."""
     append_observations(tmp_path, client_records("tab", "/", [observation(1)]))
     trace = tmp_path / OBSERVATIONS_FILE
-    os.utime(trace, (time.time() - 3 * DAY,) * 2)
-    written = trace.stat().st_mtime
+    written = time.time() - 3 * DAY
+    os.utime(trace, (written, written))
 
     append_observations(tmp_path, client_records("tab", "/", [observation(2)]))
 

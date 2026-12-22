@@ -35,10 +35,7 @@
           "visibility": {
             "description": "The document's `visibilityState` when it observed the entry.",
             "type": "string",
-            "enum": [
-              "visible",
-              "hidden"
-            ]
+            "enum": ["visible", "hidden"]
           },
           "type": {
             "description": "What was observed, such as a DOM event's type.",
@@ -46,21 +43,12 @@
             "pattern": "^[a-z][a-z0-9_-]{0,99}$"
           }
         },
-        "required": [
-          "observed_at",
-          "monotonic_ms",
-          "sequence",
-          "visibility",
-          "type"
-        ],
+        "required": ["observed_at", "monotonic_ms", "sequence", "visibility", "type"],
         "additionalProperties": {}
       }
     }
   },
-  "required": [
-    "tab",
-    "entries"
-  ],
+  "required": ["tab", "entries"],
   "additionalProperties": false,
   "$defs": {
     "kept": {

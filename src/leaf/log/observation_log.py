@@ -319,13 +319,17 @@ def admit_batch(batch: object) -> dict:
     return batch
 
 
+def _kept_fields(fields: dict, values: dict) -> dict:
+    """What the `kept` schemas `fields` hold of `values`, each by its name."""
+    held = {name: _kept(fields.get(name, {}), value) for name, value in values.items()}
+    return {name: value for name, value in held.items() if value is not None}
+
+
 def _kept(schema: dict, value: object) -> object | None:
     """What the `kept` schema `schema` holds of `value`, or None for nothing."""
     match value:
         case dict():
-            fields = schema.get("properties", {})
-            held = {name: _kept(fields.get(name, {}), of) for name, of in value.items()}
-            return {name: of for name, of in held.items() if of is not None} or None
+            return _kept_fields(schema.get("properties", {}), value) or None
         case list():
             items = [_kept(schema.get("items", {}), item) for item in value]
             return [item for item in items if item is not None] or None
@@ -351,10 +355,11 @@ def kept(entries: list[dict]) -> list[dict]:
     except (Refused, OSError, ValueError):
         pass
     carried = BATCH_SCHEMA["properties"]["entries"]["items"]["required"]
+    listed = BATCH_SCHEMA["$defs"]["kept"]["properties"]
     return [
         {
             **{name: entry[name] for name in carried},
-            **(_kept(BATCH_SCHEMA["$defs"]["kept"], entry) or {}),
+            **_kept_fields(listed, entry),
         }
         for entry in entries
     ]

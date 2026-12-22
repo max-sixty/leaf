@@ -75,7 +75,7 @@ import type { ThreadArrival } from "../document-arrival.js";
 import type { RecordList, ThreadClaim } from "../history.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import type { createThreadDestinations } from "./destination.js";
+import type { OpenThread as ThreadRoute } from "./destination.js";
 import { readAtom } from "../../base/state-atom.js";
 
 // The query parameter and hash prefix that name the thread an entry shows.
@@ -123,7 +123,7 @@ export function createThreadAddress({
     from: string | null,
     intent: UserIntent,
   ) => unknown;
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: ThreadRoute;
 }) {
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {

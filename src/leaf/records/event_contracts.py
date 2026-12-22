@@ -24,6 +24,9 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
+    restated_reading,
+    restated_under,
+    retractions,
     spoken_messages,
     undo_error,
     unshown,
@@ -498,6 +501,27 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
     )
 
 
+def stale_decision_error(view, event: dict, events: list) -> Finding | None:
+    """Why an action made on an older revision would never stand: a revision since
+    marked what it rests on `restated`, which takes the action back whole. A refusal
+    gives the user back what they did, their words included."""
+    if event["kind"] != "action":
+        return None
+    restated = restated_under(event, retractions(events), view.within)
+    if not restated or restated_reading(event, set(restated)) is not None:
+        return None
+    return Finding(
+        "stale-decision",
+        values={
+            "kind": event["kind"],
+            "verb": event["verb"],
+            "widget": event["widget"],
+            "revision": event["revision"],
+            "restated": restated,
+        },
+    )
+
+
 def declared_report_error(event: dict, page, registry: dict):
     """Why a report violates its declaration or names a non-page widget.
 
@@ -882,6 +906,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
+        if error := stale_decision_error(view, event, events):
+            raise EventRefused(error, event)
     if kind in ("comment", "reply"):
         event = placed_element(view, event, registry)
     if opens_on_newest(event):

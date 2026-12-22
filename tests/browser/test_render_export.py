@@ -1000,6 +1000,20 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     ]
 
 
+def test_an_interactive_export_opens_where_the_browser_decodes_no_base64_bytes(
+    browser, serve, tmp_path
+):
+    """Chrome before 140 has no `Uint8Array.fromBase64`; the exported page still opens."""
+    serve(leaf_page("Handoff", "<h1>Handoff</h1>"))
+    out = tmp_path / "handoff.html"
+    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    page = browser.new_page()
+    page.add_init_script("delete Uint8Array.fromBase64;")
+    page.goto(out.as_uri(), wait_until="load")
+    wait_until_ready(page)
+    expect(page.get_by_role("heading", name="Handoff")).to_be_visible()
+
+
 def test_an_export_keeps_utf8(browser, serve, tmp_path):
     literal = "urn:leaf-resource:" + "a" * 64
     source = leaf_page(

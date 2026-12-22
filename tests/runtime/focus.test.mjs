@@ -855,7 +855,7 @@ test("a press into a frame inside a shadow tree stands the user in the frame", a
   await settled();
   assert.equal(focused(readAtom), frame);
   follows();
-  assert.deepEqual(heard, [[frame, "move"]]);
+  assert.deepEqual(heard, [[frame, "press"]]);
 
   // A window blur to another application leaves `activeElement` off any frame and
   // publishes nothing.

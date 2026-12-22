@@ -42,9 +42,7 @@ import { ANCHORED_COMMENT_BOX_ROW } from "./selectors.js";
 import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
-import { agentAtom } from "../../state/semantic-state.js";
-import { runtimeAtoms } from "../../state/context.js";
-import { threadCollectionAtom, threadStateAtom } from "./state.js";
+import { threadCollectionAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import {
@@ -60,23 +58,6 @@ import { engagedAtom } from "../editor-sessions.js";
 import { seatedThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import { surfaceFocusTarget } from "./surfaces.js";
-
-
-/** What a surface draws its threads by besides their records: what the page calls its
- * agent, whether the page has read the log, and the threads the user's gestures stand
- * in (held-news.js, `decide`), whose changes have the reader measure its parts again. */
-
-
-
-
-
-/** The surface context as `get` reads it, as the thread presenter's reading does,
- * which holds each field as it is, or once with `readAtom`. */
-export const surfaceContext = (get          )                 => ({
-  agent: get(agentAtom),
-  ready: get(runtimeAtoms.phase) === "ready",
-  gestured: get(threadStateAtom).gestured,
-});
 
 /** A thread a seat draws: its key, its logged id, its name and whether the log has it
  *  resolved. */

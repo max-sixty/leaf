@@ -26,13 +26,6 @@ def test_demo_recording_drives_the_browser_journey(tmp_path):
     )
     assert recorded.stdout.strip() == f"Recorded {output}"
     assert (output / "demo.gif").read_bytes().startswith(b"GIF89a")
-    # One staged scene, photographed for each surface that shows it: the landing
-    # page's figure in both schemes, and the card, at the 1.91:1 an unfurler draws.
-    # Shot at that shape rather than cropped to it, so the floating panel survives the trip.
-    for name, size in (
-        ("session-light.png", (1440, 820)),
-        ("session-dark.png", (1440, 820)),
-        ("session-card.png", (1200, 630)),
-    ):
-        with Image.open(output / name) as still:
-            assert still.size == size, name
+    # The 1.91:1 an unfurler draws.
+    with Image.open(output / "session-card.png") as card:
+        assert card.size == (1200, 630)

@@ -1821,6 +1821,33 @@ def test_revisions_that_change_only_their_document_share_their_resources(
         assert fetch(server + first + "/page/app.js")[1] == b'document.title = "First";'
 
 
+def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
+    server, page_dir
+):
+    """A page names its files as `/page/…`, and a script that fetches one asks the
+    server for that path as written. The document at the page root follows the active
+    revision, and one opened at a revision's or a version's own address, which the
+    browser names as the referrer, stays with the files that revision captured."""
+    data = page_dir / "page" / "data.json"
+    data.parent.mkdir(exist_ok=True)
+    data.write_text('"first"')
+    (data.parent / ".notes").write_text("hidden")
+    stamp_version(page_dir)
+    data.write_text('"second"')
+    assert fetch(server + "/")[0] == 200
+
+    def read(document, path="/page/data.json"):
+        return fetch(server + path, headers={"Referer": server + document})
+
+    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    assert files_model.latest_revision(page_dir) == 2
+    assert read("/") == (200, b'"second"')
+    assert read("/versions/v1.html") == (200, b'"first"')
+    assert read(revision) == (200, b'"first"')
+    for unshipped in ("/page/.notes", "/page/missing.json", "/page/../events.jsonl"):
+        assert read("/", unshipped)[0] == 404, unshipped
+
+
 def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
     server, page_dir
 ):
@@ -4536,6 +4563,36 @@ def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
     assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
 
 
+def test_a_session_whose_sshd_names_no_address_is_served_on_loopback(
+    page_dir, monkeypatch
+):
+    """An sshd run over a pipe, as container tools run one, calls both ends UNKNOWN."""
+    monkeypatch.setenv("SSH_CONNECTION", "UNKNOWN 65535 UNKNOWN 65535")
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
+
+
+@pytest.mark.parametrize(
+    "stated,bind",
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("localhost", "127.0.0.1"),
+        ("::1", "::1"),
+        ("::ffff:127.0.0.1", "::ffff:127.0.0.1"),
+        ("0.0.0.0", "::"),
+        ("10.20.30.40", "::"),
+    ],
+)
+def test_a_host_stated_as_this_machine_is_open_to_no_network(
+    page_dir, monkeypatch, stated, bind
+):
+    """A user who states loopback, such as one on a tunnel, wants a port no network
+    reaches, whatever address their session came in on."""
+    monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
+    access = server_model.page_access(page_dir, stated)
+    assert (access["host"], access["bind"]) == (stated, bind)
+
+
 def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch):
     """The `host` setting names the host a user reaches every page by, so a page
     with no record takes it as `--host` would give it, over what SSH_CONNECTION
@@ -4560,6 +4617,9 @@ def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch)
     with pytest.raises(Refused, match=r"config\.toml: host box:8443: not a hostname"):
         server_model.page_access(page_dir)
 
+    config.write_text('host = "localhost"\n')
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("localhost", "127.0.0.1")
     config.write_text('host = "box.tailnet.example"\nfuture_list = ["a"]\n')
     assert machine_model.settings() == {"host": "box.tailnet.example"}
     access = server_model.page_access(page_dir)

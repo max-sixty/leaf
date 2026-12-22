@@ -356,8 +356,13 @@ The landings, in order:
   choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
   the thread the user is in, painted from the margin's chrome Layer
   (`margin-projection.ts`, `trace`); the opener the card last hung from is a state
-  Atom. Gone: `decideCardTransition`, the opening's `advance`, `refreshHighlight` and its
-  closure state. The Send growth keeps its
+  Atom. Each landing of the card's placement reports one fact, with the request it
+  answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
+  and a route or the off-flow judge waits for its own request's placement or its
+  replacement's. Gone: `decideCardTransition`, the opening's `advance`,
+  `refreshHighlight` and its closure state, and the card's route resolver
+  (`pending`), its ask slot (`asked`), its placement slot and stream (`stood`,
+  `placements`) and `standsAt`. The Send growth keeps its
   `SendFrame` route and frame reservation, since a step view transition snapshots the
   box after Send has emptied its field; the maintainer has the options.
 - **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,

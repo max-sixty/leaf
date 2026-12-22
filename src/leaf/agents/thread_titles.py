@@ -22,12 +22,11 @@ asking the agent to pass `--title` on `leaf thread reply`:
   (`inference.codex.app_server_generate`), whether the update starts a turn or waits
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server;
-- lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
+- lazily (`title_untitled_threads`) from a live page server's
   `page_listing_publisher.PageListingPublisher` whenever an active claiming harness can
   answer now: on Claude Code and Pi once the session's follower is up (including on a
   session's first page once its follower starts after `leaf server start` or `leaf
-  page claim`), or when a long-lived Codex adapter captures a delivery batch
-  (`codex.offer_delivery`) while an open thread still has `title is None`;
+  page claim`), while an open thread still has `title is None`;
 - atomically on a non-ephemeral reply (`thread._compose_and_append`) with
   `fallback_title` whenever the thread still has `title is None`, covering sessions
   with no follower (such as unhooked `claude -p` or `pi --print`).
@@ -83,7 +82,7 @@ quote (`fallback_title`) and still reports model failures to the caller's `recor
 
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 
 from leaf.agents.inference.base import RateLimited
@@ -361,22 +360,6 @@ def _title_dispatcher(claim: dict | None):
     if infer is None:
         return None
     return harness, title_generator(infer)
-
-
-def start_title_inference(page_dir: Path, thread_ids: Iterable[str]) -> None:
-    """Start async model title inference for `thread_ids` on `page_dir` when the
-    active claiming harness can answer now, without taking `PageTransaction`. Call only
-    from a long-lived process (page server or detached adapter), never from a
-    short-lived CLI command."""
-    ids = list(thread_ids)
-    if not ids:
-        return
-    dispatched = _title_dispatcher(page_claim(page_dir))
-    if dispatched is None:
-        return
-    harness, generate = dispatched
-    for tid in ids:
-        name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
 
 
 def title_untitled_threads(page_dir: Path) -> bool:

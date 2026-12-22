@@ -183,6 +183,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
         playground.get_by_role("button", name="Use these settings").click()
     assert actions(serve.page_dir)[-1]["detail"] == {
         "values": {"filters": {"region": "ap-south-1"}},
+        "changed": ["filters"],
         "instruction": instruction,
     }
     playground.get_by_role("button", name="Undo choice").click()
@@ -679,6 +680,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             "title": "Ridge note; alert",
             "tone": "bold",
         },
+        "changed": ["radius", "compact", "tone", "accent", "title"],
         "instruction": (
             "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
             "and the title Ridge note; alert."
@@ -789,8 +791,68 @@ Affected 43 customer workspaces.</textarea>
     assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
+        "changed": [],
         "instruction": "Record: Affected 34 customer workspaces.",
     }
+
+
+def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
+    """The agent can tell the proposals the user left alone from those they changed. Each
+    send is compared with the page, not with the send before it. A value a page script
+    writes without an `input` event is no answer of the user's."""
+
+    def menu(tart):
+        dishes = "".join(
+            f'<label id="{name}"><input type="checkbox" name="{name}"{checked}> '
+            f"{name.title()}</label>"
+            for name, checked in (
+                ("soup", " checked"),
+                ("squid", " checked"),
+                ("tart", tart),
+            )
+        )
+        return leaf_page(
+            "Winter menu",
+            f"""<lf-group id="menu-q"><h2 id="menu-h">Which dishes stay?</h2>
+<lf-playground id="menu"><aside>{dishes}
+<fieldset id="cheese"><legend>Cheese</legend>
+<label id="cheese-keep"><input type="radio" name="cheese" value="keep"> Keep</label>
+<label id="cheese-drop"><input type="radio" name="cheese" value="drop"> Drop</label>
+</fieldset><label id="covers">Covers <input name="covers"></label></aside>
+<lf-playground-preset id="as-planned" label="Soup as planned">
+<lf-playground-setting for="soup" value="true"></lf-playground-setting>
+</lf-playground-preset><p>Preview</p>
+<lf-playground-output>Print the menu.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(menu(""))))
+    playground = page.locator("#menu")
+    page.evaluate("""() => {
+      document.querySelector('#covers input').value = '40';
+      document.querySelector('#menu aside').insertAdjacentHTML(
+        'beforeend', '<input type="hidden" name="added" value="1">');
+    }""")
+
+    def sent():
+        with sending(page, "the menu"):
+            playground.locator(".lf-playground-submit").click()
+        return actions(serve.page_dir)[-1]["detail"]
+
+    untouched = sent()
+    assert untouched["changed"] == []
+    assert untouched["values"]["cheese"] is None
+    page.get_by_role("checkbox", name="Soup").click()
+    assert sent()["changed"] == ["soup"]
+    page.get_by_role("checkbox", name="Tart").click()
+    assert sent()["changed"] == ["soup", "tart"]
+    playground.get_by_role("button", name="Soup as planned", exact=True).click()
+    assert sent()["changed"] == ["tart"]
+
+    # The agent takes the user's answer into the page, so it is the page's value now.
+    (serve.page_dir / "index.html").write_text(menu(" checked"))
+    expect(page.locator("#tart input[checked]")).to_be_attached()
+    page.get_by_role("radio", name="Keep").click()
+    assert sent()["changed"] == ["cheese"]
 
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
@@ -2949,11 +3011,12 @@ def test_scene_controls_keep_what_the_user_set_and_record_none_of_it(browser, se
     with sending(page, "the card"):
         kinds["sender"].get_by_role("button", name="Use these settings").click()
     recorded = [
-        (event["widget"], set(event["detail"]["values"]))
+        (event["widget"], *event["detail"]["values"])
         for event in events_model.read_events(serve.page_dir)
         if event.get("verb") in ("tune", "choose")
     ]
-    assert recorded and all(each == ("sender", {"radius"}) for each in recorded)
+    assert set(recorded) <= {("sender",), ("sender", "radius")}
+    assert recorded[-1] == ("sender", "radius")
 
 
 def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):

@@ -24,7 +24,6 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     claim_page,
-    codex_records,
     command_findings,
     consume_pending_input,
     continued,
@@ -68,7 +67,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
-from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
@@ -1106,16 +1104,13 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
                 set(delivery_model.delivery_path(envelope["id"]).parent.glob("*.json"))
                 == deliveries
             )
-            assert not codex_records("codex-thread")
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)
-            assert envelope == delivery_ack_model.cmd_delivery_read(
-                envelope["id"], no_ack=True
+            assert envelope == delivery_model.confirmed_envelope(
+                delivery_model.read_delivery(envelope["id"])
             )
             assert envelope["id"] != original["id"]
-            [(offered, _)] = codex_records("codex-thread")
-            assert offered.stem == envelope["id"]
         assert acknowledged_through(page_dir) == cursor
         [batch] = envelope["batches"]
         [event] = batch["events"]

@@ -83,11 +83,7 @@ const latestVersionLabel = ({
   failed: boolean;
   activeLabel: string | null;
 }): string | null =>
-  failed
-    ? LATEST_FAILED
-    : activeLabel
-      ? `New page available → open ${activeLabel}`
-      : null;
+  failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
 
 // Version facts are selectors of the accepted application reading.
 export const stamped = (version: number) =>

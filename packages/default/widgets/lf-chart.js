@@ -8,12 +8,14 @@
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys, focus and a tap name the point they reached to Leaf's aim and comments. A pointer
- * names the datum of a bar or cell it is inside, or else the point the tooltip reads
- * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
- * within its reach: a circle round its ring and a band along its line, as wide as
- * `--lf-aim-floor` (chart.css). A pointer on an axis, a legend entry or a text the
- * chart draws names that part (chart-drawing.js). Anywhere else in the chart the
- * pointer names the whole chart, and so does `c` after a click there. The tooltip
+ * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
+ * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
+ * area, filled or not, or within its reach: a circle round it and a band along its
+ * line, as wide as `--lf-aim-floor` (chart.css). It is read from where the pointer is
+ * rather than from the ring, since the keys, or focus coming back from a comment, move
+ * the ring while the pointer rests on a dot. A pointer on an axis, a legend entry or a
+ * text the chart draws names that part (chart-drawing.js). Anywhere else in the chart
+ * the pointer names the whole chart, and so does `c` after a click there. The tooltip
  * reaches farther, by Plot's pointer rule, so the reader can read a value from
  * anywhere in its column. A comment target with that reach would name a point almost
  * everywhere in the plot, and, since the chart keeps its point while the pointer
@@ -248,7 +250,7 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
-          drawing?.present(at, away);
+          drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
         const settle = () => {
@@ -326,13 +328,10 @@ const ChartSurface = Mount.makeStream(
         const touched = (event              ) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
-            event.type !== "pointercancel" &&
+            (event.type === "pointermove" || event.type === "pointerup") &&
             event.target instanceof Node &&
             drawing.nodes.svg.contains(event.target);
-          const hit = on ? drawing.hit(event.clientX, event.clientY) : null;
-          const lands = event.type === "pointerover";
-          if (lands) away = hit;
-          select(lands ? null : hit, "kept");
+          select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");
         };
         for (const type of [
           "pointerover",
@@ -379,16 +378,18 @@ const ChartSurface = Mount.makeStream(
             },
             at: (target) => {
               if (!drawing) return null;
-              const near = at ?? away;
               // Focus on the chart, whose element holds the drawing, takes the point
               // the keys reached, or what the pointer is on unless the reader let its
-              // point go; the pointer takes what it is on.
-              if (!target.contains(node) || !target.matches(":focus"))
-                return drawing.partUnder(target, pointer, near);
+              // point go; the pointer takes what it is on, wherever the ring is, and
+              // along a line whose points stand far apart, the ring's point.
+              if (!target.contains(node) || !target.matches(":focus")) {
+                const near = pointer && drawing.hit(pointer.x, pointer.y);
+                return drawing.partUnder(target, pointer, near ?? at);
+              }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
                 pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, near) : null;
+              return under ? drawing.partUnder(under, pointer, at) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -433,14 +434,14 @@ const ChartSurface = Mount.makeStream(
             clearWalk();
             at = null;
             by = "pointer";
-            plot.present(null, away);
+            plot.present(null);
             return;
           }
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
           by = "kept";
           place = null;
-          plot.present(at, away);
+          plot.present(at);
           if (landed) {
             const walk = walkPlace(plot, landed, shown.ring);
             walked = true;
@@ -511,7 +512,7 @@ const ChartSurface = Mount.makeStream(
             drawing = next;
             clearWalk();
             next.nodes.dot.id = shown.ring;
-            next.present(at, away);
+            next.present(at);
             const { axis, series } = next.reading;
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;

@@ -224,7 +224,8 @@
             <h3>Codex</h3>
             <pre
               id="codex-install"
-            ><code class="language-bash">codex plugin marketplace add max-sixty/leaf
+            ><code class="language-bash">git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
+codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf</code></pre>
           </div>
           <div>
@@ -235,10 +236,9 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf
-          to make a dashboard showing the release steps.” It replies with a link to open
-          in your browser, served from your own machine, and your comments go back to
-          the same session. See
+          Then ask your agent: “Use Leaf to suggest three improvements to this project,
+          and let me pick one.” It replies with a link to open in your browser, served
+          from your own machine, and your comments go back to the same session. See
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
           >.

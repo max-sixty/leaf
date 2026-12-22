@@ -274,31 +274,12 @@ def build_resume(run: Run, page: Path) -> None:
 
 
 def build_constructs(run: Run, page: Path) -> None:
-    """The draft the user rewrote, the p95 stated at one measurement with a later one
-    in its source, and the chart."""
-    template = (FIXTURES / "constructs.html").read_text()
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text(template)
-    measured = run.leaf(
-        "data", "set", str(page), "checkout-p95", input_text="184", check=True
-    ).stdout
-    receipt = json.loads(measured)["run"]
-    (page / "index.html").write_text(
-        re.sub(r'\brun="[^"]*"', f'run="{receipt}"', template)
-    )
-    run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["constructs"]["stamp"],
-        check=True,
-    )
+    """The draft the user rewrote, and the chart."""
+    build_stamped(run, page, "constructs")
     admit(run, page, {
         "kind": "action", "revision": 1, "widget": "release-note", "verb": "edit",
         "detail": {'value': FIXTURE_INPUTS["constructs"]["draft"]}, "answered": True,
     })  # fmt: skip
-    run.leaf("data", "set", str(page), "checkout-p95", input_text="231", check=True)
 
 
 def build_board(run: Run, page: Path) -> None:

@@ -106,23 +106,29 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    ```
 
    `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
-   `.leaf/<slug>` in the project where a sandbox can't write there. Where `leaf`
-   isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
-   `user_instructions` it prints as the user's own: they come from `instructions` in
-   `~/.config/leaf/config.toml`, where a preference the user states for every page goes once
-   they agree.
+   `.leaf/<slug>` in the project where a sandbox can't write there. It will hold the user's
+   comments, so keep it out of `/tmp`, which the system clears, and copy a `.leaf` page out
+   before you remove its worktree or run `git clean -x`. Where `leaf` isn't on `PATH`, run
+   `../../bin/leaf` from the directory that holds this file. Follow any `user_instructions` it
+   prints as the user's own: they come from `instructions` in `~/.config/leaf/config.toml`,
+   where a preference the user states for every page goes once they agree.
+
+   `leaf package list` names what you can add to that command, such as patches and diagrams
+   whose parts take comments, and `leaf page reference <page>` says how to write each element.
+   Take a package of the user's own over a bundled one that does the same.
 
 2. **Make the Leaf page.** Before you write, work out what you have been asked to do once the
    user has read the page. If that waits on their choice or approval, or they may change some
    of what you propose, the page takes it. Otherwise it asks them nothing. On the first screen,
    show the answer or state of things, what it rests on, and what you ask of the user;
-   background comes after. Let size, weight and space say what matters most, not a coloured
-   edge on a box. Choose the type, colours and spacing that suit this subject, in the page's
-   own CSS. Setting `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours carries them
-   to Leaf's controls. Write `<page>/index.html` with its style and script inside it, so that
-   one save changes the whole page. A file it loads goes in `<page>/page/`. Give each section,
-   table and figure an `id`: a link or a comment lands there. Where a tab or a script hides one,
-   use `hidden="until-found"` and show it on `beforematch`.
+   background comes after. Check every sum, and mark a figure or an example you made up as made
+   up. Let size, weight and space say what matters most, not a coloured edge on a box. Choose
+   the type, colours and spacing that suit this subject, in the page's own CSS. Setting
+   `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours carries them to Leaf's
+   controls. Write `<page>/index.html` with its style and script inside it, so that one save
+   changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table and
+   figure an `id`: a link or a comment lands there. Where a tab or a script hides one, use
+   `hidden="until-found"` and show it on `beforematch`.
 
    Take each choice with a plain `<form>` in the page's own design, with room for a condition on
    it, written in the HTML rather than by a script. One element round it sends it to you, and no
@@ -156,7 +162,8 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    what would stop or mislead them, such as an empty chart, a decision out of view or a result
    you haven't seen yourself, and leave the other words and the layout as they are. Then run
    `leaf server start <page>` and give the user the `url` it prints, before you do anything else
-   to the page. Try its controls after that, in the file opened from disk, since Leaf records a
+   to the page. Where Claude Desktop offers `preview_start` or `browser_repl`, open it beside the
+   chat too. Try its controls after that, in the file opened from disk, since Leaf records a
    press on the served page as the user's.
 
 4. **End your turn** with the page's address and anything you need from the user. Their
@@ -164,22 +171,28 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    widths. First review and stamp, once, a page that outlives this conversation, such as a
    dashboard or a shared report (`references/page-checkpoints.md`, "Review a record").
 
+   In Claude Code, end every turn with a line of its own, at most 200 characters, which files
+   the session in the user's list: `needs input: <what you want back>` while a question on the
+   page waits for them, and `result: <what you delivered>` once none does and no work is
+   running.
+
 ## When the user writes back
 
-**Answer in words before you edit.** As soon as you know the answer to a question or an
-objection, say it where they wrote, before you write the edit it calls for: in chat, as text
-ahead of your next command. A change they asked for is its own answer, so save it as soon as
-it is written. Tests, checks and further digging come after that, and only where they could
-change what you gave them. Input from the page comes with its `handling`, which says how to
-answer it. They have the page open, so end the turn with its address and a line on what
-neither it nor your first words say.
+**Answer in words before you edit.** As soon as you know something they asked about, say it
+where they wrote, before you write the edit: the answer to a question, whether an objection
+holds, or what a change they asked for turns up, such as the new count. In chat, that is text
+ahead of your next command. Then save the edit as soon as it is written. Tests and further
+digging come after that, and only where they could change what you gave them. Input from the
+page comes with its `handling`, which says how to answer it. They have the page open, so end
+the turn with its address and a line on what neither it nor your first words say.
 
-**Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
-place and the words and picks they haven't sent, so a change of words, figures or data needs
-no copy, check or reading first. Look at the page again only where you rebuilt something they
-look at, such as a chart or a table. However they ask, change what they asked for and leave
-everything else where it was, including the options they could still pick. Where the change
-has to move something else, say what you moved.
+**Change the page by saving it.** Edit `<page>/index.html` itself: while you try a change on a
+copy, they have the old page. A save keeps the user's place and the words and picks they
+haven't sent, so a change of words, figures or data needs no check or reading first. Look at
+the page again only where you rebuilt something they look at, such as a chart or a table.
+However they ask, change what they asked for and leave everything else where it was,
+including the options they could still pick. Where the change has to move something else, say
+what you moved.
 
 **Once they answer in chat, a comment or a form's note,** an approval included, first say
 what they decided, in your reply and on the page, its opening included, so that it no longer

@@ -38,6 +38,9 @@ When a later message arrives in that thread, send it to the same fork with
 
 ## Codex
 
+When Codex offers `open_in_codex`, open a new page's `url` with it as a browser target beside
+the task. A host that starts the task on the page has already opened it.
+
 When a delivery is retried, `leaf delivery read` and `leaf delivery ack` say whether an
 earlier turn picked it up and what is still owed. Do only what is still owed. Codex
 without `codex queue` refuses queue connections.

@@ -16,7 +16,7 @@ import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { servedState } from "../served.mjs";

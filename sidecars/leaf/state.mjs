@@ -8,7 +8,7 @@
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, renameSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,13 +20,12 @@ const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
-// interval while `fs.watch` on `page-listings/` and `claims/` sees no writes
-// (catching every server that stopped, cleanly or not: no server removes its own
-// page listing, so a stop writes nothing under `page-listings/` or `claims/`).
+// interval while nothing is written in `page-listings/` or `claims/` (`stateStamp`),
+// catching every server that stopped, cleanly or not: no server removes its own
+// page listing, so a stop writes nothing under `page-listings/` or `claims/`.
 const LIST_CACHE_MS = 2000;
 const QUIET_CACHE_MS = 10_000;
 const _listCache = new Map();
-const _stateWatchers = new Map();
 
 export function resolveStateHome(env = process.env) {
   const root = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
@@ -142,41 +141,18 @@ function execPageList(launcher, env, timeout) {
   });
 }
 
-function watchStateHome(env) {
+/**
+ * When a record in `page-listings/` or `claims/` was last written or removed. Leaf
+ * replaces each record whole (`state.replace_bytes`), which moves its directory's time.
+ */
+function stateStamp(env) {
   const home = resolveStateHome(env);
-  let record = _stateWatchers.get(home);
-  if (!record) {
-    if (_stateWatchers.size >= 16) {
-      for (const old of _stateWatchers.values()) {
-        for (const watcher of old.watchers.values()) watcher.close();
-      }
-      _stateWatchers.clear();
-    }
-    record = { version: 0, watchers: new Map() };
-    _stateWatchers.set(home, record);
-  }
-  for (const name of ["page-listings", "claims"]) {
-    const dir = join(home, name);
-    if (record.watchers.has(dir)) continue;
-    try {
-      const watcher = watch(dir, (_eventType, filename) => {
-        // macOS FSEvents can deliver a delayed event for the directory's own
-        // creation (`filename === name`) right after attaching.
-        if (filename === name) return;
-        record.version += 1;
-      });
-      watcher.unref?.();
-      watcher.on("error", () => {
-        watcher.close();
-        record.watchers.delete(dir);
-        record.version += 1;
-      });
-      record.watchers.set(dir, watcher);
-    } catch {
-      // Directory doesn't exist yet; stay on the short cache TTL until it does.
-    }
-  }
-  return { version: record.version, allWatched: record.watchers.size === 2 };
+  return ["page-listings", "claims"]
+    .map((name) => {
+      const at = statSync(join(home, name), { bigint: true, throwIfNoEntry: false });
+      return at?.mtimeNs;
+    })
+    .join();
 }
 
 function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
@@ -184,14 +160,10 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
     return execPageList(launcher, env, timeout);
   }
   const cacheKey = `${launcher}\0${env.XDG_STATE_HOME || ""}`;
-  const state =
-    quietCacheMs > cacheMs ? watchStateHome(env) : { version: 0, allWatched: false };
+  const stamp = stateStamp(env);
   const entry = _listCache.get(cacheKey);
   const hasRestarting = entry?.pages?.some((p) => p?.restarting);
-  const ttl =
-    state.allWatched && entry?.version === state.version && !hasRestarting
-      ? quietCacheMs
-      : cacheMs;
+  const ttl = entry?.stamp === stamp && !hasRestarting ? quietCacheMs : cacheMs;
   if (entry?.pages && now() < entry.fetchedAt + ttl) {
     return Promise.resolve(entry.pages);
   }
@@ -201,13 +173,12 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
   if (_listCache.size >= 16) {
     _listCache.clear();
   }
-  const startVersion = state.version;
   const inFlight = execPageList(launcher, env, timeout).then(
     (pages) => {
       _listCache.set(cacheKey, {
         pages,
         fetchedAt: now(),
-        version: startVersion,
+        stamp,
         inFlight: null,
       });
       return pages;
@@ -222,7 +193,7 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
   _listCache.set(cacheKey, {
     pages: null,
     fetchedAt: 0,
-    version: startVersion,
+    stamp,
     inFlight,
   });
   return inFlight;
@@ -230,9 +201,8 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
 
 /**
  * Query Leaf's canonical `bin/leaf page list` and partition results for
- * `conversationId`. Coalesces concurrent polls across panes, and watches
- * `page-listings/` and `claims/` so idle periods reuse one snapshot until state
- * changes or the quiet liveness sweep expires.
+ * `conversationId`. Coalesces concurrent polls across panes, and an idle period
+ * reuses one snapshot until a record changes or the quiet liveness sweep expires.
  */
 export async function readSessionPages(
   conversationId = "",

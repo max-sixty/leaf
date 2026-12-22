@@ -83,11 +83,7 @@ const latestVersionLabel = ({
   failed: boolean;
   activeLabel: string | null;
 }): string | null =>
-  failed
-    ? LATEST_FAILED
-    : activeLabel
-      ? `New page available → open ${activeLabel}`
-      : null;
+  failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
 
 // Version facts are selectors of the accepted application reading.
 export const stamped = (version: number) =>
@@ -316,6 +312,14 @@ function pickerModel(inputs: PickerInputs) {
         activeLabel: behind ? active.label : null,
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
+      // On the live page a newer revision stands behind it only while it waits for the
+      // user (features/version.js, `prepareActivation`), so the panel says what is ready,
+      // by its number where it has one, and Open latest takes it. A draft is a newer page
+      // here, since the user's own unsent words can stand beside it.
+      ready:
+        behind && LIVE_ROOT
+          ? `${active.version === null ? "A newer page" : versionToken(active.version)} is ready`
+          : null,
       news: sourceFailed || behind,
     }),
     rows:

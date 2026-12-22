@@ -95,6 +95,7 @@ from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import (
     DECLARED_WORDS,
     RANK,
@@ -761,6 +762,19 @@ def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_d
     assert (anchored.code, anchored.values["operation"]) == ("invalid-source", "anchor")
 
 
+@pytest.mark.parametrize(
+    "html,title",
+    [
+        ("<title>Launch\n  &amp;&nbsp;learn </title><p>Text.", "Launch &\u00a0learn"),
+        ("<svg><title>Drawing</title></svg><title>Page</title>", "Page"),
+        ("<template><title>Sample</title></template><title>Page</title>", "Page"),
+        ("<svg><title>Drawing</title></svg>", ""),
+    ],
+)
+def test_a_page_is_named_by_its_own_title_as_a_browser_reads_it(html, title):
+    assert structure_model.SourceDocument(html).title == title
+
+
 def test_file_readings_follow_browser_tree_recovery():
     html = (
         '<main id="page"><table id="grid"><p id="lead">Lead'
@@ -1226,7 +1240,7 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
 
     snapshots = []
 
-    def served(_page_dir, snapshot, **_):
+    def served(_page_dir, snapshot, _run, **_):
         snapshots.append(snapshot)
         raise Served
 
@@ -1321,7 +1335,7 @@ def test_a_move_on_a_replaced_revision_lands_only_where_its_column_held(page_dir
         _move(page_dir, "x", "c-todo", "1i")
     stale = refused_on(refused.value)
     assert (stale.code, stale.values["container"]) == ("stale-move", "c-todo")
-    assert refused.value.user == "The page changed while I moved this; move it again."
+    assert refused.value.user == "The page changed while I moved this; move it again"
     _move(page_dir, "x", "c-todo", "2i", revision=2)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
 
@@ -1835,7 +1849,7 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
     here, which is how it followed lf-diagram and lf-diff into their own packages.
     Widening it that way brought pr-review's two widgets under the floor for the
     first time and found one uncovered attribute, exempted below."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     used = {}
 
     def read(document):
@@ -4612,7 +4626,7 @@ def test_a_process_keeps_the_pages_it_read_most_recently(page_dir):
             artifact_model.read_revision(other, revision)
         gc.collect()
         assert kept() is None
-        assert artifact_model.read_revision(page_dir, revision).document.authoring.title
+        assert artifact_model.read_revision(page_dir, revision).document.title
         assert artifact_model.read_revision(held_page, revision) is sample_reading
         assert page_memory_model.memory_of(held_page) is holder
 
@@ -4896,6 +4910,43 @@ def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_di
     assert not [
         item for item in state_json(page_dir)["state"] if item["verb"] == "edit"
     ]
+
+
+def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
+    """An agent rewrites a draft the user edited, marks it `restated` and forgets the
+    mark. What the user saves after that stands through each revision still carrying
+    it, one rewriting the draft included, until the agent takes the mark off and adds
+    it back."""
+
+    def edits():
+        return [
+            item["detail"]["value"]
+            for item in state_json(page_dir)["state"]
+            if item["verb"] == "edit"
+        ]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.", attrs=" restated")
+    assert edits() == []
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "d1",
+            "verb": "edit",
+            "detail": {"value": "Ship it on Monday."},
+            "answered": True,
+        },
+    )
+    for words, attrs, standing in (
+        ("Ship it to a tenth.", " restated", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", "", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", " restated", []),
+    ):
+        write(words, attrs=attrs)
+        assert edits() == standing
 
 
 def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_dir):

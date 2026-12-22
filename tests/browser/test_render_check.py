@@ -16,6 +16,7 @@ from interact_support import (
     STATED_TIMEOUT,
     WIDGET_FIXTURES,
     add_test_widget,
+    composed_sheet,
     element_declaration,
     running_http_server,
     write_handover,
@@ -93,8 +94,8 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.widget_quality import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
-from leaf.source import layer as layer_model
 from leaf.source import render_probes as render_probes_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
@@ -2680,7 +2681,7 @@ def typed_box_findings(page):
 
 # Every widget tag declared by the base layer or a bundled package.
 BUNDLED_WIDGET_TAGS = {
-    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(package)
+    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(read_package(package))
 }
 
 
@@ -2691,7 +2692,7 @@ def unshown_key_findings(page, source):
     declares only in another, such as a multiple-choice question's Done, goes unseen
     there; the corpus holds those states."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2719,7 +2720,7 @@ def held_scroller_findings(page, source):
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -3059,9 +3060,12 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
     other way to be checked."""
     registry = incoming_registry(
         [
-            schema_model.ASSETS,
-            schema_model.DEFAULT_PACKAGE,
-            COMMAND_HUB_PACKAGE,
+            read_package(root)
+            for root in (
+                schema_model.ASSETS,
+                schema_model.DEFAULT_PACKAGE,
+                COMMAND_HUB_PACKAGE,
+            )
         ]
     )
     idioms = [
@@ -3183,9 +3187,7 @@ AIM_FLOOR_RULE = "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floo
 
 
 def aim_selectors():
-    sheet = layer_model.stylesheet(
-        schema_model.ASSETS / "shadow.css", schema_model.ASSETS
-    )
+    sheet = composed_sheet(schema_model.ASSETS / "shadow.css", schema_model.ASSETS)
     rules = [
         rule
         for rule in tinycss2.parse_stylesheet(
@@ -3258,8 +3260,8 @@ def adopted_sheet_findings(page):
     order alone. Zero of them is the contract: what the runtime lays over the page has
     to beat page and widget alike, and it must do that on its selectors rather than on
     where it is delivered. The chrome's guard (styles/chrome-guard.css) is the one rule
-    built to win by delivery: it weighs one class and rolls back a page rule of that
-    weight by standing after it.
+    built to win by delivery: it rolls back a page rule of its own weight by standing
+    after it.
 
     Layer order is the one other thing the move could reverse. A module sheet adopted
     first names `lf-base` before chrome.css names `lf-reset`, so the copy opens with the

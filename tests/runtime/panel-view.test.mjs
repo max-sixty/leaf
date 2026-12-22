@@ -15,7 +15,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,
@@ -112,6 +112,7 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
+  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -218,7 +219,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
+      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));

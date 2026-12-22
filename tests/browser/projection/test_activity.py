@@ -131,13 +131,13 @@ def test_activity_prints_complete_history_even_when_closed_or_held(
         serve.page_dir, {"kind": "undo", "author": "user", "undoes": resolution["id"]}
     )
     told(page)
-    expect(control).to_have_text("Activity changed")
+    expect(control).to_have_text("Refresh activity")
     page.emulate_media(media="print")
     expect(page.locator("#feed .lf-activity-row").first).to_have_attribute(
         "data-lf-withdrawn", ""
     )
     page.emulate_media(media="screen")
-    expect(control).to_have_text("Activity changed")
+    expect(control).to_have_text("Refresh activity")
     expect(target).to_be_focused()
 
 

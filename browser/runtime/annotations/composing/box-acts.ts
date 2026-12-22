@@ -184,19 +184,25 @@ export function newestDraft() {
 }
 
 // The box is one view of its passage's draft, whose words its field shows by itself
-// (records/comment-field.js). It hears what comes from elsewhere: the draft sent or
-// discarded, which leaves the box nothing to be open about; and a drawing or an anchor
+// (records/comment-field.js). It hears what comes from elsewhere: the draft it holds sent
+// or discarded, which leaves the box nothing to be open about; and a drawing or an anchor
 // another tab wrote, where the box's history starts again and the box stands again. A
-// send of its own only masks the draft, since a refusal gives the words back (`send`).
+// send of its own only masks the draft, since a refusal gives the words back (`send`),
+// and a box opened over the masked draft holds none of it (`holds`).
 let unfollow = () => {};
 function follow(ctx: string) {
   let was = readAtom(boxDraftAtom);
+  let holds = loadDraft(ctx) !== null;
   unfollow = watchDraft(
     ctx,
     () => {
       const reading = readAtom(draftAtom(ctx));
-      if (!reading) return settled();
+      if (!reading) {
+        if (holds) settled();
+        return;
+      }
       if (reading.sending) return;
+      holds = true;
       const now = readAtom(boxDraftAtom);
       if (!alike(was?.drawing, now?.drawing)) sessions().arrive(COMMENT_SESSION);
       if (!alike(was?.anchor, now?.anchor)) refreshBox();
@@ -282,7 +288,7 @@ let waiting: PromiseWithResolvers<boolean> | null = null;
  *  box put away first answers false, and so does one in the panel's row that takes no
  *  focus, since only an opening that takes the user there clears the row for it
  *  (panel/panel.js). */
-export function boxReady(): Promise<boolean> {
+function boxReady(): Promise<boolean> {
   if (ready()) return Promise.resolve(true);
   if (!isOpen() || (HOME === "panel" && !seated() && !readAtom(takingFocus)))
     return Promise.resolve(false);

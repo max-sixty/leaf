@@ -136,11 +136,9 @@ const headLine = (scroller: Element) =>
 // that line it starts. A message a closed fold holds is no turn the user read to.
 // `showReading` stands that turn there again in a new drawing of the thread, so its
 // lines come back where they stood though turns above them grew, folded or arrived
-// since. History keeps it for each entry (records/history.js), the panel's
-// hold of where the user stepped in from, and a revision's handoff of the panel's view
-// (panel/panel.js, `captureCurrentLocation`). A card holding its transcript through
-// one placement keeps the offset it reads and writes within that fit instead
-// (margin-card.js), since the drawing it measures stays the same.
+// since. History keeps it for each entry (records/history.js). A card holding its
+// transcript through one placement keeps the offset it reads and writes within that fit
+// instead (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held: Element): ThreadReading | null {
   const transcript = held.querySelector(".lf-thread-transcript");
   if (!transcript) return null;

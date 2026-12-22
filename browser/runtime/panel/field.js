@@ -31,7 +31,6 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
-  saidBy,
   voiceOf,
   voicedNodes,
 
@@ -91,6 +90,7 @@ import {
 
 } from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
 
@@ -112,6 +112,8 @@ import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
 const PAGE_FIELD_NAME = "Comment on the page";
+// What a reload a new Leaf owes says while it waits for the user.
+const LEAF_UPDATED = "Leaf updated";
 
 // The page's box while it stands in the field, from its mount until it goes
 // (panel-view.js, `fieldBox`), which Resume writing waits on (`present`).
@@ -140,13 +142,16 @@ const REOPEN_THREAD             = {
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
 const pressKeys = (press            , get          ) =>
   press.command === null ? [] : pressesOf(get, press.command);
-// Whether a notice's press stands at the field's end now (`pressKeys`). A Resolve
-// chooses its Next thread as it resolves, before its landing moves the user on, so the
-// press stands only while the thread walk would take them anywhere (navigation.ts,
-// `threadWalkLeads`): not once the Resolve has moved them on to the last open thread.
+// Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
+// before its landing moves the user on, so the press acts only while the thread walk
+// would take them anywhere (navigation.ts, `threadWalkLeads`): not once the Resolve has
+// moved them on to the last open thread. Whether it stands at the field's end is the
+// field readings' (`stands`); whether the notice offers it, so its words show, is
+// `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
+const noticeActs = (press            , get          ) =>
+  press.command !== NEXT_THREAD.command || threadWalkLeads(get);
 const noticeRuns = (press            , get          ) =>
-  pressKeys(press, get).length > 0 &&
-  (press.command !== NEXT_THREAD.command || threadWalkLeads(get));
+  pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id        , binding                = null) => {
   const at = addressOf(readAtom, id);
@@ -177,6 +182,7 @@ export const pressReading = (
   word: actionName(press.action),
   keys: pressKeys(press, get),
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
+  ...(press.anywhere ? { anywhere: true } : {}),
   ...(press.tone ? { tone: press.tone } : {}),
 });
 
@@ -188,7 +194,7 @@ const NO_STANDING                      = new Set();
 // or opens again where they pressed it, an edit goes, or stays marked on its message,
 // and what a control's own Undo took back changes beside it. A page update flashes the
 // blocks it changed while the Leaf icon sways. Where those blocks are out of view the
-// sway is the only sign, and "Updated to v4" would add neither where the change is nor
+// sway is the only sign, and "Page updated" would add neither where the change is nor
 // anything to press.
 const SHOWN_FOLDED                      = new Set([
   "resolution",
@@ -304,26 +310,31 @@ export function createField({
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STANDING_PARTS`): the revision the page shows
-  // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
+  // words in the order they are said (`STANDING_PARTS`): that a Leaf update waits to
+  // reload the page (transport/server-client.js, `reloadOwedAtom`), the newer revision
+  // ready on the live page, or the revision a pinned page shows where it is older than the
+  // latest (features/version-picker.js, `ready`, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
   // whose marks are hidden would read as one with none. What passes on the page field
   // leaves to these words the facts they say (`STANDING`, `passingFacts`). They stand
   // in the field's words, so the field's width never follows them, and the status
-  // changing after them leaves them where they stand. Each part carries its separator
-  // in its own speaker's face, so words all Leaf's keep the native placeholder
-  // (`fieldHint`). A mode is named in the row's mode chip (`modeName`).
+  // changing after them leaves them where they stand. The field's readings put a
+  // separator after each part that something follows, in the part's own speaker's face,
+  // so words all Leaf's keep the native placeholder (field-readings.js, `separated`;
+  // `fieldHint`). A mode is named in the row's mode chip (`modeName`).
   const STANDING_PARTS
 
 
       = [
+    ["reload", (get) => (get(reloadOwedAtom) ? leafSays(LEAF_UPDATED) : null)],
     [
       "version",
       (get) => {
-        const { shown } = get(versionsAtom).latest;
-        return shown === null ? null : leafSays(shown);
+        const { ready, shown } = get(versionsAtom).latest;
+        const said = ready ?? shown;
+        return said === null ? null : leafSays(said);
       },
     ],
     [
@@ -343,10 +354,30 @@ export function createField({
     ],
   ];
   const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
+  // The newer page that waits for the user, in the words that say it is ready, or null: a
+  // reload a new Leaf owes, or a revision held while they work. The field then says it and
+  // offers Open latest, and the agent's status, which beside it would read as news of that
+  // page, waits until the user has taken it.
+  const pageWaits = (get          ) =>
+    get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
+  // The same words while the page's field can't say them, for a line over the row
+  // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
+  // thread's reply, a search or the seated comment box stands in its place. Rejected:
+  // Open latest beside Send in the field's corner, which had to rewrap or cover the words
+  // being written as it came, and left them a third less width on a phone.
+  function covered(get          ) {
+    const taken =
+      panelTop(get)?.thread ||
+      panelSearch(get) ||
+      panelRow(get).response ||
+      hasFieldDraft(get) ||
+      writesIn(get, PAGE_DRAFT);
+    return taken ? pageWaits(get) : null;
+  }
   function standing(get          ) {
-    return STANDING_PARTS.map(([, words]) => words(get))
-      .filter((part) => part !== null)
-      .map((part) => saidBy(part.voice, `${part.text} · `));
+    return STANDING_PARTS.map(([, words]) => words(get)).filter(
+      (part) => part !== null,
+    );
   }
 
   // The way out of the mode the user is in, as the field's end offers it while the
@@ -385,24 +416,29 @@ export function createField({
   // at the field's end wears, read as a status. It names Versions' own `l`
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
+  // It takes a reload the page owes for a Leaf that served it anew too, which waits while
+  // the user types (features/version.js, `goActive`).
   const OPEN_LATEST             = {
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
     // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
+    // It stands while the caret is in a box, where its key doesn't run, since a revision
+    // a box's words hold out waits on the user, who takes it from here.
     run: () => versionPicker.latest(),
+    anywhere: true,
   };
 
   // The forward action for the same walk as the pips.
   function walkPress(get          , walk             )                  {
-    if (walk?.press && walk.total > 1 && pressKeys(walk.press, get).length > 0)
-      return pressReading(walk.press, get);
+    if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
     return null;
   }
 
-  // The page's own press at the field's end: Open latest while the page shows an older
-  // revision (`OPEN_LATEST`), else Next On Me while On Me's walk would take the user
-  // anywhere, or null where Comment… [c] stands (`pageOffer`; panel/field-readings.ts).
+  // The page's own press at the field's end: Open latest while a newer page waits
+  // (`pageWaits`) or the page shows an older revision, else Next On Me while On Me's walk
+  // would take the user anywhere, or null where Comment… [c] stands (`pageOffer`;
+  // panel/field-readings.ts).
   // It comes and goes with the server's reading and with where the user stands, so while
   // the pointer rests on the panel the field's end keeps what it showed, and takes the
   // change at the user's next input or once the pointer leaves: a press arriving there
@@ -411,7 +447,11 @@ export function createField({
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
   const pageOfferAtom = Atom.make((get)                    =>
-    latestOffered(get(versionsAtom)) ? OPEN_LATEST : onMeLeads(get) ? NEXT_ON_ME : null,
+    get(reloadOwedAtom) || latestOffered(get(versionsAtom))
+      ? OPEN_LATEST
+      : onMeLeads(get)
+        ? NEXT_ON_ME
+        : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
     if (!get(boxPointedAtom)) return get(pageOfferAtom);
@@ -501,7 +541,7 @@ export function createField({
       notice: notice && {
         message: notice.message,
         press:
-          notice.press && noticeRuns(notice.press, get)
+          notice.press && noticeActs(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
         owned: notice.press !== null,
@@ -511,13 +551,10 @@ export function createField({
       still: modeSays(get) !== null,
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => panelStatus(get).summaryParts,
+      status: () => (pageWaits(get) ? [] : panelStatus(get).summaryParts),
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
-      pagePress: () =>
-        pageOffer && pressKeys(pageOffer, get).length > 0
-          ? pressReading(pageOffer, get)
-          : null,
+      pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),
       threadPress: () =>
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });
@@ -636,6 +673,7 @@ export function createField({
       // Whether the press at the field's end is the thread's Reopen, which the view
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
+      ready: covered(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
@@ -692,7 +730,7 @@ export function createField({
     }
     const saved = latestSavedPageDraft();
     if (!saved) {
-      getService(Notifications).notice("No saved drafts");
+      getService(Notifications).notice("No saved draft of a page comment");
       return;
     }
     void resumeDraft(saved, { travel: false });

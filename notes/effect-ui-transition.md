@@ -298,6 +298,30 @@ Every landing keeps these rules:
   committed reading. `createStateAtom` adds no derived hop of its own: it exposes its
   writable atom as a read-only type (`base/state-atom.ts`, #10486).
 
+**Thread ownership.** 3c, 3d and 3d′ finish against one contract: each fact about a
+thread's opening, drawing and landing is reported once, by the owner that knows it, and
+one owner composes them. No owner adds a promise, resolver, callback slot or second
+cancellation for a fact another reports, and no general landing service stands between
+them.
+
+| Fact                                                                         | Reported by                                                                                                                                                                | Read by                                                                                                                                             |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which thread is open, and the reader the user asked for                      | the opening (`records/thread/destination.ts`): routes `record`, views `release`, `advance`, `leave`                                                                        | every reader, travel                                                                                                                                |
+| A reader can draw a thread now                                               | each reader for its own life: the primary (`attachPrimary`, `released`), seats (`outlets.ts`), the margin's card (`supplyCard`)                                            | the opening                                                                                                                                         |
+| Where the open thread is drawn, and which reader stands it                   | the opening composes it (`drawn`, `openingMoves`); 3d moves the card's close and advance choice into it                                                                    | every view of the thread; travel's passive moves                                                                                                    |
+| Which thread the user is at                                                  | the opening's readings, provided once (`ThreadsHere`, `records/thread/thread-keys.ts`)                                                                                     | `c` and a drawn thread's keys alike                                                                                                                 |
+| The rail's homes committed (#6)                                              | the rail, from its own Mount as the draw that moved them commits, naming the homes; unchanged homes complete at once                                                       | what reads a row's box after a pass                                                                                                                 |
+| A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the opening or placement request it satisfies (no PubSub hop: 3193b00f7e)                                                 | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
+| Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; passive moves defer to a navigation still landing (`travellingTo`)                                                                     |
+
+A route is an Effect: its waits on readers, seats and arrivals interrupt with it, and a
+reader's open takes a signal that ends with the route or the reader. A passive move runs
+in travel's `switchMap`; one that opens the thread records the opening, which changes
+the reading under it, so its route outlives the move in travel's scope. A repeated
+placement at the same key is its own request, so a wait on `standsAt.key` alone, which
+the last placement already satisfies, is no wait. Callers made before the root reach
+travel's navigations through the root's services until they run inside Effect.
+
 The landings, in order:
 
 - **3a. Floating panel: done (#10488).** Each module of `panel/` writes its own state
@@ -341,14 +365,19 @@ The landings, in order:
   Open in panel and Show on page (`moveThread`), Show in message, and the passive moves
   that carry a user in a thread, on the same part with their words and caret, to where
   it is drawn as the readers change, across a revision and a replaced primary reader
-  too, each user navigation superseding the one before (`navigate`). The floating panel
+  too, each user navigation superseding the one before (`navigations`). The floating panel
   and the margin supply what they do as an arrival lands (`supplyClearance`,
-  `supplyFocus`). The comment box's `ThreadsHere` reads the opening's own readings. A
+  `supplyFocus`). `c` and a drawn thread's keys read the opening's own readings
+  (`ThreadsHere`). A
   package's primary reader draws its parts in the page's tree (`ThreadPart`); one drawn
   inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s
-  two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, the primary's open controller, the panel's and
+  two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, its
+  navigation atom holding an `AbortController`, the routes' `Promise.race`, never-aborted
+  passive signal and `runWait` slot, thread keys' `threadAtPlace` slot, the primary's open controller, the panel's and
   margin's location keepers with `patchLocations`, `continueReply` and
-  `replyDestination`, the panel's reading landing, and the primary reader's own roots.
+  `replyDestination`, the panel's reading landing, the primary reader's own roots, and the
+  tests' own roots in the runtime (`mountChrome`, `afterDraw`) with the keyboard's relay
+  for them.
 - **3d. Margin overlay: done (#10675).** As its entries change, the margin reads how they
   stand for the card's thread (`margin-place.ts`, `readCard`), the opening chooses
   whether the thread stays, goes open elsewhere, closes or steps on

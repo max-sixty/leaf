@@ -32,6 +32,7 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
+import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
@@ -642,13 +643,17 @@ export const panelRow = (get           = readAtom) => {
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const folded = get(restAtom) === "mark" && bare && !(anchored && inMode);
+  // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
+  // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
+  // disturbs nothing, leaves a fold as it stands.
+  const held = pageModesStand(get);
+  const folded = get(restAtom) === "mark" && bare && !held;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
     : onViewStands(get);
-  return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

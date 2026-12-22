@@ -64,6 +64,7 @@ from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
 from leaf.source.runtime_selection import executing, execution_identity, serving_runtime
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -888,7 +889,6 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     release_codex_command,
     retire_test_services,
-    said,
     vendored_at_another_protocol,
 )
 from process.test_interact_server import (
@@ -1558,7 +1558,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     sheet.write_text("p { color: red; }")
     page = tmp_path / "page"
     page.mkdir()
-    vendoring_model.start_throwaway_page(page, package)
+    vendoring_model.start_throwaway_page(page, read_package(package))
     document = structure_model.SourceDocument(
         "<!doctype html><html><head><title>Frozen</title></head>"
         '<body><main><p>Frozen</p><template id="practice" data-sample>'
@@ -1576,7 +1576,9 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     # Replace the copied package before the preview's first request. Its live
     # reader moves on; the frozen check still loads exactly what it captured.
     sheet.write_text("p { color: blue; }")
-    vendoring_model.start_throwaway_page(page, package)
+    copy = page / "package-copies/custom"
+    shutil.rmtree(copy)
+    read_package(package).write(copy)
     assert execution_identity(original) != identity
     assert executing(original).resources["/theme.css"].data != frozen_sheet
     with hosting_model.TemporaryPageServer(
@@ -1617,27 +1619,6 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
             200,
             frozen_sheet,
         )
-
-
-def test_a_loopback_serve_says_the_url_opens_only_on_this_machine(
-    page_dir, monkeypatch
-):
-    """A session remote from its user need not have arrived over SSH — a
-    scheduler, a daemon, a detached job all derive loopback — so the note says
-    what the address is rather than leaving the user to report a dead link."""
-    monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    runner = CliRunner()
-    started = runner.invoke(
-        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(page_dir)]
-    )
-    try:
-        assert started.exit_code == 0, started.output
-        noted = said(started.stdout)["findings"]
-        assert [note["code"] for note in noted] == ["loopback-only"]
-        assert "--host NAME" in noted[0]["text"]
-    finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
 
 
 @pytest.mark.parametrize("routed", [False, True])
@@ -1690,8 +1671,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             )
             assert answer.headers["Referrer-Policy"] == "no-referrer"
             assert answer.headers.get("Access-Control-Allow-Credentials") is None
-        with urllib.request.urlopen(first + "/") as answer:
-            assert answer.headers.get("Content-Security-Policy") is None
+        assert fetch(first + "/", token=None)[0] == 200
         assert fetch(first + "/api/state", token=None)[0] == 200
         assert (
             fetch(

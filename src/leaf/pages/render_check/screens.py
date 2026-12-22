@@ -69,6 +69,8 @@ from leaf.pages.render_check.scheme import (
     stand_in_other_pages,
     unready_finding,
 )
+from leaf.source.layer import LayerComposition
+from leaf.source.package import Package
 from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     PageNotReady,
@@ -409,7 +411,7 @@ def save_screens(
 
 
 def save_example_screens(
-    browser, package: Path
+    browser, package: Package, composition: LayerComposition
 ) -> tuple[Path, list[tuple[Path, str]]] | None:
     """Save a screen of each of `package`'s own widgets at the first one its worked
     examples draw, in each Layout a page of examples takes
@@ -419,11 +421,10 @@ def save_example_screens(
     screen (`_open`)."""
     from leaf.pages.render_check.widget_quality import served_examples, worked_examples
 
-    package = package.resolve()
-    tags, pages = worked_examples(package)
+    tags, pages = worked_examples(package, composition)
     if not pages:
         return None
-    final = page_files("screens", package)
+    final = page_files("screens", package.root)
     saved = []
     taken = set()
     with _fresh_screens(final) as into:

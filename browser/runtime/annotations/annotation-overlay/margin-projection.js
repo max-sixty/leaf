@@ -1103,7 +1103,17 @@ export function createMarginProjection({
       return null;
     const previous = card.intent();
     const markOwned = entryMarkOutlet(entry) !== null;
-    const hidden = !control?.checkVisibility();
+    // Whether the row shows the control the card hangs from: the thread's own, or, for a
+    // card accompanying the user, the marker of the cluster folded over it. The row's
+    // reading says so (`shows`), as the rail's next draw shows it, so a card opened in the
+    // task of the press that changed the row reads what that draw will show.
+    const faces = facesOf(entry);
+    const thread = faces && threadControl(entry, faces);
+    const hidden = !(
+      faces &&
+      thread &&
+      (shows(faces, thread) || (accompanies && faces.markerShown))
+    );
     const disclosed =
       !markOwned &&
       ((previous?.disclosed && previous.entryKey === entry.key) ||
@@ -1300,7 +1310,7 @@ export function createMarginProjection({
         return null;
     }
     return {
-      title: "dismiss thread",
+      title: "close thread card",
       // Where it lands turns on whether a level of the user's own stands under it. A
       // cluster they unfolded themselves is that level, and it folds the moment focus
       // leaves the margin, so the close hands them back to the entry the card hangs

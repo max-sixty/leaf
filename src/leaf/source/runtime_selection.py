@@ -12,15 +12,16 @@ protocol"). A historical revision therefore runs under the current runtime and
 layer: its authored content and recorded decisions remain available independently
 of the renderer that drew them.
 
-`serving_runtime` reads the whole runtime once per process, which a page server does
-as it binds (`http.page_app`), and holds its bytes rather than its paths: a plugin
-update replaces the installed tree under a running server, and a server must keep
-answering a document's later imports with the bytes its first ones came from.
+`serving_runtime` reads the whole runtime, and every package Leaf ships, once per
+process, which a page server does as it binds (`http.page_app`), and holds their bytes
+rather than their paths: a plugin update replaces the installed tree under a running
+server, and a server must keep answering a document's later imports with the bytes its
+first ones came from.
 
 `identity` is a digest of every runtime input, so a restart of the same build keeps
 it and any runtime change moves it. A served document and every answer name it, so a
-tab from before a restart under another runtime refuses the answer and reloads rather
-than reading a newer server's state with older code (`runtime/transport/server-client.js`).
+tab from before a restart under another runtime refuses the state it carries and
+reloads rather than reading a newer server's state with older code (`runtime/transport/server-client.js`).
 
 An execution's identity (`executing`) covers every byte a page server answers under
 the address it gives the execution's resources (`http_assets.assets_path`): the runtime, the
@@ -39,32 +40,29 @@ tree holds and no layer file replaces one it compiled in.
 import hashlib
 import json
 import weakref
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from types import MappingProxyType
 
 from leaf.base.schema import (
-    ASSETS,
+    BUNDLED_PACKAGES,
     KERNEL,
-    KERNEL_FILES,
-    LAYER_DIRS,
     MEDIA_DIR,
-    PACKAGE_FILES,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
 )
-from leaf.base.state import PLUGIN_ROOT, json_bytes
+from leaf.base.state import json_bytes
 from leaf.source.layer import (
     LayerComposition,
-    composed,
     files_identity,
     forget_layers,
+    kernel_package,
     layer_metadata,
-    package_files,
+    runtime_packages,
     selected_layer,
-    stylesheet,
 )
+from leaf.source.package import Package, read_package, shared_package
 from leaf.source.render_probes import PROBE_SOURCES
 from leaf.source.revision_artifact import (
     PAGE_DECLARATIONS,
@@ -75,35 +73,13 @@ from leaf.source.revision_artifact import (
 )
 
 
-def _files(root, *names) -> dict[str, bytes]:
-    """Every file under `root`'s `names`, by its rooted layer path, each stylesheet as
-    a page receives it (`layer.stylesheet`)."""
-    found = {}
-    for name in names:
-        top = root / name
-        for path in sorted([top] if top.is_file() else top.rglob("*")):
-            if path.is_file() and composed(path):
-                found["/" + path.relative_to(root).as_posix()] = (
-                    stylesheet(path, root).encode()
-                    if path.suffix == ".css"
-                    else path.read_bytes()
-                )
-    return found
-
-
-def _contributed(root, *names) -> dict[str, bytes]:
-    """The bytes on disk of what `root` can give a layer: the files under its `names`
-    and every sheet it holds, wherever one of its sheets imports it from. An identity
-    needs no more than that, so naming the packages a page doesn't select parses none
-    of their sheets."""
-    paths = set(root.rglob("*.css"))
-    for name in names:
-        top = root / name
-        paths.update([top] if top.is_file() else top.rglob("*"))
+def _served(package: Package) -> dict[str, bytes]:
+    """The files of one of `layer.runtime_packages` by their rooted layer path, each
+    stylesheet as a page receives it (`Package.sheet`)."""
     return {
-        path.relative_to(root).as_posix(): path.read_bytes()
-        for path in sorted(paths)
-        if path.is_file() and composed(path)
+        f"/{path}": package.sheet(path).encode() if path.endswith(".css") else data
+        for path, data in package.files.items()
+        if path.partition("/")[0] in (RUNTIME_ENTRY, *RUNTIME_DIRS)
     }
 
 
@@ -130,6 +106,8 @@ class ServingRuntime:
     kernel: Mapping[str, bytes] | None
     replaces: frozenset[str]
     probes: Mapping[str, bytes]
+    # What Leaf's own browser directory and each package it ships give a layer.
+    layered: tuple[Package, ...]
     # What `executing` made of each artifact something still holds.
     _executed: weakref.WeakKeyDictionary[RevisionArtifact, _ExecutingArtifact] = field(
         default_factory=weakref.WeakKeyDictionary, init=False, repr=False, compare=False
@@ -149,18 +127,9 @@ class ServingRuntime:
                     f"kernel:{path}": data for path, data in (self.kernel or {}).items()
                 },
                 **{
-                    f"layer:/browser/{path}": data
-                    for path, data in _contributed(
-                        ASSETS, *KERNEL_FILES, "widgets"
-                    ).items()
-                },
-                **{
-                    f"layer:/packages/{package.name}/{path}": data
-                    for package in sorted((PLUGIN_ROOT / "packages").glob("*"))
-                    if package.is_dir()
-                    for path, data in _contributed(
-                        package, *PACKAGE_FILES, *LAYER_DIRS
-                    ).items()
+                    f"layer:/{package.name}/{path}": data
+                    for package in self.layered
+                    for path, data in package.browser_files.items()
                 },
             }
         ).removeprefix("sha256:")[:16]
@@ -213,9 +182,15 @@ class ServingRuntime:
         }
 
 
-def read_runtime() -> ServingRuntime:
-    """This tree's runtime as it stands on disk now."""
-    source = _files(ASSETS, RUNTIME_ENTRY, *RUNTIME_DIRS)
+def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
+    """This tree's runtime, and what it ships for a layer, as they stand on disk now."""
+    modules, compiled = runtime_packages(read)
+    source = _served(modules)
+    kernel_layer = kernel_package(read)
+    layered = (
+        kernel_layer,
+        *(read(root) for root in sorted(BUNDLED_PACKAGES.iterdir()) if root.is_dir()),
+    )
     probes = {logical: path.read_bytes() for logical, path in PROBE_SOURCES.items()}
     kernel = None
     replaces = frozenset()
@@ -228,26 +203,31 @@ def read_runtime() -> ServingRuntime:
         # (`build/runtime-bundle.mjs`, `kernelOutputs`). A tree whose files differ
         # runs its source modules, so an install never runs a runtime other than the
         # one its tree holds.
-        modules = {
-            path.lstrip("/"): hashlib.sha256(data).hexdigest()
-            for path, data in {**source, **_files(ASSETS, "widgets")}.items()
-            if path.endswith(".js") or path.lstrip("/") in built["inputs"]
+        read_by_build = {
+            path: hashlib.sha256(data).hexdigest()
+            for path, data in {
+                **{path.removeprefix("/"): data for path, data in source.items()},
+                **kernel_layer.under("widgets"),
+            }.items()
+            if path.endswith(".js") or path in built["inputs"]
         }
-        if modules == built["inputs"]:
-            kernel = _files(KERNEL, "leaf.js", "runtime")
+        if read_by_build == built["inputs"]:
+            kernel = _served(compiled)
             replaces = frozenset("/" + path for path in built["replaces"])
     return ServingRuntime(
         MappingProxyType(source),
         MappingProxyType(kernel) if kernel is not None else None,
         replaces,
         MappingProxyType(probes),
+        layered,
     )
 
 
 @cache
 def serving_runtime() -> ServingRuntime:
-    """The runtime this process serves, read once (`read_runtime`)."""
-    return read_runtime()
+    """The runtime this process serves, read once (`read_runtime`), beside the packages
+    its layers compose (`package.shared_package`)."""
+    return read_runtime(shared_package)
 
 
 def forget_tree() -> None:
@@ -338,14 +318,12 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
             },
         }
     ).removeprefix("sha256:")[:16]
-    # Samples re-compose in their own directory. Keep just the local package
-    # copies this execution composed, using the same file inventory as page init.
+    # Samples re-compose in their own directory, from the local package copies this
+    # execution composed.
     copies = {
-        root.relative_to(artifact.page_dir).as_posix(): MappingProxyType(
-            package_files(root)
-        )
-        for root in composition.vocabulary.roots
-        if root.is_relative_to(artifact.page_dir)
+        package.root.relative_to(artifact.page_dir).as_posix(): package.files
+        for package in composition.vocabulary.packages
+        if package.root.is_relative_to(artifact.page_dir)
     }
     executed = _ExecutingArtifact(
         artifact.html,

@@ -771,6 +771,8 @@ export function createVersionController({
   const goActive = () => {
     if (!runtime.active) return;
     if (LIVE_ROOT) {
+      // A reload onto a new Leaf that waits for the user brings the latest page with it.
+      if (getService(ServerClient).takeReload()) return;
       if (runtime.showsActive) return;
       forceActivation = true;
       readAndApply();
@@ -902,7 +904,7 @@ export function createVersionController({
           const current = paintedSource(readPageSource(readAtom), widgets);
           for (const block of changedSince(outgoingSource, current).changed)
             if (!ownRange(block)) backgroundFlash(block);
-          getService(Notifications).notice(`Updated to ${target.label}`, {
+          getService(Notifications).notice("Page updated", {
             background: true,
             about: "update",
           });

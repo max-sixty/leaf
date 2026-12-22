@@ -716,51 +716,32 @@ test("the record holds what the user set, so the other fields follow the author"
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
   }));
 
-test("a field put back to the author's value after another was sent stays the user's", () => {
-  const author = (s, title, tone) => {
-    s.props((current) => ({
-      ...current,
-      children: parseChildren(`
-        <aside><input name="title" value="${title}"><input name="tone" value="${tone}"></aside>
-        <lf-playground-output>Build it.</lf-playground-output>`),
-    }));
-    s.send(Message.ReadTune());
-  };
-  const edit = (s, name, value) => {
-    s.send(Message.Edited({ name, value }));
-    settleKept(s);
-  };
-  const recorded = (s) => {
-    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
-    return command(s, "leaf/RecordAction").args.detail.values;
-  };
-  const sent = (title, tone) => ({
-    choose: { values: { title, tone }, changed: [], instruction: "Build it." },
+for (const revised of [false, true])
+  test(`a field put back to the author's value after another was sent is the user's${revised ? ", though a revision comes before the pause" : ""}`, () => {
+    const sent = { title: "Ridge note", tone: "quiet" };
+    const state = {
+      tune: { title: "Ridge note" },
+      choose: { values: sent, changed: ["title"], instruction: "Build it." },
+    };
+    story(verbs(state), (s) => {
+      s.send(Message.Edited({ name: "title", value: "Field note" }));
+      settleKept(s);
+      if (revised) {
+        s.props((current) => ({
+          ...current,
+          children: parseChildren(`
+            <aside><input name="title" value="Ridge note"><input name="tone" value="bold"></aside>
+            <lf-playground-output>Build it.</lf-playground-output>`),
+        }));
+        s.send(Message.ReadTune());
+      }
+      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      assert.deepEqual(command(s, "leaf/RecordAction").args.detail.values, {
+        title: "Field note",
+      });
+      assert.equal(s.model.values.tone, revised ? "bold" : "quiet");
+    });
   });
-  // The page then writes in what was sent, whether the record holds the change by then or
-  // still waits for the pause.
-  story(
-    verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }),
-    (s) => {
-      edit(s, "title", "Field note");
-      author(s, "Ridge note", "quiet");
-      assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
-    },
-  );
-  story(
-    verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }),
-    (s) => {
-      edit(s, "title", "Field note");
-      assert.deepEqual(recorded(s), { title: "Field note" });
-    },
-  );
-  // A field they left alone follows the author, however it differs from what was sent.
-  story(verbs(sent("Field note", "quiet")), (s) => {
-    author(s, "Scree note", "quiet");
-    edit(s, "tone", "bold");
-    assert.deepEqual(recorded(s), { tone: "bold" });
-  });
-});
 
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {

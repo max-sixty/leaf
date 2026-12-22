@@ -630,8 +630,6 @@ function recordedChoice(state: WidgetState | undefined) {
   };
 }
 
-/** Whether the user last sent another value for this field, so that this one is theirs
- *  even where the author wrote it too. */
 function changedSinceSent(state: WidgetState | undefined, name: string, value: Json) {
   const sent = recordedChoice(state)?.values;
   return sent !== undefined && Object.hasOwn(sent, name) && !same(sent[name], value);
@@ -966,7 +964,7 @@ function restore(model: Model, { fields, dialogFields }: ParsedForm, props: Prop
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
     // One put back to the author's value follows them, even while the log still holds
-    // what the person had set.
+    // what the person had set, unless they last sent another.
     const follows =
       needsSend &&
       same(value, model.defaults[name]) &&

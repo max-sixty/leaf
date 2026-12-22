@@ -193,6 +193,7 @@ class Run:
         )
         page = tab.page
         try:
+            tab.snap()  # a tab with no page yet has nothing to act on
             if choice == "comment":
                 words = self.words("comment")
                 passage = self.random.choice(["#p1", "#p2", "#p3", "#p4"])
@@ -341,6 +342,17 @@ class Run:
         self.say("heal")
         self.proxy.heal()
         self.faulted = False
+        if self.down:
+            return
+        # A tab whose document never came is reloaded, as its user would.
+        for tab in self.tabs:
+            try:
+                tab.snap()
+            except PlaywrightError:
+                self.say(tab.name, "shows no page, so it reloads")
+                with contextlib.suppress(PlaywrightError):
+                    tab.page.goto(self.url(), wait_until="commit", timeout=20000)
+                self.ready(tab)
 
     def start(self):
         """The server back, with `--updates` under an updated Leaf the first time."""
@@ -404,6 +416,8 @@ class Run:
             ["reload", "reload", "close", "hide", "freeze", "back", "duplicate"]
         )
         page = tab.page
+        if choice in ("hide", "freeze", "duplicate") and tab.learn() is None:
+            return
         if choice in ("reload", "close", "back"):
             state = tab.learn()
             pending = {
@@ -517,9 +531,9 @@ class Run:
 
     # ---- the verdict ----
     def check(self):
-        self.heal()
         if self.down:
             self.server()
+        self.heal()
         faults = []
         deadline = time.monotonic() + self.args.patience
         states = {}

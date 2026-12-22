@@ -48,7 +48,8 @@ QUICK = 3000
 
 
 def snap(page):
-    return page.evaluate(SNAP)
+    # `evaluate` takes no timeout, and waits forever on a document that never arrives.
+    return page.wait_for_function(SNAP, timeout=6_000).json_value()
 
 
 def write(box, text):

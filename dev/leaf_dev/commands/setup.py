@@ -3,7 +3,8 @@
 Worktrunk owns background execution and its logs; this command owns the setup
 pipeline and its success. Each run asks every installer to bring its part up to date,
 and one that finds nothing to do returns quickly, so no readiness record exists to
-invalidate.
+invalidate. The browsers come last, since most work needs none and a network may refuse
+their hosts.
 
 pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
 each of the other things two setups can both write:
@@ -59,6 +60,10 @@ def setup() -> None:
     before testing to wait for any install under way and verify the checkout.
     """
     try:
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        with flocked(ROOT / ".tmp" / "node_modules.lock"):
+            run("pnpm", "install", "--frozen-lockfile")
+        click.echo(f"✓ {pinned_assets()}")
         with flocked(state_home() / "browsers.lock"):
             if sys.platform == "linux":
                 install_system_packages()
@@ -68,21 +73,21 @@ def setup() -> None:
             # `playwright install` reclaims that space.
             #
             # Where CI is set, Playwright reinstalls Chrome on every run, on Linux
-            # through apt. Otherwise it installs Chrome only where the host has none,
-            # and ends the whole install at a Chrome it finds, so Chrome comes last.
-            run(
-                "env",
-                "CI=",
-                *PLAYWRIGHT,
-                "install",
-                "--no-remove",
-                *BROWSERS,
-                "chrome",
+            # through apt. Otherwise it installs Chrome only where the host has none.
+            #
+            # Playwright stops at the first browser it can't install, so each takes a
+            # run of its own.
+            install = ("env", "CI=", *PLAYWRIGHT, "install", "--no-remove")
+            missing = [
+                browser
+                for browser in (*BROWSERS, "chrome")
+                if run(*install, browser, check=False)
+            ]
+        if missing:
+            raise click.ClickException(
+                f"Playwright could not install {', '.join(missing)}. Its output above "
+                "names the host each download failed from. The rest of setup finished."
             )
-        (ROOT / ".tmp").mkdir(exist_ok=True)
-        with flocked(ROOT / ".tmp" / "node_modules.lock"):
-            run("pnpm", "install", "--frozen-lockfile")
-        click.echo(f"✓ {pinned_assets()}")
     except subprocess.CalledProcessError as error:
         raise click.ClickException(
             f"{shlex.join(error.cmd)} exited with status {error.returncode}"

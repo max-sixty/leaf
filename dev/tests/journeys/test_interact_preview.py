@@ -371,7 +371,7 @@ def test_preview_follows_a_committed_package_after_a_source_refusal(
         else:
             installed = layer_record(page)
             assert installed is not None
-            assert installed["packages"] == ["./packages/package"]
+            assert installed["packages"] == ["./package-copies/package"]
             assert (page / "index.html").read_text() == original
             assert str(theme) in watched.paths
             assert any(
@@ -382,7 +382,7 @@ def test_preview_follows_a_committed_package_after_a_source_refusal(
             # The page's copy of the package takes the edit.
             assert (
                 "--package-proof: 2"
-                in (page / "packages" / "package" / "overrides.css").read_text()
+                in (page / "package-copies" / "package" / "overrides.css").read_text()
             )
 
     monkeypatch.setattr(

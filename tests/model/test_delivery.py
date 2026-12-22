@@ -366,8 +366,8 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, events = printed(capsys.readouterr().out)
-    assert [event["id"] for event in events] == [first["id"]]
-    assert "answer" not in events[0]
+    assert [event["id"] for event in events] == [quiet["id"], first["id"]]
+    assert not any("answer" in event for event in events)
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 
@@ -861,7 +861,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
-    assert [e["id"] for e in shown] == [answered["id"]]
+    assert [e["id"] for e in shown] == [chose["id"], answered["id"]]
     assert chose["attention"] is False
     [chosen] = freeze_events(page_dir, [chose])["batches"][0]["events"]
     assert chosen["names"] == {"flag-first": "Flag first"}
@@ -875,9 +875,9 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     ]
     facts = ("subject", "threads", "says", "names")
     assert {key: in_force[key] for key in facts} == {key: chosen[key] for key in facts}
-    # Done wakes the agent alone, so it carries the answer it completes.
-    assert shown[0]["says"] == chosen["says"]
-    assert shown[0]["names"] == chosen["names"]
+    # Done says the answer it completes, whatever it goes with.
+    assert shown[1]["says"] == chosen["says"]
+    assert shown[1]["names"] == chosen["names"]
 
     receive_through(page_dir, last_deliverable_seq(page_dir))
     append_carried_log_record(
@@ -2069,7 +2069,8 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     p.undo(p.move("card-0", "todo"))
     saved = p.save("Pay by 15 January.")
     p.save("Tried.", "shown-draft")
-    # A version stamped without it leaves the edit standing and the agent unaware.
+    # A version stamped since leaves the edit standing and the agent unaware of it.
+    (p.dir / "index.html").write_text(CHANGED_PAGE.replace("Ship dark.", "Ship it."))
     stamp_version(p.dir)
     assert p.deliverable() == []
 

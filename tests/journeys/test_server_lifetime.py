@@ -777,6 +777,28 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
     server.wait(timeout=STATED_TIMEOUT)
 
 
+def test_stating_this_machine_takes_a_running_server_off_the_network(page_dir):
+    """A `--host` that asks for a narrower bind restarts a server its URL already
+    names, so a page open to the network can't be handed over as private."""
+    port = available_loopback_port()
+    exposed = {"host": "localhost", "bind": "::", "port": port}
+    write_record(
+        page_dir / "service.json",
+        {**exposed, "enabled": False, "lifetime": "persistent"},
+    )
+    try:
+        started = start_server_command(page_dir)
+        assert started.returncode == 0, started.stdout
+        assert read_record(page_dir / "service.json").items() >= exposed.items()
+
+        restated = start_server_command(page_dir, "--host", "localhost")
+        assert restated.returncode == 0, restated.stdout
+        assert json.loads(restated.stdout)["url"] == json.loads(started.stdout)["url"]
+        assert read_record(page_dir / "service.json")["bind"] == "127.0.0.1"
+    finally:
+        hosting_model.cmd_stop(page_dir)
+
+
 def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
     page_dir, tmp_path
 ):

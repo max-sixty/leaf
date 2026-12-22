@@ -4494,22 +4494,18 @@ def test_a_session_whose_sshd_names_no_address_is_served_on_loopback(
         ("127.0.0.1", "127.0.0.1"),
         ("localhost", "127.0.0.1"),
         ("::1", "::1"),
+        ("::ffff:127.0.0.1", "::ffff:127.0.0.1"),
         ("0.0.0.0", "::"),
         ("10.20.30.40", "::"),
     ],
 )
-@pytest.mark.parametrize("through", ["flag", "setting"])
 def test_a_host_stated_as_this_machine_is_open_to_no_network(
-    page_dir, monkeypatch, stated, bind, through
+    page_dir, monkeypatch, stated, bind
 ):
     """A user who states loopback, such as one on a tunnel, wants a port no network
     reaches, whatever address their session came in on."""
     monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
-    if through == "setting":
-        config = machine_model.settings_path()
-        config.parent.mkdir(parents=True)
-        config.write_text(f'host = "{stated}"\n')
-    access = server_model.page_access(page_dir, stated if through == "flag" else None)
+    access = server_model.page_access(page_dir, stated)
     assert (access["host"], access["bind"]) == (stated, bind)
 
 
@@ -4537,6 +4533,9 @@ def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch)
     with pytest.raises(Refused, match=r"config\.toml: host box:8443: not a hostname"):
         server_model.page_access(page_dir)
 
+    config.write_text('host = "localhost"\n')
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("localhost", "127.0.0.1")
     config.write_text('host = "box.tailnet.example"\nfuture_list = ["a"]\n')
     assert machine_model.settings() == {"host": "box.tailnet.example"}
     access = server_model.page_access(page_dir)

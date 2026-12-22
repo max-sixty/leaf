@@ -1834,7 +1834,8 @@ def test_a_number_box_records_what_it_shows(browser, serve):
 
     def recorded():
         values = actions(serve.page_dir)[-1]["detail"]["values"]
-        return values["pounds"], values["beds"]
+        # A box on its own number isn't recorded.
+        return values.get("pounds"), values.get("beds", 4)
 
     pounds, beds = page.get_by_label("Pounds"), page.get_by_label("Beds")
     pounds.focus()

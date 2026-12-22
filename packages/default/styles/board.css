@@ -256,8 +256,8 @@ lf-column.lf-lands-in {
   border-radius: var(--lf-r);
 }
 lf-column.lf-lands-in:not(:has(> lf-card))::after {
-  outline: 3px solid var(--lf-accent);
-  outline-offset: -3px;
+  box-sizing: border-box;
+  border: 3px solid var(--lf-accent);
 }
 lf-card:is(.lf-lands-before, .lf-lands-after)::after {
   content: "";

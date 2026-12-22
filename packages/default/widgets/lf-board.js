@@ -861,7 +861,7 @@ const REST = 120;
  *    slot again only as the pointer moves.
  *
  *  Changed args let go of a press, so the first two change them (`refuse`), and a scroll
- *  repeats the last move. The first goes if a card drags by its words too, and the others
+ *  repeats the last move as it ends, since in WebKit a move sooner cuts it short. The first goes if a card drags by its words too, and the others
  *  if a swipe may drag and the mark may lag. */
 const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
   Stream.callback         ((queue) =>
@@ -890,7 +890,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
           if (dragging && last)
             document.dispatchEvent(new PointerEvent("pointermove", last));
         };
-        window.addEventListener("scroll", again, { signal, capture: true });
+        window.addEventListener("scrollend", again, { signal, capture: true });
       });
       // `Sortable` listens first, so a press it is to let go of is one it has taken.
       yield* Stream.merge(

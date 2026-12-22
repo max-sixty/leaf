@@ -206,10 +206,10 @@ def renew_layer(
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
-    `refusals.PageUnreadable` instead: the page is refused rather than the
-    renewal, so a command naming the page stops, and a reader of all the
-    session's pages skips it. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read, or an
+    earlier version whose package broke, raises `refusals.PageUnreadable` instead:
+    the page is refused rather than the renewal, so a command naming the page stops,
+    and a reader of all the session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is
     taken again under the page lock and transaction the renewal holds, since another
     Leaf, newer or older, may re-initialize the page or another session take it in

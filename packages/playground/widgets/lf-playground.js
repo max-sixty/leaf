@@ -1941,7 +1941,13 @@ export const Playground = Html.component({
         ...commands,
         RecordAction.make({
           verb: "choose",
-          detail: { values: model.values, instruction },
+          detail: {
+            values: model.values,
+            changed: Object.keys(model.values).filter(
+              (name) => !same(model.values[name], model.defaults[name]),
+            ),
+            instruction,
+          },
           says: "Playground settings",
         }).pipe(Command.asNoop),
       );

@@ -1065,8 +1065,9 @@ def test_a_phone_shows_the_whole_of_a_file_s_own_name(browser, serve, tmp_path, 
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):
-    """The full filename wraps, leaving the editor its room, and the rows a long line
-    wraps onto hang past its indent, so none reads as a line of its own."""
+    """The longest filename wraps and leaves ten lines of the editor in view, and the
+    rows a long line wraps onto hang past its indent, so none reads as a line of its
+    own."""
     file = tmp_path / ("research-notes-" * 16 + ".md")
     file.write_text(
         "Editable on a phone.\n    - "
@@ -1091,7 +1092,8 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_have_attribute("aria-readonly", "false")
     name = widget.locator(".lf-file-editor-name")
     expect(name).to_have_text(file.name)
-    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 250
+    line = editor.locator(".cm-line").first.bounding_box()["height"]
+    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 10 * line
     assert widget.locator(".lf-file-editor-head").bounding_box()["width"] < 320
     # Where each row of the long line starts its words.
     rows = editor.locator(".cm-line", has_text="a long indented line").evaluate(

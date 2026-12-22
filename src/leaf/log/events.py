@@ -1045,6 +1045,9 @@ class InForce:
     that was not winning changes no coordinate's reading. A reached winner that still
     stands moves to its reading where the revision rewrote one of its members.
 
+    A revision restating a widget leaves what the user has changed on it since they
+    last sent it (`$verbs.unsent`), as it leaves a pick: its author was never told.
+
     Each step costs what it touches: a revision reaches the actions resting on what it
     restates through an index of them, never every action in force, a coordinate's
     winner is the tail of a linked order, which taking actions out leaves constant to
@@ -1058,6 +1061,8 @@ class InForce:
         self._coordinate: dict[str, tuple] = {}
         # identity → the actions in force resting on it, in log order.
         self._resting: dict[str, OrderedDict[str, None]] = {}
+        # Widget → the actions on it the user hasn't sent, which don't rest on it yet.
+        self._unsent: dict[str, list[str]] = {}
 
     def __contains__(self, identity: str) -> bool:
         return identity in self._coordinate
@@ -1081,16 +1086,16 @@ class InForce:
             for identity, coordinate in self._coordinate.items()
         }
 
-    def step(self, event: dict) -> list[Change]:
+    def step(self, event: dict, *, unsent: bool = False) -> list[Change]:
         if event["kind"] == "action":
-            return self._admit(event)
+            return self._admit(event, unsent)
         if event["kind"] == "undo":
             return self._withdraw(event["undoes"])
         if "restated" in event:
             return self._restate(event)
         return []
 
-    def _admit(self, action: dict) -> list[Change]:
+    def _admit(self, action: dict, unsent: bool) -> list[Change]:
         """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
         restated = set(restated_under(action, self.floors, self.within))
@@ -1101,8 +1106,16 @@ class InForce:
         before = self.winner(coordinate)
         self._at.setdefault(coordinate, OrderedDict())[action["id"]] = reading
         self._coordinate[action["id"]] = coordinate
+        widget = action["widget"]
         for identity in action_rests_on(reading, self.within):
-            self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
+            if not (unsent and identity == widget):
+                self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
+        if unsent:
+            self._unsent.setdefault(widget, []).append(action["id"])
+        else:
+            for sent in self._unsent.pop(widget, ()):
+                if sent in self:
+                    self._resting[widget][sent] = None
         return [Change(coordinate, before, reading)]
 
     def _withdraw(self, identity: str) -> list[Change]:
@@ -1151,4 +1164,4 @@ class InForce:
         coordinate = self._coordinate.pop(identity)
         action = self._at[coordinate].pop(identity)
         for rested in action_rests_on(action, self.within):
-            self._resting[rested].pop(identity, None)
+            self._resting.get(rested, {}).pop(identity, None)

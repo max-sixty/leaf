@@ -347,7 +347,7 @@ def state_projection(
         entry = (event, spec)
         classified[event["id"]] = entry
         if event["kind"] == "action":
-            in_force.step(event)
+            in_force.step(event, unsent="unsent" in spec)
         elif settled_at := settled.get(event["id"]):
             settlement_versions[coordinate] = max(
                 settlement_versions.get(coordinate, 0), settled_at

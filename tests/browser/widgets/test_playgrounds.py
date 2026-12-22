@@ -960,6 +960,53 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     consume_browser_errors(page, {"code": "words-left-screen"})
 
 
+@pytest.mark.parametrize("later", ["laminate", "ash", None])
+def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
+    browser, serve, later
+):
+    """The agent marks a form `restated` to put the worktop on what the user's words asked
+    for, writing the rest of what they sent into it. The worktop they picked since, which
+    it was never told of, stands. One the rewrite no longer offers can't, and without a
+    later pick the form takes the agent's."""
+
+    def source(options, checked, tap="", again=""):
+        worktops = "".join(
+            f'<label><input type="radio" name="worktop" value="{each}"'
+            f"{' checked' if each == checked else ''}> {each}</label>"
+            for each in options
+        )
+        return leaf_page(
+            "Kitchen",
+            f"""<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
+<lf-playground id="kitchen" submit-label="Send" {again}><aside>{worktops}
+<label>Tap <input name="tap" value="{tap}"></label></aside>
+<lf-playground-output>Build it.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    offered = ("laminate", "ash", "oak", "quartz")
+    page = open_page(browser, live_url(serve(source(offered, "laminate"))))
+    page.get_by_label("Tap").fill("brass")
+    page.get_by_role("radio", name="quartz").check()
+    with sending(page, "the kitchen"):
+        page.get_by_role("button", name="Send").click()
+    if later:
+        with sending(page, "the pick they don't send"):
+            page.get_by_role("radio", name=later).check()
+
+    stamp_page(
+        serve.page_dir,
+        source(("laminate", "oak", "quartz"), "oak", "brass", "restated"),
+        "oak",
+    )
+    wait_for_revision(page, 2)
+    shown = "laminate" if later == "laminate" else "oak"
+    for _ in range(2):
+        expect(page.get_by_role("radio", name=shown)).to_be_checked()
+        expect(page.get_by_label("Tap")).to_have_value("brass")
+        page.reload()
+        wait_until_ready(page)
+
+
 def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):
     """A version without the form waits while the user types in it, and lands once they
     press Submit. Its save that gives another field an id leaves that field's words

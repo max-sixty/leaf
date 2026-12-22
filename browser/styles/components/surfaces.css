@@ -5,6 +5,14 @@
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
+/* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
+ * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
+ * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
+ * holds a shadow tree with a sheet of its own (browser/browser-support.md,
+ * "State-preserving content reordering"). */
+lf-age {
+  white-space: nowrap;
+}
 /* Words for a user listening, silent on screen: real text, the one thing every
    screen reader announces in every mode, clipped to nothing where paint already says
    the same fact to the eye (renderQuiet, lf-code's highlighted lines). Worn with
@@ -554,7 +562,8 @@ summary {
   --lf-transcript-top: calc(var(--lf-thread-frame) - 1px);
 }
 [data-lf-thread-surface] .lf-thread-reply {
-  margin-inline: calc(-1 * var(--lf-thread-pad));
+  margin-inline-start: calc(-1 * var(--lf-thread-pad));
+  margin-inline-end: calc(-1 * var(--lf-thread-pad));
   margin-block-end: calc(-1 * var(--lf-thread-pad));
 }
 .lf-page-thread::after {
@@ -616,7 +625,8 @@ summary {
 }
 .lf-thread-transcript {
   min-width: 0;
-  padding-inline: var(--lf-thread-text-inset) 0;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 0;
 }
 /* The positioning parent stays outside the transcript's scroll clip, so the thread's
    controls and its notice of news, placed beside the first head, keep their focus
@@ -692,10 +702,12 @@ summary {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);
   --lf-ring-at: var(--lf-focus-ring-inset);
   margin-block: 0;
-  margin-inline: calc(-1 * var(--lf-transcript-start, 0px))
-    calc(-1 * var(--lf-transcript-end, 0px));
-  padding-block: calc(var(--lf-msg-gap) / 2);
-  padding-inline: var(--lf-transcript-start, 0px) var(--lf-transcript-end, 0px);
+  margin-inline-start: calc(-1 * var(--lf-transcript-start, 0px));
+  margin-inline-end: calc(-1 * var(--lf-transcript-end, 0px));
+  padding-block-start: calc(var(--lf-msg-gap) / 2);
+  padding-block-end: calc(var(--lf-msg-gap) / 2);
+  padding-inline-start: var(--lf-transcript-start, 0px);
+  padding-inline-end: var(--lf-transcript-end, 0px);
   &[data-lf-author="user"] {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
@@ -1151,10 +1163,10 @@ summary {
 .lf-thread-jump[data-lf-jump] {
   position: sticky;
   z-index: 2;
-  margin-inline: auto
-    calc(
-      (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
-    );
+  margin-inline-start: auto;
+  margin-inline-end: calc(
+    (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
+  );
   opacity: 0;
   visibility: hidden;
   transition:
@@ -1174,8 +1186,8 @@ summary {
 .lf-thread-jump[data-lf-jump="end"] {
   --lf-jump-overhang: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size)) / 2);
   inset-block-end: var(--lf-sp-2);
-  margin-block: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)))
-    var(--lf-jump-overhang);
+  margin-block-start: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)));
+  margin-block-end: var(--lf-jump-overhang);
 }
 .lf-thread-jump:focus {
   opacity: 1;
@@ -1299,7 +1311,8 @@ button.lf-thread-news {
    the words and the label start on its text. */
 .lf-quote-label {
   margin: 0;
-  padding-inline: var(--lf-thread-text-inset) 8px;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 8px;
   color: var(--lf-muted);
   font: var(--lf-font-status);
   overflow-wrap: anywhere;
@@ -1314,8 +1327,11 @@ button.lf-thread-news {
 .lf-thread-quote {
   margin: 0;
   padding-block: 2px;
-  padding-inline: calc(var(--lf-thread-text-inset) - 1px) 8px;
-  border-inline-start: 1px solid var(--lf-border);
+  padding-inline-start: calc(var(--lf-thread-text-inset) - 1px);
+  padding-inline-end: 8px;
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-border);
   min-width: 0;
   color: var(--lf-muted);
   font: var(--lf-font-compact);

@@ -2,7 +2,7 @@
  * bundled themes' face sheets from the kernel's.
  *
  * Leaf's sheets need no build: layer composition and the serving runtime place each
- * `@import` of a file beside them inline (`leaf.source.layer.stylesheet`). The faces of
+ * `@import` of a file beside them inline (`leaf.source.package.Package.sheet`). The faces of
  * a page's own controls are a projection of Leaf's, generated here from the rules that
  * draw Leaf's own (`regions`, below), so an edit to one of those regions of
  * controls.css takes `pnpm run build:browser` to reach a page's controls, and
@@ -125,7 +125,7 @@ function partitionRegions(text, name, from) {
 }
 
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
- * each bundled theme package stays self-contained (`leaf.source.layer.stylesheet`
+ * each bundled theme package stays self-contained (`leaf.source.package.Package.sheet`
  * forbids cross-package `@import`) while sharing one maintained source per rule.
  * Theme scopes stop at `.lf-markdown-body` as well, whose face is Leaf's whatever the
  * theme (`DRAWN_TEXT`, `layer.py`), matching what a draft's editor draws. */

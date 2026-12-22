@@ -18,7 +18,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { isReaction } from "../state/thread/model.js";
+import { readApplication } from "../state/semantic-state.js";
+import { PENDING } from "../state/thread/identity.js";
+import { isReaction, turns } from "../state/thread/model.js";
 import {
   ServerClient,
   type CompletedState,
@@ -27,6 +29,7 @@ import {
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
+import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -91,7 +94,7 @@ export type DeliveryOptions = Readonly<{
 }>;
 
 export type DeliveryService = Readonly<{
-  drain: () => void;
+  drain: (sent?: Entry) => void;
   drainEffect: Effect.Effect<void>;
   deliverBookkeeping: (
     event: BrowserCommand,
@@ -99,14 +102,29 @@ export type DeliveryService = Readonly<{
   ) => Promise<"accepted" | "refused" | "unreached">;
 }>;
 
+// Whether a message on the page draws the receipt of the send under `attempt`, which says
+// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
+// thread draws.
+const drawsReceipt = (
+  { effective }: ReturnType<typeof readApplication>,
+  attempt: string,
+) => {
+  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
+  return effective.thread.collection.threads.some((thread) =>
+    turns(thread).some(({ id }) => id === send?.message),
+  );
+};
+
 function createDelivery({
   ledger,
   applyAcceptedState,
   settleRejected,
+  unreachable,
   serverClient,
   errors,
   runDrain,
 }: DeliveryOptions & {
+  unreachable: () => boolean;
   serverClient: ServerClientService;
   errors: ErrorsService;
   runDrain: (
@@ -130,11 +148,14 @@ function createDelivery({
         Effect.tapError(() =>
           Effect.sync(() => {
             // A refused key ends only when the user opens the link, so say that rather
-            // than promising a retry that cannot succeed on its own.
+            // than promising a retry that cannot succeed on its own. While the server
+            // can't be reached, the status and the gesture itself say when it goes.
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : `Lost the connection — keep this tab open so ${through}`,
+                : unreachable()
+                  ? null
+                  : `Lost the connection — keep this tab open so ${through}`,
             );
           }),
         ),
@@ -291,15 +312,35 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       Effect.gen(function* () {
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
+        const notifications = yield* Notifications;
+        const unreachable = () => readApplication().reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const { drain, drainEffect } = createDelivery({
           ...options,
+          unreachable,
           serverClient,
           errors,
           runDrain,
         });
+        // While the server is out of reach, gestures wait in this document alone, so
+        // leaving it asks first.
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+          if (unreachable() && options.ledger.nextSending()) event.preventDefault();
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
+        );
         return {
-          drain,
+          drain: (sent) => {
+            if (
+              sent &&
+              unreachable() &&
+              !drawsReceipt(readApplication(), sent.event.attempt)
+            )
+              notifications.notice("Kept in this tab until the page is back");
+            drain();
+          },
           drainEffect,
           deliverBookkeeping: (event, applyState) =>
             deliverBookkeeping(event, applyState, serverClient),

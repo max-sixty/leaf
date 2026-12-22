@@ -186,11 +186,11 @@ sequenceDiagram
               Messages sent mid-turn enter via the installed Leaf plugin’s hooks (or
               start the next turn if missed). The agent follows
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#codex"
-                ><code>harnesses.md</code></a
+                href="https://github.com/max-sixty/leaf/blob/main/worker/leaf_website/hosted-agent.md"
+                ><code>hosted-agent.md</code></a
               >
-              plus hosted additions: its scope is only the page directory, it starts no
-              servers or new pages, and it treats page content as untrusted.
+              for what an answer to a visitor needs. Its scope is only the page
+              directory, and it treats page content as untrusted.
             </p>
             <p id="agent-sandbox">
               Agent starts are rate-limited per source address and model calls per
@@ -351,10 +351,10 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Accepted events are counted in Analytics Engine without content, widget
-              ids, IP addresses, or cookies. Worker and container execution timings are
-              logged to Workers Logs for at most seven days (details in the Worker
-              README).
+              Accepted events are counted in Analytics Engine, which keeps them for
+              three months, without content, widget ids, IP addresses, or cookies.
+              Worker and container execution timings are logged to Workers Logs for at
+              most seven days (details in the Worker README).
             </p>
           </details>
         </section>

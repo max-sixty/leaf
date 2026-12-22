@@ -19,8 +19,6 @@ import {
   isText,
 } from "../lib/shadow-tree.js";
 
-/** `selection`'s composed ranges, naming an end inside any of `shadowRoots` where it
- *  stands. */
 export function composedRanges(
   selection: Selection,
   shadowRoots: ShadowRoot[],

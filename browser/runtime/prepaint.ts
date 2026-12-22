@@ -218,7 +218,6 @@
       event.detail?.page === true,
     ),
   );
-  // Leaf reads every link with `URL.parse`, so a page can't start without it.
   if (!("parse" in URL)) {
     root.toggleAttribute("data-lf-outdated", true);
     fault("the browser is older than Leaf needs", true, null, true);

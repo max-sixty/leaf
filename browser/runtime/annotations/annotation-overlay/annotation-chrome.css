@@ -124,6 +124,7 @@
     max-width: var(--lf-comment-frame-max-width);
     grid-template-columns: minmax(0, 1fr);
     --lf-comment-box-h: calc(var(--lf-response-height) + 2 * var(--lf-thread-frame));
+    /* Safari 18 stretches a `1fr` row to the box's max-height. */
     grid-template-rows: minmax(var(--lf-comment-box-h), max-content);
     grid-auto-rows: auto;
     align-items: end;

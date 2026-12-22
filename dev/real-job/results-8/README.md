@@ -3,8 +3,7 @@
 **On average today's Leaf costs more dollars than page first in all three requests: 2.56, 1.76
 and 1.52 times plain HTML, against 1.94, 1.50 and 1.24.** It is two runs a request against four,
 and single runs of the two overlap in every request. On time they can't be ranked. The person
-preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred in 12 of 12, clearly in
-5. Both sides got every decision, condition, change and answer right.
+preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred in 12 of 12, clearly in 5. Both sides got every decision, condition, change and answer right.
 
 "Page first" is `d54e4ce1f`, four runs a request: `results-4/` for compare-options and
 plan-meals, and `results-5/` on `claude/leaf-real-job-eval-mzpwla` for patch-review. Every

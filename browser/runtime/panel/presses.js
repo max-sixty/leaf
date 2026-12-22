@@ -353,13 +353,6 @@ export class SendPage extends Command.Service          ()("FloatingPanel.send", 
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service          ()("FloatingPanel.save") {}
-/** Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
- *  view standing in the panel and the words in its field as they are. */
-export const TakeLatest = Command.make(
-  "FloatingPanel.takeLatest",
-  {},
-  runs(() => versionPicker.latest()),
-);
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service               ()(
   "FloatingPanel.fieldEnd",

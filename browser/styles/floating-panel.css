@@ -235,29 +235,6 @@
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
-  /* What waits for the user while the field can't say it (panel/field.ts, `covered`), on a
-     line of its own over the words, on the side the row grows toward, so its coming and
-     going moves none of them. It wears the empty field's faces, and stands on the panel's
-     ground outside the box the caret makes of the field, which reaches one of the gap's two
-     pads toward it. Under a finger the line and a pad on each side hold its press's reach. */
-  .lf-fp-row:has(> .lf-fp-ready) {
-    flex-wrap: wrap;
-    row-gap: calc(2 * var(--lf-thread-pad));
-  }
-  .lf-fp-ready {
-    display: flex;
-    flex: 0 0 100%;
-    align-items: center;
-    gap: 0.35em;
-    box-sizing: border-box;
-    min-height: calc(var(--lf-aim-floor) - 2 * var(--lf-thread-pad));
-    padding-inline-start: var(--lf-thread-text-inset);
-    color: var(--lf-quiet);
-    font: var(--lf-font-message);
-  }
-  .lf-floating-panel[data-lf-flipped] .lf-fp-ready {
-    order: 1;
-  }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
      (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
@@ -500,8 +477,7 @@
      panel's hairline stays just outside the ring: covering it would stand the ring
      outside the card, whose clip Safari can't widen (`overflow-clip-margin`).
 
-     The row gives up its hairline while the ring stands at its top, which it doesn't
-     under a newer page's line (`.lf-fp-ready`). The ring is the field's slot's
+     The row gives up its line while the ring stands. The ring is the field's slot's
      (`.lf-fp-field`), which the editor names as its face, rather than the editor's, so
      Send, standing in the editor's corner, stays put. It
      is drawn on a box laid over what the slot holds (surfaces.css, "A focused box
@@ -524,18 +500,13 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus),
-  .lf-floating-panel:not([data-lf-flipped])
-    .lf-fp-row
-    > .lf-fp-ready
-    ~ .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open]
-    .lf-fp-row:has(leaf-text:focus):not(:has(> .lf-fp-ready)) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box
@@ -1104,7 +1075,6 @@
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
-    .lf-fp-ready,
     .lf-fp-opened {
       display: none;
     }

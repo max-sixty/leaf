@@ -95,9 +95,6 @@ they are in and the secondary controls named below.
 
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
-  The one exception is news the user has to act on while the words they are writing cover
-  its place: it takes a line for as long as it waits, on the side that moves none of them
-  (`runtime/panel/field.ts`, `covered`).
   What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word

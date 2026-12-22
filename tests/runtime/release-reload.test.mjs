@@ -105,6 +105,6 @@ test("an answer that names another layer still gives a pasted image's path", asy
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({ path: "/media/a.png" }, { headers: NEW_LAYER }),
   );
-  const image = new Blob(["pixels"], { type: "image/png" });
+  const image = new window.Blob(["pixels"], { type: "image/png" });
   assert.equal(await serverClient.uploadMedia(image), "/media/a.png");
 });

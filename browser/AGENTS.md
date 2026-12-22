@@ -20,22 +20,23 @@ query, since narrow width, missing hover and the larger `--lf-aim-floor` can wra
 or overlap there alone. Where you leave a UI choice to the maintainer, including in a
 pull request's description, show a picture of each result.
 
-Work that runs before the page first shows is worth its bytes where it makes the page
-look better or answer sooner, or where it completes a step of the move to Effect. Land
-it without first asking the maintainer or building something to save bytes, and report
-the bytes, base beside head (`/developing-leaf`, "Compare checkout versions").
+Code that runs before the page first shows is worth its bytes where it makes the page
+look better or respond sooner, or completes a step of the move to Effect. Land it
+without asking the maintainer first, and without building something to save the bytes.
+Report the bytes, base beside head (`/developing-leaf`, "Compare checkout versions").
 
 ### The page holds still under the user's aim
 
 On the paths the user takes often, nothing they are reading, pointing at or typing into
-moves because of a change they didn't make, apart from the secondary controls named
-below.
+moves because of a change they didn't make, apart from earlier messages in the thread
+they are in and the secondary controls named below.
 
 - **Controls stay where the user aims.** A press, hover, focus or key moves neither the
   control under it nor that control's neighbours. A box grows away from the edge its
   controls stand on, or keeps its size while its controls are in use. Where pressing a
-  control removes it, the result may take its place, as the next thread's Resolve does
-  after a Resolve. Nothing hard to undo arrives under a pointer that hasn't moved.
+  control removes it, what comes next may take its place: once the user resolves a
+  thread, the next thread's Resolve stands in the same spot. Nothing hard to undo
+  arrives under a pointer that hasn't moved.
 - **Room is held only for what will be drawn.** Something that may never come, such as a
   failed save, takes over a place that already shows something else, so no blank room is
   kept for it. A control does keep room at rest for what it will show itself, such as
@@ -45,24 +46,24 @@ below.
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once, and the earlier messages move up by its height, so the
-  reply box stays where it was. Any other thread on screen keeps what it shows, with a
-  notice of fixed size that news waits, until the user goes to it. Growth may carry
-  secondary controls such as Resolve from under a resting pointer, but never the words
-  being written or their Send (`runtime/records/thread/held-news.js`).
+  reply box stays where it was. Any other thread on screen stays as it is until the user
+  goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
+  secondary controls such as Resolve may move out from under a resting pointer, but the
+  words being written and their Send may not (`runtime/records/thread/held-news.js`).
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
   anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
   code scrolls to put the reader back.
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
-  narrows or re-wraps the page's blocks. The page lays out in the whole window, and the
-  user folds the floating panel where it covers what they read.
+  narrows or re-wraps the page's blocks. The page lays out in the whole window. The
+  floating panel may cover text, and the user folds it where it does.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
-  stream, and where its task keeps a region in view while the contents move. In both it
-  declares `--lf-holds-height: 1`, which tells the widget quality check that the fixed
-  height is meant.
+  stream, and where the user's task needs an area to stay in view while its contents
+  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
+  that the fixed height is meant.
 
 ### Typed words survive
 
@@ -72,14 +73,15 @@ below.
 - `runtime/records/typed-words.js` puts typed words back after every draw of the page,
   so a view redraws without checking whether the user is typing in it.
 - **Editing something keeps it where it stood and as it read.** An editor shows the
-  words in the display's place, type and line breaks, and adds only what editing needs.
+  words where the display showed them, in the same type and with the same line breaks,
+  and adds only what editing needs.
 
 ### A gesture shows its result at once
 
 - The result is the confirmation: the new content and its Undo, with no message that it
-  was sent or saved beyond the announcement a screen reader hears. Use status words only
-  for a state the user must come back to, such as a failure, and for a quiet cue at rest
-  that edits save themselves.
+  was sent or saved beyond the announcement a screen reader hears. Use status words in
+  two cases: for a state the user must come back to, such as a failure, and as a quiet
+  cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
@@ -104,8 +106,9 @@ below.
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
 `runtime/lib/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where a walk, an arrow key or a closing dialog moved focus to the control, since
-that is where the user asked to be. Touch has no hover, so what a task needs is on the
+opens where focus reached the control by a walk (`m` and the other keys that step
+through the page), an arrow key or a closing dialog, since the user asked to be there
+rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
@@ -151,10 +154,10 @@ over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 
-`wt lint` refuses raw colours, radii and durations, viewport width queries, a Layout's
-class read outside `layouts.css`, a control built without its role, and selectors that
-make the browser restyle elements they don't match. Each message says what to write. The
-rest is yours to weigh:
+`wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
+sheet or script that names a Layout's class outside `layouts.css`, a control built
+without its role, and selectors that make the browser restyle elements they don't match.
+Each message says what to write. The rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.
@@ -167,7 +170,7 @@ rest is yours to weigh:
   so a page's CSS for its own names never reaches them. The kernel styles no class a
   page coins.
 - **A Layout, a style and a widget never read one another.** Where one must react to
-  another, the one it reacts to sets a token that describes the box, and the other
+  another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
 - **Words share a baseline by layout alone.** Two font sizes centred on one line leave
@@ -251,10 +254,10 @@ code. Where one of Leaf's lints refuses a form a guide uses, change the lint.
   ignores its element are signs of a host service written as a component.
 
 **State.** Every fact lives in a view's Model, a provider (`Component.provide`), an Atom
-or a host service's scope. Keep none where no Effect primitive tracks it: in a
-module-level variable, counter or Map, in a function handed to another module to save
-and restore state, or in a DOM attribute another module reads. Geometry, focus, caret
-and scroll are read where they are needed, inside the `Mount` or host service that needs
+or a host service's scope. Never keep one where no Effect primitive tracks it, such as a
+module-level variable, counter or Map, a function handed to another module to save and
+restore state, or a DOM attribute another module reads. Geometry, focus, caret and
+scroll are read where they are needed, inside the `Mount` or host service that needs
 them.
 
 **Effects.** `init`, `update` and `view` read no DOM, renderer or cache, and return each
@@ -267,25 +270,26 @@ effect as a value, so a Story or Scene sees it.
 - Where a drawn node must be measured, registered or held, a `Mount` on that node does
   it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and
-  writes nothing the view could draw, such as a label's "5m ago". To ask one for
-  something only it knows, such as where a library drew a point, keep the target in the
-  Model and pass it in the `Mount`'s args, and have the `Mount` answer with a message.
-  State in the component's header how the `Mount` handles a repeated target, and a newer
-  one that arrives before it has answered. A Command never reads the answer from the
-  `Mount` through an event, a ref or a table.
+  writes nothing the view could draw, such as a label's "5m ago". Where only a `Mount`
+  knows something, such as where a library drew a point, keep the target you are asking
+  about in the Model, pass it in the `Mount`'s args, and have the `Mount` answer with a
+  message. Say in the component's header how the `Mount` handles a repeated target, and
+  a newer one that arrives before it has answered. A Command never reads the answer from
+  the `Mount` through an event, a ref or a table.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 
 `extending-leaf.md` says how a widget draws its own tag (`drawRoot`), keeps folds for
 the tab, publishes a value to other widgets and reports its keys.
 
-**Moving a surface.** Move a whole surface: carry one interaction from the user's act to
-what it draws, and delete the owner, the adapter and the interface names it replaces in
-the same change. Don't draw more surfaces from Effect UI while their old owners still
-decide what a press does. Add no mechanism the old surface lacked unless the commit says
-what it gives the user. Fix a fault in a surface that hasn't moved in its existing
-owner, or move the surface. `uv run leaf-dev effect-census --check` refuses growth in
-the imperative forms it counts.
+**Moving a surface.** Move a whole surface in one change, and delete the owner, the
+adapter and the interface names it replaces. Before you do the same to another surface,
+follow one interaction from the user's act to what it draws, and check who decides its
+result now and which owner is gone. Don't draw more surfaces from Effect UI while their
+old owners still decide what a press does. Add no mechanism the old surface lacked
+unless the commit says what it gives the user. Fix a fault in a surface that hasn't
+moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
+--check` refuses growth in the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the

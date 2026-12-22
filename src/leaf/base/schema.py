@@ -348,7 +348,7 @@ FACTS: dict[str, dict] = {
         "required": ["members"],
         "additionalProperties": False,
     },
-    "space": {"enum": ["wide", "available"]},
+    "space": {"enum": ["content", "wide", "available"]},
     "bound": {"enum": ["start", "end"]},
     "flow": _conditional({"const": True}),
     "inputs": DATA_INPUTS_SCHEMA,

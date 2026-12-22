@@ -19,6 +19,12 @@
 // here: where its motion is native, the general rule already credits it, and where it
 // is scripted, the sensor reports it.
 //
+// A runtime region whose contents rearrange inside it declares `data-lf-reflow` on the
+// box that owns the space: `text` where its labels may rewrap while its controls stay
+// put, `controls` where its own controls may repack inside the stationary box (as walk
+// pips in `slot="start"` do when stops join or leave), and `append` where it grows only
+// at its end. A nested region keeps every guarantee of the regions around it.
+//
 // Leaf's floating surfaces (floating.js) keep two credits for what their solver still
 // writes, until a native mechanism carries it: the inset an attachment limiter rewrites
 // as an anchored surface's target travels (`native_camera`), and a switch between the
@@ -3049,7 +3055,7 @@ export function watchShifts({
   // standing on its foot with it (its stand): what stands in that stand above the
   // scrollport, such as the view's name, rises with it by the same distance and no
   // more. This is the one place news may carry what is read without a gesture (the
-  // user's choices, recorded at `answersAtOnce` in `panel/thread.ts`, where an answer
+  // user's choices, recorded in `panel/panel.ts`'s header, where an answer
   // the user waits for grows the panel's thread view, and in margin-card.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject). A port whose floating surface switched planes in

@@ -7,9 +7,9 @@
    card its pure-data `CardFace` (title, column, movability, held state, key availability,
    and phone destination buttons), receives what the user does with the card's controls
    via `$.send(BoardCardShare, ...)`, and collects the card's bound `choice` input (when
-   the card carries `shows`). A card records nothing itself.
+   the card carries `for`). A card records nothing itself.
 
-   A card with `shows` stands for a question elsewhere on the page, so its title links
+   A card with `for` stands for a question elsewhere on the page, so its title links
    there, where the user reads the case and answers.
 
    The grip's own events carry a pointer's press: a press captures its pointer
@@ -241,19 +241,19 @@ const holdsLink = (node: SourceNode): boolean =>
 const words = (
   h: Html.H<CardMsg>,
   children: readonly SourceNode[],
-  shows: string | undefined,
+  question: string | undefined,
 ) => {
   const title = children.find(
     (node) => typeof node !== "string" && node.tag === "strong",
   );
-  if (!shows || !title || typeof title === "string" || holdsLink(title))
+  if (!question || !title || typeof title === "string" || holdsLink(title))
     return drawSource(h, children);
   return children.map((node) =>
     node === title
       ? drawSource(h, title, {
           children: placeLink(
             h,
-            h.a.attr("href", `#${shows}`).children(drawSource(h, title.children)),
+            h.a.attr("href", `#${question}`).children(drawSource(h, title.children)),
             "question",
           ),
         })
@@ -392,7 +392,7 @@ export const Card = Html.component({
               ),
             )
           : null,
-        words(h, h.props.children ?? [], h.props.attrs?.shows),
+        words(h, h.props.children ?? [], h.props.attrs?.for),
         face?.destinations.length
           ? h.div
               .key("destinations")

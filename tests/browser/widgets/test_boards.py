@@ -957,7 +957,7 @@ ANSWERS_BOARD_PAGE = leaf_page(
   <lf-column id="col-open" label="Undecided"></lf-column>
   <lf-column id="col-next" label="Next" value="next"></lf-column>
   <lf-column id="col-later" label="Later" value="later">
-    <lf-card id="card-rail" label="Keep the rail" shows="rail"><strong>Keep the rail</strong></lf-card>
+    <lf-card id="card-rail" label="Keep the rail" for="rail"><strong>Keep the rail</strong></lf-card>
   </lf-column>
 </lf-board>
 """,
@@ -1101,7 +1101,7 @@ def test_a_card_that_shows_an_answer_leads_to_its_question(browser, serve):
     source = ANSWERS_BOARD_PAGE.replace(
         '<lf-column id="col-next" label="Next" value="next"></lf-column>',
         '<lf-column id="col-next" label="Next" value="next">'
-        '<lf-card id="card-own" label="Own link" shows="rail">'
+        '<lf-card id="card-own" label="Own link" for="rail">'
         '<strong><a href="#t">Own link</a></strong></lf-card></lf-column>',
     ).replace("<lf-board", '<div style="height: 200vh"></div><lf-board')
     page = open_page(browser, serve(source))
@@ -1133,8 +1133,8 @@ def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(
 
 
 def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
-    """A card's authored `shows` binds both the choice it displays and the widget its
-    drop asks, including after a revision rebinds `shows` to another question."""
+    """A card's authored `for` binds both the choice it displays and the widget its
+    drop asks, including after a revision rebinds `for` to another question."""
     source = ANSWERS_BOARD_PAGE.replace(
         '<lf-board id="plan">',
         '<lf-group id="other-section" label="Keep the other rail?">'
@@ -1146,11 +1146,11 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
     page = open_page(browser, live_url(serve(source)))
     expect(page.locator("#col-later > #card-rail")).to_have_count(1)
 
-    # A revision rebinding `shows` from `rail` to `other` moves the card to `other`'s
+    # A revision pointing `for` from `rail` to `other` moves the card to `other`'s
     # undecided column and routes a drop to `other`.
     stamp_page(
         serve.page_dir,
-        source.replace('shows="rail"', 'shows="other"'),
+        source.replace('for="rail"', 'for="other"'),
         "rebind card shows",
     )
     told(page)
@@ -1169,7 +1169,7 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
 
 
 def test_a_card_with_shows_never_stands_by_a_board_move(browser, serve):
-    """The append door admits a board move of a card with `shows`, which the board's
+    """The append door admits a board move of a card with `for`, which the board's
     module never sends. Such a move in the log leaves the card in the column its
     choice names."""
     page = open_page(browser, live_url(serve(ANSWERS_BOARD_PAGE)))
@@ -1212,7 +1212,7 @@ def test_an_answer_naming_no_one_column_stands_with_the_undecided(browser, serve
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-pager" label="Page the on-call" shows="pager">'
+            '<lf-card id="card-pager" label="Page the on-call" for="pager">'
             "<strong>Page the on-call</strong></lf-card></lf-column>",
         )
     )
@@ -1233,7 +1233,7 @@ def test_an_answer_naming_no_one_column_stands_with_the_undecided(browser, serve
 def test_an_option_without_a_value_answers_with_its_id(browser, serve):
     """An option that carries no `value` answers with its id, so a column whose `value`
     is that id holds the card while the option is picked, and a drop there picks it. A
-    card whose `shows` is empty shows no answer, and is the board's own to move."""
+    card whose `for` is empty shows no answer, and is the board's own to move."""
     source = (
         ANSWERS_BOARD_PAGE.replace(' value="next">Next<', ">Next<")
         .replace(' value="later" selected>Later<', " selected>Later<")
@@ -1242,7 +1242,7 @@ def test_an_option_without_a_value_answers_with_its_id(browser, serve):
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-own" label="Own" shows="">'
+            '<lf-card id="card-own" label="Own" for="">'
             "<strong>Own</strong></lf-card></lf-column>",
         )
     )
@@ -1301,11 +1301,11 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
         .replace(
             '<lf-column id="col-open" label="Undecided"></lf-column>',
             '<lf-column id="col-open" label="Undecided">'
-            '<lf-card id="card-pager" label="Page the on-call" shows="pager">'
+            '<lf-card id="card-pager" label="Page the on-call" for="pager">'
             "<strong>Page the on-call</strong></lf-card></lf-column>",
         )
     )
-    assert source.count(' value="next"') == 5 and 'shows="pager"' in source
+    assert source.count(' value="next"') == 5 and 'for="pager"' in source
     page = open_page(browser, live_url(serve(source)))
 
     def picks():

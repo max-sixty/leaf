@@ -297,8 +297,8 @@ def test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome(
 
 
 def test_opening_and_closing_page_search_restyles_only_the_chrome(browser, serve):
-    """Opening search runs Select mode's arm writer (aim.js, `armChanged`),
-    which hides the Design legend's tags while the picker stands. It wrote that as a
+    """Opening search stands Select mode's picker, which hides the Design legend's
+    tags (annotations/design.js, `picking`). It wrote that as a
     custom property on the root, so the first open, which wrote its first value,
     restyled every element (state/root-state.js): 6 to 11 s in Firefox on a page of thirty
     4 MB text documents, where a second open took 80 to 120 ms. Counted in the

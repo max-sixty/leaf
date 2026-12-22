@@ -61,6 +61,12 @@ if [ ! -f "$root/pyproject.toml" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
 fi
+# Leaf's locks (`base/state.py`) need a POSIX system. A shell on native Windows sets
+# OS, which WSL's does not.
+if [ "${OS:-}" = Windows_NT ]; then
+    echo "Leaf runs on macOS and Linux, and native Windows can't run it. You could try your agent and Leaf inside WSL 2, which is untested: https://learn.microsoft.com/windows/wsl/install" >&2
+    exit 1
+fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi

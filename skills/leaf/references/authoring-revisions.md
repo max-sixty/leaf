@@ -46,10 +46,10 @@ another thread, the page goes on asking until a revision settles the widget as i
 instructions describe. If work follows, save that revision by itself before you start,
 and say beside the answer that the work is still to come.
 
-Once you have acted on an answer, say beside it what you did, and settle a widget the user
-pressed, or fold a decided suggestion into prose. Keep the ids of the content you retain,
-and the meaning of what the user decided. To ask again about a decision, follow the
-registry's `$restated`.
+Once you have acted on an answer, say beside it what you did. Once the
+user is done or moves on, settle a widget they pressed or fold a decided suggestion into
+prose. Keep the ids of the content you retain, and the meaning of what the user decided.
+To ask again about a decision, follow the registry's `$restated`.
 
 ## Make changes easy to find
 

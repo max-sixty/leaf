@@ -19,17 +19,22 @@ $ARGUMENTS
 ## A good page
 
 Make the best web page you can for this user. Its design is yours, and it follows from
-what the user came to see, decide or do. Open on that, with a title and introduction
-short enough to leave it the first screen, in type, colour and tone that belong to its
-subject.
+what the user came to see, decide or do. Give that the best space: keep the title and
+introduction short, so the first screen holds the finding, the comparison or the choice
+itself, in type, colour and tone that belong to its subject. Put side by side what the
+user will compare. Where they can change something, such as an assumption or a setting,
+let them change it beside what depends on it, and see the effect there.
 
-Let the user check each claim where it stands: beside it, all the readings, cases or
-lines it rests on, in a `<details>` when they are long. Keep every fact you were given
-that bears on a decision, such as a limit or a past incident, beside the part it bears
-on, and fold what doesn't fit rather than leave it out. Where the material disagrees
-with itself, or a figure is your own estimate, say so there, since a choice you make in
-silence reads as a fact. Link each pull request, issue, commit and file where you name
-it.
+Let the user check each claim where it stands, with the readings, cases, source lines or
+working it rests on beside it, in a `<details>` when they are long. Keep each fact you
+were given that bears on the decision, such as a limit or a past incident, beside the
+part it bears on. Where the material disagrees with itself, or a figure is your own
+estimate, say so there, since a choice you make in silence reads as a fact. Link each
+pull request, issue, commit and file where you name it.
+
+Give the user enough to act on, with any caveat that could change their mind, and stop
+there. Each further section costs them reading, so fold what few will want, and leave
+out what wouldn't change what they do.
 
 ## What Leaf gives you
 
@@ -70,10 +75,10 @@ when you first save it, and each later save replaces what they are looking at.
 
 The reference is all you need to write the page: the Layouts, colours and elements it
 can use, each with an example, and the packages that would add more. To add one, run
-`page init` and `page reference` again, naming every package the page should have.
-`leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
-you name. `user_instructions`, where a command prints any, is what the user asks of
-every page: follow it over this file, and load a skill it names.
+`page init` and `page reference` again, naming every package the page should have. `leaf
+page reference <page> lf-options lf-chart` prints the finer points of the elements you
+name. `user_instructions`, where a command prints any, is what the user asks of every
+page: follow it over this file, and load a skill it names.
 
 Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
 characters, which a browser tab shows whole, and a meta description, which a link's
@@ -95,11 +100,11 @@ needs no server and records nothing:
 leaf page export <page> --draft --runtime -o try.html
 ```
 
-Open its `file://` URL at the user's window size with Playwright, which
-`"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). The copy submits nothing
-and an option in it takes no pick, so set `selected` on one to try a script that follows
-it. Fix what you found in one edit, and leave it there: when your turn ends, Leaf draws
-the page at widths from a phone's to a desktop's, and wakes you if something fails.
+Open its `file://` URL at the user's window size with Playwright, which `"$(leaf
+--root)/.venv/bin/python"` has (`channel="chrome"`). The copy submits nothing and an
+option in it takes no pick, so set `selected` on one to try a script that follows it.
+Fix what you found in one edit, and leave it there: when your turn ends, Leaf draws the
+page at widths from a phone's to a desktop's, and wakes you if something fails.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Ask it on the page first, since they look to its list for what waits on them

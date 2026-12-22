@@ -231,7 +231,6 @@ lf-worktree[inert][aria-busy] {
   :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
-    border-inline-start: 1px solid var(--lf-accent);
     background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
   }
 

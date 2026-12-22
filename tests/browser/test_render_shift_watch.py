@@ -4986,6 +4986,8 @@ motion.pause();motion.currentTime=150;
     [
         ("none", False),
         ("none", True),
+        ("nested", False),
+        ("nested", True),
         ("loses", False),
         ("loses", True),
         ("wins", True),
@@ -5010,6 +5012,9 @@ def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
     # report for it before the fault it is here to catch.
     guards = {
         "none": "",
+        # A rule nested in another places the surface, as every chrome rule does.
+        "nested": """:where(body) { #tip { position:fixed;position-anchor:--source;
+          @media all { left:anchor(left);top:anchor(bottom) } } }""",
         # A rollback followed by the surface's own rule retains native anchoring.
         # The independent margin fault must still report with that reset present.
         "loses": f"#tip {{ all: revert-layer }} #tip {{ {anchored} }}",

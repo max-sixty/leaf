@@ -1,18 +1,7 @@
-/* lf-options / lf-option: a question's answers. Each is a card that reads as one control,
- * in this order: its mark, its name, and then its case. The module adds the pick, the
- * digit, the § reference and the option the user writes; without it the markup still
- * reads as a list of alternatives.
- *
- * Every option takes this one form, whatever it holds, and options that are names alone
- * join into a list. An option without a `label` is its name and nothing else.
- *
- * - The mark leads, one gap from the name, in the size Leaf draws every choice's
- *   (`--lf-choice-mark`, controls.css).
- * - The name is the author's leading <strong>, in full ink. Its case follows in the
- *   muted ink, so the names can be read down the list alone.
- * - The recommendation and the author's tags stand after the name on its line, so every
- *   name starts at one edge and a card is no taller for them.
- * - A pick fills the mark and takes the user's green for its ground and edge.
+/* lf-options / lf-option: a question's answers, each a card that reads as one control: its
+ * mark, its name, then its case. The module adds the pick, the digit, the § reference and
+ * the option the user writes; without it the markup still reads as a list of
+ * alternatives.
  *
  * Which options take a press is read from what the view drew: a mark that takes one is
  * the part `press`, and a quoted group (`data-lf-exhibit`) and paper have none, so no
@@ -52,7 +41,7 @@ lf-options {
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
   /* The digit stands here, clear of the focus ring at the edge and of the mark. */
-  --lf-option-pad-start: calc(var(--lf-focus-ring-w) + var(--lf-key-badge-size));
+  --lf-option-pad-start: calc(2 * var(--lf-focus-ring-w) + var(--lf-key-badge-size));
   /* The options read the group's width (`across`, below). A size container has no width
    * of its own, so it says what it takes where nothing else gives it one, as in a table's
    * cell. */
@@ -129,7 +118,9 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
  * straight after it or its tags, would set some cards looser than their neighbours. */
 lf-option[label] {
   container-type: inline-size;
-  color: var(--lf-muted);
+  &:has(> strong) {
+    color: var(--lf-muted);
+  }
   & > strong:first-of-type {
     display: block;
     margin: 0;
@@ -145,9 +136,9 @@ lf-option[label] {
   }
 }
 /* In a wide card the author's tags stand on the name's line, so they cost the card no
- * height. Those written after the name follow it there in the author's order, where a
- * paragraph after them starts the case on a line of its own (the case as bare text would
- * join the line). Those written before it float to the line's end.
+ * height. Those written after the name follow it there in the author's order, and a case
+ * written as bare text after them would join the line, so the registry asks for a
+ * paragraph. Those written before it float to the line's end.
  *
  * In a narrow card they take a line of their own where the author wrote them, so what
  * they compare stands in one column. Tags opening a card laid `across`
@@ -160,7 +151,7 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   margin: calc((var(--lf-option-line) - 1lh) / 2) 0 0 6px;
 }
 @container (width >= 26rem) {
-  lf-option[label] > strong:first-of-type:has(+ .lf-tag ~ p) {
+  lf-option[label] > strong:first-of-type:has(+ .lf-tag) {
     display: inline;
     margin-inline-end: 6px;
   }
@@ -250,11 +241,16 @@ lf-option > [part~="mark"] + * {
 lf-option > [part~="key"],
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
-  position: absolute;
-  inset-block-start: calc(
-    var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-key-badge-size)) / 2
-  );
   inset-inline-start: var(--lf-focus-ring-w);
+}
+lf-options > [part~="another"] > [part~="key"],
+lf-options > [part~="done"] [part~="key"] {
+  inset-block: 0;
+  margin-block: auto;
+}
+/* Placed from the option's own content, which a page's padding moves with the mark. */
+lf-option > [part~="key"] {
+  margin-block-start: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
 }
 /* The block an option is about (its `for`), named as the chrome names it. It floats to the
  * end of the words' last line where it fits there, and drops under them where it doesn't.
@@ -477,10 +473,6 @@ lf-options > [part~="done"] {
   & > .lf-done {
     padding-inline-start: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
     padding-inline-end: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
-  }
-  & [part~="key"] {
-    inset-block: 0;
-    margin-block: auto;
   }
 }
 

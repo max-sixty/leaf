@@ -16,7 +16,7 @@ dropped, but for the activation answer the last rule names:
   kept beside that revision, its vocabulary and the place in the log it read to,
   and made again once any of them moves (`work_reading.page_work`).
 - A reading keyed by a name that never changes meaning is kept as it was made: a
-  revision's marker names one bundle for good (`revision_artifact.read_artifact`).
+  revision's name carries the digest of what it holds (`revision_artifact.read_artifact`).
 - A fact no file carries, such as whether another page's server is still running, is
   observed again once a time bound passes (`presence.PRESENCE_CACHE_S`).
 - The readings the page's server last sent are kept as the baselines a later answer is

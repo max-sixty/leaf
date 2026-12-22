@@ -49,6 +49,7 @@ from leaf.base.schema import (
     KERNEL,
     KERNEL_FILES,
     LAYER_DIRS,
+    MEDIA_DIR,
     PACKAGE_FILES,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
@@ -333,6 +334,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
             **{
                 f"capture:{path}": digest.encode()
                 for path, digest in manifest["resources"].items()
+                if not path.startswith(f"/{MEDIA_DIR}/")
             },
         }
     ).removeprefix("sha256:")[:16]

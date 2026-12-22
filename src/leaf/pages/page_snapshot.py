@@ -15,7 +15,6 @@ from leaf.base.files import (
     document_descriptor,
     list_revisions,
     revision_names,
-    version_descriptors,
 )
 from leaf.base.state import now_iso
 from leaf.records.transaction import PageTransaction
@@ -96,9 +95,6 @@ class PageSnapshot:
     def events(self) -> list[dict]:
         return list(self.context.events)
 
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return {item["version"] for item in self.context.versions}
-
     def served_document(self) -> tuple[RevisionArtifact, int, int | None]:
         active = self.context.active
         assert active is not None
@@ -169,7 +165,6 @@ def capture_page_snapshot(
     ):
         events = tuple(copy.deepcopy(page.events if log is None else log))
         names = revision_names(page_dir)
-        versions = tuple(copy.deepcopy(version_descriptors(list(events), names)))
         data = read_data(page_dir, registry) if data is None else data
         present = presence(page_dir, list(events), process=process)
         observed_at = now_iso()
@@ -209,7 +204,6 @@ def capture_page_snapshot(
                 events[-1]["seq"] if events else 0,
                 data["version"],
                 selected.identity,
-                versions,
             )
         ).encode()
     ).hexdigest()[:16]
@@ -224,7 +218,6 @@ def capture_page_snapshot(
             registry=registry,
             stored_data=lambda: data,
             bound_files=dict,
-            versions=versions,
             presence=copy.deepcopy(present),
             now=observed_at,
             taken=taken,

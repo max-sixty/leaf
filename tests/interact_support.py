@@ -1217,8 +1217,7 @@ def release_held(host):
 
 
 def live_versions(d):
-    events = events_model.read_events(d)
-    return files_model.stamped_versions(d, events)
+    return sorted(files_model.version_revisions(events_model.read_events(d)))
 
 
 def markup_findings(html, registry):

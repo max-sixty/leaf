@@ -68,7 +68,6 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from leaf.base.files import (
-    stamped_versions,
     version_name,
     version_revisions,
 )
@@ -608,19 +607,19 @@ def cmd_export(
             assert revision is not None
             url = "/"
         else:
-            stamped = stamped_versions(page_dir, page.events)
+            stamped = version_revisions(page.events)
             if not stamped:
                 raise Refused(
                     f"{page_dir} has no stamped version to export; "
                     "use --draft for the saved source or run `leaf page stamp` first"
                 )
-            version = stamped[-1] if version is None else version
+            version = max(stamped) if version is None else version
             if version not in stamped:
                 raise Refused(
                     f"v{version} is not stamped — stamped: "
                     + ", ".join(f"v{v}" for v in stamped)
                 )
-            revision = version_revisions(page.events)[version]
+            revision = stamped[version]
             url = f"/versions/{version_name(version)}"
         document = read_revision(page_dir, revision).document
         if document.samples:

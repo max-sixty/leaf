@@ -146,9 +146,7 @@ def predecessor_reading(
     )
     return PredecessorReading(
         active,
-        active
-        if same_as_active and artifact is not None
-        else max(list_revisions(page_dir), default=0) + 1,
+        active if same_as_active and artifact is not None else active + 1,
         bool(active and same_as_active and artifact is not None),
         predecessor,
         read_revision(page_dir, predecessor) if predecessor else EMPTY_READING,

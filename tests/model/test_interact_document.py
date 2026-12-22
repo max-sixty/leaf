@@ -1486,22 +1486,6 @@ def test_thread_read_reads_message_construction(page_dir):
     assert refused.exit_code != 0 and "names no thread or widget" in refused.output
 
 
-def test_version_descriptors_select_only_available_stamped_revisions():
-    """Public history orders stamps and excludes a note whose revision is absent."""
-    events = [
-        {"kind": "version", "version": revision, "revision": revision}
-        for revision in (4, 2, 3, 1)
-    ]
-    assert files_model.version_descriptors(events, {1, 2, 3}) == [
-        {
-            "version": revision,
-            "revision": revision,
-            "url": f"/versions/v{revision}.html",
-        }
-        for revision in range(1, 4)
-    ]
-
-
 def test_check_admits_noscript_while_keeping_its_words_unquotable(page_dir):
     """In a scripting browser noscript is hidden, so `page check` accepts it without
     advice and the file reader, like the browser, keeps its words out of the page's

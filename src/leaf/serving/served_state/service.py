@@ -21,7 +21,6 @@ from leaf.base.files import (
     missing_revision,
     revision_names,
     stamped_version,
-    stamped_versions,
 )
 from leaf.base.page_listings import compact_activity
 from leaf.log.projection import page_reading
@@ -56,7 +55,7 @@ class PageSource(Protocol):
     # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
-    # Each revision's immutable file name, in revision order.
+    # Each revision's document in its address, in revision order.
     @property
     def revision_names(self) -> Mapping[int, str]: ...
     # Served bytes beside the revisions, by path, that the page directory may no
@@ -74,7 +73,6 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-    def stamped_versions(self, events: list[dict]) -> set[int]: ...
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
         """The active revision as the root serves it, or None before the first."""
@@ -133,9 +131,6 @@ class LivePage:
 
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
-
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return set(stamped_versions(self.page_dir, events))
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
         with activated_page(self.page_dir) as (page, _activation):

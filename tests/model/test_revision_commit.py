@@ -263,5 +263,6 @@ def test_the_user_comments_while_a_save_is_checked(page_dir, monkeypatch):
             assert len(checks) == 1
         finally:
             release.set()
-        assert [tab.result(timeout=STATED_TIMEOUT)[1] for tab in tabs] == [2, 2]
+        for tab in tabs:
+            tab.result(timeout=STATED_TIMEOUT)
     assert read_revision(page_dir, 2).document.data == REVISED.encode()

@@ -647,9 +647,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         contracts = data_model.read_contracts(page_dir)
 
         assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
-        assert files_model.stamped_versions(page_dir, events) == list(
-            range(1, len(versions) + 1)
-        )
+        assert list(mappings) == list(range(1, len(versions) + 1))
         for number, authored in enumerate(versions, start=1):
             revision = artifact_model.revision_path(page_dir, mappings[number])
             assert revision.read_bytes() == authored.read_bytes(), (

@@ -48,6 +48,7 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Finding, note
 from leaf.base.page_memory import Slot, Stamped, memo, once
+from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import (
     CONTENT_TYPES,
     LAYER_FILE,
@@ -148,7 +149,7 @@ def _canonical_json(value) -> bytes:
 class Resource:
     """Exact bytes or an immutable backing file, read only when a consumer needs them.
 
-    Captured files belong to the revision bundle; callers never replace them with a
+    Captured files belong to the revision; callers never replace them with a
     mutable page path. A full read is explicit in `data`; HTTP passes backing files
     directly to Starlette for streaming and byte ranges.
     """
@@ -667,6 +668,18 @@ def _manifest_path(page_dir: Path, name: str) -> Path:
     return page_dir / REVISIONS_DIR / (name.partition("-")[2] + ".json")
 
 
+def _stored_manifest(page_dir: Path, name: str) -> bytes:
+    """The manifest of the revision the log names `name`. A page without it, as one
+    copied without its `revisions/`, is unreadable rather than gone, which is how a
+    reader of all a session's pages takes a missing file (`refusals.reading_page`)."""
+    try:
+        return _manifest_path(page_dir, name).read_bytes()
+    except FileNotFoundError as error:
+        raise PageUnreadable(
+            f"it holds no files for {name}, a revision its log names", page_dir
+        ) from error
+
+
 def store_artifact(page_dir: Path, name: str, artifact: RevisionArtifact) -> None:
     """Make the files of the revision `name` (`artifact_name`) durable, writing those
     the page doesn't hold yet, and its manifest, whose write also syncs the entries of
@@ -851,7 +864,7 @@ class RevisionReading(SourceReading):
 
     @cached_property
     def manifest_bytes(self) -> bytes:
-        return _manifest_path(self.page_dir, self.name).read_bytes()
+        return _stored_manifest(self.page_dir, self.name)
 
     @cached_property
     def manifest(self) -> dict:
@@ -1047,7 +1060,7 @@ def _compose_revision(
 
 def _materialize(page_dir: Path, name: str) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
-    manifest_bytes = _manifest_path(page_dir, name).read_bytes()
+    manifest_bytes = _stored_manifest(page_dir, name)
     manifest = json.loads(manifest_bytes)
     return RevisionArtifact(
         _stored(page_dir, manifest["html"], "index.html").read_bytes(),

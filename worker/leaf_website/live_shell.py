@@ -18,7 +18,6 @@ from leaf.base.files import (
     latest_revision,
     list_revisions,
     revision_name,
-    stamped_versions,
     version_name,
     version_revisions,
 )
@@ -98,8 +97,8 @@ def write_live_shell(
             write(relative_root / logical.lstrip("/"), resource.data)
 
     write(Path("index.html"), documents[active])
-    for version in stamped_versions(page_dir, events):
-        write(Path("versions") / version_name(version), documents[versions[version]])
+    for version, revision in versions.items():
+        write(Path("versions") / version_name(version), documents[revision])
     for revision in list_revisions(page_dir):
         write(
             Path("revisions") / f"{revision_name(page_dir, revision)}.html",

@@ -245,9 +245,8 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         return served
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
-        events = endpoint.source.events()
-        mapping = version_revisions(events)
-        if version not in endpoint.source.stamped_versions(events):
+        mapping = version_revisions(endpoint.source.events())
+        if version not in mapping:
             return endpoint.json(
                 {"error": "not stamped yet; run `leaf page stamp` first"},
                 404,

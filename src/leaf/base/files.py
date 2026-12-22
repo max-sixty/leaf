@@ -211,17 +211,15 @@ def stamped_version(events: list, revision: int) -> int | None:
     )
 
 
-def version_descriptors(events: list, revisions: Collection[int]) -> list[dict]:
-    """The stamps whose `version` event names an available immutable revision."""
-    mappings = version_revisions(events)
+def version_descriptors(events: list) -> list[dict]:
+    """Each stamped version, the revision it stamped and its address, in order."""
     return [
         {
             "version": version,
-            "revision": mappings[version],
+            "revision": revision,
             "url": f"/versions/{version_name(version)}",
         }
-        for version in sorted(mappings)
-        if mappings[version] in revisions
+        for version, revision in sorted(version_revisions(events).items())
     ]
 
 
@@ -235,8 +233,7 @@ def document_descriptor(
 ) -> dict:
     """One revision's live address, stamp or draft label, and captured identity.
 
-    Filesystem readers supply the immutable marker and capture metadata; the log
-    alone determines whether this document is a stamped version or a draft.
+    The log determines whether this document is a stamped version or a draft.
     A client compares the executable identity with its delivered document to
     decide whether it needs a fresh document; a new stamp alone does not.
     """
@@ -275,14 +272,6 @@ def revision_labels(events: list, revisions: Iterable[int]) -> dict[int, str]:
         else:
             labels[revision] = "Draft"
     return labels
-
-
-def stamped_versions(page_dir: Path, events: list) -> list:
-    """Stamped versions whose stamp and mapped immutable revision both exist."""
-    return [
-        item["version"]
-        for item in version_descriptors(events, list_revisions(page_dir))
-    ]
 
 
 def read_json(path: Path):

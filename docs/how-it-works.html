@@ -1222,14 +1222,8 @@ flowchart TD
                     <th scope="row">Codex</th>
                     <td>Hooks + adapter queue / desktop tool output</td>
                     <td>
-                      Queued or desktop turn begins
-                      <lf-gloss class="note-cue"
-                        >Mid-turn<span popover
-                          >Automatic on desktop tool output and on the final part of
-                          <code>leaf delivery read</code>; Codex inline hooks confirm
-                          with <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      Hook injects inline and transcript shows it, or a queued or
+                      desktop turn reads it
                     </td>
                   </tr>
                   <tr>
@@ -1254,9 +1248,9 @@ flowchart TD
               </table>
               <p id="route-instructions">
                 Reading a pointer’s last part with
-                <code>leaf delivery read</code> confirms it; <code>leaf wait</code> and
-                Codex’s hook output name <code>leaf delivery ack</code> in
-                <code>acknowledge</code> instead. On every route the agent answers with
+                <code>leaf delivery read</code> confirms it; <code>leaf wait</code>
+                names <code>leaf delivery ack</code> in <code>acknowledge</code>
+                instead. On every route the agent answers with
                 <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
@@ -1566,14 +1560,7 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
-                      <lf-gloss
-                        ><span class="m-partial">Desktop</span
-                        ><span popover
-                          >Automatic on desktop tool output and the final part of
-                          <code>leaf delivery read</code>; inline hooks use
-                          <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>

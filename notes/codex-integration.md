@@ -128,7 +128,7 @@ stops reaching the user's app.
 
 When Leaf can't read the app's answer to a start, it settles the start from the
 chat's transcript, the rollout file under `$CODEX_HOME/sessions/`, by finding the
-record of the turn's `leaf_delivery` tool output (`codex.transcript_delivery_turn`).
+record of the turn's `leaf_delivery` tool output (`harnesses.codex.codex_entered`).
 The app's bundled Codex 0.166.0-alpha.6, from app 26.1029.61003, wrote this record at
 06:37 UTC on 5 November 2026. It was in a scratch chat that a probe client drove
 through that binary's App Server, so the rollout's `session_meta` names the originator
@@ -143,10 +143,7 @@ The app runs the same binary as its chats' App Server
 the rollouts of its own chats record every completed item in the same `item_completed`
 envelope. No record was captured from a turn a window of the app started. Through
 the same binary, Leaf envelopes of 55 bytes, 60 KB and 400 KB were each stored
-verbatim, and `transcript_delivery_turn` returned the turn `turn/start` had answered.
-In 711 transcripts from late October and early November, Codex wrote every record in
-timestamp order, which lets the reader stop at the first record older than the
-delivery.
+verbatim, under the turn `turn/start` had answered.
 
 To capture the record again, run the app's binary as `app-server` on stdio with
 `CODEX_HOME` set to an empty directory. Send `initialize`, `initialized`,

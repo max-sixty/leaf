@@ -35,8 +35,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
-  `src/leaf/agents/delivery.py`,
-  `src/leaf/agents/codex.py`, `src/leaf/log/thread_context.py`,
+  `src/leaf/agents/delivery.py`, `src/leaf/log/thread_context.py`,
   `src/leaf/log/action_words.py`, `browser/runtime/kernel-registry.json`.
 
 ### Stop hook
@@ -53,7 +52,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   owns repeated-Stop continuation). Unbounded today: the count of owed items
   listed together in one remedy block.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
-  `src/leaf/commands/hooks.py`, `src/leaf/agents/codex.py`,
+  `src/leaf/commands/hooks.py`,
   `src/leaf/base/harnesses/claude_code.py`,
   `src/leaf/base/harnesses/codex.py`,
   `src/leaf/base/harnesses/antigravity.py`.
@@ -189,7 +188,7 @@ the input reached after the offer.
 | Harness       | `hook_context_bytes` | `delivery_ack` | Hook registration      |
 | ------------- | -------------------- | -------------- | ---------------------- |
 | `claude-code` | `9990`               | `transcript`   | `hooks/claude-code.ts` |
-| `codex`       | `10000`              | `record`       | `hooks/codex.json`     |
+| `codex`       | `10000`              | `transcript`   | `hooks/codex.json`     |
 | `pi`          | `none`               | `on_return`    | `hooks/pi.ts`          |
 | `antigravity` | `48000`              | `on_return`    | `hooks.json`           |
 

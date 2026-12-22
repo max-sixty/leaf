@@ -18,7 +18,8 @@ records, or if you are handing over a review with proposals.
 
 Tell the user what they can do on the page. From the first handoff on, every turn's final
 response includes the exact page URL (progress messages omit it; exports give their file
-URL; harnesses with an embedded panel use their handoff link).
+URL; harnesses with an embedded panel use their handoff link). Where the page shows what
+the turn changed, a line beside the URL is enough: the user has the page open.
 
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.

@@ -132,9 +132,13 @@ lf-playground {
 lf-playground {
   anchor-scope: --lf-playground-sent;
 }
+/* Named from the start: Leaf's margin adds its own name to those the button has when it
+ * first stands against it. */
+[data-lf-playground-submit]:not([aria-pressed]) {
+  anchor-name: --lf-playground-sent;
+}
 [data-lf-playground-submit="chosen"]:not([aria-pressed]) {
   visibility: hidden;
-  anchor-name: --lf-playground-sent;
 }
 [data-lf-playground-submit]:is(
     [data-lf-playground-submit="chosen"],

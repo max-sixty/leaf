@@ -27,7 +27,6 @@ import { contents } from "../../lib/effect-helpers.js";
 import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
-
 import {
   selectionAtom,
   selectionCollapsed,
@@ -86,30 +85,20 @@ export const drawingScopes = (names        , question               ) =>
 // Where the user stands with a thread drawn beside them
 // ---------------------------------------------------------------------------
 
-// Where the user is among the threads, as the thread's destinations read it
-// (destination.ts): the thread drawn with the place they stand at (`threadHere`), and the
-// thread there whether or not it is drawn (`threadAtCurrentLocation`), which the
-// application stands once it has made them; and each drawing's element by its thread
-// scope.
-
-
-
-
-let here              = {
-  threadHere: () => null,
-  threadAtCurrentLocation: () => null,
-};
-export const standThreadsAt = (destinations             ) => {
-  here = destinations;
-};
-export const threadsHere = () => here;
+// The thread drawn with the place the user stands at, as the thread's destinations read
+// it (destination.ts, `threadHere`), and each drawing's element by its thread scope.
+let threadAtPlace                                    = () => null;
 const drawn = new WeakMap                 ();
+/** Read the thread drawn with the user's place from `threadHere`. */
+export const standThreadsAt = (threadHere                                   ) => {
+  threadAtPlace = threadHere;
+};
 /** Say which drawing's thread scope `element` stands for, as it starts to. */
 export const nameDrawing = (element         , scope        ) =>
   void drawn.set(element, scope);
 
 const besideScope = Atom.make((get) => {
-  const at = here.threadHere(get);
+  const at = threadAtPlace(get);
   return at ? (drawn.get(at) ?? null) : null;
 });
 // Whether the user stands at the place the drawing a scope names is drawn with: one

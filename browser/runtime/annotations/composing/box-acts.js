@@ -11,9 +11,10 @@
    (`resumeAt`). A send settles the draft it posts and lands the user on the thread it
    starts, and a refusal reopens the box with the words while the user has done nothing
    since Send. A draft sent or discarded elsewhere takes the box down (`follow`). */
+
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { getService } from "../../base/document-context.js";
-import {                readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -63,14 +64,14 @@ import {
 } from "../../records/drafts.js";
 import { EditorSessions,                 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
-import { ThreadActions } from "../../records/thread/actions.js";
+
 import { landSent } from "../../records/thread/landing.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 
-import { overlay } from "../overlay.js";
+import { margin } from "../overlay.js";
 import { visualActionAnchor } from "../visual-actions.js";
 import {
   box,
@@ -87,7 +88,7 @@ import {
   responseOffer,
   restingOn,
   restOn,
-  seatNow,
+  commentSeatAtom,
   shut,
   stood,
   takesFocus,
@@ -99,9 +100,10 @@ import { sentDrawing } from "./drawing-record.js";
 
 
 
+
 const sessions = () => getService(EditorSessions);
 const isOpen = () => box.peek().on !== null;
-const seated = () => seatNow() !== null;
+const seated = () => readAtom(commentSeatAtom) !== null;
 // Whether a draft holds what a user would miss, its words, pictures or drawing.
 const holdsWork = (draft              ) =>
   Boolean(draft && (draft.text || draft.drawing));
@@ -209,10 +211,10 @@ function settled() {
 }
 // The passage whose history the comment's session holds, which another passage's draft
 // starts afresh: the dictation running stops and an upload under way lands nowhere.
-let historyOf                = null;
+const historyOf = createStateAtom               (null);
 function arrive(ctx               ) {
-  if (ctx !== null && ctx === historyOf) return;
-  historyOf = ctx;
+  if (ctx !== null && ctx === historyOf.peek()) return;
+  historyOf.set(ctx);
   sessions().arrive(COMMENT_SESSION);
 }
 
@@ -309,7 +311,9 @@ export function admits(element             ) {
   const room = seat && placeBox(seat);
   if (!seat || !room) return true;
   if (covered(room, seat)) return false;
-  return landing !== null || !outOfWindow(room) || !sessions().userIn(COMMENT_SESSION);
+  return (
+    landing.peek() !== null || !outOfWindow(room) || !sessions().userIn(COMMENT_SESSION)
+  );
 }
 /** An outlet turns the box away, which keeps it at its home while it stands open here. */
 export function refuseSeat(element             ) {
@@ -325,15 +329,17 @@ export function refuseSeat(element             ) {
 // the box stands. The user owns the page for the whole of that gap: a newer gesture, or
 // a passage selected since that the box did not open on, keeps focus where it is, since
 // focusing the field would collapse that selection before anything could read it.
-let landing                    = null;
+const landing = createStateAtom                   (null);
 function takeFocus() {
-  const intent             = retainUserIntent({ available: () => landing === intent });
-  landing = intent;
+  const intent             = retainUserIntent({
+    available: () => landing.peek() === intent,
+  });
+  landing.set(intent);
   takesFocus(true);
   return intent;
 }
 function endLanding() {
-  landing = null;
+  landing.set(null);
   takesFocus(false);
 }
 async function land(intent = takeFocus()) {
@@ -343,7 +349,7 @@ async function land(intent = takeFocus()) {
     () => isOpen() && sameAnchor(anchor, draftNow()?.anchor ?? null),
   );
   const stands = await boxReady();
-  if (landing !== intent) return false;
+  if (landing.peek() !== intent) return false;
   const taken = pageSelection();
   const words = taken ? selectionAnchor(taken) : null;
   let landed = false;
@@ -355,7 +361,7 @@ async function land(intent = takeFocus()) {
         scrollIntoView(at.input, { block: "nearest" });
     });
   // Landed, the field's focus keeps the mark from here (`standBox`).
-  if (landed) landing = null;
+  if (landed) landing.set(null);
   else endLanding();
   return landed;
 }
@@ -460,7 +466,7 @@ export function openBox(
   refreshBox({ reveal: true });
   // The thread card may cover a box floating on a new passage, and the user has moved on
   // from its thread to a comment.
-  if (!same && !seated()) overlay?.margin.closeCard();
+  if (!same && !seated()) margin.peek()?.closeCard();
   if (intent) void land(intent);
   if (drawing) {
     setDraftDrawing(anchor, drawing);
@@ -571,7 +577,7 @@ function resumeAt(ctx        ) {
       openDraft(draft, { focus: false });
       const intent = takeFocus();
       return () => {
-        if (landing === intent) endLanding();
+        if (landing.peek() === intent) endLanding();
       };
     },
     present: boxReady,
@@ -626,7 +632,7 @@ function wordsOf(element         ) {
 }
 /** Posts the comment `raw`, holding the widget it is about while its thread is open where
  *  the second send asked (`alternate`), and takes the box down. */
-export async function send(raw        , alternate         ) {
+export async function send(raw        , alternate         , threads         ) {
   const draft = draftNow();
   if (!draft) return;
   const { anchor, revision, suggest, about } = structuredClone(draft);
@@ -646,7 +652,7 @@ export async function send(raw        , alternate         ) {
       // (`threadKey`), with the words that find the row again.
       if (point) commitPoint(attempt, point, wordsOf(point));
       return (
-        getService(ThreadActions).threadActions.create({
+        threads.create({
           ...(drawing ? { drawing, ...(raw && { text: raw }) } : { text: raw }),
           revision,
           attempt,
@@ -680,7 +686,7 @@ export async function send(raw        , alternate         ) {
   if (available() && intent()) {
     // Land where any send leaves the user (`landSent`): on the conversation's card or
     // title, never back on its page target.
-    const destination = await getService(ThreadActions).threadActions.open(sent.id, {
+    const destination = await threads.open(sent.id, {
       part: "thread",
       focus: true,
       travel: false,

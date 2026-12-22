@@ -67,6 +67,8 @@
    (application.js), since print removes the injected controls and cannot supply their
    geometry. */
 
+import { supplyMargin } from "../overlay.js";
+import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard,                       } from "./margin-card.js";
 import {
   decideCardTransition,
@@ -2117,10 +2119,26 @@ export function createMarginProjection({
   const chrome                   = card.chrome(drawnRail.MarginRail, follows);
 
   // The margin's keys and where the user is in it, for as long as the document's root
-  // stands (margin-roving.js).
-  const layer = Layer.merge(
+  // stands (margin-roving.js), and the margin as the annotations act through it
+  // (annotations/overlay.js, `supplyMargin`).
+  const layer = Layer.mergeAll(
     roving.layer,
     Layer.effectDiscard(registered(declareCardKeys)),
+    Layer.effectDiscard(
+      registered(() =>
+        supplyMargin({
+          closeCard,
+          marginEntryChoices,
+          marginEntryContextContains,
+          marginTargetAt,
+          marginThread,
+          reactionsShown,
+          returnToCovered,
+          scheduleMarginCardPosition: card.schedulePosition,
+          placeComment,
+        }),
+      ),
+    ),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
   // layout, where the user is, presses away from the card and its options, and the room.

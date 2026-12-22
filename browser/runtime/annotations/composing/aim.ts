@@ -32,7 +32,7 @@ import { elementFromPointAcross, leafSurface } from "../../readings/passages.js"
 import { pointInto } from "../../readings/pointed-place.js";
 import { paintAim } from "../../readings/target-paint.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
-import { overlay } from "../overlay.js";
+import { margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { commentOnTarget } from "./box-acts.js";
 import { chooseTarget, choosingTarget } from "./select-mode.js";
@@ -106,7 +106,7 @@ const AIM_MODIFIER = "Alt";
 // page's corner the user is pointing at, as it is in Design mode.
 function onPage(node: Element | null) {
   const over =
-    node && inChrome(node) ? (overlay?.margin.marginTargetAt(node) ?? null) : node;
+    node && inChrome(node) ? (margin.peek()?.marginTargetAt(node) ?? null) : node;
   return over && !inChrome(over) ? over : null;
 }
 function aimedTarget() {

@@ -33,6 +33,7 @@ import {
   activeDraft,
   alike,
   commentContext,
+  draftAtom,
   draftContexts,
   draftsAtom,
   isAnchoredCommentBoxDraft,
@@ -105,7 +106,7 @@ export const keptDraft = (ctx        ) => {
     ? { ...draft.payload, text: draft.text }
     : null;
 };
-const draftOn = (on         , stored                              ) => {
+const draftOn = (on         , stored                                ) => {
   const kept = stored && isAnchoredCommentBoxDraft(stored.payload) ? stored : null;
   const payload = kept?.payload                                            ;
   const { anchor, revision } = payload && kept?.attempt !== on.over ? payload : on;
@@ -124,17 +125,18 @@ const sameDraft = (a                 , b                 ) =>
     b !== null &&
     (Object.keys(a)                      ).every((key) => alike(a[key], b[key])));
 /** The draft the open box writes, its words apart, which its readers follow without
- *  hearing each keystroke, or null while no box stands open. */
+ *  hearing each keystroke, or null while no box stands open. It reads the box and the
+ *  draft's own state atoms, so a read inside the batch that wrote either sees the write
+ *  (base/state-atom.js). */
 export const boxDraftAtom = Atom.make((get) => {
   const { on } = get(box.atom);
   return on && draftOn(on, activeDraft(get, on.draft));
 }).pipe(Atom.withEquality(sameDraft));
-/** The open box's draft as it stands now, its words included, for an act, which may run
- *  inside a batch that has yet to rebuild the reading above. */
+/** The open box's draft as an act reads it now, its words included. */
 export const draftNow = () => {
+  const draft = readAtom(boxDraftAtom);
   const { on } = box.peek();
-  const stored = on && loadDraft(on.draft);
-  return on && { ...draftOn(on, stored), text: stored?.text ?? "" };
+  return draft && on && { ...draft, text: readAtom(draftAtom(on.draft))?.text ?? "" };
 };
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get          )                =>
@@ -183,8 +185,6 @@ const seatFor = (
 export const commentSeatAtom = Atom.make((get) =>
   seatFor(get, get(boxDraftAtom), get(box.atom).on),
 ).pipe(Atom.withEquality(alike));
-/** That outlet now, for an act, as `draftNow` is the draft. */
-export const seatNow = () => seatFor(readAtom, draftNow(), box.peek().on);
 /** The box's home, where it stands while no outlet takes it. A page offline has none. */
 export const HOME = offlineInteractive
   ? null

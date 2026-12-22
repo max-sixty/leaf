@@ -36,7 +36,7 @@ import type { Anchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, type Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import type { PageReading } from "../../readings/passages.js";
 
@@ -77,12 +77,13 @@ export const rememberPassage = (selection = pageSelection()) => {
   const anchor = selectionAnchor(selection);
   if (anchor?.quote) previous.set({ anchor, backward: selectionBackward(selection) });
 };
-async function restoreSelection() {
+async function restoreSelection(
+  restore: Context.Service.Shape<typeof PageNavigation>["restoreSelection"],
+) {
   const saved = previous.peek();
   if (!saved) return;
   const intent = retainUserIntent();
-  const { restoreSelection } = getService(PageNavigation);
-  const restored = await restoreSelection(saved.anchor, {
+  const restored = await restore(saved.anchor, {
     backward: saved.backward,
     intent,
   });
@@ -93,32 +94,35 @@ async function restoreSelection() {
 }
 /** Restore selection's row, for as long as the document's root stands. */
 export const restoreSelectionLayer = Layer.effectDiscard(
-  registered(() =>
-    declareKeys(
-      Atom.make((get): readonly KeyScope[] => [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: [
-            {
-              command: "selection.restore",
-              title: "Restore selection",
-              keys: [],
-              through: { command: GO_TO_OPEN, binding: "v" },
-              does: get(previous.atom) !== null ? "runs" : "unavailable",
-              touch: { words: "Restore selection", group: "navigate" },
-            },
-          ],
+  Effect.gen(function* () {
+    const { restoreSelection: restore } = yield* PageNavigation;
+    yield* registered(() =>
+      declareKeys(
+        Atom.make((get): readonly KeyScope[] => [
+          {
+            scope: "page",
+            stands: "page",
+            title: null,
+            rows: [
+              {
+                command: "selection.restore",
+                title: "Restore selection",
+                keys: [],
+                through: { command: GO_TO_OPEN, binding: "v" },
+                does: get(previous.atom) !== null ? "runs" : "unavailable",
+                touch: { words: "Restore selection", group: "navigate" },
+              },
+            ],
+          },
+        ]).pipe(Atom.withEquality(Equal.equals)),
+        (row, _scope, binding) => {
+          if (row.does !== "runs") return;
+          sayRan(row, binding);
+          void restoreSelection(restore);
         },
-      ]).pipe(Atom.withEquality(Equal.equals)),
-      (row, _scope, binding) => {
-        if (row.does !== "runs") return;
-        sayRan(row, binding);
-        void restoreSelection();
-      },
-    ),
-  ),
+      ),
+    );
+  }),
 );
 // Where a selection ends, as against where it began: the near end is what `pageSelection`
 // asks about, and the far end is the one a drag can throw. The layer stands after and to

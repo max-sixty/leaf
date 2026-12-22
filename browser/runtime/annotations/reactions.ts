@@ -53,6 +53,7 @@ import {
   AtomRegistry,
   Command,
   Component,
+  type Context,
   Effect,
   Equal,
   Html,
@@ -93,6 +94,7 @@ import { spellingOf } from "../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { handOn } from "../records/dialog-opening.js";
 import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
+type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
 import type { Thread } from "../records/thread/placement.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { offlineInteractive, runtime } from "../state/context.js";
@@ -115,7 +117,7 @@ import { putAwayBox, targetAt } from "./composing/box-acts.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 import { commentTarget } from "./composing/comment-target.js";
 import { holdsSelectedWords, raiseSelection } from "./composing/page-selection.js";
-import { overlay } from "./overlay.js";
+import { margin as marginNow } from "./overlay.js";
 
 // Whether a thread stands on `anchor`, both read from the page as it stands. A quote
 // stands only on the words it resolves to, so an edit beside them, which changes the
@@ -164,6 +166,7 @@ let offered: ReturnType<typeof registerContribution> | null = null;
 export const marginReactionsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const { threadActions } = yield* ThreadActions;
     const stand = (raised: Raised | null) => {
       offered?.unregister();
       offered =
@@ -183,7 +186,7 @@ export const marginReactionsLayer = Layer.effectDiscard(
             })),
             readings: [],
           }),
-          activate: (emoji) => void reactHere(emoji, raised.anchor),
+          activate: (emoji) => void reactHere(emoji, raised.anchor, threadActions),
         });
     };
     const stops = [
@@ -201,7 +204,7 @@ export const marginReactionsLayer = Layer.effectDiscard(
 // The choices the margin shows for the reactions, in the order Tab walks them.
 const shownChoices = () => {
   const raised = readAtom(standingReactions);
-  return raised ? (overlay?.margin.marginEntryChoices(raised.target) ?? []) : [];
+  return raised ? (marginNow.peek()?.marginEntryChoices(raised.target) ?? []) : [];
 };
 
 // The reactions' keys while they stand: digits choose, arrows and Tab move, Enter or
@@ -383,8 +386,9 @@ export const MarginReactions = Html.component({
 
 /** A press of a reaction in the comment box, which reacts on the box's target while the
  *  page's reading has settled and reactions can be posted. An export posts nothing. */
-export function reactOnBox(emoji: string) {
-  if (savedReadingSettled(readAtom)) void reactHere(emoji, draftNow()?.anchor ?? null);
+export function reactOnBox(emoji: string, threadActions: Threads) {
+  if (savedReadingSettled(readAtom))
+    void reactHere(emoji, draftNow()?.anchor ?? null, threadActions);
 }
 const anchorWord = (anchor: Anchor) => {
   if (anchor.quote) return "the selection";
@@ -392,11 +396,10 @@ const anchorWord = (anchor: Anchor) => {
   if (anchor.part) return visualPartLabel(addressable, anchor.part) ?? anchor.part;
   return kindWord(addressable) || "the element";
 };
-async function reactHere(emoji: string, anchor: Anchor | null) {
+async function reactHere(emoji: string, anchor: Anchor | null, threadActions: Threads) {
   const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
   const revision = runtime.currentRevision;
   if (!choice || !anchor || revision === null || offlineInteractive) return;
-  const { threadActions } = getService(ThreadActions);
   const sent = choice.inForce
     ? threadActions.withdraw(choice.inForce)
     : threadActions.react(
@@ -422,7 +425,7 @@ async function reactHere(emoji: string, anchor: Anchor | null) {
 // stands, which their going may hand the user back to. The target's margin row may stand
 // where the target itself is off screen.
 function raise() {
-  const margin = overlay?.margin;
+  const margin = marginNow.peek();
   if (!reactionAvailable(readAtom) || readAtom(standingReactions)) return;
   const at = focused(readAtom);
   const anchor = commentTarget(readAtom)?.anchor;
@@ -459,7 +462,7 @@ export function putAwayReactions(back: boolean) {
       (focused(readAtom) === document.body && !pressLed()));
   const covered = owed && Boolean(from?.matches(".lf-margin-entry")) && !drawn(from);
   closeReactions(owed && !covered);
-  if (covered) overlay?.margin.returnToCovered(raised.target, from!);
+  if (covered) marginNow.peek()?.returnToCovered(raised.target, from!);
 }
 
 // `e` opens the list on the target the user has already named: the open box's, the current
@@ -516,10 +519,12 @@ export const reactionsLayer = Layer.effectDiscard(
           const raised = readAtom(standingReactions);
           return Boolean(
             raised &&
-            !overlay?.margin.marginEntryContextContains(
-              raised.target,
-              node instanceof Element ? node : null,
-            ),
+            !marginNow
+              .peek()
+              ?.marginEntryContextContains(
+                raised.target,
+                node instanceof Element ? node : null,
+              ),
           );
         },
         () => putAwayReactions(true),

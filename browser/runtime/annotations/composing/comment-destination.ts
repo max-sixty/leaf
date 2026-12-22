@@ -33,8 +33,7 @@ import {
   Layer,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
-import { getService } from "../../base/document-context.js";
-import { type AtomRead, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -61,7 +60,6 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { threadsHere } from "../../records/thread/thread-keys.js";
 import {
   boxAnchor,
   boxHoldsWork,
@@ -101,6 +99,23 @@ export class PageField extends Context.Service<
   PageField,
   Readonly<{ open: () => unknown }>
 >()("leaf/PageField") {}
+type Here = Readonly<{
+  threadHere: (get: AtomRead) => Element | null | undefined;
+  threadAtCurrentLocation: (get: AtomRead) => string | null;
+}>;
+/** Where the user is among the page's threads, which the thread's destinations read
+ *  (records/thread/destination.js) and the application provides: the thread drawn with
+ *  the place they stand at (`threadHere`), and the thread there whether or not it is
+ *  drawn (`threadAtCurrentLocation`). */
+export class ThreadsHere extends Context.Service<ThreadsHere, Here>()(
+  "leaf/ThreadsHere",
+) {}
+// What a destination's press acts by: the page's field, and the thread acts that open a
+// thread's reply.
+type Acting = Readonly<{
+  field: Context.Service.Shape<typeof PageField>;
+  threads: Context.Service.Shape<typeof ThreadActions>;
+}>;
 
 type Target = NonNullable<ReturnType<typeof commentTarget>>;
 type Destination = {
@@ -112,7 +127,7 @@ type Destination = {
   onWords?: boolean | undefined;
   // The target it opens the box beside, where it does.
   rest?: Target | undefined;
-  go: () => unknown;
+  go: (acting: Acting) => unknown;
 };
 const commenting = (word: string) => ({ title: `comment on the ${word}` });
 
@@ -122,21 +137,20 @@ const commenting = (word: string) => ({ title: `comment on the ${word}` });
 // median, and they backed out of 4 presses in 7 (panel/page-keys/controller.js lets go of
 // it on any key). A reading through `get` follows the judgement of whether focus is in
 // sight; a press as it runs (`now`) asks it of the page then.
-function focusedPlace(get: AtomRead, now: boolean) {
+function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   const at = focused(get);
   const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
   if (at && at !== document.body && away)
     return { here: null, threadId: null, reply: null };
-  const { threadHere, threadAtCurrentLocation } = threadsHere();
   return {
     here: commentTarget(get),
-    threadId: threadAtCurrentLocation(get),
+    threadId: here.threadAtCurrentLocation(get),
     // The reply box of the thread the user is at: the one they hold, else the one drawn
     // with their place.
-    reply: threadInput(get, threadHere(get)),
+    reply: threadInput(get, here.threadHere(get)),
   };
 }
-function commentDestination(get: AtomRead, now = false): Destination {
+function commentDestination(get: AtomRead, threads: Here, now = false): Destination {
   const anchor = boxAnchor(get);
   const field = get(stood.atom)?.input ?? null;
   // Words selected on the page outrank where the user stands, and a comment on them opens
@@ -155,7 +169,7 @@ function commentDestination(get: AtomRead, now = false): Destination {
       },
       go: () => commentOnWords(),
     };
-  const { here, threadId, reply } = focusedPlace(get, now);
+  const { here, threadId, reply } = focusedPlace(get, threads, now);
   // The thread drawn with the user's place, such as the card beside it, is one place with
   // it, so its reply box is where c writes, even where the thread is about a block
   // enclosing what they stand on: a new thread there would close the card they are
@@ -195,10 +209,10 @@ function commentDestination(get: AtomRead, now = false): Destination {
       ...commenting("thread"),
       box: reply,
       onWords: Boolean(reply),
-      go: async () => {
+      go: async ({ threads }) => {
         const at =
           reply ??
-          (await getService(ThreadActions).threadActions.open(threadId!, {
+          (await threads.threadActions.open(threadId!, {
             part: "reply",
             travel: false,
           }));
@@ -220,12 +234,11 @@ function commentDestination(get: AtomRead, now = false): Destination {
     ...commenting("page"),
     box: pageField(),
     onWords: true,
-    go: openPageField,
+    go: ({ field }) => field.open(),
   };
 }
 const pageField = () =>
   findDraftHost(PAGE_DRAFT)?.destination?.(PAGE_DRAFT)?.input() ?? null;
-const openPageField = () => getService(PageField).open();
 
 const sameTarget = (a: Target | null | undefined, b: Target | null | undefined) =>
   a?.element === b?.element && sameAnchor(a?.anchor, b?.anchor);
@@ -234,23 +247,25 @@ const sameTarget = (a: Target | null | undefined, b: Target | null | undefined) 
 // a key pressed on a control the user has scrolled away from lets go of it first and acts
 // from what they see (panel/page-keys/controller.ts), which moves the destination between
 // the reading the key was bound from and the press.
-const reach = Atom.make((get) => {
-  const { title, box, onWords, rest } = commentDestination(get);
-  return { title, box, onWords, rest };
-}).pipe(
-  Atom.withEquality<Omit<Destination, "go">>(
-    (a, b) =>
-      a.title === b.title &&
-      a.box === b.box &&
-      a.onWords === b.onWords &&
-      sameTarget(a.rest, b.rest),
+const reachFrom = weakFamily((here: Here) =>
+  Atom.make((get) => {
+    const { title, box, onWords, rest } = commentDestination(get, here);
+    return { title, box, onWords, rest };
+  }).pipe(
+    Atom.withEquality<Omit<Destination, "go">>(
+      (a, b) =>
+        a.title === b.title &&
+        a.box === b.box &&
+        a.onWords === b.onWords &&
+        sameTarget(a.rest, b.rest),
+    ),
   ),
 );
 /** The box `c` enters from where the user is, and while its words cover its placeholder,
  *  the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
  *  that show the key on the box. */
-export const commentBadge = (get: AtomRead) => {
-  const { box, onWords } = get(reach);
+export const commentBadge = (get: AtomRead, here: Here) => {
+  const { box, onWords } = get(reachFrom(here));
   return { box, seat: onWords ? (coveredBox(get, box)?.key ?? null) : null };
 };
 
@@ -266,38 +281,40 @@ export const commentBadge = (get: AtomRead) => {
 // is not what the user asked for, so the press waits. A box that takes no words now, as
 // the panel's field while a mode stands, is no place for c to write; words selected on the
 // page still are.
-const pageKeys = Atom.make((get): readonly KeyScope[] => {
-  const { title, box } = get(reach);
-  return [
-    {
-      scope: "page",
-      title: null,
-      stands: "page",
-      rows: [
-        {
-          command: "comment.create",
-          title,
-          keys: ["c"],
-          travels: true,
-          does:
-            !anchoringIsReady(get) && selectsPageWords(get)
-              ? "pending"
-              : holdsSelectedWords(get) || !takesNoWords(get, box)
-                ? "runs"
-                : "unavailable",
-        },
-        {
-          command: "comment.page",
-          title: "Comment field",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "Shift+c" },
-          travels: true,
-          does: "runs",
-        },
-      ],
-    },
-  ];
-}).pipe(Atom.withEquality(Equal.equals));
+const pageKeysFrom = weakFamily((here: Here) =>
+  Atom.make((get): readonly KeyScope[] => {
+    const { title, box } = get(reachFrom(here));
+    return [
+      {
+        scope: "page",
+        title: null,
+        stands: "page",
+        rows: [
+          {
+            command: "comment.create",
+            title,
+            keys: ["c"],
+            travels: true,
+            does:
+              !anchoringIsReady(get) && selectsPageWords(get)
+                ? "pending"
+                : holdsSelectedWords(get) || !takesNoWords(get, box)
+                  ? "runs"
+                  : "unavailable",
+          },
+          {
+            command: "comment.page",
+            title: "Comment field",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "Shift+c" },
+            travels: true,
+            does: "runs",
+          },
+        ],
+      },
+    ];
+  }).pipe(Atom.withEquality(Equal.equals)),
+);
 // The box while it stands open: its Escape closes it from anywhere, its draft kept, since
 // the box may not have focus, and its other responses open on Tab in its field, outside a
 // list item, where Tab nests the item; a box offering a second send leaves Tab its native
@@ -348,9 +365,10 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
     });
   return scopes;
 }).pipe(Atom.withEquality(Equal.equals));
-const presses: Record<string, () => unknown> = {
-  "comment.create": () => commentDestination(readAtom, true).go(),
-  "comment.page": openPageField,
+const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
+  "comment.create": (here, acting) =>
+    commentDestination(readAtom, here, true).go(acting),
+  "comment.page": (_here, { field }) => field.open(),
   "comment.options": () => toggleOptions(),
   "comment.box.close": dismissSelection,
   "selection.dismiss": dismissSelection,
@@ -361,10 +379,12 @@ const presses: Record<string, () => unknown> = {
 export const commentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     yield* (yield* EditorSessions).keep(COMMENT_SESSION);
-    for (const keys of [pageKeys, boxKeys])
+    const here = yield* ThreadsHere;
+    const acting = { field: yield* PageField, threads: yield* ThreadActions };
+    for (const keys of [pageKeysFrom(here), boxKeys])
       yield* registered(() =>
         declareKeys(keys, (row, _scope, binding) => {
-          void presses[row.command]?.();
+          void presses[row.command]?.(here, acting);
           sayRan(row, binding);
         }),
       );
@@ -383,22 +403,24 @@ type Shown = {
   hint: { box: Element | null; label: string };
   rest: Target | null | undefined;
 };
-const shown = Atom.make((get): Shown => {
-  const label = commentKeys(get).join(" ");
-  const { box, rest } = get(reach);
-  const rests =
-    label &&
-    get(placement.atom) &&
-    !boxAnchor(get) &&
-    !selectsPageWords(get) &&
-    !get(openedChangeAtom);
-  return { hint: { box, label }, rest: rests ? rest : null };
-}).pipe(
-  Atom.withEquality<Shown>(
-    (a, b) =>
-      a.hint.box === b.hint.box &&
-      a.hint.label === b.hint.label &&
-      sameTarget(a.rest, b.rest),
+const shownFrom = weakFamily((here: Here) =>
+  Atom.make((get): Shown => {
+    const label = commentKeys(get).join(" ");
+    const { box, rest } = get(reachFrom(here));
+    const rests =
+      label &&
+      get(placement.atom) &&
+      !boxAnchor(get) &&
+      !selectsPageWords(get) &&
+      !get(openedChangeAtom);
+    return { hint: { box, label }, rest: rests ? rest : null };
+  }).pipe(
+    Atom.withEquality<Shown>(
+      (a, b) =>
+        a.hint.box === b.hint.box &&
+        a.hint.label === b.hint.label &&
+        sameTarget(a.rest, b.rest),
+    ),
   ),
 );
 // The box at rest beside `next` while the user can see it, else let go of. A move to
@@ -427,6 +449,9 @@ function letBoxRest(next: Target | null | undefined) {
 export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const here = yield* ThreadsHere;
+    const reach = reachFrom(here);
+    const shown = shownFrom(here);
     let frame = 0;
     let watched: Element | null = null;
     let unwatch: (() => void) | null = null;

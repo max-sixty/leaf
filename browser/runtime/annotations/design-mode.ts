@@ -27,7 +27,7 @@ import {
 import { leafSurface } from "../readings/passages.js";
 import { tabEntry } from "../state/storage.js";
 import { Schema } from "/vendor/effect-ui.js";
-import { overlay } from "./overlay.js";
+import { margin } from "./overlay.js";
 
 /** Whether the user is in Design mode, read through `get` or once. */
 export const designStands = (get: AtomRead = readAtom) => pageModeStands(get, "design");
@@ -53,7 +53,7 @@ export const restoreDesignMode = () => {
 
 const options = {
   design: true,
-  marginTargetAt: (node: Element) => overlay?.margin.marginTargetAt(node) ?? null,
+  marginTargetAt: (node: Element) => margin.peek()?.marginTargetAt(node) ?? null,
 };
 /** What Design mode comments on at `node`. */
 export const designTarget = (node: Node | null) => aimTargetAt(node, options);

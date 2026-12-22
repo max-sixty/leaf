@@ -98,15 +98,16 @@ import {
 import { midComposition } from "./annotations/composing/engagement.js";
 import { boxAnchor, commentSeatAtom } from "./annotations/composing/box.js";
 import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.js";
+import { boxActsLayer } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
   commentBadge,
   commentLayer,
   PageField,
   showWhereCommentGoes,
+  ThreadsHere,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { standOverlay } from "./annotations/overlay.js";
 import { drawingLayer } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
@@ -436,11 +437,6 @@ function createApplication({
       release: (key) => threadDestinations.release(key),
     },
   });
-  standOverlay(
-    annotationRenderer && overlay
-      ? { margin: overlay, placeComment: annotationRenderer.placeComment }
-      : null,
-  );
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
     threadIdsAt: annotations.threadIdsAt,
@@ -451,7 +447,14 @@ function createApplication({
     ...(overlay ? { preview: overlay.marginCard } : {}),
   });
 
-  standThreadsAt(threadDestinations);
+  standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
+  // Where the user is among the threads, as the comment box's `c` reads it
+  // (annotations/composing/comment-destination.js, `ThreadsHere`).
+  const threadsHere = {
+    threadHere: (get: AtomRead) => threadDestinations.threadHere(get),
+    threadAtCurrentLocation: (get: AtomRead) =>
+      threadDestinations.threadAtCurrentLocation(get),
+  };
 
   threadPresenter = createThreadPresentation({
     surfaceView,
@@ -692,7 +695,7 @@ function createApplication({
     heldByMode: floatingPanel.heldByMode,
     openPageMap,
     marginEntries: overlay ?? null,
-    commentBox: (get) => commentBadge(get).box,
+    commentBox: (get) => commentBadge(get, threadsHere).box,
   });
 
   const threadActionsLayer = Layer.succeed(ThreadActions, {
@@ -709,6 +712,21 @@ function createApplication({
   const controllers = Layer.mergeAll(
     Layer.succeed(OnListWalk, onListWalk),
     Layer.succeed(GoToSequence, goToSequence),
+    threadActionsLayer,
+    Layer.succeed(ThreadsHere, threadsHere),
+    Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
+    Layer.succeed(PageNavigation, {
+      navigateToDatum: anchorTravel.navigateToDatum,
+      restoreSelection: anchorTravel.restoreSelection,
+      openWork,
+      nextOnMe: (within, caller) => {
+        const drawing = drawingOf(caller.scope);
+        const region = drawing && elementNamed(readAtom, within, drawing);
+        return region
+          ? onListWalk.nextWithin({ within: region })
+          : Promise.resolve(false);
+      },
+    }),
   );
   const layer = Layer.mergeAll(
     // What the owners hear on every page, the keys they offer among it, in the order the
@@ -727,7 +745,7 @@ function createApplication({
     changeWalkLayer,
     restoreSelectionLayer,
     commentLayer,
-    Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
+    boxActsLayer,
     reactionsLayer,
     drawingLayer,
     writingResume.layer,
@@ -761,7 +779,6 @@ function createApplication({
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
-    threadActionsLayer,
     openThreadLayer.pipe(Layer.provide(threadActionsLayer)),
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     visualActionsLayer(commentOnTarget),
@@ -773,7 +790,7 @@ function createApplication({
     // Where `c` goes and the control the user sees for a key's route, which the key
     // chips measure (readings/key-badges/command-hints.js).
     Layer.succeed(CommandHintsHost, {
-      commentBadge,
+      commentBadge: (get) => commentBadge(get, threadsHere),
       presentedControl: (control) => overlay?.presentedControl(control) ?? control,
     }),
     // The surfaces that give way to page modes, each by its own close
@@ -793,18 +810,6 @@ function createApplication({
     designModeLayer,
     // The reactions standing in the margin.
     marginReactionsLayer,
-    Layer.succeed(PageNavigation, {
-      navigateToDatum: anchorTravel.navigateToDatum,
-      restoreSelection: anchorTravel.restoreSelection,
-      openWork,
-      nextOnMe: (within, caller) => {
-        const drawing = drawingOf(caller.scope);
-        const region = drawing && elementNamed(readAtom, within, drawing);
-        return region
-          ? onListWalk.nextWithin({ within: region })
-          : Promise.resolve(false);
-      },
-    }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
     // What the owners hear beyond that on a live page, which an export, with no panel,
     // comments or server, leaves out.

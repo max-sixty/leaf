@@ -92,7 +92,7 @@ import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { boxDraftAtom } from "./composing/box.js";
 import { standingReactions } from "./margin-reactions.js";
-import { overlay } from "./overlay.js";
+import { margin } from "./overlay.js";
 import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
@@ -433,7 +433,7 @@ const threadRow = (id: string) => {
 };
 // The thread the row or the margin control holding an element opens.
 const handleThread = (under: Element | null) =>
-  rowThread(under) ?? overlay?.margin.marginThread(under) ?? null;
+  rowThread(under) ?? margin.peek()?.marginThread(under) ?? null;
 
 const surfaceLayer = Layer.effect(
   CommentMarkSurface,

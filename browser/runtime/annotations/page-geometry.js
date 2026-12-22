@@ -32,7 +32,7 @@ import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import { box } from "./composing/box.js";
 import { refreshBox } from "./composing/box-acts.js";
-import { overlay } from "./overlay.js";
+import { margin } from "./overlay.js";
 
 export const pageMoved = invalidation();
 export const pageLaidOut = invalidation();
@@ -67,7 +67,7 @@ export const pageShifted = () => {
 export function refreshLayout() {
   if (boxFrame) cancelRender(boxFrame);
   boxFrame = 0;
-  overlay?.margin.scheduleMarginCardPosition();
+  margin.peek()?.scheduleMarginCardPosition();
   refreshBox();
   shift();
 }

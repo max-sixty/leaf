@@ -31,6 +31,7 @@ import {
   Atom,
   Command,
   Component,
+  type Context,
   Effect,
   Equal,
   Html,
@@ -66,12 +67,12 @@ import { CommentField, type ShelfDrawing } from "../../records/comment-field.js"
 import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 import type { InputField } from "../../records/editor-sessions.js";
-import { reactionAvailable } from "../../records/thread/actions.js";
+import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 import type { Anchor } from "../../../types/domain.js";
-import { overlay } from "../overlay.js";
+import { margin } from "../overlay.js";
 import { boxChoices, reactOnBox } from "../reactions.js";
 import {
   box,
@@ -216,9 +217,11 @@ const BoxEvents = UiSchema.TaggedEnum({
   PressedReaction: { emoji: Schema.String },
 });
 type BoxEvents = (typeof BoxEvents)["Type"];
+type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
 const acts: {
   readonly [K in BoxEvents["_tag"]]: (
     event: Extract<BoxEvents, { readonly _tag: K }>,
+    threads: Threads,
   ) => unknown;
 } = {
   // A press on the box at rest, which leaves focus on its target until the press opens
@@ -228,7 +231,7 @@ const acts: {
     if (target) commentOnTarget(target);
   },
   Edited: ({ draft, value }) => saveWords(draft, value),
-  Sending: ({ raw, alternate }) => void send(raw, alternate),
+  Sending: ({ raw, alternate }, threads) => void send(raw, alternate, threads),
   // Taking the last stroke off returns the user to the words.
   UndidStroke: () => {
     undoStroke(draftNow()?.anchor);
@@ -240,16 +243,24 @@ const acts: {
   ClosedOptions: () => closeOptions(),
   LeftOptions: () => leaveOptions(readAtom),
   PressedSuggest: toggleSuggest,
-  PressedReaction: ({ emoji }) => reactOnBox(emoji),
+  PressedReaction: ({ emoji }, threads) => reactOnBox(emoji, threads),
 };
-const Hear = Command.make(
-  "AnchoredCommentBox.hear",
-  { args: { event: BoxEvents } },
-  ({ event }) =>
-    Effect.sync(() => {
-      (acts[event._tag] as (event: BoxEvents) => unknown)(event);
-      return Component.noop;
-    }),
+class Hear extends Command.Service<Hear>()("leaf/AnchoredCommentBox.hear", {
+  args: { event: BoxEvents },
+}) {}
+/** What the user did in the box, done by the acts above, with the page's thread acts that
+ *  a send and a reaction post by, for as long as the document's root stands. */
+export const boxActsLayer = Hear.toLayer(
+  Effect.gen(function* () {
+    const { threadActions } = yield* ThreadActions;
+    return ({ event }) =>
+      Effect.sync(() =>
+        (acts[event._tag] as (event: BoxEvents, threads: Threads) => unknown)(
+          event,
+          threadActions,
+        ),
+      );
+  }),
 );
 
 /** Whether the box stands open, which the chrome reads to hear a close put the box away
@@ -298,8 +309,8 @@ const FloatingPlace = Mount.make(
   { args: { withheld: Schema.Boolean } },
   (element: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
-      if (!overlay) return Component.noop;
-      const { placeComment } = overlay;
+      const placeComment = margin.peek()?.placeComment;
+      if (!placeComment) return Component.noop;
       const placement = yield* Effect.acquireRelease(
         Effect.sync(() => placeComment(element)),
         ({ letGo }) => Effect.sync(letGo),

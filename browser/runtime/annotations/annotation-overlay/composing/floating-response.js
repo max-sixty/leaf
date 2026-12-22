@@ -61,6 +61,7 @@ import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { holdFocus } from "../../../dom/focus-holds.js";
 import { coarsePointer } from "../../../base/pointer.js";
+import { readAtom } from "../../../base/state-atom.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
 import { union } from "../../../lib/rect.js";
@@ -96,8 +97,8 @@ import {
 
   boxWithheld,
   placedBy,
+  commentSeatAtom,
   restingOn,
-  seatNow,
   stood,
   waitForRoom,
 } from "../../composing/box.js";
@@ -123,7 +124,7 @@ import {
 // floats, no outlet drawing it, on what it stands beside.
 const isOpen = () => commentBox.peek().on !== null;
 const rests = () => restingOn.peek() !== null;
-const floats = () => subject() !== null && seatNow() === null;
+const floats = () => subject() !== null && readAtom(commentSeatAtom) === null;
 const input = () => stood.peek()?.input ?? null;
 
 /** Places the floating box `boxElement` beside its target for as long as it stands. */

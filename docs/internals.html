@@ -5642,10 +5642,10 @@ sequenceDiagram
                 if one does, and the id of a question it asks again, if any, such as a
                 step the user took that didn't work. It also gives notes, from which a
                 second model call, the <dfn>writer</dfn>, writes the ask's thread: the
-                question, each answer and what choosing it does, the agent's advice or
-                that it gave none, and the material the decision rests on, quoted. Where
-                the agent proposed words it hadn't yet written, the notes draft those
-                words in full.
+                question, each answer and what choosing it does, the agent's advice if
+                it gave any, and whatever else the decision rests on that the passage
+                doesn't show, quoted. Where the agent proposed words it hadn't yet
+                written, the notes draft those words in full.
               </p>
               <p id="fork-writer">
                 The writer writes each ask's title and message. It sees each ask's
@@ -5670,7 +5670,7 @@ sequenceDiagram
                   Leaf asks Opus, whatever model the session runs. The system prompt is
                   Leaf's instruction followed by the agent's paragraphs. The one message
                   holds each ask's working title, passage and notes, and the reply's
-                  JSON form. The ask here is illustrative.
+                  form. The ask here is illustrative.
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"

@@ -84,6 +84,9 @@ lf-playground {
     min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
   }
 }
+:where(lf-playground textarea) {
+  max-inline-size: 100%;
+}
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
@@ -402,8 +405,9 @@ lf-playground[controls] {
     inline-size: 100%;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
-  :where(textarea) {
-    max-inline-size: 100%;
+  /* Its column may be narrower than the box asks, which then takes the column's width. */
+  :where(label:has(> textarea)) {
+    grid-template-columns: minmax(0, auto);
   }
   :where(fieldset:has(> lf-playground-preset)) {
     display: flex;

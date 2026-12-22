@@ -126,6 +126,15 @@ IN_WINDOW = """node => {
   return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight
     && box.right <= innerWidth;
 }"""
+# Whether a button shows all its words and stands clear of Leaf's panel.
+CLEAR_OF_LEAF = """node => {
+  const [box, panel] = [node, document.querySelector('.lf-floating-panel')]
+    .map((each) => each.getBoundingClientRect());
+  const apart = box.right <= panel.left || box.left >= panel.right
+    || box.bottom <= panel.top || box.top >= panel.bottom;
+  return apart && node.scrollWidth <= node.clientWidth
+    && node.scrollHeight <= node.clientHeight;
+}"""
 # Whether nothing stands over the middle of a node.
 UNCOVERED = """node => {
   const box = node.getBoundingClientRect();
@@ -1425,8 +1434,9 @@ def test_a_page_script_that_fails_leaves_the_form_working(browser, serve, fails)
         )
         sent = {"packers": 5, "note": "Side door", "lift": True}
         assert _last_values(serve.page_dir) == [sent]
+        # Firefox reports a script that never came, once the test has ended.
         for route in unanswered:
-            route.abort()
+            route.fulfill(content_type="text/javascript", body="")
     take_browser_errors(page)
 
 
@@ -2669,13 +2679,14 @@ def test_what_is_sent_covers_no_words_between_forms_in_a_row(
     assert page.evaluate(UNDER_NOTES) == []
 
 
-@pytest.mark.parametrize(("width", "height"), [(390, 844), (320, 568)])
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (390, 660), (320, 568)])
 @pytest.mark.parametrize("answers", [1, 4])
 def test_a_phone_keeps_each_button_that_sends_in_reach(
     browser, serve, width, height, answers
 ):
     """However many there are and however far the settings are scrolled, each stands whole
-    and uncovered. A press moves none of them, so a double click sends, and says so there."""
+    and uncovered, as Reset does, with all its words and clear of Leaf's panel. A press
+    moves none of them, so a double click sends, and says so there."""
     words = (
         "Approve it with the changes I described",
         "Hold it until the spring term starts",
@@ -2710,9 +2721,10 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
         for at in (0, 0.5, 1):
             form.evaluate("(form, at) => form.scrollTo(0, at * form.scrollHeight)", at)
             scroll_settled(page)
-            for button in sends.all():
+            for button in (*sends.all(), form.locator("[type=reset]")):
                 assert button.evaluate(IN_WINDOW)
                 assert button.evaluate(UNCOVERED)
+                assert button.evaluate(CLEAR_OF_LEAF)
                 boxes.append(button.bounding_box())
         return boxes
 
@@ -3638,6 +3650,8 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
         ("", "", True),
         ('controls="top"', "", True),
         ('controls="rail"', "", True),
+        ('controls="top"', "wide", True),
+        ("", "wide", True),
         ("", "box-sizing: border-box; padding: 8px", True),
         ("", "height: 60px", False),
         ("", "width: 100%", True),
@@ -3645,14 +3659,16 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
 )
 def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
     """It starts with room for its `rows`, whatever its sizing, in Leaf's layout too and on
-    a phone, where the box beside it stays put as it fills. A height the page sets stays."""
+    a phone, which one of 60 `cols` fits. The box beside it stays put as it fills. A height
+    the page sets stays."""
+    asks = 'cols="60"' if style == "wide" else f'style="{style}"'
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Roll back",
                 f"""<h1>Roll back</h1><lf-playground id="roll" label="Roll back?" {controls} data-width="available"><form>
-<label>Condition <textarea name="condition" rows="3" style="{style}"></textarea></label>
+<label>Condition <textarea name="condition" rows="3" {asks}></textarea></label>
 <label>By <input name="by"></label>
 <button>Roll back to 4.11</button></form></lf-playground>""",
             )

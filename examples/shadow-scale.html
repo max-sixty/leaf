@@ -273,6 +273,7 @@
       .ws-colour input {
         width: 18px;
         height: 18px;
+        min-height: 0;
         padding: 0;
         border: 0;
         border-radius: 4px;
@@ -404,6 +405,8 @@
           top: var(--lf-top);
           z-index: 1;
           background: var(--ws-canvas);
+          /* Out to its outline, so the cards that pass under it stay behind both. */
+          box-shadow: 0 0 0 10px var(--ws-canvas);
         }
         .ws-level .decision-card {
           width: auto;

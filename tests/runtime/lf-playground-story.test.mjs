@@ -129,6 +129,49 @@ test("a tune from elsewhere replaces only the fields this tab has no unrecorded 
     assert.deepEqual(s.model.retained, { title: true });
   }));
 
+test("words saved while the page's scripts load stand over older ones a reload kept", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(verbs()),
+      kept: { unsent: { title: "Older words" } },
+    });
+    s.send(edited({ title: "Newer words" }));
+    settleKept(s);
+    for (const { command } of [...s.pending])
+      if (command.name === "PlaygroundPause") s.resolve(command, Message.Ended());
+    const tune = command(s, "leaf/RecordAction");
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: tune.args.detail.values }),
+      kept: {},
+    }));
+    s.resolve(tune, "admitted");
+    settleKept(s);
+    s.send(Message.ReadTune());
+    settleKept(s);
+    s.send(
+      Message.RanScripts({
+        fields: [
+          ["title", "Field note"],
+          ["tone", "quiet"],
+        ].map(([name, initial]) => ({
+          name,
+          kind: "text",
+          quoted: true,
+          sent: true,
+          disabled: false,
+          options: [],
+          input: {},
+          initial,
+        })),
+        filled: {},
+      }),
+    );
+    assert.equal(s.model.values.title, "Newer words");
+    assert.deepEqual(s.model.retained, {});
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
 test("an edit made while no tune can be recorded is recorded once one can", () =>
   story(verbs({ available: false }), (s) => {
     s.send(edited({ tone: "bold" }));

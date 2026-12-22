@@ -1113,8 +1113,13 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     # News of the accepted write can start an ordinary retry before pagehide.
     # Leave the tab unaware of that write until it resends the latest words.
     deafen(page)
-    held = []
-    page.route("**/api/draft", held.append)
+    held, says = [], defaultdict(list)
+
+    def hold(route):
+        held.append(route)
+        says[_says(route)].append(route)
+
+    page.route("**/api/draft", hold)
     page.keyboard.insert_text(" O")
     holding(page, held, 1, "the write still out")
     page.keyboard.type("r the east.")
@@ -1123,12 +1128,14 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     assert out.fetch().json()["record"]["text"] == "Fit the south bracket. O"
     refuse(out)
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    holding(page, held, 2, "the resend as the page goes away")
-    _land(held[1])
+    words = "Fit the south bracket. Or the east."
+    holding(page, says[f"resent {words}"], 1, "the resend as the page goes away")
+    # The page's clock may have sent the words again first, naming only the generation
+    # the page last heard of, which the server refuses.
+    for route in held[1:]:
+        _land(route)
 
-    assert drafts_on_server(page)["general"]["text"] == (
-        "Fit the south bracket. Or the east."
-    )
+    assert drafts_on_server(page)["general"]["text"] == words
 
 
 def _says(route):

@@ -28,6 +28,7 @@
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
+import { shutUnsent } from "./lib/copied-forms.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -604,7 +605,10 @@ function createApplication({
     return onListWalk.goToQuestion(item, drawnWidget(caller));
   };
 
-  if (offlineInteractive) applicationState.setHostAvailable(false);
+  if (offlineInteractive) {
+    applicationState.setHostAvailable(false);
+    window.addEventListener("submit", shutUnsent);
+  }
 
   // The chrome's controllers, made before the document's root draws. Each acts on what
   // its view draws once the view stands: the floating panel binds to its box as the box

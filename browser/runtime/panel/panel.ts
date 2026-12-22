@@ -689,11 +689,11 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
-  // them.
+  // Folded, the Leaf icon's peek carries passing notices, and between them the newer page
+  // that waits for the user, since there is no field to show either.
   function peekProps(folded: boolean, get: AtomRead = readAtom) {
     if (!folded) return null;
-    const notice = passing(get);
+    const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
     return { kind: "notice" as const, words: Array.isArray(words) ? words : [words] };

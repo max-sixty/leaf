@@ -189,9 +189,9 @@ const versions = () =>
 test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for the row the user is on", async () => {
   const shown = /** @type {any[]} */ ([]);
   const release = versionPicker.configure({
-    activate: ({ version, current, active }) =>
-      shown.push(["activate", { version, current, active }]),
-    compare: (version) => shown.push(["compare", version]),
+    activate: ({ revision, current, active }) =>
+      shown.push(["activate", { revision, current, active }]),
+    compare: (revision) => shown.push(["compare", revision]),
     latest: () => shown.push(["latest"]),
   });
   const view = await panel(versions());
@@ -205,7 +205,7 @@ test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for th
     await press("v");
     assert.deepEqual(shown, [
       ["compare", 1],
-      ["activate", { version: 2, current: false, active: false }],
+      ["activate", { revision: 2, current: false, active: false }],
       ["latest"],
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.

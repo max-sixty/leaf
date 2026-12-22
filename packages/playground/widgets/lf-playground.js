@@ -99,8 +99,8 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
-const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 const UNDO_WORDS = "Undo choice";
 const UPDATE_WORDS = "Update choice";
 

@@ -721,7 +721,7 @@ const panelPressed =
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? FloatingPanelMessage.PressedCompare({ version: row.version })
+          ? FloatingPanelMessage.PressedCompare({ revision: row.revision })
           : undefined;
       }
       case VERSIONS_PICK: {
@@ -2040,10 +2040,10 @@ export const FloatingPanelView = (
       PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
       PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
       ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),
-      PressedVersion: ($, { version, current, active }) =>
-        $.run(ShowVersion.make({ version, current, active })),
+      PressedVersion: ($, { revision, current, active }) =>
+        $.run(ShowVersion.make({ revision, current, active })),
       PressedLatest: ($) => $.run(ShowLatest.make()),
-      PressedCompare: ($, { version }) => $.run(CompareVersion.make({ version })),
+      PressedCompare: ($, { revision }) => $.run(CompareVersion.make({ revision })),
       PressedError: ($, { id }) => $.run(PressError.make({ id })),
       DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
       ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),

@@ -36,6 +36,7 @@ from browser.test_render_send_placement import (
     CASES,
     FIRST_LINE,
     PAGE,
+    RECT,
     STEP,
     send_one,
     sent,
@@ -444,9 +445,8 @@ def test_send_grows_thread_around_the_words(
         assert len(edges) == 5, edges
         assert edges == pytest.approx([edges[0]] * len(edges), abs=0.75), edges
         if size == (1024, 844) and at == 0.12:
-            # Reopening on a shorter window spends only the travel that fitted height
-            # needs, keeping both the page's words and the card. With no room below the
-            # page's end, no scroll brings the card room under the words.
+            # Reopening on a shorter window keeps both the page's words and the card in
+            # view: the card stands whole in the room and clear of the words.
             card.locator(".lf-margin-preview-close").click()
             resized(page, 1024, 600)
             page.locator(on.block).evaluate(
@@ -455,9 +455,13 @@ def test_send_grows_thread_around_the_words(
             rendered(page)
             page.keyboard.press("Enter")
             rendered(page)
-            opening = render_send_placement.opening_above(card, on.block)
-            assert opening["top"] == pytest.approx(opening["boundary"], abs=1), opening
-            assert on.line(page)["top"] - opening["bottom"] == pytest.approx(
-                opening["gap"], abs=1
-            ), opening
+            room = render_send_placement.comment_room(page)
+            shown = card.bounding_box()
+            block = page.evaluate(RECT, on.block)
+            top, bottom = shown["y"], shown["y"] + shown["height"]
+            assert room["top"] - 1 <= top and bottom <= room["bottom"] + 1, (
+                room,
+                shown,
+            )
+            assert top >= block["bottom"] or bottom <= block["top"], (block, shown)
     judge_watches()

@@ -133,7 +133,7 @@ import {
 
 } from "../../dom/keyboard/key-reading.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
-import { Reactions } from "../../annotations/reactions.js";
+import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
 import { returnPlace } from "../../records/history.js";
 import {
@@ -1246,14 +1246,13 @@ export const CommandReference = Html.component({
 /** The reference's doors, for as long as a live page's root stands: `?` from wherever a
  *  key reaches, and the page's Keyboard shortcuts row. Opening first ends what a press
  *  must end before the reference opens over it, an armed Go-to sequence or react mode
- *  (`GoToSequence`, `Reactions`), so the catalog lists what works once it has. */
+ *  (`GoToSequence`, `putAwayReactions`), so the catalog lists what works once it has. */
 export const commandReferenceDoors = Layer.effectDiscard(
   Effect.gen(function* () {
     const goTo = yield* GoToSequence;
-    const reactions = yield* Reactions;
     const beforeOpening = () => {
       goTo.setGoToSequence(false);
-      reactions.setReact(false);
+      putAwayReactions(true);
     };
     // `?` answers through a modal and a scope that claims every key (`everywhere`), and
     // the reference lists it for its key alone.

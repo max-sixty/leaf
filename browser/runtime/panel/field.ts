@@ -3,17 +3,21 @@
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
-   `modeClose`), selection-quote pointer handoff, the `pageComment` comment
-   destination, and whether the user goes on to the page's box or leaves a reply for no
-   view as a draw takes the reply away (`leavesReply`). */
+   `modeClose`), the selected words a press on the page's field comments on, the page's
+   field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
+   page's box or leaves a reply for no view as a draw takes the reply away
+   (`leavesReply`). */
 import { leavePageModes } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { clearPanelRow } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
+import {
+  commentOnWords,
+  offeredWords,
+} from "../annotations/composing/page-selection.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
@@ -104,7 +108,6 @@ import { statusNodes, type StatusWord } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 
 type ThreadActions = ReturnType<typeof createThreadActions>;
-type SelectedWords = { quote: string; comment: () => unknown };
 
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
@@ -295,14 +298,6 @@ export function createField({
     );
   }
 
-  // The words selected on the page that a press on the page's field comments on, as
-  // the response surface offers them (annotations/composing/surface.js,
-  // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
-  // Null while none stand.
-  const selectedWords = createStateAtom<SelectedWords | null>(null, {
-    registry: documentRuntime.registry,
-  });
-
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
   const fieldError = (get: AtomRead = readAtom) => sayable(get)[0] ?? null;
@@ -488,7 +483,7 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(selectedWords.atom) : null;
+    const picked = page ? get(offeredWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -704,14 +699,14 @@ export function createField({
   }
 
   // A press on the page's editor while words stand selected on the page comments on
-  // them, as its placeholder says, rather than writing on the page (`selectedWords`).
+  // them, as its placeholder says, rather than writing on the page (`offeredWords`).
   // The words are the ones the field quotes as the press begins, so the press does what
   // the field says (an error the field says instead hides the words, and the press
   // writes on the page). The press's pointerdown is cancelled, so the editor never
   // takes focus, a phone raises no keyboard for it, and the page's selection stands
   // until the comment takes it. The comment opens as the press completes, since the
   // press is still one away from whatever comment box stands open on the page, which
-  // goes as it completes (annotations/composing/surface.js, `standDown`). WebKit does
+  // goes as it completes (annotations/composing/page-selection.js). WebKit does
   // not deliver a click after this cancelled touch pointerdown, so the release owns the
   // handoff, and claims the click other engines deliver after it, which would land on
   // the comment box the release opened under the pointer, as on its Other responses. A
@@ -719,7 +714,8 @@ export function createField({
   // The words are kept against the press (dom/press.js, `pressing`), so a press that
   // never completes, cancelled or let go elsewhere, leaves none behind for a later
   // release.
-  const pressedWords = pressRecords<SelectedWords>();
+  const pressedWords =
+    pressRecords<NonNullable<ReturnType<typeof offeredWords.peek>>>();
   const onPageField = (event: Event) => {
     const input = fieldEditor(PAGE_BOX);
     if (!input || !event.composedPath().includes(input)) return false;
@@ -746,7 +742,7 @@ export function createField({
     };
     const pressWords = (event: PointerEvent) => {
       if (!event.isPrimary || !onPageField(event)) return;
-      const words = readAtom(reading).says === "selection" && selectedWords.peek();
+      const words = readAtom(reading).says === "selection" && offeredWords.peek();
       if (!words) return;
       pressedWords.keep(event, words);
       event.preventDefault();
@@ -755,7 +751,7 @@ export function createField({
       const words = pressHolds(event) && pressedWords.kept();
       if (!words || !onPageField(event)) return;
       claimReleaseClick();
-      words.comment();
+      commentOnWords(words);
     };
     // The user's first edit in the field passes every error it could say to the menu's
     // list, read before the edit changes what it could say. The user chose this. The
@@ -828,19 +824,6 @@ export function createField({
     focusPageField();
   }
 
-  // The page's comment box in this chrome, as `c`, `g C`, and Resume writing find it
-  // (annotations/composing/surface.js, `commentDestination`), and the selected words a
-  // press on it comments on (`offer`, `selectedWords`).
-  const pageComment = Object.freeze({
-    get box() {
-      return fieldEditor(PAGE_BOX);
-    },
-    open: writeOnPage,
-    offer(passage: SelectedWords | null) {
-      if (passage?.quote !== selectedWords.peek()?.quote) selectedWords.set(passage);
-    },
-  });
-
   // The press at the field's end, as the field reads it now.
   function pressEnd() {
     const { end } = readAtom(reading);
@@ -856,7 +839,7 @@ export function createField({
     },
     savePage,
     pressEnd,
-    pageComment,
+    writeOnPage,
     bind,
     leavesReply,
   };

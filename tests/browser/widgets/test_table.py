@@ -3,6 +3,9 @@ which they left, and the question stays open while any is; Undo takes each back;
 revision that rewrites the table keeps every answer on its own row; a row a page's filter
 hides counts as it stands; and every answer stays in the window whatever its width."""
 
+import re
+
+import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -237,3 +240,25 @@ def test_every_answer_stays_in_the_window(browser, serve):
         assert box is not None
         keep.click(position={"x": box["width"] / 2, "y": box["height"] - 4})
     stands(page, csv=("changed", "Keep"))
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_finger_goes_to_the_first_row_left(engine, request, serve):
+    """The count of rows left is a finger's target, clear of Done above it."""
+    lent = request.getfixturevalue(engine)
+    page = open_page(
+        lent,
+        live_url(serve(branches(*FOUR), packages=("table",))),
+        context=lent.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    with sending(page, "an answer"):
+        page.locator("#csv [data-lf-answer=Delete]").tap()
+    left = page.get_by_role("link", name="3 left")
+    box = left.bounding_box()
+    done = page.get_by_role("button", name="Done", exact=True).bounding_box()
+    assert round(min(box["width"], box["height"])) >= 44, box
+    assert box["y"] >= done["y"] + done["height"]
+    page.touchscreen.tap(box["x"] + 2, box["y"] + box["height"] - 2)
+    expect(page).to_have_url(re.compile("#nav$"))

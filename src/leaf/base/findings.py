@@ -2213,6 +2213,13 @@ _TEXT = {
             f" and r{v['newest']} authors {v['container']!r} differently"
         ),
     ),
+    "stale-decision": _refuses(
+        _AS_SEEN,
+        lambda at, v: (
+            f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
+            f" and a revision since restated {', '.join(v['restated'])}"
+        ),
+    ),
     # A comment's anchor and hold.
     "datum-unknown-element": _refuses(
         _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
@@ -2779,6 +2786,7 @@ _TEXT = {
 # full stop, since the page may go on after them, as with “Draft kept”.
 _USER = {
     "stale-move": "The page changed while I moved this; move it again",
+    "stale-decision": "The agent has rewritten this; try again on the latest version",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
     "withdrawn-parent": "The message this answers was deleted",

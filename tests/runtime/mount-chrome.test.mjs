@@ -1,9 +1,9 @@
-/* How the runtime draws a view of its own chrome (`mountChrome`, readings/effect-root.js):
-   drawn at once into the node the runtime gives it from its props atom, and in the flush
-   on each atom update, each view its own root whose events reach only its owner, keeping
-   the user's place across each draw, put away by `close`, and, where the view fails, an
-   empty box in its place with the failure reported, so the page goes on without it;
-   and that a presentation region whose paint updates a view commits with that draw. */
+/* How a root Leaf mounts draws (readings/effect-root.js, `mountRoot`), through the view
+   the tests draw alone (chrome-root.mjs, `mountChrome`): drawn at once into the node it
+   is given from its props atom, and in the flush on each atom update, each view its own
+   root whose events reach only its owner, keeping the user's place across each draw, put
+   away by `close`, and, where the view fails, an empty box in its place with the failure
+   reported; and how the document's root mounts, draws and closes (document-root.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -72,11 +72,8 @@ import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import {
-  mountChrome,
-  mountRoot,
-  withDevToolsFrame,
-} from "/runtime/readings/effect-root.js";
+import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });

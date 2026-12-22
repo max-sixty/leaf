@@ -95,7 +95,7 @@ from leaf.base.sessions import (
     session_record,
     turn_open,
 )
-from leaf.base.state import flocked, kernel_registry
+from leaf.base.state import flocked
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
@@ -212,42 +212,6 @@ HOSTED_TURN_RECORDS = {
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )
-
-
-HOSTED_CLAUSES = {
-    "reply": "Post one line of progress first, then change the page and answer, each as "
-    "your instructions say under “On leaf.page”.",
-    "status": "What they chose is in `detail`; an option's words are in `names`. Tell "
-    "them what would come of it in a thread on the control, as your instructions say "
-    "under “On leaf.page”. Only a suggested rewording goes into the page instead.",
-}
-
-
-def hosted_delivery(payload: dict) -> dict:
-    """`payload` with the clauses that `$events.answering` gives every reply and every
-    decision replaced by a pointer to `hosted-agent.md`, which says how to answer a
-    visitor. The hosted model follows a clause beside an event over its instructions
-    wherever the two differ."""
-    answering = kernel_registry()["$events"]["answering"]
-    hosted = {
-        clause["text"]: text
-        for shape, text in HOSTED_CLAUSES.items()
-        for clause in answering[shape]
-        if "when" not in clause
-    }
-    return {
-        **payload,
-        "batches": [
-            {
-                **batch,
-                "handling": {
-                    name: hosted.get(text, text)
-                    for name, text in batch["handling"].items()
-                },
-            }
-            for batch in payload["batches"]
-        ],
-    }
 
 
 def log_agent(event: str, **fields) -> None:
@@ -1142,7 +1106,7 @@ class WebsiteCodexHarness:
             admitted = start_app_server_delivery(
                 lambda method, params: self._send(socket, method, params, pending),
                 thread_id,
-                hosted_delivery(prepared.payload),
+                prepared.payload,
             )
         except (RuntimeError, Refused) as error:
             # No turn to follow, and after an uncertain start possibly one this
@@ -1447,7 +1411,14 @@ def published_revision_root(
     """Where the release publishes resources matching `revision`'s execution
     (`live_shell`), comparing execution identities inside this process because the
     release built its directories under the checkout's source-module runtime while
-    the container runs the compiled kernel."""
+    the container runs the compiled kernel. An execution leaves out the document's own
+    text, and the release publishes the whole of Effect UI only beside a revision that
+    names it (`bundle-runtime.mjs`, `namesEffectUi`), so the two documents must agree
+    on that as well."""
+
+    def names_effect_ui(number: int) -> bool:
+        return b"/effect-ui.js" in source.artifact(number).html
+
     published = set(page["revisions"])
     identity = execution_for_revision(page_dir, source, revision)
     for other, other_name in source.revision_names.items():
@@ -1455,6 +1426,7 @@ def published_revision_root(
         if (
             stem in published
             and execution_for_revision(page_dir, source, other) == identity
+            and names_effect_ui(other) == names_effect_ui(revision)
         ):
             return f"{page['assets']}/revisions/{stem}"
     return None

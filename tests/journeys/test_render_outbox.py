@@ -18,12 +18,12 @@ from render_harness import (
     draft_control,
     expect_questions_answered,
     heard_draft_settled,
+    hide_and_show,
     http_error_console,
     open_page,
     page_comment,
     panel_menu,
     press_draft_control,
-    reopen_news,
     round_trip,
     stamp_page,
     suggestion_control,
@@ -56,7 +56,7 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
     context.clear_cookies()
     # A restarted server ends the news stream the page holds; clearing the jar doesn't,
     # so the page reopens it as it would after that restart.
-    reopen_news(page)
+    hide_and_show(page)
 
     def refused(response):
         return "/api/event" in response.url and response.status == 401

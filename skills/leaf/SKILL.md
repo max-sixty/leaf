@@ -18,7 +18,7 @@ $ARGUMENTS
 ## Write a page
 
 ```bash
-leaf page init --package ui <page> && leaf page reference <page> && leaf server start <page>
+leaf page init --package <package> <page> && leaf page reference <page> && leaf server start <page>
 ```
 
 Before you write, give the user the `url` it ends with, written out in the message with your
@@ -27,10 +27,10 @@ first save it, and each later save replaces what they are looking at.
 
 `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds a
 theme or widgets, and a page takes as many as it needs, each with its own `--package`.
-`ui` is the theme for tools, dashboards and technical work, and `reading` the one for
-prose; with neither, the page's look is all yours. Others add widgets, such as `diff` for a
-patch, `diagram` for boxes and arrows, `playground` for settings the user tries on a live
-preview, and `monitoring` for readings that change.
+`ui` is a plain theme for tools, dashboards and technical work, and `reading` one for
+prose. Recolour either for a subject with a look of its own, or take neither. Others add
+widgets, such as `diff` for a patch, `diagram` for boxes and arrows, `playground` for
+choices the user tries on a live preview, and `monitoring` for readings that change.
 
 The reference is all you need to write the page: the Layouts, colours and elements it can
 use, each with an example, and the packages that would add more. A package the user
@@ -41,8 +41,8 @@ of the elements you name. `user_instructions`, where a command prints any, is wh
 asks of every page: follow it over this file, and load a skill it names.
 
 Make the page you would want if you had come to it for what this user has to see, decide or
-do. Open on that, with the title and introduction short enough to leave it the first
-screen. Let them check each claim where it stands: beside it, all the readings, cases or
+do, in type, colour and tone that belong to its subject. Open on that, with the title and
+introduction short enough to leave it the first screen. Let them check each claim where it stands: beside it, all the readings, cases or
 lines it rests on, in a `<details>` when they are long. Where the material disagrees with
 itself, or a figure is your own estimate, say so there, since a choice you make in silence
 reads as a fact.

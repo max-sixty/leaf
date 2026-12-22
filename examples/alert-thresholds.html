@@ -7,7 +7,7 @@
       content="Move each alert’s threshold and see what it would have done over the last 30 days, until on-call is down to ten pages a month."
     />
     <style>
-      #alert-playground .alert-bar button {
+      #alert-playground .alert-bar button:not([type="reset"]) {
         padding: var(--lf-sp-2) var(--lf-sp-4);
         background: var(--lf-accent);
         color: var(--lf-paper);
@@ -36,7 +36,7 @@
         display: block;
       }
 
-      .alert-bar button {
+      .alert-bar button[type="reset"] {
         margin-inline-start: auto;
       }
 

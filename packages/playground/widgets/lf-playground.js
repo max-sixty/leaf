@@ -989,20 +989,8 @@ const hearing = (
               { signal },
             );
           // The button that reads Undo choice takes the choice back rather than sending
-          // the form. The browser also presses it for Enter in a field, during that key,
-          // which asks for neither.
-          let entering = false;
-          host.addEventListener(
-            "keydown",
-            ({ key, target }) => {
-              entering =
-                key === "Enter" &&
-                target instanceof HTMLInputElement &&
-                target.type !== "submit";
-              if (entering) setTimeout(() => (entering = false));
-            },
-            { capture: true, signal },
-          );
+          // the form. The browser itself also presses it for Enter in a field, with no
+          // click count and focus still in the field, which asks for neither.
           host.addEventListener(
             "click",
             (event) => {
@@ -1011,7 +999,14 @@ const hearing = (
               const button = target.closest(`[${STANDING}="chosen"]`);
               if (!button || !belongsTo(host, button)) return;
               event.preventDefault();
-              if (!entering) send(Message.TookBack());
+              const at = document.activeElement;
+              const entered =
+                event.isTrusted &&
+                event.detail === 0 &&
+                at !== button &&
+                at instanceof HTMLInputElement &&
+                inControls(host, at);
+              if (!entered) send(Message.TookBack());
             },
             { signal },
           );

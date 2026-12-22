@@ -169,12 +169,8 @@ export type RailHost<Registered = unknown> = {
     readonly keys: readonly string[];
     readonly count: number;
   }>;
-  // Where the layout last stood each row, by its key, with the homes it published, whose
-  // change the rail tells it it has drawn (`homesDrawn`).
-  readonly homes: Atom.Atom<{
-    readonly published: unknown;
-    readonly lanes: readonly LaneHome<string>[];
-  }>;
+  // Where the layout last stood each row, by its key.
+  readonly homes: Atom.Atom<readonly LaneHome<string>[]>;
   // The rail has drawn the homes it read.
   readonly homesDrawn: () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
@@ -1004,7 +1000,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                   .children(item.rows.map(row))
               : chain("lf-margin-cut", item.frames, items(item.items)),
         );
-      const { lanes } = h.reads.homes;
+      const lanes = h.reads.homes;
       const panes = lanes
         .filter((lane) => lane.key !== ROOT_LANE)
         .map((lane) => chain("lf-margin-lane", lane.frames, items(lane.items)));

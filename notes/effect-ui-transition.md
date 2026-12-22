@@ -330,9 +330,7 @@ The landings, in order:
   margin's card (`supplyCard`, `MarginCard`: its entries, their geometry, the opener)
   and the page's primary reader (`attachPrimary`). Where the open thread is drawn is
   one reading of those (`drawn`), which decides the yield: a card stands its thread
-  only while its passage is drawn. The margin still picks close and advance, through the
-  opening's acts (`release`, `advance`) in its own batch; that choice moves into the
-  opening in 3d. Anchor travel is the one navigation owner above it
+  only while its passage is drawn. Anchor travel is the one navigation owner above it
   (`features/anchor-travel.ts`, `features/thread-routes.ts`): every route to a thread,
   Open in panel and Show on page (`moveThread`), Show in message, and the passive moves
   that carry a user in a thread, on the same part with their words and caret, to where

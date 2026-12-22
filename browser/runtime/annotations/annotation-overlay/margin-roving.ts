@@ -35,7 +35,7 @@ import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
@@ -72,7 +72,6 @@ export function clusterMarginEntries(host: Element | null | undefined) {
 
 export function createMarginRoving({
   nav,
-  drawn,
   rows,
   row: rowNamed,
   rowOf,
@@ -86,10 +85,8 @@ export function createMarginRoving({
 }: {
   // The rail's nav, once drawn.
   nav: () => HTMLElement | null;
-  // The rows the rail drew, by their entry's key, as their Mounts add and take them away
-  // (margin-projection.js, `follow`); the rail's rows in the inventory's order, one by
-  // its entry's key, and the one a node stands in.
-  drawn: Atom.Atom<ReadonlyMap<string, MarginRow>>;
+  // The rail's rows in the inventory's order, one by its entry's key, and the one a node
+  // stands in.
   rows: () => readonly MarginRow[];
   row: (key: string) => MarginRow | undefined;
   rowOf: (node: Node | null) => MarginRow | null;
@@ -133,56 +130,17 @@ export function createMarginRoving({
   // the rail's way in (`syncRoving`). The observer's root is this document's window,
   // which `seenRect` cuts by, rather than the top window a framed page stands in.
   // The walk reads these rows as its key is pressed (`visibleRows`).
-  // The observer stands in the margin's layer, which follows the rows the rail draws
-  // (`layer`), and each marker joins the rail out of the Tab order until the rail's stop
-  // reaches it (`holdTabStop`).
-  const nearRows = createStateAtom<ReadonlySet<HTMLElement>>(new Set());
-  const watchNear = Effect.flatMap(AtomRegistry.AtomRegistry, (registry) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            const near = new Set(nearRows.peek());
-            for (const { target, isIntersecting } of entries) {
-              const row = target as HTMLElement;
-              if (isIntersecting) near.add(row);
-              else near.delete(row);
-            }
-            nearRows.set(near);
-            scheduleRoving();
-          },
-          { root: document, rootMargin: "100% 0px" },
-        );
-        let watched = new Set<HTMLElement>();
-        const stop = registry.subscribe(
-          drawn,
-          (now) => {
-            const markers = new Set([...now.values()].map((row) => row.marker));
-            for (const marker of markers)
-              if (!watched.has(marker)) {
-                marker.tabIndex = -1;
-                observer.observe(marker);
-              }
-            const gone = [...watched].filter((marker) => !markers.has(marker));
-            for (const marker of gone) observer.unobserve(marker);
-            if (gone.length) {
-              const near = new Set(nearRows.peek());
-              for (const marker of gone) near.delete(marker);
-              nearRows.set(near);
-              scheduleRoving();
-            }
-            watched = markers;
-          },
-          { immediate: true },
-        );
-        return () => {
-          stop();
-          observer.disconnect();
-          nearRows.set(new Set());
-        };
-      }),
-      (release) => Effect.sync(release),
-    ),
+  const nearRows: Set<HTMLElement> = new Set();
+  const watchNear = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const row = target as HTMLElement;
+        if (isIntersecting) nearRows.add(row);
+        else nearRows.delete(row);
+      }
+      scheduleRoving();
+    },
+    { root: document, rootMargin: "100% 0px" },
   );
 
   // Of `rows`, those shown whole in front of the user, the rows the walk and the rail's
@@ -202,8 +160,7 @@ export function createMarginRoving({
     );
   }
   // The rows in view, in the margin's order.
-  const visibleRows = () =>
-    seenRows(markerRows().filter((row) => nearRows.peek().has(row)));
+  const visibleRows = () => seenRows(markerRows().filter((row) => nearRows.has(row)));
 
   // Left and Right step through the entries the cluster named `of` shows, as the user
   // stands on one of them.
@@ -218,7 +175,7 @@ export function createMarginRoving({
   // The rail holds one tab stop: the way in from the page, not the reading position,
   // which the walk, generated go-to hints, and the pointer all reach without it. A
   // status reports a move already made, so the stop passes to the nearest marker that
-  // still offers a press. A row joins the rail out of the Tab order (`watchNear`), so
+  // still offers a press. A row joins the rail out of the Tab order (`observeMarker`), so
   // moving the stop rewrites the row it leaves and the row it reaches, and no other.
   const tabStop = createStateAtom<HTMLElement | null>(null);
   function holdTabStop(next: HTMLElement | null | undefined) {
@@ -268,7 +225,7 @@ export function createMarginRoving({
     // where it stood while in view moved for good once a narrower width had shown
     // another row first. Only a row near the window can be in view, so while one is, a
     // scroll measures the rows near it (`nearRows`); while none is, every row.
-    const visible = seenRows(nearRows.peek());
+    const visible = seenRows(nearRows);
     const candidates = visible.length ? visible : availableRows();
     if (!candidates.length) {
       holdTabStop(null);
@@ -509,6 +466,18 @@ export function createMarginRoving({
       sayRan(row, binding);
     });
 
+  function observeMarker(marker: HTMLElement) {
+    // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
+    marker.tabIndex = -1;
+    watchNear.observe(marker);
+  }
+
+  function unobserveMarker(marker: HTMLElement) {
+    watchNear.unobserve(marker);
+    nearRows.delete(marker);
+    noteRowsChanged();
+  }
+
   // A row drawn, taken away, its face's controls changed, moved by a layout pass, or
   // shown or hidden with the annotation layer: the rail's tab stop reads the rows again
   // (`syncRoving`), once, in the next frame. The room moving or a row coming near the
@@ -528,7 +497,6 @@ export function createMarginRoving({
   // root stands.
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
-      yield* watchNear;
       for (const follow of [leaveRevealed, enterCluster, followStop, leaveCluster])
         yield* registered(follow);
       yield* registered(declareMarginKeys);
@@ -541,6 +509,8 @@ export function createMarginRoving({
 
   return {
     focusedRow,
+    observeMarker,
+    unobserveMarker,
     noteRowsChanged,
     clearReveal,
     focusForNavigation,

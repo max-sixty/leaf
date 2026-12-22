@@ -38,11 +38,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {
-  followKeys,
-  invalidateKeys,
-
-} from "../../base/state-atom.js";
+import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { outletOf, threadOutlet } from "../../state/thread/model.js";

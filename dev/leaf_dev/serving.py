@@ -221,7 +221,7 @@ class PageClient:
             request = urllib.request.Request(
                 f"{self.origin}/api/event?t={self.token}",
                 data=json.dumps(event).encode(),
-                headers={"Leaf-Layer": layer},
+                headers={"Content-Type": "application/json", "Leaf-Layer": layer},
             )
             try:
                 with self.opener.open(request, timeout=20) as response:

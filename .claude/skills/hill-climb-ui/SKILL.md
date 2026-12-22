@@ -11,8 +11,8 @@ instructions), fix the cause, and confirm that fresh Leaf authors produce better
 Load `/developing-leaf` for repository work. [`evals/README.md`](../../../evals/README.md)
 owns `leaf-dev eval` commands and options, `dev/leaf_dev/arms.py` owns default author and
 judge model pins, and
-[`notes/agent-usability-evals.md`](../../../notes/agent-usability-evals.md) holds past
-findings.
+[`notes/agent-usability-evals.md`](../../../notes/agent-usability-evals.md) lists what
+earlier campaigns tried and dropped.
 
 ## Scope and concurrency
 

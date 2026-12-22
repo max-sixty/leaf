@@ -1339,9 +1339,8 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     assert action["detail"]["instruction"] == (
         "Build the status strip deployment notification as deployment-notification.html. "
         "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to true, "
-        "owner visibility set to true, and title it Checkout needs attention. Exercise 4 "
-        "concurrent release events in its browser test, then show me the generated source "
-        "here for review."
+        "owner visibility set to true, and title it Checkout needs attention. Test it in "
+        "a browser with 4 releases at once, then show me the source here."
     )
 
     logged_action = next(

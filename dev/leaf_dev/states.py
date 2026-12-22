@@ -113,9 +113,9 @@ def worktree_summaries(page: Page) -> None:
     expect(worktree.locator(".lf-worktree-disclosure")).not_to_have_attribute("open")
 
 
-def plan_execution(page: Page) -> None:
-    """The execution step with its security qualification in view."""
-    page.locator("#plan-execute > h3").evaluate(
+def plan_erase(page: Page) -> None:
+    """The erase step with the invoices it leaves out in view."""
+    page.locator("#plan-erase > h3").evaluate(
         "element => element.scrollIntoView({block: 'start', behavior: 'instant'})"
     )
     scroll_settled(page)
@@ -937,14 +937,14 @@ def word_lines(page: Page, words: str) -> list[dict]:
     return state_drives.word_lines(page, words)
 
 
-STOP_PASSAGE = "The trusted supervisor owns shutdown."
+BACKUPS_PASSAGE = "Each backup keeps a copy for 35 days."
 
 
 def thread_preview(page: Page) -> None:
     """The open thread's passage mark under a resting pointer, which previews who wrote
     its last message and when, that message's opening line and where the thread stands
     (records/thread/messages.js, `ThreadsSay`)."""
-    line = word_lines(page, STOP_PASSAGE)[0]
+    line = word_lines(page, BACKUPS_PASSAGE)[0]
     page.mouse.move(line["left"] - 20, line["top"] - 20)
     page.mouse.move(line["left"] + 10, line["top"] + line["height"] / 2, steps=3)
     rest_past_dwell(page)
@@ -952,9 +952,9 @@ def thread_preview(page: Page) -> None:
 
 def passage_reaction(page: Page) -> None:
     """A passage the user reacted to, selected by pointer and answered with `e` and
-    `1`, in the item below the stop thread's commented passage, so a reaction's thread
+    `1`, in the item below the backups thread's commented passage, so a reaction's thread
     and a comment's stand at rest side by side."""
-    lines = word_lines(page, "reject symlink path components")
+    lines = word_lines(page, "asks each to delete it")
     first, last = lines[0], lines[-1]
     page.mouse.move(first["left"] + 1, first["top"] + first["height"] / 2)
     page.mouse.down()
@@ -965,11 +965,11 @@ def passage_reaction(page: Page) -> None:
     page.keyboard.press("1")
     page.wait_for_function(
         """() => [...(CSS.highlights.get('lf-mark') ?? [])]
-          .some((range) => range.toString().includes('symlink'))"""
+          .some((range) => range.toString().includes('asks each'))"""
     )
     page.keyboard.press("Escape")
     page.mouse.move(0, 0)
-    word_lines(page, STOP_PASSAGE)
+    word_lines(page, BACKUPS_PASSAGE)
     settle(page)
 
 
@@ -1017,8 +1017,8 @@ def open_card(page: Page, marker: Locator) -> float:
     return before
 
 
-def summarize_plan_stop() -> None:
-    """The plan's stop thread with a summary of its opening messages, and the agent's
+def summarize_plan_backups() -> None:
+    """The plan's backups thread with a summary of its opening messages, and the agent's
     latest reply after it."""
     root = "9303f850cbdc9b9f79f1725011251d36"
     as_agent(
@@ -1026,7 +1026,7 @@ def summarize_plan_stop() -> None:
         "reply",
         root,
         "--text",
-        "Export now checks the sandbox first.",
+        "The restore test passes.",
     )
     as_agent(
         "thread",
@@ -1034,10 +1034,10 @@ def summarize_plan_stop() -> None:
         "--from",
         root,
         "--through",
-        "sandbox-shutdown-reply",
+        "restored-backup-reply",
         "--text",
-        "The supervisor reaps every child before export, so an empty sandbox is "
-        "its precondition.",
+        "A restored backup would bring erased accounts back, so restore.sh "
+        "deletes them again.",
         voiced=True,
     )
 
@@ -1045,24 +1045,26 @@ def summarize_plan_stop() -> None:
 def summary_card(page: Page) -> None:
     """A margin card a summary of the thread's opening messages opens, under its
     actions, and the agent's latest reply after it."""
-    summarize_plan_stop()
+    summarize_plan_backups()
     wait_until_ready(
         page, PageClient(served_page.get().address).state(), through="state"
     )
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     page.mouse.move(0, 0)
 
 
 def summary_panel(page: Page) -> None:
     """The same thread opened from Threads in the floating panel by a user who chose the
     panel for threads, its summary over the agent's latest reply."""
-    summarize_plan_stop()
+    summarize_plan_backups()
     wait_until_ready(
         page, PageClient(served_page.get().address).state(), through="state"
     )
     threads_in_panel.choose(page)
     go_to_threads(page)
-    page.locator(".lf-fp-thread", has_text="background children").click()
+    page.locator(".lf-fp-thread", has_text="old backup").click()
     expect(
         page.locator(f"{panel_view('thread')} .lf-summary-checkpoint")
     ).to_be_visible()
@@ -1078,28 +1080,30 @@ def summary_card_opened(page: Page) -> None:
 
 
 def rewritten_quote_card(page: Page) -> None:
-    """The plan's stop thread once a version rewrote the words its comment quoted, which
+    """The plan's backups thread once a version rewrote the words its comment quoted, which
     leaves the thread on their item: its margin card quotes the words the bracket no
     longer marks, under its actions, marked as changed."""
     source = served_page.get().directory / "index.html"
     source.write_text(
         source.read_text(encoding="utf-8").replace(
-            "The trusted supervisor owns shutdown.",
-            "Shutdown belongs to the supervisor.",
+            "Each backup keeps a copy for 35 days.",
+            "Backups expire after 35 days.",
             1,
         ),
         encoding="utf-8",
     )
-    as_agent("page", "stamp", "--text", "Reworded who owns shutdown")
+    as_agent("page", "stamp", "--text", "Reworded how long backups last")
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     page.mouse.move(0, 0)
 
 
 def thread_by_marker(page: Page) -> None:
-    """The plan's stop thread, opened by a press on its marker: a margin card on a
+    """The plan's backups thread, opened by a press on its marker: a margin card on a
     window wider than 640px, the floating panel's view of it on a phone."""
-    marker = page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker')
+    marker = page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
     marker.evaluate("m => scrollBy(0, m.getBoundingClientRect().top - innerHeight / 3)")
     settle(page)
     marker.click()
@@ -1396,14 +1400,14 @@ def proxy_note_own_annotations(page: Page) -> None:
 
 def proxy_drawing(page: Page) -> None:
     """A diagram's own response proxy focused, which rings the diagram."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff", "whole")
 
 
 def proxy_part(page: Page) -> None:
     """The response proxy of one of a diagram's declared parts focused, which rings the
     part in its own contour."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff")
 
 
@@ -1564,14 +1568,18 @@ def held_news(page: Page, thread: Locator, *, drafting: bool = True) -> None:
 def card_held_news(page: Page) -> None:
     """A margin card holding a reply and a message from another tab while the user
     drafts a reply in it."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     held_news(page, page.locator(".lf-margin-preview .lf-page-thread"))
 
 
 def card_held_step(page: Page) -> None:
     """A margin card holding the agent's progress step while the user drafts a reply
     in it, which its notice doesn't say (held-news.js)."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     text_field(thread, name="Reply", exact=True).click()
     page.keyboard.insert_text("Drafting a reply while the agent works")
@@ -1583,7 +1591,7 @@ def card_held_step(page: Page) -> None:
         root,
         "--ephemeral",
         "--text",
-        "Checking the stop.",
+        "Checking the restore script.",
     )
     state = PageClient(served_page.get().address).state()
     wait_until_ready(page, state, through="state")
@@ -1592,7 +1600,9 @@ def card_held_step(page: Page) -> None:
 def card_own_task(page: Page) -> None:
     """A margin card whose agent reply opens a task with `--task`: its head's
     underlined Still to do, which opens the task's row in On <agent>."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     root = thread.get_attribute("data-lf-thread")
     assert root
@@ -1693,9 +1703,9 @@ def seat_comment_box(page: Page) -> None:
 
 
 def option_picked(page: Page) -> None:
-    """The panel's row just after the plan's rollout option is picked and admitted,
+    """The panel's row just after the plan's shared-notebooks option is picked and admitted,
     which the live region alone announces."""
-    option = page.locator("#plan-admin")
+    option = page.locator("#plan-hand-over")
     option.scroll_into_view_if_needed()
     option.click()
     expect(page.locator(".lf-live")).to_contain_text("Chose “")
@@ -2828,8 +2838,8 @@ def into_the_body(page: Page) -> None:
 
 
 def plan_caveat(page: Page) -> None:
-    """The plan's network caveat, visible between the prose of two steps."""
-    page.locator("#plan-network").evaluate(
+    """The plan's note on invoices, visible between the prose of two steps."""
+    page.locator("#plan-invoices").evaluate(
         "node => node.scrollIntoView({block: 'center'})"
     )
 
@@ -3222,10 +3232,10 @@ def agent_at_work(page: Page) -> None:
         {
             "kind": "comment",
             "attempt": "stills-marks-at-work",
-            "text": "Can this say what the supervisor owns?",
+            "text": "Can this say which services?",
             "anchor": {
                 "element": "plan-result",
-                "quote": "give a trusted supervisor control of the whole run",
+                "quote": "the other services we use",
             },
         }
     )
@@ -3235,7 +3245,7 @@ def agent_at_work(page: Page) -> None:
         asked["id"],
         "running",
         "--text",
-        "Rewriting the supervisor's paragraph",
+        "Naming the services",
     )
     wait_until_ready(page, client.state(), through="state")
     page.locator(".lf-at-work-bar").wait_for()
@@ -3463,7 +3473,7 @@ def versions_menu(page: Page) -> None:
     source = served_page.get().directory / "index.html"
     source.write_text(
         source.read_text(encoding="utf-8").replace(
-            "remaining decision", "one decision left", 1
+            "One question is", "One choice is", 1
         ),
         encoding="utf-8",
     )
@@ -3471,8 +3481,8 @@ def versions_menu(page: Page) -> None:
         "page",
         "stamp",
         "--text",
-        "Moved the self-hosted runner decision into its own section and reordered "
-        "shutdown so cleanup runs after the supervisor collects output",
+        "Moved the question about shared notebooks into its own section and put "
+        "the backup list ahead of the other services in step three",
     )
     wait_until_ready(page, PageClient(served_page.get().address).state())
     more_menu(page)
@@ -3496,8 +3506,8 @@ def versions_last_seen(page: Page) -> None:
         page.wait_for_timeout(50)
     source = served_page.get().directory / "index.html"
     for old, new, note in (
-        ("remaining decision", "one decision left", "Named the decision left"),
-        ("one decision left", "last decision", "Shortened the status line"),
+        ("One question is", "One choice is", "Called the question a choice"),
+        ("One choice is", "Only one choice is", "Reworded the status line"),
     ):
         source.write_text(
             source.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8"
@@ -3775,7 +3785,7 @@ def page_end(page: Page) -> None:
 
 def code_reader_feedback(page: Page) -> None:
     """The built reader and the place where its author receives design feedback."""
-    page.get_by_role("tab", name="Comment on the reader").click()
+    page.get_by_role("tab", name="Comment on the code").click()
     settle(page)
     page.locator("#code-reader-feedback").scroll_into_view_if_needed()
 
@@ -4315,7 +4325,7 @@ STATES = (
         "plan-option-card-picked",
         "review-a-plan",
         option_picked,
-        region="lf-options:has(#plan-admin)",
+        region="lf-options:has(#plan-hand-over)",
     ),
     State(
         "ship-option-references",
@@ -4740,8 +4750,8 @@ STATES = (
         window=Window((1726, 900)),
     ),
     State("gallery-multiline-passage", "feature-gallery", multiline_passage),
-    State("plan-execution", "review-a-plan", plan_execution, region="#plan-execute"),
-    State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-network"),
+    State("plan-erase", "review-a-plan", plan_erase, region="#plan-erase"),
+    State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-invoices"),
     State("page-search", "review-a-plan", page_search, region=PANEL),
     State("toc-map-search", "security-boundary", toc_map_search),
     State("tabs-side-search", "alert-review", tabs_side_search),

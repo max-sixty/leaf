@@ -205,7 +205,7 @@ def test_cli_unbinding_revokes_open_editor_access_only_for_its_grant(
     posted = json.dumps(
         {"revision": original["revision"], "text": "old draft\n"}
     ).encode()
-    status, raw = fetch(url, data=posted, headers={"Origin": server})
+    status, raw = fetch(url, data=posted)
     assert status == 400
     assert json.loads(raw)["error"] == "No file is bound as 'notes'."
     assert target.read_text() == "saved work\n"
@@ -321,10 +321,10 @@ def test_two_pages_share_one_target_write_lock(tmp_path, monkeypatch):
     assert target.read_text() == "first\n"
 
 
-def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
-    """A save of a bound file needs the page's key and the page's own origin. Bound
-    files stand outside revisions, so a tab yet to take in the newest revision saves
-    as any other tab does."""
+def test_the_file_door_requires_the_key(server, page_dir, tmp_path):
+    """A save of a bound file needs the page's key. Bound files stand outside
+    revisions, so a tab yet to take in the newest revision saves as any other tab
+    does."""
     target = tmp_path / "notes.txt"
     target.write_text("hello\n")
     bind_file(page_dir, "notes", target)
@@ -337,34 +337,24 @@ def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
     # A binding the page lacks reads as no file, and only a save against it refuses.
     assert fetch(f"{server}/api/files/unbound") == (200, b"null")
     posted = json.dumps({"revision": original["revision"], "text": "edited\n"}).encode()
-    assert (
-        fetch(f"{server}/api/files/unbound", data=posted, headers={"Origin": server})[0]
-        == 400
-    )
-    assert fetch(url, data=posted, headers={})[0] == 403
-    assert (
-        fetch(url, data=posted, headers={"Origin": "https://untrusted.example"})[0]
-        == 403
-    )
-    assert fetch(url, data=b"[]", headers={"Origin": server})[0] == 400
+    assert fetch(f"{server}/api/files/unbound", data=posted)[0] == 400
+    assert fetch(url, data=b"[]")[0] == 400
     shown = latest_revision(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", "<p>Later.</p></main>")
     )
     activation = activate_source(page_dir)
     assert activation.error is None and activation.revision != shown, activation
-    status, raw = fetch(
-        url, data=posted, headers={"Origin": server, "Leaf-View-Revision": str(shown)}
-    )
+    status, raw = fetch(url, data=posted, headers={"Leaf-View-Revision": str(shown)})
     assert status == 200, raw
     assert json.loads(raw)["text"] == "edited\n"
     assert target.read_text() == "edited\n"
-    status, raw = fetch(url, data=posted, headers={"Origin": server})
+    status, raw = fetch(url, data=posted)
     assert status == 409
     assert json.loads(raw)["current"]["text"] == "edited\n"
 
     target.unlink()
-    for operation in ({}, {"data": posted, "headers": {"Origin": server}}):
+    for operation in ({}, {"data": posted}):
         status, raw = fetch(url, **operation)
         assert status == 400
         assert json.loads(raw)["error"].startswith("Could not access the bound file:")
@@ -387,12 +377,7 @@ def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
         address = f"http://127.0.0.1:{preview.server_address[1]}"
         assert fetch(f"{address}/files.json")[0] == 404
         assert fetch(f"{address}/api/files/notes") == (200, b"null")
-        assert (
-            fetch(
-                f"{address}/api/files/notes", data=posted, headers={"Origin": address}
-            )[0]
-            == 403
-        )
+        assert fetch(f"{address}/api/files/notes", data=posted)[0] == 403
 
 
 def test_a_live_page_answers_the_files_a_bound_file_names_sandboxed(

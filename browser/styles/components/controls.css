@@ -62,7 +62,7 @@
    and draws no face. A strip's reactions stand 4px
    apart, closer than a control's ring reaches, and an open list's stand 4px inside
    its edge, so the ring stands one band inside a reaction's edge, as a press's does
-   (base.css, "Where it stands"). */
+   (tokens.css, "Where it stands"). */
 .lf-reaction {
   appearance: none;
   margin: 0;
@@ -1465,8 +1465,8 @@ input[data-lf-voice="leaf"]::placeholder {
   line-height: 1;
   white-space: nowrap;
   scroll-margin-block: var(--lf-focus-ring-landing);
-  /* On its edge (:root, "Where it stands"), since a cluster's entries stand 4px apart
-     (`--lf-margin-gap`), closer than a control's ring reaches. */
+  /* On its edge (tokens.css, "Where it stands"), since a cluster's entries stand 4px
+     apart (`--lf-margin-gap`), closer than a control's ring reaches. */
   --lf-ring-at: 0px;
   /* The raised face a pressable entry wears, beneath any pulse that rings it. */
   --lf-entry-lift: 0 1px 0 var(--lf-border), var(--lf-raise-1);
@@ -2374,7 +2374,7 @@ input[data-lf-voice="leaf"]::placeholder {
    the row's variants (below): a thread's row lit with its passage under the pointer,
    a step still ahead muted, and a thread on the user's turn tinted. Rows meeting
    edge to edge leave no room outside one for its ring, so the ring stands inside its
-   edge (base.css, "Where it stands"). */
+   edge (tokens.css, "Where it stands"). */
 .lf-row {
   border: 0;
   border-inline-start: 2px solid transparent;

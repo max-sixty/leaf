@@ -15,7 +15,7 @@ abandoned. A child that fails and starts again holds off on `retry_delay`'s ladd
 A starter that can't wait past a deadline, as a hook can't, accepts the start as it
 leaves (`StillStarting`), so a slow machine makes the start late rather than ending it.
 
-The starter holds a lock that lets one start of its kind run at a time, a page's
+The child says it is ready over the `--starter` socket. The starter holds a lock that lets one start of its kind run at a time, a page's
 serving lock (`leases.serving_locked`) or a Codex task's start lock, and hands it to
 the child, which holds it until it stands (`Handshake.stands`) or has exited. So the
 next start waits for this one's process, whether this one was refused, or its starter
@@ -80,7 +80,7 @@ def starting_detached(
     module: str = "leaf",
     launcher: Path | None = None,
 ):
-    """Spawn `python -P -m MODULE ARGUMENTS --handshake FD` in a session of its own,
+    """Spawn `python -P -m MODULE ARGUMENTS --starter FD` in a session of its own,
     and yield its announcement, then accept and confirm on context exit. `-P` keeps
     the caller's working directory off the child's module path, as `bin/leaf` does.
 
@@ -117,7 +117,7 @@ def starting_detached(
                         else [sys.executable, "-P", "-m", module]
                     ),
                     *arguments,
-                    "--handshake",
+                    "--starter",
                     str(child.fileno()),
                 ],
                 cwd=state_home(),
@@ -135,7 +135,12 @@ def starting_detached(
                 if (remaining := deadline - time.monotonic()) <= 0:
                     raise TimeoutError
                 caller.settimeout(remaining)
-            return caller.makefile("rb").readline()
+            try:
+                return caller.makefile("rb").readline()
+            except ConnectionResetError:
+                # The child ended before it read the lock sent above, which Linux
+                # reports as a reset rather than an end of stream.
+                return b""
 
         try:
             line = answer_line()

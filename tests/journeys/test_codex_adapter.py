@@ -1017,7 +1017,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
             "run",
             "--codex-path",
             str(program),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         env=codex_env | {"CODEX_THREAD_ID": "codex-thread", "FAKE_CODEX_LOG": str(log)},

@@ -369,10 +369,9 @@ def _follow_copy(page_dir: Path, server_id: str, lock: int) -> None:
         if not displaced():
             raise
         hand_over = True
-    finally:
+    if hand_over:
         # The follow that takes over takes the lock for itself.
         os.close(lock)
-    if hand_over:
         follow_server(page_dir, server_id)
 
 

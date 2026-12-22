@@ -2860,7 +2860,7 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             "run",
             "--codex-path",
             str(program),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),

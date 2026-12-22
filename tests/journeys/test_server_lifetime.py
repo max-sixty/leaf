@@ -648,7 +648,7 @@ def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
             str(page),
             "--harness",
             json.dumps({"name": "codex", "session": "codex-thread", "agent": "Codex"}),
-            "--handshake",
+            "--starter",
             str(child.fileno()),
         ],
         env=codex_env | {"CODEX_THREAD_ID": "codex-thread"},

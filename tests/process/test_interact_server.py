@@ -4770,7 +4770,7 @@ def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),

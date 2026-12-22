@@ -481,7 +481,7 @@ def codex() -> None:
 
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
-@click.option("--handshake", type=int, required=True)
+@click.option("--starter", "handshake", type=int, required=True)
 def codex_run(codex_path: str, handshake: int) -> None:
     """Run the detached adapter child."""
     from leaf.base.detached import Handshake
@@ -1476,7 +1476,7 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
 @click.option("--acquire", is_flag=True, hidden=True)
 @click.option("--claim", hidden=True)
 @click.option("--harness", required=True, hidden=True)
-@click.option("--handshake", type=int, required=True, hidden=True)
+@click.option("--starter", "handshake", type=int, required=True, hidden=True)
 def _serve(
     page_dir: Path,
     host: str | None,
@@ -1515,7 +1515,7 @@ def _serve(
 @server.command("_follow", cls=PrintsItself, hidden=True)
 @page_argument(renew=False)
 @click.option("--server-id", required=True, hidden=True)
-@click.option("--handshake", type=int, required=True, hidden=True)
+@click.option("--starter", "handshake", type=int, required=True, hidden=True)
 def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
     """Private child that restarts a page's server under this copy
     (`vendoring.follow_copy`), started by the server through the launcher of the copy

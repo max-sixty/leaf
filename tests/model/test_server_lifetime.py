@@ -322,6 +322,15 @@ def test_a_refused_start_holds_the_page_until_its_process_has_gone(page_dir):
         pass
 
 
+def test_a_start_whose_process_dies_at_once_is_refused(page_dir, monkeypatch):
+    """A server killed or broken before it runs any of Leaf refuses the start, as one
+    that says why does, rather than failing whatever command or hook began it."""
+    fixture_service(page_dir, available_loopback_port())
+    monkeypatch.setattr(sys, "executable", shutil.which("false"))
+    with pytest.raises(StartRefused, match="did not start"):
+        hosting_model.start_server(page_dir, revive=True, harness=None)
+
+
 @pytest.mark.parametrize("start", ["revival", "follow"])
 def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir, start):
     """A hook out of time leaves its start to finish by itself. The next hook, a
@@ -984,7 +993,7 @@ def follow(page_dir: Path, server_id: str, asking: dict):
             page_dir,
             "--server-id",
             server_id,
-            "--handshake",
+            "--starter",
             child.detach(),
         )
 

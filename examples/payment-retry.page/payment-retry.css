@@ -377,9 +377,6 @@ label.retry-line {
   & th {
     font-weight: 500;
   }
-  & th > code {
-    white-space: nowrap;
-  }
   & td {
     font-family: var(--lf-mono);
     font-size: 0.78125rem;
@@ -534,6 +531,10 @@ label.retry-line {
     grid-template-columns: 2.35rem 1.75rem 0.75rem minmax(0, 1fr);
     font-size: 0.71875rem;
     padding-block: 2px;
+  }
+  /* idempotency_keys stays on one line. */
+  .retry-after th > code {
+    font-size: 0.6875rem;
   }
   .retry-file {
     grid-row: 2;

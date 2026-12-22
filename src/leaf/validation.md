@@ -91,10 +91,10 @@ reader's window, and fails on each `error` event its runtime posts, the same eve
 the window as the page opens (`screens.save_opening`). Most faults a reader meets
 first, such as a chart with no line or a decision pushed off the window, break no rule a
 check states, and the author sees them in the picture before serving the page. A thread
-command runs message markup placing a data widget, a page widget or a widget naming page
-media the same way before it posts, with no screen, apart from the page lease, and
-refuses it on the same reports (`pages/render_check/messages.message_check`); markup
-without one waits on no browser.
+command runs message markup placing a widget only a browser can judge
+(`source/browser_judged.py`) the same way before it posts, with no screen, apart from the
+page lease, and refuses it on the same reports
+(`pages/render_check/messages.message_check`); markup without one waits on no browser.
 
 A gate that fails leaves the later ones to run wherever the page can still be drawn, so
 one check names every fault it can see. Markup the check refuses is drawn from its

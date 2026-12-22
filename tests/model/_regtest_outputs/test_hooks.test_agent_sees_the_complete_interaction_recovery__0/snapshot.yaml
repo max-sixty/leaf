@@ -58,8 +58,8 @@ delivered at prompt:
             to start now, `--later` for deferred work, or `--on-hold "<what>"` if
             blocked externally. `--done` when nobody has a next move, or `--no-reply`
             (no text) to settle quietly as for 👍 or "thanks!". The user closes the
-            thread, so add `--resolve` with either only where they asked you to
-            or nothing they could say would change the outcome.
+            thread, so add `--resolve` with either only where they asked you to,
+            another clause says to, or nothing they could say would change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its

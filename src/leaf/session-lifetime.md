@@ -334,6 +334,7 @@ Then locks are taken in this order, and nothing is taken under the last:
    no other work with a harness or a network there;
 5. the claims lock (`claims.claims_lock`).
 
-A page's own server never takes the serving lock, since a restart holding it waits for
-that server to exit. A hook that needs the serving lock waits no longer than its own
+A page's own server never waits for the serving lock to commit or to exit, since a
+restart holding it waits for that server to exit. Only the thread that hands the server
+to a new copy takes it (`server_lifetime.start_follow`). A hook that needs the serving lock waits no longer than its own
 deadline allows.

@@ -217,8 +217,11 @@ def launched() -> float:
     process = psutil.Process()
     args = process.cmdline()[1:]
     parent = parent_process(process)
-    words = parent.cmdline() if parent is not None else []
-    if args[:3] == ["-P", "-m", "leaf"] and words[-len(args) :] == args:
+    if (
+        parent is not None
+        and args[:3] == ["-P", "-m", "leaf"]
+        and parent.cmdline()[-len(args) :] == args
+    ):
         return parent.create_time()
     return process.create_time()
 

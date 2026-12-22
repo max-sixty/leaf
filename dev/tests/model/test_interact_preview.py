@@ -1112,6 +1112,7 @@ def test_a_user_preview_takes_a_page_left_at_an_older_protocol_to_its_own(
 
     def edits(page, _source):
         before = server.running_server(page)
+        assert before is not None
         vendored_at_another_protocol(page)
         kill_server(page)
         yield set()
@@ -1143,6 +1144,7 @@ def test_a_refused_user_preview_tries_again_only_after_an_edit(
 
     def edits(page, source):
         running = server.running_server(page)
+        assert running is not None
         kill_server(page)
         with socket.socket() as holder:
             holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -706,6 +706,7 @@ lf-planet-explorer .change b {
     padding-inline: 16px;
   }
   lf-planet-explorer {
+    --plot: 250px;
     --summary: 88px;
     grid-template-columns: minmax(0, 1fr);
   }
@@ -834,9 +835,6 @@ lf-planet-explorer .change b {
 }
 
 @media (width < 34rem) {
-  lf-planet-explorer {
-    --plot: 250px;
-  }
   lf-planet-explorer .ask-all span {
     position: absolute;
     width: 1px;

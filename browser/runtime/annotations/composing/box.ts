@@ -33,7 +33,6 @@ import {
   activeDraft,
   alike,
   commentContext,
-  draftAtom,
   draftContexts,
   draftsAtom,
   isAnchoredCommentBoxDraft,
@@ -136,7 +135,7 @@ export const boxDraftAtom = Atom.make((get) => {
 export const draftNow = () => {
   const draft = readAtom(boxDraftAtom);
   const { on } = box.peek();
-  return draft && on && { ...draft, text: readAtom(draftAtom(on.draft))?.text ?? "" };
+  return draft && on && { ...draft, text: activeDraft(readAtom, on.draft)?.text ?? "" };
 };
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get: AtomRead): Anchor | null =>

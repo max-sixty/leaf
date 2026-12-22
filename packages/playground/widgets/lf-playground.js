@@ -258,7 +258,9 @@ const kindOf = ([first, ...others]                         )                => {
   const every = (type        ) =>
     [first, ...others].every((each) => each?.type === type);
   if (every("radio")) return "radios";
-  if (every("checkbox")) return others.length ? "checkboxes" : "checkbox";
+  // A box with a `value` is one of a list, though its author has taken the others away.
+  if (every("checkbox"))
+    return others.length || first?.hasAttribute("value") ? "checkboxes" : "checkbox";
   if (others.length) return "texts";
   if (first instanceof HTMLSelectElement) return first.multiple ? "multiple" : "select";
   return every("range") || every("number") ? "number" : "text";
@@ -599,8 +601,10 @@ function readForms(children                       )              {
     )
       throw new Error(`field ${name} names a radio or checkbox and another control`);
     const again = field.options.find((value, at, all) => all.indexOf(value) < at);
-    if (field.kind === "radios" && again !== undefined)
-      throw new Error(`field ${name} repeats radio value ${again}`);
+    if (/^(radios|checkboxes)$/.test(field.kind) && again !== undefined)
+      throw new Error(
+        `field ${name} has two controls of value ${again}; give each a value of its own`,
+      );
     return field;
   });
 

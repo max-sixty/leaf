@@ -400,7 +400,11 @@ test("a playground its author got wrong says what to change", async () => {
     ],
     [
       `<input type="radio" name="pick" value="a" checked><input type="radio" name="pick" value="a">${output}`,
-      "field pick repeats radio value a",
+      "field pick has two controls of value a; give each a value of its own",
+    ],
+    [
+      `<label><input type="checkbox" name="food"> Soup</label><label><input type="checkbox" name="food"> Rice</label>${output}`,
+      "field food has two controls of value on; give each a value of its own",
     ],
     [
       `${field}${preset("cutoff", "10")}${output}`,

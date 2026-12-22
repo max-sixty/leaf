@@ -2693,6 +2693,7 @@ def test_an_author_can_take_away_what_was_sent(
 
 @pytest.mark.parametrize("sends", [True, False])
 def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, sends):
+    """Down to a lone tick box, which stays one of a list, and as others join it again."""
     regions = ("us-east", "eu-west", "ap-south")
 
     def source(*offered):
@@ -2718,16 +2719,20 @@ def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, send
             page.get_by_role("button", name="Send them").click()
     page.get_by_role("heading", name="Regions").click()
     round_trip(page)
-    stamp_page(serve.page_dir, source(*regions[:2]), "no ap-south")
-    wait_for_revision(page, 2)
-    for _ in range(2):
-        expect(page.get_by_label("us-east")).to_be_checked()
-        expect(page.get_by_label("eu-west")).not_to_be_checked()
-        expect(listed).to_have_values(["us-east"])
-        if sends:
-            expect(note).to_contain_text("Changed since you sent it")
-        page.reload()
-        wait_until_ready(page)
+    for revision, offered in enumerate((regions[:2], regions[:1], regions[:2]), 2):
+        stamp_page(serve.page_dir, source(*offered), f"offers {len(offered)}")
+        wait_for_revision(page, revision)
+        for _ in range(2):
+            boxes = page.get_by_role("checkbox")
+            expect(boxes).to_have_count(len(offered))
+            assert [box.is_checked() for box in boxes.all()] == [
+                at == "us-east" for at in offered
+            ]
+            expect(listed).to_have_values(["us-east"])
+            if sends:
+                expect(note).to_contain_text("Changed since you sent it")
+            page.reload()
+            wait_until_ready(page)
 
 
 def test_a_settled_form_says_nothing_is_unsent(browser, serve):

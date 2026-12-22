@@ -345,18 +345,21 @@ lf-playground[controls] {
         --lf-top: 0px;
         --lf-holds-height: 1;
       }
-      @container (width >= 44rem) {
-        &[controls="rail"] {
-          align-items: stretch;
-          grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
+    }
+  }
+  /* The width stands outside: Chrome 135 to 148 match no width query inside a style one. */
+  @container (width >= 44rem) {
+    @container style(--lf-full-height: 1) {
+      lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]) {
+        align-items: stretch;
+        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
 
-          &:has(> form ~ form) {
-            grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-          }
-          & > form:first-of-type {
-            grid-row: 1 / -1;
-            max-block-size: none;
-          }
+        &:has(> form ~ form) {
+          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
+        }
+        & > form:first-of-type {
+          grid-row: 1 / -1;
+          max-block-size: none;
         }
       }
     }

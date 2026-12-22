@@ -38,7 +38,7 @@ def test_file_editor_page_navigation_preserves_the_caret_position(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -123,7 +123,7 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
         leaf_page(
             "Readme",
             '<p><a id="to-fold" href="#readme-file:readme:7">the fold</a></p>'
-            '<lf-file-editor id="readme-file" binding="readme"></lf-file-editor>'
+            '<lf-file-editor id="readme-file" source="readme"></lf-file-editor>'
             '<lf-text-document id="preview" for="readme-file" label="README.md" '
             'preview="markdown"></lf-text-document>'
             '<lf-text-document id="direct" source="readme" preview="markdown">'
@@ -215,8 +215,8 @@ def test_paper_keeps_the_files_words_and_drops_the_editors_controls(
     url = serve(
         leaf_page(
             "Printed files",
-            '<h1>Printed files</h1><lf-file-editor id="notes-file" binding="notes">'
-            '</lf-file-editor><lf-file-editor id="missing-file" binding="missing">'
+            '<h1>Printed files</h1><lf-file-editor id="notes-file" source="notes">'
+            '</lf-file-editor><lf-file-editor id="missing-file" source="missing">'
             "</lf-file-editor>",
         ),
         packages=["file-editor"],
@@ -243,7 +243,7 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
     url = serve(
         leaf_page(
             "Editor theme",
-            '<h1>Editor theme</h1><button id="change-theme">Change theme</button><lf-file-editor id="styled-file" binding="style"></lf-file-editor>',
+            '<h1>Editor theme</h1><button id="change-theme">Change theme</button><lf-file-editor id="styled-file" source="style"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -338,7 +338,7 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
         leaf_page(
             "Notes",
             '<h1>Notes</h1><section id="editing"><lf-file-editor id="notes-file" '
-            'binding="notes"></lf-file-editor><div id="destination"></div></section>',
+            'source="notes"></lf-file-editor><div id="destination"></div></section>',
         ),
         packages=["file-editor"],
     )
@@ -376,7 +376,7 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
             "Deploy files",
             '<h1>Deploy files</h1><p><a id="to-line" href="#config:values:3">values</a></p>'
             '<lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="values runbook notes">'
+            '<lf-file-editor id="config" source="values runbook notes">'
             "</lf-file-editor>",
         ),
         packages=["file-editor", "file-tree"],
@@ -462,7 +462,7 @@ def test_design_mode_names_the_file_tree_row_a_press_comments_on(
         leaf_page(
             "Design files",
             '<h1 id="t">Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="runbook"></lf-file-editor>',
+            '<lf-file-editor id="config" source="runbook"></lf-file-editor>',
         ),
         packages=["file-editor", "file-tree"],
     )
@@ -492,7 +492,7 @@ def test_words_typed_after_the_tab_returns_twice_reach_the_file(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -560,7 +560,7 @@ def test_a_file_reverted_on_disk_after_a_save_shows_its_earlier_words(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -611,7 +611,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         leaf_page(
             "Colours",
             '<h1>Colours</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>'
-            '<lf-file-editor id="config" binding="values runbook"></lf-file-editor>'
+            '<lf-file-editor id="config" source="values runbook"></lf-file-editor>'
             f'<lf-code id="code-yaml"><pre><code class="language-yaml">{yaml}</code></pre></lf-code>'
             f'<lf-code id="code-markdown"><pre><code class="language-markdown">{markdown}</code></pre></lf-code>',
         ),
@@ -673,7 +673,7 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
     url = serve(
         leaf_page(
             "Values",
-            '<h1>Values</h1><lf-file-editor id="values-file" binding="values">'
+            '<h1>Values</h1><lf-file-editor id="values-file" source="values">'
             "</lf-file-editor>",
         ),
         packages=["file-editor"],
@@ -749,7 +749,7 @@ def test_a_reload_that_loses_a_saves_answer_keeps_the_typing_after_it(
     file.write_text("Original.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -813,7 +813,7 @@ def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_wen
         leaf_page(
             "Notes",
             '<h1 id="title" tabindex="-1">Notes</h1>'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -849,7 +849,7 @@ def test_a_file_back_on_disk_returns_a_reader_on_retry_to_the_editor(
     file = tmp_path / "notes.md"
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -881,7 +881,7 @@ def test_a_retry_while_saves_lose_their_answers_keeps_the_typing_after_them(
     file.write_text("Notes.\n\nEnd.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -932,7 +932,7 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     file.write_text("Baseline notes.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1029,7 +1029,7 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     )
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1086,7 +1086,7 @@ def test_a_file_editor_wraps_a_long_indented_line_inside_it(
         leaf_page(
             "Notes",
             '<div style="inline-size: 26rem">'
-            '<lf-file-editor id="notes" binding="notes"></lf-file-editor></div>',
+            '<lf-file-editor id="notes" source="notes"></lf-file-editor></div>',
         ),
         packages=["file-editor"],
     )
@@ -1118,7 +1118,7 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     file.write_text("Original.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1168,7 +1168,7 @@ def test_an_exported_file_editor_stays_unavailable_without_starting_a_read(
         serve(
             leaf_page(
                 "Captured file",
-                '<h1>File</h1><lf-file-editor id="file" binding="notes"></lf-file-editor>',
+                '<h1>File</h1><lf-file-editor id="file" source="notes"></lf-file-editor>',
             ),
             packages=["file-editor"],
         ),
@@ -1195,7 +1195,7 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
         leaf_page(
             "Notes",
             '<p><a href="#notes-file:plan">Plan</a> <a href="#notes-file:todo">To do</a></p>'
-            '<lf-file-editor id="notes-file" binding="notes plan todo"></lf-file-editor>',
+            '<lf-file-editor id="notes-file" source="notes plan todo"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -1260,7 +1260,7 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     notes.write_text("Notes.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -1298,19 +1298,19 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
             "Grid and flex sizing",
             """<h1>Grid and flex sizing</h1>
             <div id="grid-tall" class="grid-box">
-              <lf-file-tree id="tree-tall" for="ed-tall" aria-label="Tall files"></lf-file-tree>
-              <lf-file-editor id="ed-tall" binding="alpha beta"></lf-file-editor>
+              <lf-file-tree id="tree-tall" for="ed-tall" label="Tall files"></lf-file-tree>
+              <lf-file-editor id="ed-tall" source="alpha beta"></lf-file-editor>
             </div>
             <div id="grid-short" class="grid-box">
-              <lf-file-tree id="tree-short" for="ed-short" aria-label="Short files"></lf-file-tree>
-              <lf-file-editor id="ed-short" binding="alpha beta"></lf-file-editor>
+              <lf-file-tree id="tree-short" for="ed-short" label="Short files"></lf-file-tree>
+              <lf-file-editor id="ed-short" source="alpha beta"></lf-file-editor>
             </div>
             <div id="flex-col" class="flex-box">
               <div class="bar">Header</div>
-              <lf-file-tree id="tree-flex" for="ed-tall" aria-label="Flex files"></lf-file-tree>
+              <lf-file-tree id="tree-flex" for="ed-tall" label="Flex files"></lf-file-tree>
             </div>
-            <lf-file-tree id="tree-flow" for="ed-tall" aria-label="Flow files"></lf-file-tree>
-            <lf-file-editor id="ed-flow" binding="alpha beta"></lf-file-editor>""",
+            <lf-file-tree id="tree-flow" for="ed-tall" label="Flow files"></lf-file-tree>
+            <lf-file-editor id="ed-flow" source="alpha beta"></lf-file-editor>""",
             head="""<style>
               .grid-box { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 8px; }
               #grid-tall { height: 560px; }

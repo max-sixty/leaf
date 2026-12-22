@@ -37,7 +37,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     url = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><p>Changes save automatically.</p><lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+            '<h1>Notes</h1><p>Changes save automatically.</p><lf-file-editor id="notes-file" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )
@@ -394,7 +394,7 @@ def test_picking_a_file_under_an_open_panel_brings_it_clear(browser, serve, tmp_
                 <lf-file-tree id="files" for="config"></lf-file-tree></lf-pane>
               <lf-pane id="notes-pane" label="Notes"><div><p>Notes</p></div></lf-pane>
               <lf-pane id="editor-pane" label="File">
-                <lf-file-editor id="config" binding="values alerts"></lf-file-editor>
+                <lf-file-editor id="config" source="values alerts"></lf-file-editor>
               </lf-pane>
             </div>""",
             head="""<style>
@@ -465,7 +465,7 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
             '</header><div id="regions" style="display: grid; '
             'grid-template-columns: 1fr 1fr">'
             '<lf-pane id="source" label="Source">'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor></lf-pane>'
+            '<lf-file-editor id="notes-file" source="notes"></lf-file-editor></lf-pane>'
             '<lf-pane id="rendered" label="Rendered"><lf-text-document id="preview" '
             'for="notes-file" label="README.md" preview="markdown"></lf-text-document>'
             "</lf-pane></div></main>",
@@ -553,7 +553,7 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
     edited = serve(
         leaf_page(
             "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes">'
+            '<h1>Notes</h1><lf-file-editor id="notes-file" source="notes">'
             f"</lf-file-editor>{preview_markup}",
         ),
         packages=["file-editor"],
@@ -619,7 +619,7 @@ def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
       }, true);
     </script>
     <h1>File practice</h1><div style="width:3000px;height:4px"></div>
-    <lf-file-editor id="file" binding="notes"></lf-file-editor>
+    <lf-file-editor id="file" source="notes"></lf-file-editor>
     <div style="height:3000px"></div>
   </template>
 </lf-sample>
@@ -702,7 +702,7 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
             "Notes",
             '<h1>Notes</h1><div style="display: grid; '
             'grid-template-columns: repeat(3, minmax(0, 1fr))">'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
             '<lf-text-document id="preview" for="notes-file" preview="markdown">'
             '</lf-text-document><lf-text-document id="written" label="NOTE.md" '
             'preview="markdown"><pre>One written word.</pre></lf-text-document></div>',
@@ -770,7 +770,7 @@ def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_edi
     file.write_text("Notes.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )
@@ -816,7 +816,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     file.write_text("Notes.\n\nEnd.\n")
     url = serve(
         leaf_page(
-            "Notes", '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+            "Notes", '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>'
         ),
         packages=["file-editor"],
     )

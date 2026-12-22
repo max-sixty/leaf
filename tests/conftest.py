@@ -1,6 +1,5 @@
 """Shared fixtures, and the address the suite starts a leaf process at."""
 
-import argparse
 import ast
 import contextlib
 import gc
@@ -225,14 +224,6 @@ def initialized_page(_page_templates, tmp_path):
     return make
 
 
-def _shard(value):
-    """`--shard`'s K and N, from `K/N` with K counted from 1."""
-    shard, shards = map(int, value.split("/"))
-    if not 1 <= shard <= shards:
-        raise argparse.ArgumentTypeError(f"{value}: K runs from 1 to N")
-    return shard, shards
-
-
 def pytest_addoption(parser):
     parser.addoption(
         "--run-main",
@@ -255,9 +246,8 @@ def pytest_addoption(parser):
     parser.addoption(
         "--shard",
         metavar="K/N",
-        type=_shard,
-        help="Run the Kth of N even parts of the selection, as each runner of a "
-        "push run does",
+        help="Run the Kth of N even parts of the selection, as each runner of a push "
+        "run does",
     )
 
 
@@ -385,14 +375,14 @@ def pytest_collection_modifyitems(config, items):
         _deselect(config, items, _firefox_adds(items))
     _select_tiers(config, items)
     if part := config.getoption("--shard"):
-        _deselect(config, items, _in_shard(items, *part))
+        _deselect(config, items, _in_shard(items, *map(int, part.split("/"))))
 
 
 def _in_shard(items, shard, shards):
     """The items `--shard` runs. Dealing them out in collection order spreads one
     test's cases, which cost about the same, over every shard, so the shards take
-    about as long as each other. An xdist group stays whole, since its tests share one
-    worker's fixtures."""
+    about as long as each other. An xdist group stays whole, which pytest-split can't
+    do: the site's would build the site on every shard, five minutes each."""
     names = [
         group.kwargs["name"]
         if (group := item.get_closest_marker("xdist_group"))

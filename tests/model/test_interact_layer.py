@@ -1027,7 +1027,9 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
         check=False,
     )
     assert launched.returncode == 0, launched.stdout + launched.stderr
-    assert launched.stderr == ""
+    # Only the launcher speaks, saying what a copy's first command waits on.
+    [said] = launched.stderr.splitlines()
+    assert "first run downloads its environment" in said
     assert launched.stdout.strip() == "mirror-ok hello"
 
 
@@ -4378,7 +4380,9 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     assert installed.exit_code == 0, installed.output
     shutil.rmtree(source)
     # uv names itself to what it runs, so one the launcher found outside PATH serves.
-    outside_path = {"UV": shutil.which("uv"), "PATH": "/usr/bin:/bin"}
+    uv = shutil.which("uv")
+    assert uv is not None
+    outside_path = {"UV": uv, "PATH": "/usr/bin:/bin"}
 
     def run(*arguments):
         return subprocess.run(

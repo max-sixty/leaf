@@ -107,7 +107,9 @@ Every reader of `layer.json` checks that protocol number before reading any fiel
   (no Leaf downgrades a page), or run `page init` under this Leaf for a lower protocol.
 - A session holding a page at a lower protocol renews it on the first command that writes
   to the page or the first hook that reads its pages (`vendoring.renew_layer` lists which
-  ones renew); read-only commands leave the page and its server alone.
+  ones renew); read-only commands leave the page and its server alone. A writing command
+  from another Leaf than the session's hooks run is refused instead
+  (`vendoring.refuse_past_hooks`).
 - Renewal keeps the page's event log. If this Leaf fails to read a line of that log, or
   finds an event kind it doesn't know, renewal refuses the page as unreadable
   (`refusals.PageUnreadable`), since every reading would otherwise skip that kind without

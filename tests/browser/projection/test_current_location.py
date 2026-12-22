@@ -619,7 +619,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
 
     page.keyboard.press("Tab")
     expect(page.locator("#ship-monday .lf-pick")).to_be_focused()
-    # The ring is painted in the frame the focus move asks for (dom/repaint.js).
+    # The ring is painted in the frame the focus move asks for.
     rendered(page)
     assert choice.evaluate(RING)[0] == "none", "the choice kept its ring round the row"
     assert page.locator("#ship-monday").evaluate(RING)[0] == "solid"

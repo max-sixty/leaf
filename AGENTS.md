@@ -382,7 +382,8 @@ adds another branch or flag, ask first whether the approach is wrong.
 ## Working on the repository
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
-  kind or identifier, read `.claude/skills/developing-leaf/references/glossary.md`.
+  kind or identifier, search `.claude/skills/developing-leaf/references/glossary.md` for
+  the words you have in mind: each matching line is a whole entry, with the name to use.
 - When you add a core feature or materially change one, update the feature gallery
   (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
   update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change

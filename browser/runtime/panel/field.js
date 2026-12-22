@@ -90,7 +90,7 @@ import {
 
 } from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
-import { ServerClient, reloadOwedAtom } from "../transport/server-client.js";
+import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
 
@@ -112,6 +112,8 @@ import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
 const PAGE_FIELD_NAME = "Comment on the page";
+// What a reload a new Leaf owes says while it waits for the user.
+const LEAF_UPDATED = "Leaf updated";
 
 // The page's box while it stands in the field, from its mount until it goes
 // (panel-view.js, `fieldBox`), which Resume writing waits on (`present`).
@@ -326,7 +328,7 @@ export function createField({
 
 
       = [
-    ["reload", (get) => (get(reloadOwedAtom) ? leafSays("Leaf updated") : null)],
+    ["reload", (get) => (get(reloadOwedAtom) ? leafSays(LEAF_UPDATED) : null)],
     [
       "version",
       (get) => {
@@ -352,12 +354,26 @@ export function createField({
     ],
   ];
   const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
-  // Whether a newer page waits for the user: a reload a new Leaf owes, or a revision
-  // held while they work. The field then says what is ready and offers Open latest, and
-  // the agent's status, which beside it would read as news of that page, waits until
-  // the user has taken it.
+  // The newer page that waits for the user, in the words that say it is ready, or null: a
+  // reload a new Leaf owes, or a revision held while they work. The field then says it and
+  // offers Open latest, and the agent's status, which beside it would read as news of that
+  // page, waits until the user has taken it.
   const pageWaits = (get          ) =>
-    get(reloadOwedAtom) || get(versionsAtom).latest.ready !== null;
+    get(reloadOwedAtom) ? LEAF_UPDATED : get(versionsAtom).latest.ready;
+  // The same words while the page's field can't say them, for a line over the row
+  // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
+  // thread's reply, a search or the seated comment box stands in its place. Rejected:
+  // Open latest beside Send in the field's corner, which had to rewrap or cover the words
+  // being written as it came, and left them a third less width on a phone.
+  function covered(get          ) {
+    const taken =
+      panelTop(get)?.thread ||
+      panelSearch(get) ||
+      panelRow(get).response ||
+      hasFieldDraft(get) ||
+      writesIn(get, PAGE_DRAFT);
+    return taken ? pageWaits(get) : null;
+  }
   function standing(get          ) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(
       (part) => part !== null,
@@ -400,15 +416,8 @@ export function createField({
   // at the field's end wears, read as a status. It names Versions' own `l`
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
-  // A reload the page owes for a Leaf that served it anew, which waits while the user
-  // types (transport/server-client.js, `reloadOwedAtom`), offered as Open latest too:
-  // the page to take is the latest, under the new Leaf.
-  const OPEN_RELOADED             = {
-    action: "open-latest",
-    command: null,
-    run: () => getService(ServerClient).takeReload(),
-    anywhere: true,
-  };
+  // It takes a reload the page owes for a Leaf that served it anew too, which waits while
+  // the user types (features/version.js, `goActive`).
   const OPEN_LATEST             = {
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
@@ -426,9 +435,10 @@ export function createField({
     return null;
   }
 
-  // The page's own press at the field's end: Open latest while the page owes a reload
-  // (`OPEN_RELOADED`) or shows an older revision (`OPEN_LATEST`), else Next On Me while On Me's walk would take the user
-  // anywhere, or null where Comment… [c] stands (`pageOffer`; panel/field-readings.ts).
+  // The page's own press at the field's end: Open latest while a newer page waits
+  // (`pageWaits`) or the page shows an older revision, else Next On Me while On Me's walk
+  // would take the user anywhere, or null where Comment… [c] stands (`pageOffer`;
+  // panel/field-readings.ts).
   // It comes and goes with the server's reading and with where the user stands, so while
   // the pointer rests on the panel the field's end keeps what it showed, and takes the
   // change at the user's next input or once the pointer leaves: a press arriving there
@@ -437,13 +447,11 @@ export function createField({
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
   const pageOfferAtom = Atom.make((get)                    =>
-    get(reloadOwedAtom)
-      ? OPEN_RELOADED
-      : latestOffered(get(versionsAtom))
-        ? OPEN_LATEST
-        : onMeLeads(get)
-          ? NEXT_ON_ME
-          : null,
+    get(reloadOwedAtom) || latestOffered(get(versionsAtom))
+      ? OPEN_LATEST
+      : onMeLeads(get)
+        ? NEXT_ON_ME
+        : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
     if (!get(boxPointedAtom)) return get(pageOfferAtom);
@@ -665,6 +673,7 @@ export function createField({
       // Whether the press at the field's end is the thread's Reopen, which the view
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
+      ready: covered(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",

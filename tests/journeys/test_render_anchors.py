@@ -507,20 +507,16 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     assert touch_pre.bounding_box() == frame
 
     # The widget's source keeps a tab stop for its reading commands even when wrapping
-    # removes overflow. Touch focus reveals the same corner copy control.
+    # removes overflow. A finger finds the listing's own Copy shown before any tap.
     numbered_pre = touch.locator("#numbered .lf-code-source")
     numbered_bar = touch.locator("#numbered .lf-code-bar")
     numbered_control = numbered_bar.locator(":scope > :last-child")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_bar).to_have_css("opacity", "0")
-    numbered_pre.tap(position={"x": 20, "y": 20})
-    expect(numbered_pre).to_be_focused()
     expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
     assert copied_text(numbered_control, numbered_control.tap) == widget
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
-    expect(numbered_bar).to_have_css("opacity", "0")
 
 
 def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):

@@ -114,11 +114,19 @@
    * none (surfaces.css). It is its digit's containing block only while the digit shows:
    * a positioned box is one Chromium's hit test visits on every call. Its digit stands
    * in the options' digit column, centred on the button, and at a card's end where its
-   * options are cards. */
+   * options are cards. Its padding, like Add's margin below, is in longhands because
+   * Safari 26 drops a logical shorthand holding a `var()` on what Leaf draws. */
   :scope > lf-options-done > .lf-done {
     position: static;
     width: 100%;
-    padding-block: max(4px, (max(var(--lf-line), var(--lf-aim-floor)) - 1lh) / 2 - 1px);
+    padding-block-start: max(
+      4px,
+      (max(var(--lf-line), var(--lf-aim-floor)) - 1lh) / 2 - 1px
+    );
+    padding-block-end: max(
+      4px,
+      (max(var(--lf-line), var(--lf-aim-floor)) - 1lh) / 2 - 1px
+    );
     &::after {
       content: none;
     }
@@ -188,27 +196,6 @@
       --lf-compose-pad-inline-start: 0px;
       position: static;
     }
-    :scope > .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
-      flex: 1;
-      min-width: 0;
-      min-height: 0;
-      padding: 0;
-      --lf-field-end-room: var(--lf-option-action-room);
-      border: 0;
-      background: transparent;
-      color: inherit;
-      /* The words the option they become is set in: the group's font where it states one
-         (a row), and otherwise the type the card takes from the page. Under a finger the
-         entry floor sets them larger (surfaces.css), on their own taller line, so the
-         box gives back what that line adds over the option's and the row keeps the
-         option's height. */
-      font: inherit;
-      margin-block: calc((var(--lf-option-line) - 1lh) / 2);
-      resize: none;
-    }
-    :scope > .lf-another .lf-compose-placeholder {
-      font: inherit;
-    }
     :scope > .lf-another .lf-option-add {
       inset-inline-end: var(--lf-option-add-seat-inset);
       inset-block-end: var(--lf-option-add-seat-end);
@@ -255,8 +242,10 @@
         justify-self: end;
         align-self: end;
         margin-inline-end: calc(var(--lf-option-add-seat-inset) - var(--lf-sp-3));
-        margin-block: calc(-1 * var(--lf-icon-action-hit))
-          calc((var(--lf-option-line) - var(--lf-icon-action-face)) / 2);
+        margin-block-start: calc(-1 * var(--lf-icon-action-hit));
+        margin-block-end: calc(
+          (var(--lf-option-line) - var(--lf-icon-action-face)) / 2
+        );
       }
       @media (pointer: coarse) {
         & .lf-option-add {
@@ -271,19 +260,44 @@
       }
     }
   }
-  :scope
-    > .lf-another[data-lf-form="row"]
-    > .lf-key-badge:not(:empty)
-    ~ *
-    > leaf-composition-field
-    > .lf-compose-field
-    > leaf-text::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: calc(
-      var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
-    );
+}
+/* The rules for the field itself stand outside the scope, which Safari 26 stops at an
+ * element with a shadow root. */
+@media screen {
+  lf-options > .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    --lf-field-end-room: var(--lf-option-action-room);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    /* The words the option they become is set in: the group's font where it states one
+       (a row), and otherwise the type the card takes from the page. Under a finger the
+       entry floor sets them larger (surfaces.css), on their own taller line, so the
+       box gives back what that line adds over the option's and the row keeps the
+       option's height. */
+    font: inherit;
+    margin-block: calc((var(--lf-option-line) - 1lh) / 2);
+    resize: none;
   }
+  lf-options > .lf-another .lf-compose-placeholder {
+    font: inherit;
+  }
+}
+lf-options
+  > .lf-another[data-lf-form="row"]
+  > .lf-key-badge:not(:empty)
+  ~ *
+  > leaf-composition-field
+  > .lf-compose-field
+  > leaf-text::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(
+    var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
+  );
 }

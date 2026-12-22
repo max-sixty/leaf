@@ -47,35 +47,6 @@ from leaf.source.runtime_selection import (
 IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 
 
-def scope_page_urls(value, page_root: str):
-    """Address a state response's documents at a page root.
-
-    A response carries revision and version addresses in their canonical,
-    root-relative form; beneath a prefix they answer at the page root, as the live
-    page's media does. A
-    message's media is the browser's to address as it renders the message
-    (`scopedMediaUrl` in records/page-markdown.js and records/thread/messages.js), since only its
-    rendering tells a reference from words that spell one.
-    """
-    if not page_root:
-        return value
-    if isinstance(value, list):
-        return [scope_page_urls(item, page_root) for item in value]
-    if not isinstance(value, dict):
-        return value
-    scoped = {}
-    for key, item in value.items():
-        if (
-            key == "url"
-            and isinstance(item, str)
-            and item.startswith(("/versions/", "/revisions/"))
-        ):
-            scoped[key] = page_root.rstrip("/") + item
-        else:
-            scoped[key] = scope_page_urls(item, page_root)
-    return scoped
-
-
 def assets_path(identity: str) -> str:
     """The path, below the page root, under which a page server answers the resources
     a revision's documents run. It is named by the identity of every byte served

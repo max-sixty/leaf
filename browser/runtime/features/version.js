@@ -108,6 +108,7 @@ import {
   LIVE_ROOT,
   PAGE_ROOT,
   layerRoot,
+  pageUrl,
   runtime,
   runtimeAtoms,
 } from "../state/context.js";
@@ -229,9 +230,13 @@ function rawSourceTemplate(html        )                {
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
- *  elements run. */
+ *  elements run. `url` is the address state gives the revision or version, below the
+ *  page's root. */
 async function authoredDocument(url        , signal              ) {
-  const response = await pageFetch(url, signal ? { signal } : undefined);
+  const response = await pageFetch(
+    pageUrl(url.slice(1)),
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -774,7 +779,7 @@ export function createVersionController({
     if (version === runtime.currentStamp) return;
     const target = stamped(version);
     if (!target) return;
-    const url = new URL(target.url, location.href);
+    const url = new URL(pageUrl(target.url.slice(1)));
     url.searchParams.set("pin", "");
     location.href = url.href;
   };

@@ -1664,9 +1664,13 @@ def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser,
             anchored=[("deploy", "the deploy copied shard 3 to the new key format")],
         ),
     )
+    # The row states its estimated height, as skipped rows do, so it keeps its drawn one
+    # once Leaf gives it back to the browser after landing. With none, Firefox takes it
+    # from nothing to its height inside one size delivery, a ResizeObserver loop.
     page.evaluate("""() => {
       const log = document.querySelector("#log");
       log.children[3].style.contentVisibility = "auto";
+      log.children[3].style.containIntrinsicSize = "auto 90px";
       window.addEventListener("keydown", () => {
         const line = log.children[3].getBoundingClientRect();
         const box = log.getBoundingClientRect();

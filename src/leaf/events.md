@@ -51,7 +51,9 @@ Done by the agent:
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends.
+  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
+  a message of the agent's, names the task that the record it opens is a step of
+  (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -63,9 +65,6 @@ Done by the agent:
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
   wait, and the website's host as a turn ends.
-- <a id="kind-plan"></a>**`plan`** replaces the outline that arranges the page's tasks
-  and questions under headings. It owns none of them, so leaving a task out ends nothing
-  (`plans.py`).
 - <a id="kind-version"></a>**`version`** stamps a revision with a version number and
   note, and settles the reports it lists.
 

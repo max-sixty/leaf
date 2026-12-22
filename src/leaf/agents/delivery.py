@@ -1310,7 +1310,7 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     agent wrote the revision.
 
     What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
-    message about the widget carries (`unsent_at_messages`), and one on a widget that
+    message about the widget carries as its `facts.unsent`, and one on a widget that
     last said its question was open, such as a tick before its group's Done, which goes
     once the question is answered. So does an action in a sample, a demonstration
     (`structure.shown_in`)."""

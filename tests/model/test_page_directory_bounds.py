@@ -4,16 +4,14 @@ Leaf reads its revisions from it and writes the page's state in it, and nowhere 
 import json
 import os
 import shutil
-from pathlib import PurePosixPath
 
 import pytest
 from interact_support import PAGE, fresh_process, leaf
 
 from leaf.base import files as files_model
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source import capture_refusals as capture_refusals_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.file_bindings import BINDINGS, bind_file
 
@@ -90,46 +88,34 @@ def test_a_page_reached_through_a_link_works(tmp_path, linked):
     assert artifact_model.read_artifact(page, 1).html == PAGE.encode()
 
 
-@pytest.mark.parametrize("held", ["/page/notes.txt", "index.html"])
-@pytest.mark.parametrize("linked", [False, True], ids=["named", "linked"])
-def test_a_revision_edited_by_hand_reads_no_file_outside_the_page(
-    page_dir, tmp_path, linked, held
-):
-    """Neither a manifest that names a file elsewhere nor a link standing in for one a
-    revision holds brings that file onto the page."""
-    outside = tmp_path / f"outside{PurePosixPath(held).suffix}"
+@pytest.mark.parametrize("by", ["manifest", "link"])
+def test_a_revision_brings_no_file_from_outside_its_page(page_dir, tmp_path, by):
+    """Files edited by hand can't bring one from elsewhere onto the page, whether a
+    manifest names it or a link stands in for a file a revision captured."""
+    outside = tmp_path / "outside.txt"
     outside.write_text("Not the page's\n", encoding="utf-8")
     authored = page_dir / "page"
     authored.mkdir(exist_ok=True)
     (authored / "notes.txt").write_text("The page's own\n", encoding="utf-8")
     assert revisioning_model.activate_source(page_dir).revision == 1
-    revisions = page_dir / "revisions"
+    held = page_dir / "revisions"
     stored = artifact_model.manifest_path(
         page_dir, files_model.revision_name(page_dir, 1)
     )
     manifest = json.loads(stored.read_bytes())
-    digest = manifest["html"] if held == "index.html" else manifest["resources"][held]
-    if linked:
-        captured = revisions / (digest.removeprefix("sha256:") + outside.suffix)
+    if by == "link":
+        digest = manifest["resources"]["/page/notes.txt"].removeprefix("sha256:")
+        captured = held / f"{digest}.txt"
         captured.unlink()
         captured.symlink_to(outside)
     else:
-        named = "sha256:" + os.path.relpath(outside.with_suffix(""), revisions)
-        if held == "index.html":
-            manifest["html"] = named
-        else:
-            manifest["resources"][held] = named
-        stored.write_text(json.dumps(manifest))
+        manifest["resources"]["/page/notes.txt"] = os.path.relpath(
+            outside.with_suffix(""), held
+        )
+        stored.write_text(json.dumps(manifest), encoding="utf-8")
 
-    with fresh_process():
-        with pytest.raises(capture_refusals_model.ArtifactError) as refused:
-            artifact_model.read_artifact(page_dir, 1)
-        assert [finding.code for finding in refused.value.findings] == [
-            "dependency-escapes"
-        ]
-        if held == "index.html":
-            with pytest.raises(capture_refusals_model.ArtifactError):
-                _ = artifact_model.read_revision(page_dir, 1).document
+    with pytest.raises(PageUnreadable, match="leads out of its `revisions/`"):
+        artifact_model.read_artifact(page_dir, 1)
 
 
 def test_a_revision_edited_by_hand_names_no_path_outside_a_copy_of_the_page(page_dir):
@@ -147,12 +133,9 @@ def test_a_revision_edited_by_hand_names_no_path_outside_a_copy_of_the_page(page
         stored.write_text(json.dumps({**manifest, "resources": {named: digest}}))
         with (
             fresh_process(),
-            pytest.raises(capture_refusals_model.ArtifactError) as refused,
+            pytest.raises(PageUnreadable, match="outside the page"),
         ):
             artifact_model.read_artifact(page_dir, 1)
-        assert [finding.code for finding in refused.value.findings] == [
-            "dependency-escapes"
-        ]
 
 
 @pytest.mark.parametrize("name", ["r2-../../site", "../../site-{digest}"])

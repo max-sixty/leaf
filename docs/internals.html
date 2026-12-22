@@ -1136,14 +1136,11 @@ flowchart TD
                       <td>
                         <strong>Track work</strong><br />Open a task for work that
                         outlasts a turn or answers no update, start it with its current
-                        operation, end it with its outcome, read it, or arrange the
-                        plan’s steps.
+                        operation, end it with its outcome, or read it.
                       </td>
                       <td>
                         <code>leaf task create</code><br /><code>leaf task status</code
-                        ><br /><code>leaf task show</code><br /><code
-                          >leaf task plan</code
-                        >
+                        ><br /><code>leaf task show</code>
                       </td>
                     </tr>
                     <tr>
@@ -4004,36 +4001,30 @@ flowchart TD
             <section id="progress-plan">
               <h2>The work plan</h2>
               <p id="progress-plan-reading">
-                For work with several steps, the agent can post an outline. It heads the
-                On view's list of the agent's work, and On Me can group its items by it.
-                It shows each goal, the step under way, the finished steps and where
-                their results are, and the steps ahead, including those waiting on the
-                user. Each step is a task or a question and shows its title, owner and
-                state, and a goal is done once its steps are, so the outline never runs
-                ahead of the work.
+                For work with several steps, the agent opens a task for the whole of it,
+                the goal, and opens each step under it: a task of its own, or a question
+                to the user. The plan shows each goal with its steps, the one under way,
+                the finished ones and where their results are, and the ones ahead,
+                including those waiting on the user. It heads the On view's list of the
+                agent's work, and On Me can group its items by it. The plan is read from
+                the tasks and questions themselves, so it never runs ahead of the work.
               </p>
               <details id="progress-plan-contract">
-                <summary>Plan commands and lifetime</summary>
+                <summary>Goal commands and lifetime</summary>
                 <p>
-                  <code>leaf task plan</code> reads the complete outline from stdin.
-                  Depth 0 is a goal, a heading over the steps one level deeper. A step
-                  written as <code>task</code> opens a task with that title, and a step
-                  written as <code>item</code> names an existing task or question.
+                  <code>--parent</code> names the goal a task or question belongs to, in
+                  the command that opens it.
                 </p>
                 <pre
                   id="progress-plan-command"
-                ><code class="language-bash">leaf task plan ./review &lt;&lt;'EOF'
-[{"depth": 0, "title": "Review the queue policy"},
- {"depth": 1, "task": "Read the current policy"},
- {"depth": 1, "item": "widget:queue-policy"},
- {"depth": 1, "task": "Write the new policy"}]
-EOF</code></pre>
+                ><code class="language-bash">leaf task create ./review page --title "Review the queue policy"
+leaf task create ./review page --title "Read the current policy" --parent &lt;task>
+leaf thread create ./review --title "Queue limit" --question --parent &lt;task> --text "…"</code></pre>
                 <p>
-                  The agent starts and ends a step's task as it starts and ends any
-                  other, so the plan follows the work without being written again.
-                  Rewriting the plan replaces its arrangement; an empty list clears it.
-                  Removing a task or question from the outline ends nothing: it stays
-                  owed until the agent or the user ends it.
+                  A goal still open stands where the work under it does: with the user
+                  while a question under it waits on them, and otherwise with the agent.
+                  Each step keeps its own end, so ending a goal ends none of its steps.
+                  A question asked by a widget on the page belongs to no goal.
                 </p>
               </details>
             </section></lf-dial

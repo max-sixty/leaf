@@ -315,9 +315,9 @@ for `phase === "ready"` before showing counts. In `work`:
   `record` (the task), `status` (Leaf's words), and optional `detail` (current step or
   result).
   An open update's `question` is the question it answers (first, if several), or null.
-- `plan`: nullable; nested `steps` give order and goals across both lists (match
-  `step.item?.id` to a question's or task's `id`; `step.item.kind` is `question` or
-  `task`; not every task belongs to a plan).
+- `plan`: the agent's goals, tasks that other questions and tasks were opened under. Each
+  has its `record`, its `steps` in order, nested alike, and how many of them are `done`
+  of `total`. Most questions and tasks can be in no goal.
 
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 

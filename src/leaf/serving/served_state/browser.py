@@ -183,7 +183,6 @@ def browser_state(
             else []
         ),
         "views": views,
-        "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
             for identity, threads in durable.memberships.items()

@@ -63,6 +63,23 @@ thread/start:
        changed. If that is away from their passage, link it by its element's id, as in
        `[the introduction](#intro)`.
 
+    When they save or pick something with a control instead of writing, there is no project
+    here to change, and a reply is refused. Tell them what would come of it, in a thread on
+    that control, and then end the task:
+
+    ```sh
+    leaf thread create . --element <the control's id> --title "<a few words>" <<'EOF'
+    The message.
+    EOF
+    leaf task status . <the event's id> done
+    ```
+
+    What they chose is in the event's `detail`; its `says` and the page's HTML may still hold
+    what was there before. In two or three short sentences, tell them what they chose, in a
+    few words; what the agent in their own project would do next because of it, going by
+    what this page says; and that this page has no project behind it, so nothing else
+    changes here. Leave the page as it is.
+
     On the page and in the reply:
 
     - Say only what you have read in the page and its data, or worked out from them. Add no

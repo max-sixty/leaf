@@ -214,23 +214,35 @@ CODEX_INSTRUCTIONS = (
 )
 
 
+HOSTED_CLAUSES = {
+    "reply": "Post one line of progress first, then change the page and answer, each as "
+    "your instructions say under “On leaf.page”.",
+    "status": "What they chose is in `detail`. It gives an option by its id, whose words "
+    "are in `names`; for anything else, `says` holds what the page said before they "
+    "chose. Tell them what would come of it in a thread on the control, as your "
+    "instructions say under “On leaf.page”.",
+}
+
+
 def hosted_delivery(payload: dict) -> dict:
-    """`payload` with the clauses that `$events.answering.reply` gives every reply
-    replaced by a pointer to `hosted-agent.md`, which says how to answer a visitor. The
-    hosted model follows a clause beside a comment over its instructions wherever the
-    two differ."""
-    clauses = kernel_registry()["$events"]["answering"]["reply"]
-    general = {clause["text"] for clause in clauses if "when" not in clause}
+    """`payload` with the clauses that `$events.answering` gives every reply and every
+    decision replaced by a pointer to `hosted-agent.md`, which says how to answer a
+    visitor. The hosted model follows a clause beside an event over its instructions
+    wherever the two differ."""
+    answering = kernel_registry()["$events"]["answering"]
+    hosted = {
+        clause["text"]: text
+        for shape, text in HOSTED_CLAUSES.items()
+        for clause in answering[shape]
+        if "when" not in clause
+    }
     return {
         **payload,
         "batches": [
             {
                 **batch,
                 "handling": {
-                    name: "Post one line of progress first, then change the page and "
-                    "answer, each as your instructions say under “On leaf.page”."
-                    if text in general
-                    else text
+                    name: hosted.get(text, text)
                     for name, text in batch["handling"].items()
                 },
             }

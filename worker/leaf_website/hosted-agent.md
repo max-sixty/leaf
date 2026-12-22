@@ -56,20 +56,23 @@ On the page and in the reply:
 - Say only what you have read in the page and its data, or worked out from them. Add no
   fact, number or guess of your own.
 - Where they ask for a judgment that the page doesn't define, such as which planet is most
-  like Earth, don't refuse. Pick a simple rule that its data can answer, use it, and say
-  what the rule is on the page and in the reply.
+  like Earth, don't refuse. Pick a simple rule that its data can answer, work it out over
+  all of the data with a short Python command, and say what the rule is on the page and
+  in the reply.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
   fold what they don't want into a `<details>`, outside any table, or move what they want
   to the top.
-- Where they ask for a change to what a script draws, such as a chart, change the colors,
-  sizes or words it already has, in the script or stylesheet under `page/` that sets
-  them. Find and patch those lines as you would the page's. Search first for what else
+- Where they ask for a change to what a script draws, such as a chart, read what its
+  element takes in `page/registry.json` first. An attribute set on that element in
+  `index.html` does most such changes, and needs no other edit.
+- Where no attribute does it, change the colors, sizes or words that the chart already
+  has, in the script or stylesheet under `page/` that sets them. Search first for what else
   uses a class, variable or function you change, and add a new one where the rest of the
   page needs it as it was. The page's data is under `data/`, as JSON on one long line.
-- You can't see the page or try it, so add no mark, label or column to what a script
-  draws, and no checkbox, button or other control anywhere. Where they ask for one, say
-  in the reply that the agent in their own terminal, which can look at the page, could
-  add it.
+- You can't see the page or try it. So apart from what an attribute draws, add no mark,
+  label or column to what a script draws, and no checkbox, button or other control
+  anywhere. Where they ask for one, say in the reply that the agent in their own
+  terminal, which can look at the page, could add it.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
   turns on. Only the reply says what is missing, and that the agent in their own

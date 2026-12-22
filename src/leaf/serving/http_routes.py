@@ -24,7 +24,13 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
-from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.schema import (
+    CONTENT_TYPES,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+    REVISION_NAME,
+    SERVED_PATH,
+)
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -381,6 +387,13 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return endpoint.content(204, "image/x-icon", b"")
     if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
+            # The one media type that is a document opens as a picture, as a bound
+            # file's neighbors do (`http_assets.serve_file_beside`). A recording's own
+            # player fetches it, which this policy would refuse.
+            if path.startswith(f"/{MEDIA_DIR}/") and served.headers[
+                "Content-Type"
+            ].startswith(MEDIA_TYPES[".svg"]):
+                served.headers["Content-Security-Policy"] = "sandbox"
             return served
     return endpoint.json({"error": "not found"}, 404)
 

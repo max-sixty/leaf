@@ -115,6 +115,7 @@ records that window's size as the reader's. The other site can't read the page o
 to it itself, since fetches, frames and form posts from another site carry no `Lax`
 cookie. Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image types, so neither can become a script module.
+An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
 An agent's message is refused where it holds markup turbohtml's sanitizer removes under
 every policy (`message-markup`).
 

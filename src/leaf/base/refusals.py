@@ -59,9 +59,10 @@ class PageUnreadable(Refused):
             f"Leaf can't read the page: {reason}. "
             f"`leaf page events {page}` still prints its log. "
             "If an earlier Leaf wrote the page, make it again at the address the user "
-            f"has, restating what its log leaves open: `mv {page} {page}-old`, which "
-            f"ends its server; write the page at {page}; then `leaf server start {page} "
-            f"--port PORT`, with the port in `{page}-old/service@*.json`."
+            f"has, restating what its log leaves open. `mv {page} {page}-old` ends its "
+            f"server. Write the page at {page}, with the old `drafts@*.json` copied in, "
+            "since it holds words the user hasn't sent. Then run `leaf server start "
+            f"{page} --port PORT`, with the port in the old `service@*.json`."
         )
 
 

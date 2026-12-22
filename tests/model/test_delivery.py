@@ -826,12 +826,9 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
     taken_back = append_command(
         page_dir,
         {
-            "kind": "action",
+            "kind": "undo",
             "author": "user",
-            "revision": 1,
-            "widget": "week",
-            "verb": "choose",
-            "detail": {},
+            "undoes": sent["id"],
             "answered": False,
         },
     )

@@ -22,8 +22,8 @@ style declares it there, or, for an inherited property, when the nearest ancesto
 declaring it does so in an author rule. On those properties (colour, type, spacing,
 display and grid, position, size, motion) every page element, `html` and `body`
 included, computes the same in both. A theme default showing through on a property
-the author left alone is Leaf's documented offer (`skills/leaf/SKILL.md`, "Write a
-page") and is not compared. Five readings beyond the properties follow the same rule:
+the author left alone is Leaf's offer to a page with no style of its own, and is not
+compared. Five readings beyond the properties follow the same rule:
 every box the author wrote inside `body` keeps its size, since a rule of Leaf's can
 lay a box out otherwise while every property the author declared computes the same,
 as a table made a block holds its rows to their content inside the width the author

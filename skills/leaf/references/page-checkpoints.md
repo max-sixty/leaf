@@ -21,8 +21,8 @@ screen each. Open the ones at the sizes that count, and the other colour scheme'
 try the reader's task from the first screen, by pointer and by keyboard. What takes
 hunting, scrolling back or remembering? Can they tell what an action did, and still see
 what they need for their next move? For what waits on the user, look at the first eight
-`m` stops (`authoring-on-me.md`, "On the page"). Check the page against the request and
-its evidence. After a fix, reopen only the captures it could change.
+`m` stops. Check the page against the request and its evidence. After a fix, reopen only
+the captures it could change.
 
 What you press on the user's page is logged as theirs. To try a control that records,
 run `leaf page init` with the same packages in a fresh directory, copy the authored

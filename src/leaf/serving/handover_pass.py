@@ -75,6 +75,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
@@ -86,7 +87,6 @@ from leaf.log.observation_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
-from leaf.records.reply_phases import instant
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, requires_agent_attention
 from leaf.source.page_inputs import source_readings
@@ -296,7 +296,8 @@ def _unread(page_dir: Path) -> str | None:
         text = f"Leaf can't show the last save of index.html: {made.error}"
         saved = revision_written(page_dir) / 1e9
         if not any(
-            event.get("text") == text and instant(event["ts"]) >= saved
+            event.get("text") == text
+            and datetime.fromisoformat(event["ts"]).timestamp() >= saved
             for event in page.events
         ):
             append_admitted(page, {"kind": "error", "author": "page", "text": text})

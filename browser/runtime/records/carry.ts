@@ -422,7 +422,8 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   }
   for (const node of root.querySelectorAll(`:is(${FIELD})[name]:not([id])`)) {
     // Words typed cross apart (`captureTyped`), and a widget keeps the fields it holds.
-    if (!inPage(node) || typesText(node) || node.hasAttribute("data-lf-carry")) continue;
+    if (!inPage(node) || typesText(node) || node.hasAttribute("data-lf-carry"))
+      continue;
     const part = partOf(node);
     if (part === null) continue;
     const owner = partOwner(node)!;
@@ -430,7 +431,8 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     const [wrote, another] = from ? partsIn(from, part) : [];
     if (!wrote || another || wrote.localName !== node.localName) continue;
     const state = controlState(node);
-    if (!state || JSON.stringify(state) === JSON.stringify(controlState(wrote))) continue;
+    if (!state || JSON.stringify(state) === JSON.stringify(controlState(wrote)))
+      continue;
     const field = { part, partName: node.localName };
     const record: CarryRecord = { id: owner.id, name: owner.localName, state, field };
     records.push(record);

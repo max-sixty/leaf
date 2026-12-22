@@ -586,11 +586,9 @@ gone.
 
 ### `hashchange` for an intercepted step
 
-Once `NavigateEvent.intercept()` takes a step that changes the fragment, Playwright's
-Chromium 160 and WebKit 27.2 fire no `hashchange` for it, and Firefox 162 fires one only
-for Back and Forward. `records/history.ts` fires it (`tellHashChange`; its header lists
-what each engine does). Recheck: log `popstate` and `hashchange` on a page that intercepts
-every `navigate` event.
+Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
+`records/history.ts` fires it; its header lists what each engine does. Recheck: log
+`popstate` and `hashchange` on a page that intercepts every `navigate` event.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 

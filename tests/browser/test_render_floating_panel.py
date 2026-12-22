@@ -5722,6 +5722,47 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     assert pending_text(page) == "The tide turns at four."
 
 
+@pytest.mark.parametrize("over", ["on me", "words Safari drops"])
+def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over):
+    """The menu can stand over a panel that rests folded, reached from On Me or from the
+    row that offered selected words. Its row says it folds the panel, so it does, also
+    when the words are gone by then, as Safari on an iPhone drops them for a press."""
+    question = (
+        '<lf-options id="day"><lf-option id="yes">Yes</lf-option>'
+        '<lf-option id="no">No</lf-option></lf-options>'
+    )
+    html = leaf_page(
+        "ferry",
+        '<p id="passage">The ferry leaves at noon.</p>'
+        + (question if over == "on me" else ""),
+        layout=None,
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(html), context=context)
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    if over != "on me":
+        passage = page.locator("#passage")
+        # A finger's hold selects no words under emulation, so the tap's click does.
+        passage.evaluate(
+            "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+        )
+        passage.tap()
+        expect(panel).to_have_attribute("data-lf-rest", "row")
+    menu = panel_menu(page, touch=True)
+    if over != "on me":
+        page.evaluate("getSelection().removeAllRanges()")
+        rendered(page)
+    fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
+    expect(fold).to_contain_text("Fold to the Leaf icon")
+    fold.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
     """Words at the window's foot, where the row would open over them and the handles
     being dragged, leave the panel folded. A press on the Leaf icon offers them, and

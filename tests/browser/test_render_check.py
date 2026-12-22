@@ -1899,8 +1899,8 @@ def test_a_pane_compares_its_words_without_its_opaque_children_rendered_data(
         "</pre></lf-diff></div><footer>Tests not run</footer></lf-pane>",
     )
     page = open_page(browser, live_url(serve(source, packages=("diff", "file-tree"))))
-    # The pane's prose, without its opaque children's rendered data, owns what its
-    # change's card says of a revision.
+    # The pane's header and footer each own their words, and its opaque children's
+    # rendered data, unchanged between them, is on neither change's card.
     stamp_page(
         serve.page_dir,
         source.replace(">Patch</header>", ">xxx  </header>").replace(
@@ -1910,15 +1910,19 @@ def test_a_pane_compares_its_words_without_its_opaque_children_rendered_data(
     )
     wait_for_revision(page, 2)
     compare_with(page, 1)
-    change = page.locator('[data-lf-margin-for="code"] [data-lf-kinds~="change"]')
-    change.click()
+    marked = page.locator("[data-lf-ins-block]")
+    expect(marked).to_have_text([re.compile("xxx"), re.compile("yyy")])
     card = page.locator("#lf-change-card")
-    expect(card.locator("del")).to_have_text("Patch Tests not run")
-    expect(card.locator("ins")).to_have_text(re.compile(r"^\s*xxx\s+yyy\s*$"))
-    expect(card).not_to_contain_text("diff --git")
-    expect(card).not_to_contain_text("UNCHANGED DRAWING")
-    change.click()
-    expect(card).to_have_count(0)
+    changes = page.locator('.lf-margin-marker[data-lf-kinds~="change"]')
+    expect(changes).to_have_count(2)
+    for at, (was, now) in enumerate((("Patch", "xxx"), ("Tests not run", "yyy"))):
+        changes.nth(at).click()
+        expect(card.locator("del")).to_have_text(was)
+        expect(card.locator("ins")).to_have_text(now)
+        expect(card).not_to_contain_text("diff --git")
+        expect(card).not_to_contain_text("UNCHANGED DRAWING")
+        page.keyboard.press("Escape")
+        expect(card).to_have_count(0)
     expect(page.locator("#code > header")).to_have_text("xxx")
 
 
@@ -3644,7 +3648,7 @@ def test_a_drawn_diagram_keeps_clear_of_its_scrollbar(
     box there is the drawing's height.
     """
     source = named_source("security-boundary").read_text()
-    # The example's chain fits any column it is laid out for; a row of six calls
+    # The page's chain fits any column it is laid out for; a row of six calls
     # still runs past a 678px viewport and scrolls, which this test needs.
     source, drawn = re.subn(
         r'(id="security-before-flow">\s*<pre>).*?</pre>',

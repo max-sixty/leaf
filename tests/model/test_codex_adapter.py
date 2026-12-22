@@ -2000,6 +2000,13 @@ def inline_bytes(delivery: dict) -> int:
     return len(delivery_model.inline_context(envelope).encode())
 
 
+def fits_alone(delivery: dict) -> bool:
+    """Whether Codex would show the delivery whole with nothing beside it."""
+    return codex_harness_model.CodexHarness.fits_hook_context(
+        delivery_model.inline_context(delivery_model.confirmed_envelope(delivery))
+    )
+
+
 @pytest.mark.parametrize("mode", ["inline", "pointer"])
 def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
     page_dir, task, capsys, mode
@@ -2029,10 +2036,7 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         # The inline envelope fits on its own; only combining it with
         # the owed reminder pushes it past Codex's spill limit.
         delivery = delivery_model.read_delivery(pointed(reason))
-        assert (
-            inline_bytes(delivery)
-            <= codex_harness_model.CodexHarness.hook_context_bytes
-        )
+        assert fits_alone(delivery)
         assert delivery_model.pointer_context(delivery) in reason
 
 
@@ -2061,8 +2065,7 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
     hook("PostToolUse", "provider")
     context = hook_context(capsys.readouterr().out)
     delivery = delivery_model.read_delivery(pointed(context))
-    limit = codex_harness_model.CodexHarness.hook_context_bytes
-    assert inline_bytes(delivery) <= limit
+    assert fits_alone(delivery)
     assert codex_harness_model.CodexHarness.fits_hook_context(context)
     assert delivery_model.pointer_context(delivery) in context
     [offer] = read_observations(page_dir, types=("hook_delivery",))

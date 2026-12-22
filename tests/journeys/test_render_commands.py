@@ -572,7 +572,8 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     picture = Path(browser["screens"]["directory"]) / view["files"][0]
     with Image.open(picture) as drawn:
         assert drawn.size == (1280, 720)
-        assert len(drawn.convert("L").getcolors()) > 1
+        darkest, lightest = drawn.convert("L").getextrema()
+        assert darkest != lightest, "the picture is one flat color"
 
     browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
     [view] = browser["screens"]["views"]

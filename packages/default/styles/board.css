@@ -174,7 +174,7 @@ lf-card {
    padding, and its width, the grip's own, stops the words short of the grip by the
    card's inset less the grip's.
 
-   The board declares the grip's box once, for its column floor, hit target and float.
+   The board states the grip's box once, for its column floor and the float.
    The grip is a symbol (controls.css), its hit box wide and its face tall.
    Interactive documents reserve the eventual grip before upgrade, so its arrival
    reflows nothing; scriptless copies retain the full reading width.

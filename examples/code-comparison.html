@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Choose a code reader treatment</title>
+    <title>Should long lines of code wrap?</title>
     <meta
       name="description"
-      content="Compare scrolling and wrapping code readers in a narrow panel, adjust their spacing, and choose the treatment to keep."
+      content="Two ways to show long lines of code in a narrow panel. Adjust each one, then keep the one you prefer."
     />
     <style>
       #code-comparison-workspace > header {
@@ -160,18 +160,18 @@
   </head>
   <body>
     <main class="layout-workspace" id="code-comparison-workspace">
-      <header><h1>Choose a code reader treatment</h1></header>
+      <header><h1>Should long lines of code wrap?</h1></header>
       <lf-tabs id="code-comparison-parts" flow="page">
         <lf-tab
           id="code-comparison-choose"
           label="Compare"
-          summary="Tune both treatments and keep one"
+          summary="Adjust both and keep one"
         >
           <lf-group
             id="code-comparison-ask"
-            label="Which code-reader treatment should the agent keep?"
+            label="Which way of showing code should I keep?"
           >
-            <h2>Which code-reader treatment should the agent keep?</h2>
+            <h2>Which way of showing code should I keep?</h2>
             <lf-playground
               id="code-comparison-playground"
               contract="code-comparison-values"
@@ -180,7 +180,7 @@
               <lf-code-reader-comparison id="code-reader-comparison">
                 <div class="code-width" id="width">
                   <label
-                    >Comparison viewport, px
+                    >Width, px
                     <input
                       type="range"
                       name="width"
@@ -194,7 +194,7 @@
                 </div>
 
                 <fieldset id="code-treatment">
-                  <legend>Treatment</legend>
+                  <legend>Version</legend>
                   <div id="treatment-a" class="treatment">
                     <label
                       ><input type="radio" name="chosen" value="A" checked /> A</label
@@ -258,19 +258,16 @@ export function releaseLabels(releases) {
         </lf-tab>
         <lf-tab
           id="code-comparison-comment"
-          label="Comment on the reader"
-          summary="Point at the part to change"
+          label="Comment on the code"
+          summary="Point at what to change"
         >
           <article id="code-comparison-reading">
             <section id="code-reader-feedback">
-              <h2>Point at the reader element you want changed</h2>
+              <h2>Point at what you want changed</h2>
               <p id="code-reader-feedback-guide">
-                Turn on Design mode with <kbd>l</kbd> or Annotations in the Leaf menu,
-                then press the heading or code reader below. For a keyboard choice,
-                press <kbd>s</kbd>, browse targets with <kbd>Tab</kbd>, and choose with
-                <kbd>Enter</kbd>. Your comment stays beside that element as its
-                treatment changes. Describe a shared change in the comment when both
-                readers should inherit it.
+                Press <kbd>l</kbd>, then click the heading or the code below and say
+                what to change. Without a mouse, press <kbd>s</kbd> instead, move with
+                <kbd>Tab</kbd> and choose with <kbd>Enter</kbd>.
               </p>
               <section
                 id="target-reader-artifact"
@@ -278,7 +275,7 @@ export function releaseLabels(releases) {
                 data-width="available"
               >
                 <h3 id="target-reader-heading" class="reader-treatment-title">
-                  Reader sample
+                  Code sample
                 </h3>
                 <lf-code id="target-built-code" hi="2">
                   <pre><code class="language-javascript">

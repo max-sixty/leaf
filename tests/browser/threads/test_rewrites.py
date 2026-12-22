@@ -1973,10 +1973,6 @@ def test_saving_one_of_two_open_rewrites_leaves_no_gap(browser, serve):
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serve):
     """Saving a rewrite reopens its thread, which would drop the user's focus on the list
     the thread was read from. The save leaves them on the open thread, as a send does,
@@ -2005,10 +2001,6 @@ def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serv
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
     """A refused rewrite saved in a resolved thread puts the thread back as it was,
     resolved, with the user on it, and its words wait on the message. The refusal lands

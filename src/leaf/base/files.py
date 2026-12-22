@@ -156,7 +156,7 @@ def revision_num(name: str) -> int:
 
 class _RevisionFiles(Slot):
     """The revision markers a page's `revisions/` holds, by order, kept under that
-    directory's stamp. A marker appears by a link into the directory
+    directory's stamp. A marker appears by a rename into the directory
     (`revision_artifact.activate_artifact`), and every entry added, removed or renamed
     there moves the stamp, so a held listing is the directory's current one. A server
     answers each of a document's few hundred module requests from this listing,

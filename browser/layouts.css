@@ -583,7 +583,7 @@
        * (`--lf-top: 0px`; the theme's head room is the window's) and holds its height
        * on purpose (`--lf-holds-height`, base.css). The workspace leaves it only its
        * gutter's room on top and at the sides, too little for a region's gap, so its
-       * marks stand at a control's gap (base.css, "Where it stands"), as the location
+       * marks stand at a control's gap (tokens.css, "Where it stands"), as the location
        * ring round a question filling the workspace does; the run along its foot falls
        * below the window, which the body meets. Inside it, a mark ran over its first
        * words and under the panes it holds, which paint over their holder's outline. */

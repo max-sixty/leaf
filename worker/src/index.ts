@@ -58,7 +58,6 @@ import {
   readPublication,
   readPublicationCommit,
   sha256Hex,
-  STORE_FORMAT,
 } from "./storage";
 
 import { agentLog, dispatchAgentTask, prewarmContainer } from "./agent";
@@ -178,7 +177,7 @@ declare global {
 }
 
 /**
- * One visitor's session at one record scope (`recordScope`): their page records, and
+ * One visitor's session at one record scope (`SiteManifest`): their page records, and
  * the container that runs Leaf on them.
  *
  * The object chooses its container's image when it starts one, from the Worker
@@ -227,7 +226,7 @@ export class LeafSession extends DurableObject<Env> {
    * and the object can restart on newer code while a request the handler passed is on
    * its way. */
   async pageStore(request: Request): Promise<Response> {
-    const [manifest] = await heldReleases(this.env);
+    const { own: manifest } = await heldReleases(this.env);
     if (request.headers.get("Leaf-Release") !== manifest.release) {
       return new Response(`the page store serves release ${manifest.release}`, {
         status: 409,
@@ -294,8 +293,8 @@ export class LeafSession extends DurableObject<Env> {
     const self = this;
     const container = this.ctx.container!;
     return Effect.gen(function* () {
-      const [{ release }] = yield* Effect.tryPromise({
-        try: () => heldReleases(self.env),
+      const { release } = yield* Effect.tryPromise({
+        try: async () => (await heldReleases(self.env)).own,
         catch: (error) => error,
       });
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
@@ -504,7 +503,7 @@ export class LeafSession extends DurableObject<Env> {
         (await releasedFile(request, this.env)) ??
         new Response("not found", { status: 404 })
       );
-    const [manifest] = await heldReleases(this.env);
+    const { own: manifest } = await heldReleases(this.env);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -638,15 +637,6 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
 
 function randomSessionId(): string {
   return hex(crypto.getRandomValues(new Uint8Array(16)));
-}
-
-// What a visitor's record is readable by: Leaf's page protocol for the page files, and
-// the store's own format for the tables holding them (`STORE_FORMAT`). Each scope has
-// its own durable record and container, so a deploy that keeps both keeps a visitor's
-// page, and one that moves either starts them on the published page. Container
-// replacement keeps the same record.
-function recordScope(manifest: SiteManifest): string {
-  return `${manifest.protocol}.${STORE_FORMAT}`;
 }
 
 function containerId(sessionId: string, scope: string): string {
@@ -809,9 +799,12 @@ function stampDelivery(
 
 /** A release whose files this version holds, and where they stand in its assets. */
 type HeldRelease = SiteManifest & { root: string };
-/** Its own release, then the one it replaces where the deploy carried it
- * (`leaf-dev site carry`). */
-type HeldReleases = [own: HeldRelease, ...replaced: HeldRelease[]];
+interface HeldReleases {
+  own: HeldRelease;
+  /** The release this version replaces, where the deploy carried it
+   * (`leaf-dev site carry`). */
+  replaced: HeldRelease | null;
+}
 
 // The isolate keeps the manifests once a request has read them, and keeps no promise of
 // them: a promise settles only in the request that made it, so one shared while pending
@@ -823,8 +816,10 @@ async function heldReleases(env: Env): Promise<HeldReleases> {
   const known = manifests.get(env.ASSETS as object);
   if (known) return known;
   const own = await readManifest(env, "");
-  const held: HeldReleases =
-    own.carried === undefined ? [own] : [own, await readManifest(env, own.carried)];
+  const held = {
+    own,
+    replaced: own.carried === undefined ? null : await readManifest(env, own.carried),
+  };
   manifests.set(env.ASSETS as object, held);
   return held;
 }
@@ -847,10 +842,10 @@ function settling(env: Env): boolean {
 function answeringRelease(
   request: Request,
   env: Env,
-  [own, replaced]: HeldReleases,
+  { own, replaced }: HeldReleases,
 ): HeldRelease {
   const named = request.headers.get("Leaf-Release");
-  if (replaced === undefined || named === own.release) return own;
+  if (replaced === null || named === own.release) return own;
   return named === replaced.release || settling(env) ? replaced : own;
 }
 
@@ -879,16 +874,12 @@ async function releaseAsset(
  * (`bootstrap.ts`). */
 async function releasedFile(request: Request, env: Env): Promise<Response | null> {
   const { pathname } = new URL(request.url);
-  const releases = await heldReleases(env);
-  for (const manifest of releases) {
+  const { own, replaced } = await heldReleases(env);
+  for (const manifest of replaced === null ? [own] : [own, replaced]) {
     const released = releaseAssetRoute(pathname, manifest);
     if (released === null) continue;
     const response = await releaseAsset(request, env, manifest, released.pathname);
-    stampDelivery(
-      response.headers,
-      released.page,
-      settling(env) ? manifest : releases[0],
-    );
+    stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
     response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
     response.headers.set("Access-Control-Allow-Origin", "*");
     response.headers.set("Access-Control-Expose-Headers", "*");
@@ -942,9 +933,8 @@ export default {
     const cookie = request.headers.get("Cookie");
     const existing = sessionFromCookie(cookie, secure);
     const releases = await heldReleases(env);
-    // A visitor's records outlive the release that wrote them, but only at the protocol
-    // of the version answering.
-    const scope = recordScope(releases[0]);
+    const { own } = releases;
+    const { scope } = own;
     const releasedRoot = releasedPageRoot(pathname);
     if (releasedRoot !== null) {
       if (request.method === "OPTIONS")
@@ -969,8 +959,8 @@ export default {
     const marked = route && activeScope(cookie, secure, route.root);
     // An upload that moves the record scope leaves a visitor's own page behind, so their
     // tab reloads onto the published one rather than reading a published state as its own.
-    if (marked !== scope && marked?.startsWith(`${manifest.protocol}.`)) {
-      [manifest] = releases;
+    if (marked !== scope && marked === manifest.scope) {
+      manifest = own;
       route = pageRoute(pathname, manifest);
     }
     if (route === null) {
@@ -1086,12 +1076,8 @@ export default {
       !privateDocument
     ) {
       let response = await releaseAsset(request, env, manifest, pathname);
-      const other = releases.find((held) => held !== manifest);
-      if (
-        response.status === 404 &&
-        route.resource === "session" &&
-        other !== undefined
-      )
+      const other = manifest === own ? releases.replaced : own;
+      if (response.status === 404 && route.resource === "session" && other !== null)
         response = await releaseAsset(request, env, other, pathname);
       stampDelivery(response.headers, route, manifest);
       if (
@@ -1113,6 +1099,15 @@ export default {
         }
         return response;
       }
+    }
+    // A page opens its live sample in a container, which runs this version's release. For
+    // a tab reading the release it replaces, the sample is asked for and answered as that
+    // release's own, so that opening a page with one doesn't reload it.
+    const borrowed = !active && manifest !== own && route.inside === "api/samples";
+    if (borrowed) {
+      request = new Request(request);
+      request.headers.set("Leaf-Layer", own.pages[route.root]?.layer);
+      request.headers.delete("Leaf-View-Revision");
     }
     const answered = env.PAGES.getByName(privateContainer).fetch(request);
     const handOver = async (response: Response) => {
@@ -1169,7 +1164,10 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (!active && response.headers.has("Leaf-Session"))
+    if (borrowed) {
+      stampDelivery(answer.headers, route, manifest);
+      answer.headers.set("Leaf-Session", "passive");
+    } else if (!active && response.headers.has("Leaf-Session"))
       answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));
     if (response.headers.get("Content-Type")?.startsWith("text/html")) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);

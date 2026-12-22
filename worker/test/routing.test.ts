@@ -39,7 +39,7 @@ const routes = {
 };
 const manifest = {
   release: "a".repeat(64),
-  protocol: 60,
+  scope: "60.1",
   drafts_format: "leaf-drafts/51",
   routes,
   pages,
@@ -110,7 +110,7 @@ describe("website page routing", () => {
 
   it("marks private state for only its page and record scope", () => {
     const root = "/examples/triage-board";
-    const protocol = `${manifest.protocol}.1`;
+    const protocol = manifest.scope;
     for (const [cookie, secure, scope] of [
       [
         `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,

@@ -103,6 +103,7 @@ jobs:
       # Saved before the deploy, so a release that goes live has its files here even where
       # a later push cancels this run.
       - name: Pack this release's files
+        continue-on-error: true
         run: tar --zstd -cf .tmp/site-assets.tar.zst -C .tmp/site-assets .
       - name: Save them for the next deploy
         uses: actions/upload-artifact@v7

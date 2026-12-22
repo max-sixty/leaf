@@ -522,7 +522,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     ]
     for name in gallery["revisions"]:
         assert (assets / "examples" / "feature-gallery" / "revisions" / name).is_dir()
-    assert manifest["protocol"] == kernel_protocol()
+    assert manifest["scope"].startswith(f"{kernel_protocol()}.")
     assert manifest["drafts_format"] == DRAFTS.format
     assert (
         gallery["state"]

@@ -45,8 +45,12 @@ interface PageRoutes {
 
 export interface SiteManifest {
   release: string;
-  /** The page protocol this release's Leaf serves and writes (`kernel_protocol`). */
-  protocol: number;
+  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
+   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
+   * (`store-format.json`). Each scope has its own durable record and container, so a
+   * deploy that keeps both keeps a visitor's page, and one that moves either starts them
+   * on the published page. Container replacement keeps the same record. */
+  scope: string;
   /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS` in
    * `src/leaf/serving/drafts.py`), which keys a page's drafts store (`storage.ts`). */
   drafts_format: string;
@@ -164,8 +168,8 @@ export function sessionFromCookie(
   return null;
 }
 
-/** The record scope (`recordScope` in `index.ts`) at which this visitor made the page
- * their own, or null where they haven't. */
+/** The record scope (`SiteManifest`) at which this visitor made the page their own, or
+ * null where they haven't. */
 export function activeScope(
   cookie: string | null,
   secure: boolean,

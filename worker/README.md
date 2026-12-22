@@ -216,7 +216,7 @@ its push runs `publish-site`, which deploys it as a new release through the same
 A deploy reaches an open tab only once its visitor reloads or acts, and for its first two
 minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`STORE_FORMAT`).
+protocol or the session store's format (`worker/src/store-format.json`).
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class

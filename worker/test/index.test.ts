@@ -38,10 +38,11 @@ function executionContext(waitUntil = vi.fn()): ExecutionContext {
 
 const RELEASE = "a".repeat(64);
 const PROTOCOL = 60;
+const SCOPE = `${PROTOCOL}.${STORE_FORMAT}`;
 const LAYER = "edge-layer";
 const MANIFEST = {
   release: RELEASE,
-  protocol: PROTOCOL,
+  scope: SCOPE,
   drafts_format: "leaf-drafts/51",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
@@ -133,7 +134,6 @@ const MANIFEST = {
 };
 
 const UPLOADED = "2026-01-01T00:00:00Z";
-const SCOPE = `${PROTOCOL}.${STORE_FORMAT}`;
 const activeMarker = (root: string, scope = SCOPE) =>
   activeCookie(true, root, scope).split(";", 1)[0];
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
@@ -3459,13 +3459,13 @@ describe("a deploy's first two minutes", () => {
   });
 
   it.each([
-    ["protocol", PROTOCOL - 1, STORE_FORMAT],
-    ["store's format", PROTOCOL, STORE_FORMAT - 1],
+    ["protocol", `${PROTOCOL - 1}.${STORE_FORMAT}`],
+    ["store's format", `${PROTOCOL}.${STORE_FORMAT - 1}`],
   ])(
-    "moves a visitor's own page on where the %s moved",
-    async (_, protocol, format) => {
-      const env = uploadEnvironment({ protocol });
-      const earlier = activeMarker("/examples/triage-board", `${protocol}.${format}`);
+    "moves a visitor's own page on where the %s moved, and no one else's",
+    async (_, scope) => {
+      const env = uploadEnvironment({ scope });
+      const earlier = activeMarker("/examples/triage-board", scope);
       const headers = { "Leaf-Release": REPLACED };
       afterUpload(0);
       const own = await ask(env, "/api/state", {
@@ -3475,7 +3475,65 @@ describe("a deploy's first two minutes", () => {
       expect(own.headers.get("Leaf-Release")).toBe(RELEASE);
       const reader = await ask(env, "/api/state", { ...headers, Cookie: session });
       expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
+      // A marker from before both releases opens no document early, whose files an edge
+      // still on the old version would lack.
+      const stale = await ask(uploadEnvironment(), "/", {
+        Cookie: `${session}; ${earlier}`,
+      });
+      expect(stale.headers.get("Leaf-Release")).toBe(REPLACED);
       expect(getByName).not.toHaveBeenCalled();
     },
   );
+
+  it("opens a live sample in a reader's page without moving the tab on", async () => {
+    const env = uploadEnvironment();
+    const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;
+    const fetch = vi.fn(async (_request: Request) =>
+      Response.json(
+        { url: `${sample}/`, page: "/api/samples" },
+        { headers: { "Leaf-Release": RELEASE, "Leaf-Session": "active" } },
+      ),
+    );
+    getByName.mockReturnValue({ fetch } as never);
+    env.PAGES = {
+      ...env.PAGES,
+      idFromName: () => ({ toString: () => "06".repeat(32) }),
+    } as never;
+    const open = (release: string) =>
+      worker.fetch(
+        new Request(`${board}/api/samples`, {
+          method: "POST",
+          headers: {
+            Cookie: session,
+            "Leaf-Release": release,
+            "Leaf-Layer": `layer-${release[0]}`,
+            "Leaf-View-Revision": "2",
+          },
+          body: JSON.stringify({ template: "try" }),
+        }),
+        env,
+        executionContext(),
+      );
+    for (const seconds of [0, 3600]) {
+      afterUpload(seconds);
+      const reader = await open(REPLACED);
+      expect(await reader.json()).toMatchObject({
+        url: `${sample}~${"06".repeat(32)}/`,
+      });
+      expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
+      expect(reader.headers.get("Leaf-Layer")).toBe("layer-b");
+      expect(reader.headers.get("Leaf-Session")).toBe("passive");
+      expect(reader.headers.get("Set-Cookie")).toBeNull();
+      // The container holds a request to its own layer and revisions.
+      const asked = fetch.mock.lastCall![0];
+      expect(asked.headers.get("Leaf-Layer")).toBe("layer-a");
+      expect(asked.headers.get("Leaf-View-Revision")).toBeNull();
+      expect(await asked.json()).toEqual({ template: "try" });
+    }
+    const current = await open(RELEASE);
+    expect(current.headers.get("Leaf-Session")).toBe("active");
+    expect(current.headers.get("Set-Cookie")).toContain(
+      activeMarker("/examples/triage-board"),
+    );
+  });
 });

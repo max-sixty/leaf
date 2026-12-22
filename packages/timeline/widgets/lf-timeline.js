@@ -121,13 +121,7 @@ const attrOf = (
   name        ,
 )                => (attrs && Object.hasOwn(attrs, name) ? attrs[name]  : null);
 
-function lengthOf(label        , ms        ) {
-  const [short, length] = [2, 3].map((digits) =>
-    elapsed(ms < 60_000 ? Number(ms.toPrecision(digits)) : ms),
-  );
-  const stated = `${short}|${length}`.replaceAll(".", "\\.").replaceAll(" ", "\\s?");
-  return new RegExp(`(?<![\\d.])(${stated})(?!\\w)`).test(label) ? null : length ;
-}
+const lengthOf = (ms        ) => elapsed(ms < 60_000 ? Number(ms.toPrecision(3)) : ms);
 
 const wholeLabel = ({ label, length }               ) =>
   length === null ? label : `${label} · ${length}`;
@@ -161,7 +155,7 @@ export function readTimeline(source
       events.push({
         id,
         label,
-        length: end === null || end === at ? null : lengthOf(label, end - at),
+        length: end === null || end === at ? null : lengthOf(end - at),
         lane: index,
         at,
         end: end === at ? null : end,

@@ -211,20 +211,13 @@ test("A step paints what came before as done and leaves later events open", asyn
   assert.equal(drawing.rows[0].getAttribute("aria-current"), "step");
 });
 
-test("A span's length stands after its label unless the label states it", () => {
+test("A span's length stands after its label", () => {
   const words = (label, end) =>
     timeline(
       `<lf-lane label="A"><lf-event id="long" label="${label}" at="0" end="${end}"></lf-event></lf-lane>`,
     ).eventElement("long").textContent;
   assert.equal(words("Down", 1_500_000), "Down · 25 min");
   assert.equal(words("Writes", 1273), "Writes · 1.27 s");
-  assert.equal(words("Runs the 25 s command", 24_824), "Runs the 25 s command");
-  assert.equal(words("Down for 25 min", 1_500_000), "Down for 25 min");
-  assert.equal(words("Waits 1.3s", 1273), "Waits 1.3s");
-  // A longer number and a longer word that hold the length don't state it.
-  assert.equal(words("Waits out a 25 s limit", 5000), "Waits out a 25 s limit · 5 s");
-  assert.equal(words("Tries 113 s of it", 1273), "Tries 113 s of it · 1.27 s");
-  assert.equal(words("Takes 5 steps", 5000), "Takes 5 steps · 5 s");
 });
 
 test("Spans that overlap in a lane take a line each, and other events share one", () => {

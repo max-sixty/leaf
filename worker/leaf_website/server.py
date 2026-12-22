@@ -34,7 +34,7 @@ answer (`_continue_page`), because no other code looks for it.
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
 `turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
-codes and the records an operator reads.
+records an operator reads.
 """
 
 from __future__ import annotations
@@ -264,8 +264,8 @@ def fault_fields(error: BaseException) -> dict:
     A boundary this adapter does not own — App Server, the container runtime — says
     why it refused in the exception's message, and the class alone cannot carry that:
     without the message, `AppServerRequestRejected: thread/resume` and
-    `AppServerRequestRejected: unknown thread` are one record. `bounded_detail` cuts the
-    message to the size `worker/README.md` states.
+    `AppServerRequestRejected: unknown thread` are one record. `bounded_detail` cuts a
+    long message short.
 
     The message can quote the user. `turn/start` carries the delivery, which holds the
     user's words, so its refusal may quote them, and a `page_fault` records any

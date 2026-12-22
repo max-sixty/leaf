@@ -9,7 +9,7 @@ git worktree add -q /tmp/base d0798a9768
 (cd /tmp/base && ln -s "$root/node_modules" node_modules && node build/browser/build.mjs)
 for tree in /tmp/base "$root"; do
   echo "== $tree"
-  for probe in lock_wait group_kill two_leafs over_http "kills 25"; do
+  for probe in lock_wait group_kill two_leaves over_http "kills 25"; do
     echo "-- $probe"
     set -- $probe
     (cd "$root/dev/event-commit" && LEAF_ROOT="$tree" timeout 900 "$py" -B "$1.py" "${@:2}" 2>&1 | tail -25)

@@ -102,7 +102,7 @@ def drafts():
 HTML = """<!doctype html><html lang="en"><head><title>Trial</title><meta name="description" content="A trial page"></head>
 <body><main class="layout-column"><h1>Trial</h1><p id="a">WORDS stand here.</p>
 <lf-group id="ask"><h3>Which?</h3><lf-options id="pick"><lf-option id="one"><strong>One</strong></lf-option><lf-option id="two"><strong>Two</strong></lf-option></lf-options></lf-group></main></body></html>"""
-if True:
+if which:
     print(
         "init:",
         leaf(

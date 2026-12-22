@@ -173,7 +173,7 @@ def test_a_save_with_no_room_leaves_the_last_revision_live(
     assert read_artifact(page_dir, 2).html == REVISED.encode()
 
 
-def test_two_leafs_that_type_a_file_differently_share_its_revision(
+def test_two_leaves_that_type_a_file_differently_share_its_revision(
     page_dir, monkeypatch
 ):
     """A server keeps the Leaf it started with while the agent's commands run a newer

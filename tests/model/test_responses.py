@@ -461,6 +461,12 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_task(page_d
 
     assert reply("--done", "--text", "Rebuilt it.") == delivered
     assert events_model.read_events(page_dir) == events
+    # A `--done` posted at the task's own message, which answers no update, names the
+    # task as well, and a plain message there doesn't.
+    at_task = ("thread", "reply", page_dir, own_task["id"], "--text", "Rebuilt it.")
+    assert command_notes(*at_task) == []
+    [noted] = command_notes(*at_task, "--done")
+    assert (noted.code, noted.values["task"]) == ("open-own-task", own_task["id"])
     # With the task ended, another reply at the reference still goes in, since the
     # comment is still the thread's newest input, and names no task.
     tasks_model.cmd_status(page_dir, own_task["id"], "done", f"reply {delivered['id']}")
@@ -1054,13 +1060,14 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     assert retry.exit_code == 0, retry.output
     assert events_model.read_events(page_dir) == after_done
 
-    # 2. `--no-reply --resolve` settles quietly and resolves the same thread.
+    # 2. `--no-reply --resolve` settles quietly and resolves the same thread, with
+    # `--done` saying again that nothing more is owed.
     second = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
     )
     second_ref = response_reference(page_dir, second)
-    quiet = leaf("thread", "reply", second_ref, "--no-reply", "--resolve")
+    quiet = leaf("thread", "reply", second_ref, "--done", "--no-reply", "--resolve")
     assert quiet.exit_code == 0, quiet.output
     after_quiet = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_quiet[-2:]] == ["reply", "resolve"]

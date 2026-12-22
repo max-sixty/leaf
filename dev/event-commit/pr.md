@@ -21,7 +21,7 @@ survives a copy.
   every transaction ran for it;
 - the `reanchor` event kind, its admission check and its two refusals;
 - MIME types, entry files and the executable digest in a version's identity.
-  Two Leafs that typed a file differently made a new version on every read;
+  Two Leaves that typed a file differently made a new version on every read;
 - the special case for a sample's versions, and the stamp's own copy of the loop
   that checks outside the transaction;
 - the watch each page held on `revisions/`.
@@ -35,10 +35,10 @@ use the same call.
 How long another process waited to open the page's transaction while a tab's read
 took a save live, on a GitHub runner, the middle of five saves and the worst:
 
-| Page | Before | After |
-|---|---|---|
-| 15 KB | 17 ms, worst 22 | 3 ms, worst 4 |
-| 70 KB | 35 ms, worst 49 | 3 ms, worst 4 |
+| Page   | Before            | After         |
+| ------ | ----------------- | ------------- |
+| 15 KB  | 17 ms, worst 22   | 3 ms, worst 4 |
+| 70 KB  | 35 ms, worst 49   | 3 ms, worst 4 |
 | 285 KB | 105 ms, worst 131 | 5 ms, worst 6 |
 
 A new process lists a page's versions by reading its log, which it did from a

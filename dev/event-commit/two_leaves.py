@@ -29,7 +29,7 @@ if len(sys.argv) > 1:
 
 from common import fresh, html
 
-page = fresh("two-leafs")
+page = fresh("two-leaves")
 (page / "page").mkdir(exist_ok=True)
 (page / "page/rows.yaml").write_text("a: 1\n")
 (page / "index.html").write_text(html("<p id='p'>Words.</p>"))

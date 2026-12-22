@@ -1206,6 +1206,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
     live = files_model.latest_revision(serve.page_dir)
+    assert live is not None
     digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
     append_carried_log_record(
         serve.page_dir,

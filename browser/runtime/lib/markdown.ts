@@ -960,6 +960,15 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
         if (opening) opening[2] = opening[1] + token.markup.length;
       }
     });
+    // Two or more underscores together are words, so a name such as `__init__` stays as
+    // typed. `**` alone makes bold.
+    markdown.inline.ruler.before("emphasis", "underscores", (state, silent) => {
+      if (silent || !state.src.startsWith("__", state.pos)) return false;
+      const { length } = state.scanDelims(state.pos, false);
+      state.pending += "_".repeat(length);
+      state.pos += length;
+      return true;
+    });
   }
   // A message's own paragraphs show the spaces their lines start with, as they show
   // those among the words (rendered.css, `.lf-msg-text > p`): a first line's, which

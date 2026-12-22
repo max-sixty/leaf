@@ -102,6 +102,9 @@ lf-code[inert][aria-busy] > pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.lf-code-indent {
+  text-wrap: nowrap;
+}
 .lf-code-line::before,
 .lf-code-elided::before {
   content: attr(data-lf-line);

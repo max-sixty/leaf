@@ -2084,6 +2084,45 @@ def ceiling(limit):
     expect(line).to_have_css("overflow-wrap", "anywhere")
 
 
+def test_a_long_first_word_starts_beside_its_line_number(browser, serve):
+    """A word too long for the room its indent leaves breaks where the row ends, rather
+    than leaving the numbered row empty and starting on the next."""
+    word = "reconcile_settlement_ledger_for_every_region_and_processor"
+    url = serve(
+        leaf_page(
+            "Long first word",
+            f"""
+<lf-code id="walk"><pre><code class="language-python">
+if settled:
+            {word}(ledger)
+</code></pre></lf-code>
+""",
+        )
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    line = (
+        open_page(browser, url, context=context).locator("#walk .lf-code-line").nth(1)
+    )
+    expect(line).to_contain_text(word)
+    rows = line.evaluate(
+        """line => {
+          const at = new Range();
+          const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          const tops = [];
+          for (let text = texts.nextNode(); text; text = texts.nextNode())
+            for (let i = 0; i < text.data.length; i++) {
+              if (!text.data[i].trim()) continue;
+              at.setStart(text, i);
+              at.setEnd(text, i + 1);
+              tops.push(at.getBoundingClientRect().top);
+            }
+          const { top } = line.getBoundingClientRect();
+          return [tops[0] - top < 12, tops.at(-1) - top > 12];
+        }"""
+    )
+    assert rows == [True, True]
+
+
 def test_a_tap_that_shows_a_documents_toolbar_presses_none_of_its_marks(browser, serve):
     """A tap on a previewed document's source shows its toolbar under the finger, so the
     tap's click can land on a mark the press never touched; only a press that began on

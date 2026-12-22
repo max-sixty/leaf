@@ -306,7 +306,10 @@ lf-trace {
   translate: -100% 0;
 }
 .lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag::after {
-  content: " ↓" / "";
+  content: "↓" / "";
+}
+.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag {
+  padding-inline: 2px 0;
 }
 .lf-trace-input-label[data-lf-flip] {
   padding-inline: 4px 0;

@@ -900,7 +900,7 @@ const FollowTimeline = Mount.makeStream(
           if (at === width) return;
           width = at;
           // Labels are set in the track's family at the labels' weight; their box adds
-          // padding, a border and an arrow.
+          // padding and a border.
           const style = getComputedStyle(node);
           send(
             TimelineEvent.MeasuredTimeline({

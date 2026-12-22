@@ -165,12 +165,11 @@ lf-event::before {
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
   max-inline-size: var(--lf-axis-x);
-  padding-inline: 3px 1px;
+  padding-inline: 1px;
 }
 .lf-timeline-label[data-lf-place="flip"]::after {
   content: "↓" / "";
   flex: none;
-  margin-inline-start: 2px;
 }
 .lf-timeline-event[data-lf-state="current"] .lf-timeline-label {
   font-weight: 600;

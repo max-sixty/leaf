@@ -83,9 +83,8 @@
 export const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
 export const AXIS_TICK_SPACING = 84;
-/** The most a mark's label adds to the width of its words: its padding, its frame and
- * the arrow of one that reads back from its mark. */
-export const AXIS_LABEL_CHROME = 18;
+/** The room a mark's label takes beside its words: its padding, and its frame or arrow. */
+export const AXIS_LABEL_CHROME = 12;
 /** The least room between two labels in one row, in pixels. */
 export const AXIS_LABEL_GAP = 8;
 // What a major tick's label adds to its words in controls.css (`.lf-axis-tick[data-lf-major]`):

@@ -355,9 +355,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             signal,
           });
 
-        const buffer = (abandonSignal?: AbortSignal): Promise<BufferedRead> =>
+        const buffer = (): Promise<BufferedRead> =>
           runHttpPromise(
-            readStateNow(abandonSignal).pipe(
+            readStateNow().pipe(
               Effect.map((answer): BufferedRead => answer),
               Effect.catch((error): Effect.Effect<BufferedRead> =>
                 Effect.succeed({ error }),
@@ -407,9 +407,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
 
         // A read and its application together, for the caller that wants to be told when
         // the page has taken the answer in: the buffered first read.
-        async function readAndApply(
-          read: Promise<BufferedRead> = buffer(abandonment.signal),
-        ) {
+        async function readAndApply(read: Promise<BufferedRead>) {
           const answer = await read;
           if ("error" in answer) throw answer.error;
           const { state, fault } = answer;

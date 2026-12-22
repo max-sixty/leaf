@@ -547,14 +547,14 @@ export function toggleChangeCard(change: Change) {
   if (current.phase !== "showing" || !changeCard(change, comparingWith(readAtom)))
     return null;
   const opened = current.opened === change ? null : change;
-  comparisonState.set(Object.freeze({ ...current, opened }));
+  compare({ ...current, opened });
   return opened ? "showing the change" : "change hidden";
 }
 
 export function closeChangeCard() {
   const current = comparisonState.peek();
   if (current.phase !== "showing" || !current.opened) return;
-  comparisonState.set(Object.freeze({ ...current, opened: null }));
+  compare({ ...current, opened: null });
 }
 
 // The comparison's one writer: its marks go on the page in place of the ones it stood

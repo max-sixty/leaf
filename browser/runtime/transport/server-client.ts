@@ -296,11 +296,13 @@ export type ServerClientService = Readonly<{
   reportCarried: (reason: unknown, context?: string) => void;
 }>;
 
-// Whether the page owes a reload that waits while the user types (`reloadNow`), which
-// the floating panel's field says, with Open latest to take it at once (panel/field.js,
-// `OPEN_LATEST`).
-const reloadOwed = createStateAtom(false);
-export const reloadOwedAtom: Atom.Atom<boolean> = reloadOwed.atom;
+// The reload a forced delivery owes and what it tells the user, which the user stopping
+// typing, a Send or Open latest at the floating panel's field pays (`payReload`),
+// whichever comes first; the field says it waits (`reloadOwedAtom`).
+const owedReload = createStateAtom<string | null>(null);
+export const reloadOwedAtom: Atom.Atom<boolean> = Atom.make(
+  (get) => get(owedReload.atom) !== null,
+);
 
 function createServerClient({
   config,
@@ -368,9 +370,6 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  // The reload a forced delivery owes and what it tells the user, which the user
-  // stopping typing or a Send pays (`payReload`), whichever comes first.
-  let owedReload: string | null = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
     Promise.withResolvers();
@@ -385,10 +384,9 @@ function createServerClient({
   }
 
   function payReload() {
-    const message = owedReload;
+    const message = owedReload.peek();
     if (message === null) return;
-    owedReload = null;
-    reloadOwed.set(false);
+    owedReload.set(null);
     notify(message);
     reloadDocumentFn();
   }
@@ -396,8 +394,7 @@ function createServerClient({
   function reloadNow(message: string) {
     if (layerReloading) return;
     layerReloading = true;
-    owedReload = message;
-    reloadOwed.set(true);
+    owedReload.set(message);
     afterTyping(payReload);
   }
 

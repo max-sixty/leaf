@@ -138,13 +138,16 @@ const REOPEN_THREAD: FieldPress = {
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
 const pressKeys = (press: FieldPress, get: AtomRead) =>
   press.command === null ? [] : pressesOf(get, press.command);
-// Whether a notice's press stands at the field's end now (`pressKeys`). A Resolve
-// chooses its Next thread as it resolves, before its landing moves the user on, so the
-// press stands only while the thread walk would take them anywhere (navigation.ts,
-// `threadWalkLeads`): not once the Resolve has moved them on to the last open thread.
+// Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
+// before its landing moves the user on, so the press acts only while the thread walk
+// would take them anywhere (navigation.ts, `threadWalkLeads`): not once the Resolve has
+// moved them on to the last open thread. Whether it stands at the field's end is the
+// field readings' (`stands`); whether the notice offers it, so its words show, is
+// `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
+const noticeActs = (press: FieldPress, get: AtomRead) =>
+  press.command !== NEXT_THREAD.command || threadWalkLeads(get);
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
-  pressKeys(press, get).length > 0 &&
-  (press.command !== NEXT_THREAD.command || threadWalkLeads(get));
+  pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id: string, binding: string | null = null) => {
   const at = addressOf(readAtom, id);
@@ -521,7 +524,7 @@ export function createField({
       notice: notice && {
         message: notice.message,
         press:
-          notice.press && noticeRuns(notice.press, get)
+          notice.press && noticeActs(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
         owned: notice.press !== null,

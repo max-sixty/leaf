@@ -107,7 +107,7 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { agentAtom, pageClaimedAtom } from "../../state/semantic-state.js";
+import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -386,7 +386,7 @@ export const threadName = (thread: {
 // harness for one as the user's words are admitted, and the agent's reply names the
 // thread (thread_titles.py), so one comes while a session holds the page's claim and
 // the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none. On a page nobody has claimed only an agent's reply names the thread, and
+// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
@@ -403,7 +403,8 @@ const titlePending = (
   thread.leading?.next_actor === "agent" &&
   thread.leading.source.kind === "update" &&
   thread.leading.state !== "stalled" &&
-  get(pageClaimedAtom);
+  get(pageClaimedAtom) &&
+  get(reachAtom).reach !== "unreachable";
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
 // head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,

@@ -57,7 +57,7 @@ from leaf.base.files import (
     revision_path,
 )
 from leaf.base.findings import Finding, note
-from leaf.base.locations import located, location_is_within, path_location
+from leaf.base.locations import location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.schema import (
     CONTENT_TYPES,
@@ -1154,17 +1154,13 @@ def _materialize(path: Path) -> RevisionArtifact:
     bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
-    resources = {
-        logical: Resource(
-            (bundle / ("resources" + logical)),
-            record["mime"],
-        )
-        for logical, record in manifest["resources"].items()
-    }
     root = path_location(bundle)
-    for file, at in located(resource.content for resource in resources.values()):
-        if not location_is_within(at, root):
+    resources = {}
+    for logical, record in manifest["resources"].items():
+        file = bundle / ("resources" + logical)
+        if not location_is_within(path_location(file), root):
             raise artifact_error("dependency-escapes", file)
+        resources[logical] = Resource(file, record["mime"])
     html = path.read_bytes()
     artifact = RevisionArtifact(
         html, MappingProxyType(resources), manifest_bytes, bundle.parent.parent

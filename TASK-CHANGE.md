@@ -20,6 +20,10 @@ Try both in an exported copy of an example, at 390 px and at desktop width, in a
 
 `leaf page reference` for the longest set its test tries is at 28,709 of 29,000 characters, so add no words to the guide.
 
+# The shadow example's sliders under a finger
+
+An iPhone moves a slider only from its handle, and the shadow example hides the handle, so a swipe across the bar does nothing. Another session is fixing today's `lf-shadow-workshop` on `launch/shadow-handle` (2 commits ahead of `main`, landing this morning): a handle people can see where a finger may be the pointer, and the card being changed kept in view on a phone. Your `examples/shadow-scale.html` rewrites that example and deletes the widget, so carry both into your version: when it's on `main`, merge and port it; if it isn't yet when you're ready, take it from the branch. Try it at 390 px with touch.
+
 Then push another commit whose subject is "playground code settled".
 
 Delete this file in your last commit.

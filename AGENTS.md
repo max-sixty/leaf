@@ -31,16 +31,23 @@ gives nothing beyond what the agent's next attempt would give.
 
 ## Stage
 
-Leaf has no users, deployment, database or persisted state that constrains new code.
-Prefer the simpler interface even when it is incompatible, and spend no code or test
-complexity on compatibility with earlier runtimes. Claims, logs and pages that
-earlier runtimes wrote are disposable, and so are old records in the state home,
-which every worktree and session on the machine shares: regenerate or delete them.
-Add no migration, compatibility shim, validator for old records, fallback read or
-promise to remove any of these later, and leave old state and recovery instructions
-out of the handoff. The one check of old records is renewal's refusal of a log holding
-an event kind this Leaf doesn't know, which every reading would otherwise skip without
-a word (`src/leaf/layer-registry.md`, "Page protocol").
+Leaf is new, and its users installed it knowing that. Interfaces change without
+notice: prefer the simpler one even when it is incompatible, and spend no code or test
+complexity on compatibility with an earlier Leaf, for package authors included.
+
+A user's pages are the exception, because they hold the user's words and decisions. A
+release opens the pages the release before it wrote, or its notes say which it can't
+open and what the user can do, and an update never deletes or rewrites a page it can't
+read. Between releases, `main` may break any page. The one check of an old page is
+renewal's refusal of a log holding an event kind this Leaf doesn't know, which every
+reading would otherwise skip without a word (`src/leaf/layer-registry.md`, "Page
+protocol").
+
+Claims, sessions, leases and the other records in the state home, which every worktree
+and session on the machine shares, stay disposable: regenerate or delete them. Add no
+migration, compatibility shim, validator or fallback read for them, or promise to
+remove any of these later, and leave old state and recovery instructions out of the
+handoff.
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing

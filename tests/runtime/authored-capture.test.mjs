@@ -342,7 +342,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 binary/);
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /1 unavailable/,
+      /1 not counted/,
     );
   } finally {
     tree.close();
@@ -464,7 +464,7 @@ diff --git a/a.js b/a.js
     const overview = collection.querySelector(".lf-worktree-overview");
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /2 unavailable/,
+      /2 not counted/,
     );
     assert.deepEqual(rowErrors, []);
 
@@ -491,7 +491,7 @@ diff --git a/a.js b/a.js
     assert.match(pendingRow.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /1 unavailable/,
+      /1 not counted/,
     );
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+2/);

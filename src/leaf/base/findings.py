@@ -2459,6 +2459,11 @@ _TEXT = {
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
     ),
+    # The same reading, where some of the delivery's pages refused it:
+    "delivery-partly-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged except on a page that refused it:"
+        f" {v['refusal']}"
+    ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (
@@ -2517,11 +2522,6 @@ _TEXT = {
         " reading them, and remove the file when they say"
     ),
     # A server just started (`hosting.started_server`).
-    "loopback-only": lambda at, v: (
-        "the URL reaches only this machine; re-serve with --host NAME for a user"
-        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
-        " new page"
-    ),
     "sidecar-handoff": lambda at, v: (
         f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
         " beside the page URL so the user can open it inside the app"
@@ -2766,10 +2766,15 @@ _TEXT = {
 }
 
 # What a browser shows the person whose update a refusal turned down, where the
-# agent's words name internals that person never sees (`Rejected.user`).
+# agent's words name internals that person never sees (`Rejected.user`). They end in no
+# full stop, since the page may go on after them, as with “Draft kept”.
 _USER = {
-    "stale-move": "The page changed while I moved this; move it again.",
-    "stale-edit": "The message changed while I edited it; edit it again.",
+    "stale-move": "The page changed while I moved this; move it again",
+    "stale-edit": "The message changed while I edited it; edit it again",
+    "withdrawn-event": "This has already been undone",
+    "withdrawn-parent": "The message this answers was deleted",
+    "withdrawn-message": "The message was deleted",
+    "missing-thread": "The comment that started this thread was deleted",
 }
 
 

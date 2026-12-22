@@ -3931,11 +3931,13 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     panel_menu(page).locator('[data-lf-row="errors"]').click()
     listed = page.locator(panel_view("errors")).locator(".lf-fp-error")
     listed.get_by_role(
-        "button", name=re.compile(r"^Copy with page details: That writing place")
+        "button", name=re.compile(r"^Copy with page details: Unsent words are kept")
     ).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
-    assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
+    assert raised.startswith(
+        "Leaf error: Unsent words are kept, but can't be edited here\nraised: "
+    )
     assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
     shown = next(block for block in details if block.startswith("Page version\n"))
@@ -5989,7 +5991,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
     source = (serve.page_dir / "index.html").read_text()
     stamp_page(serve.page_dir, source.replace("Filler.", "Filler!", 1), "revised")
-    newer = re.compile("New page available → open v2")
+    newer = re.compile("Open latest · v2")
     told(page)
     assert page.evaluate(boxes) == before
     close_panel_menu(page)
@@ -7631,7 +7633,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     expect(field(page)).to_have_js_property("value", "Make it the weekend.")
     # The resume has drawn whatever it decided, an error included.
     rendered(page)
-    expect(page.get_by_text("That writing place is unavailable")).to_have_count(0)
+    expect(page.get_by_text("Unsent words are kept")).to_have_count(0)
 
 
 def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
@@ -7661,7 +7663,9 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         "\n".join(faults)
     )
 
-    raised_errors.raise_about(field(page), "That writing place is unavailable")
+    raised_errors.raise_about(
+        field(page), "Unsent words are kept, but can't be edited here"
+    )
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "under an error")), "\n".join(

@@ -76,6 +76,7 @@ Recorded by Leaf itself, as author `page`:
   moved ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
+  where they stay unread until a turn reads them,
   `opened` that they were handed into the context of the turn it names, and `failed`
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An
@@ -216,8 +217,17 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
   event.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
-  failure never have it. What such a reading advises goes out with the next delivery
-  that something else causes.
+  failure never have it.
+
+Two things without it still reach the agent, in the next delivery that something else
+causes (`delivery.deliverable`): what a render reading advises, and what the user has
+changed through a widget, such as a saved draft or a moved card. The delivery carries
+each change as it then stands, so it leaves out one the user replaced or took back before
+the agent heard of it, and it leaves out what they haven't sent
+(`delivery.changes_since`). Its pickup names them with the input they go with, so the
+page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
+goes in no delivery, since it changes nothing the agent has to do, and the next delivery
+from its thread says whether the thread is closed.
 
 ## Admission
 

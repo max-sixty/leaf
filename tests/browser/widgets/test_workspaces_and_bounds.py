@@ -881,6 +881,58 @@ def test_a_workspace_s_last_reading_region_ends_at_the_workspace_s_end(
         assert geometry["endBottom"] <= geometry["frameBottom"] + 1, geometry
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_pane_shorter_than_its_footer_keeps_its_body_and_its_controls_in_reach(
+    engine, request, serve
+):
+    """Regions a page stacks share the window's height, so a pane can be shorter than the
+    footer that holds its question. Its body keeps a line the reader can read, and Tab and
+    the wheel both reach the question's last option. A pane just tall enough for its one
+    line and its footer keeps both in view."""
+    options = "".join(
+        f'<p><button id="choice-{i}">Choice {i}</button></p>' for i in range(9)
+    )
+    about = "<p>What the question is about.</p>" * 12
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Stacked regions",
+                "<header><h1>Stacked regions</h1></header>"
+                '<div id="regions"><lf-pane id="code" label="Code">'
+                '<div><p>Code</p></div><footer><button id="run">Run</button></footer>'
+                f'</lf-pane><lf-pane id="notes" label="Notes"><div>{about}</div>'
+                f"<footer>{options}</footer></lf-pane></div>",
+                head="<style>#regions { display: grid;"
+                " grid-template-rows: 110px minmax(0, 1fr); }</style>",
+                layout="workspace",
+            )
+        ),
+    )
+    notes, last = page.locator("#notes"), page.locator("#choice-8")
+    over = "el => el.scrollHeight - el.clientHeight"
+    resized(page, 900, 900)
+    assert notes.evaluate(over) == 0
+    expect(last).to_be_in_viewport(ratio=1)
+    resized(page, 900, 500)
+    assert page.locator("#code").evaluate(over) == 0
+    expect(notes.locator("p").first).to_be_in_viewport(ratio=1)
+    expect(last).not_to_be_in_viewport()
+    page.locator("#run").click()
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if last.evaluate("el => el === document.activeElement"):
+            break
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=1)
+    page.locator("#notes > footer").hover()
+    page.mouse.wheel(0, -2000)
+    expect(last).not_to_be_in_viewport()
+    page.locator("#choice-0").hover()
+    page.mouse.wheel(0, 2000)
+    expect(last).to_be_in_viewport(ratio=1)
+
+
 def test_a_comment_in_a_pane_leaves_its_grammar_whole(browser, serve):
     """A comment in a pane stands as a pin in the pane's own lane, over the block it
     serves. Leaf inserts nothing into the pane, so a pane whose one body element is that

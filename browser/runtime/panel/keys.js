@@ -63,7 +63,6 @@ import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF,
-  LEAF_PRESSES,
 
   tabLabel,
   VERSIONS_COMPARE_COMMAND,
@@ -197,12 +196,7 @@ export function createPanelKeys(
       },
     ];
     return [
-      key(
-        LATEST_VERSION_COMMAND,
-        "latest version",
-        "l",
-        latestOffered(get(versionsAtom)),
-      ),
+      key(LATEST_VERSION_COMMAND, "open latest", "l", latestOffered(get(versionsAtom))),
       key(
         VERSIONS_COMPARE_COMMAND,
         "compare",
@@ -221,7 +215,7 @@ export function createPanelKeys(
   // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
   // the panel go, or come back, which nothing else says to them.
   function page(get          )        {
-    const { anchored, held, canClose, leafCloses, folded } = panelRow(get);
+    const { anchored, held, canClose, folded } = panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),
@@ -231,8 +225,8 @@ export function createPanelKeys(
       [
         {
           command: LEAF,
-          title: leafCloses ? "close" : LEAF_PRESSES[leaf.opens(get)],
-          description: "Press the Leaf icon: the list its marks point at, or the menu",
+          title: leaf.pressName(get),
+          description: "Press the Leaf icon",
           keys: ["o"],
           does: "runs",
         },
@@ -241,7 +235,7 @@ export function createPanelKeys(
       [
         {
           command: FOLD,
-          title: folded ? "unfold" : "fold",
+          title: folded ? "unfold the panel" : "fold the panel",
           keys: ["."],
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {

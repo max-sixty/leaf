@@ -429,7 +429,7 @@ const backTitle = (get          ) =>
     ? get(searchReturnsToHints.atom)
       ? "back to hints"
       : "close search"
-    : "close picker";
+    : "exit Select mode";
 const runsIf = (live         ) => (live ? ("runs"         ) : ("unavailable"         ));
 const searchDoor = (get          )         => ({
   command: "page.search.open",

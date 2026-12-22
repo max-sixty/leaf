@@ -29,10 +29,7 @@ import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import {
-  anchoredCommentBoxOpen,
-  commentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -656,7 +653,7 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
         : "";
 export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
-  const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
+  const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;

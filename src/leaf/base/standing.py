@@ -33,8 +33,8 @@ A start (`tasks`) is the agent's word that it has an item in hand, which stands 
 says otherwise (`activity.start_holds`). Work that outlives the turn that started it, a
 worker, a background command or a wait on CI, has no record of its own: the item it
 carries reads `running` for as long as the start stands, and `stalled` with reason
-`stopped` once the session that wrote it ends, or `quiet` where another session's start
-goes unrenewed.
+`stopped` once the session that wrote it ends or another takes the page, or `quiet`
+where a start by a session that doesn't hold the page goes unrenewed.
 
 A place that holds several records reads the one `leading` picks: the user's move
 ahead of the agent's, then by `strength`. The page reads its own compact headline

@@ -828,7 +828,7 @@ def _start(d, item, text, ts=None):
 def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    record_claim(d)
+    record_claim(d, ts=(datetime.now(UTC) - timedelta(hours=2)).isoformat())
     comment = _comment_on(d, "b", "Beta reads one way.")
     quiet = _comment_on(d, "d", "Delta reads one way.")
     page = open_page(browser, url)

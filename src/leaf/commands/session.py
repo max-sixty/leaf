@@ -43,6 +43,8 @@ from leaf.base.server import read_service, running_server
 from leaf.base.sessions import (
     SESSION,
     SESSION_SUFFIX,
+    count_input_wake,
+    input_wakes,
     session_live,
     session_record,
     turn_closed,
@@ -622,6 +624,13 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         watch.release()
 
 
+# How long a watch leaves input to the watch that follows it, in seconds. Claude Code
+# starts that one as the turn ends, before Leaf closes the turn, so this is ten times
+# its start-up. On a machine slower than that both wake the session, and the second
+# wake finds nothing new.
+SUCCESSOR_S = 5
+
+
 @dataclass
 class WatchGate:
     """Turn-boundary wake gate for `watch_between_turns`.
@@ -629,9 +638,9 @@ class WatchGate:
     Holds the watch's startup grace (`began_epoch` in wall-clock POSIX seconds
     to compare against logged event timestamps, and `settled_monotonic` in
     `time.monotonic()` seconds), the turn it follows (`followed`, None for a
-    prompt's watch), whether an Interrupt started it, and when each later turn's
-    ending was first seen (`successor_due`, monotonic) so a subsequent watch has
-    `HOOK_TIMEOUT_S` to take over before this watch wakes."""
+    prompt's watch), whether an Interrupt started it, and when each later prompt
+    Escape dropped was first seen (`successor_due`, monotonic) so a subsequent watch
+    has `SUCCESSOR_S` to take over before this watch wakes."""
 
     interrupted: bool
     at_prompt: bool
@@ -662,17 +671,21 @@ class WatchGate:
         hook that closes a turn, and a queued prompt Escape dropped before it
         ran (`prompt_dropped`), which Claude Code resubmits under a new id.
         After either ending, this watch wakes only if no successor has come
-        within `HOOK_TIMEOUT_S`."""
-        if not turn_closed(claim):
-            live = live_turn()
-            if live is None:
-                return not self.at_prompt
-            if live["state"] != "idle":
-                return False
-            if not prompt_dropped(claim["turn"]):
-                return True
+        within `SUCCESSOR_S`. None comes for a turn that an API error or a
+        declined permission ended, which Claude Code runs no Stop command hook
+        for, so input that arrives later than that wakes the session at once."""
+        if turn_closed(claim):
+            closed = datetime.fromisoformat(claim["turn_closed"]).timestamp()
+            return time.time() > closed + SUCCESSOR_S
+        live = live_turn()
+        if live is None:
+            return not self.at_prompt
+        if live["state"] != "idle":
+            return False
+        if not prompt_dropped(claim["turn"]):
+            return True
         seen = self.successor_due.setdefault(turn_ending(claim), now_monotonic)
-        return now_monotonic > seen + HOOK_TIMEOUT_S
+        return now_monotonic > seen + SUCCESSOR_S
 
     def should_wake(
         self,
@@ -702,6 +715,12 @@ class WatchGate:
         )
 
 
+# How often a watch wakes the session for input that never enters its conversation. Each
+# wake opens a turn, which the user pays for. After the last, the input waits for the
+# next prompt or for newer input.
+MAX_INPUT_WAKES = 2
+
+
 def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     """Wake for meaningful unreceived input, without treating a log look as pickup,
     from the hook `payload` that started the watch: a Stop's, a prompt's, or an
@@ -717,6 +736,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     context, and input its hooks handed over that its transcript does not show
     (`delivery.deliverable`); input the turn confirmed waits for a prompt.
     Settled thread input alone never wakes; it remains in the next delivery batch.
+    Input that never enters the conversation wakes it `MAX_INPUT_WAKES` times.
     Once the turn has closed, the watch also wakes for what it left owed
     (`wake.left_owed`), and for a line Leaf queued that tells the session of work it
     now owes, such as why Leaf held back or refused a renewal of one of its pages
@@ -767,7 +787,9 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         # A pass hands `ready` only pages it has not lost, whose work it read.
         assert reading.work is not None
         if inputs := wake_inputs(reading.batch, reading.work):
-            return inputs
+            page = str(reading.transaction.page_dir)
+            woken = input_wakes(harness.session, page, inputs[-1]["id"])
+            return inputs if woken < MAX_INPUT_WAKES else None
         if interrupted:
             return None
         # The pass's own reading of the page's work, which each pass takes afresh,
@@ -785,6 +807,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         assert found is not None
         page = tick.transaction
         if not isinstance(found, Left):
+            count_input_wake(harness.session, str(page.page_dir), found[-1]["id"])
             return input_line(page, found)
         record_reminder(page, found)
         return left_line(page, found)

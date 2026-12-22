@@ -25,10 +25,11 @@ needn't be told, and one on another address opens only where the network reaches
 
 When the user will read the page where its URL doesn't open, as on their phone, ask
 once, as you give them the URL, whether to open it to their network. Say that the link
-opens every Leaf page on this computer, not only this one, so anyone on that network who
-gets it can read them all and act on them as the user. On a yes, run
+opens every Leaf page this computer serves to a network, not only this one, so anyone who
+gets it there can read them all and act on them as the user. On a yes, run
 `leaf server start <page> --host <name>`, with this computer's name on that network, and
-give them the new URL. Until then, once the page is ready, give them a copy to read.
+give them the new URL in chat. Until then, once the page is ready, give them a copy to
+read.
 
 For anyone else, say that you can make a copy, and make it only once the user asks,
 since the page will change before then. When nobody will be there to ask, as with a

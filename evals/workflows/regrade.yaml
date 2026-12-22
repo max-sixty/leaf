@@ -161,8 +161,6 @@ pair_single:
 
     {brief}
 
-    Use both pages as they are, with everything they offer.
-
     Operate every primary control, switch views, scroll top to bottom, and if the user's
     request asks for a decision, try taking representative choices and
     completing the page's offered route. Judge as the reader above who made the request,

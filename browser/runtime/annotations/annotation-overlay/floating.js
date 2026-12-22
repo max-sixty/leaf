@@ -80,7 +80,7 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
@@ -217,18 +217,12 @@ const fromFar = (end        ) => `calc(100% - ${px(end)})`;
 
 const INSETS                  = ["left", "right", "top", "bottom"];
 
-// Each floating box's last written placement in viewport pixels, relative to its
-// frame, never a rectangle read back from its rendered box, by the box. Consumers can
-// distinguish a native plane change from a local child/holder displacement without
-// granting that displacement to the owner.
-const stood = createStateAtom                                             (new Map());
-const standSelection = (floating             , selection                          ) => {
-  const next = new Map(stood.peek());
-  if (selection) next.set(floating, selection);
-  else if (!next.delete(floating)) return;
-  stood.set(next);
-};
-export const floatingSelections = () => [...stood.peek().values()];
+// The mechanical owner's last written placement in viewport pixels, relative to
+// its frame, never a rectangle read back from its rendered box. Consumers can
+// distinguish a native plane change from a local child/holder displacement
+// without granting that displacement to the owner.
+const stood = new Map                                ();
+export const floatingSelections = () => [...stood.values()];
 
 // Whether the user is in an editor a floating box holds, said on the root (header).
 function readFloatingEditor() {
@@ -504,7 +498,7 @@ export function floatingPlacement({
       const { edges, width, height }           = answer.middlewareData.held;
       stoodSize = { width, height };
       if (!placementProof) {
-        standSelection(floating, null);
+        stood.delete(floating);
         tenure = Object.freeze({});
         return;
       }
@@ -529,7 +523,7 @@ export function floatingPlacement({
         left: axisPoint("x", "left", width),
         top: axisPoint("y", "top", height),
       };
-      standSelection(
+      stood.set(
         floating,
         Object.freeze({
           floating,
@@ -552,7 +546,7 @@ export function floatingPlacement({
     // task that scrolled lags by the scroll; subtracting this places it where it paints.
     // Nothing for a box no anchor holds.
     lag() {
-      const selection = stood.peek().get(floating);
+      const selection = stood.get(floating);
       if (!selection?.frame) return { x: 0, y: 0 };
       const frame = anchorBox(selection.frame);
       const box = floating.getBoundingClientRect();
@@ -588,7 +582,7 @@ export function floatingPlacement({
       tenure = Object.freeze({});
       placementProof = null;
       stoodSize = null;
-      standSelection(floating, null);
+      stood.delete(floating);
       delete floating.dataset.lfPlane;
       readFloatingEditor();
       for (const property of ["position-anchor", ...INSETS])

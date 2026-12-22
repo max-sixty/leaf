@@ -10,7 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { standsWithheld } from "./margin-layout.js";
 import { foldedRowsAtom, standsFolded } from "./pin-seating.js";
@@ -177,7 +177,7 @@ export function createMarginRoving({
   // status reports a move already made, so the stop passes to the nearest marker that
   // still offers a press. A row joins the rail out of the Tab order (`observeMarker`), so
   // moving the stop rewrites the row it leaves and the row it reaches, and no other.
-  const tabStop = createStateAtom                    (null);
+  let tabStop                     = null;
   function holdTabStop(next                                ) {
     const acts = (row             ) =>
       contributionEntryRecord(row).behavior !== "status";
@@ -198,10 +198,10 @@ export function createMarginRoving({
       stop = rows.reduce(nearestActive, null)?.row ?? null;
     }
     rove(
-      [tabStop.peek(), stop].filter((row) => row !== null),
+      [tabStop, stop].filter((row) => row !== null),
       stop,
     );
-    tabStop.set(stop);
+    tabStop = stop;
   }
 
   // The row focus stands on, which the stop stays on while it does (`syncRoving`).
@@ -209,13 +209,11 @@ export function createMarginRoving({
     const at = focused(get);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
-  // The marker focus stood on as the stop was last read.
-  const rovedRow = createStateAtom                    (null);
+  let rovedRow                     = null;
   function syncRoving() {
-    const roved = focusedRow();
-    rovedRow.set(roved);
-    if (roved && available(roved)) {
-      holdTabStop(roved);
+    rovedRow = focusedRow();
+    if (rovedRow && available(rovedRow)) {
+      holdTabStop(rovedRow);
       return;
     }
     // The stop is the highest row shown whole (`seenRows`), or with none the row nearest
@@ -267,17 +265,16 @@ export function createMarginRoving({
   // controls (`m`, `focusForNavigation`) shows that one row, so what decides the target
   // is in reach, until the user is somewhere else. Tabbing or pressing onto a target
   // reveals nothing: the layer stays as the user left it.
-  const revealed = createStateAtom                (null);
+  let revealed                 = null;
   function revealHost(host                ) {
     const shows =
       annotationsHidden() && host?.getAttribute("data-lf-place") === "pin"
         ? host
         : null;
-    const was = revealed.peek();
-    if (shows === was) return;
-    was?.removeAttribute("data-lf-revealed");
-    revealed.set(shows);
-    shows?.setAttribute("data-lf-revealed", "");
+    if (shows === revealed) return;
+    revealed?.removeAttribute("data-lf-revealed");
+    revealed = shows;
+    revealed?.setAttribute("data-lf-revealed", "");
     noteRowsChanged();
   }
   // The row a node stands in, or the row of the innermost target holding it.
@@ -293,8 +290,7 @@ export function createMarginRoving({
     return found?.element ?? null;
   }
   const revealedTarget = () => {
-    const shown = revealed.peek();
-    return (shown && rowOf(shown)?.target) ?? null;
+    return (revealed && rowOf(revealed)?.target) ?? null;
   };
   const reveal = (node                ) =>
     revealHost(annotationsHidden() ? currentLocationHost(node) : null);
@@ -313,8 +309,12 @@ export function createMarginRoving({
   // A row revealed for the user is hidden again once they leave it.
   const leaveRevealed = () =>
     onCurrentLocation((node) => {
-      const shown = revealed.peek();
-      if (node && shown && !shown.contains(node) && !under(node, revealedTarget()))
+      if (
+        node &&
+        revealed &&
+        !revealed.contains(node) &&
+        !under(node, revealedTarget())
+      )
         revealHost(null);
     });
 
@@ -375,7 +375,7 @@ export function createMarginRoving({
     onCurrentLocation((node, _cause, left) => {
       const rail = nav();
       if (left && under(left, rail) && !(node && under(node, rail))) syncRoving();
-      else if (focusedRow() !== rovedRow.peek()) scheduleRoving();
+      else if (focusedRow() !== rovedRow) scheduleRoving();
     });
   // Leaving a cluster folds what it unfolded, unless the user went into a surface that
   // keeps its context (`inRetainedContext`). A node hidden under the user leaves it too,

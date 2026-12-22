@@ -404,15 +404,19 @@ export const cardChoice = (
 /** The margin's entries changed under the thread `key` its card holds: the opening
  *  applies its choice in the margin's own batch, so the entries and the opening commit
  *  together, and steps on with the reader the user asked for. */
-export const entriesChanged = (key: string, entries: CardEntries): CardChoice => {
-  const thread = threadNamed(key, readAtom(threadStateAtom));
+export const entriesChanged = (
+  get: AtomRead,
+  key: string,
+  entries: CardEntries,
+): CardChoice => {
+  const thread = threadNamed(key, get(threadStateAtom));
   const choice = cardChoice(
     entries,
     thread && {
       resolved: Boolean(thread.resolved),
-      seated: readAtom(seatedThreadsAtom).has(thread.id),
+      seated: get(seatedThreadsAtom).has(thread.id),
     },
-    replyIsEditing(readAtom, key),
+    replyIsEditing(get, key),
   );
   const asked = opening.peek();
   if (asked?.key !== key) return choice;

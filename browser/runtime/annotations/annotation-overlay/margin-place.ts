@@ -252,6 +252,7 @@ export function readCard({
 }): CardReading {
   const inCard = posture === "in-card";
   const resolved = resolveCard(prev, inventory, seated);
+
   if (resolved) {
     const accompanies =
       resolved.moved && accompaniesOnMove(resolved.entry) ? true : prev.accompanies;

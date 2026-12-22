@@ -186,6 +186,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  until,
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
@@ -205,7 +206,6 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import { until } from "../../panel/panel-nodes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -416,12 +416,7 @@ const CUT_EDGES = [
   "--lf-cut-left",
 ];
 
-const THREAD_SIDES = {
-  right: "right",
-  left: "left",
-  bottom: "below",
-  top: "above",
-};
+const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
 // The card, its face and the list its thread stands in, as the view draws them.
 const CardRef = Html.ref("MarginCard.card", "aside");
@@ -493,9 +488,7 @@ export function createMarginCard({
     readonly leaving: Leaving | null;
   }>(
     { place: null, leaving: null },
-    {
-      equals: (a, b) => a.leaving === b.leaving && sameFields(a.place, b.place),
-    },
+    { equals: (a, b) => a.leaving === b.leaving && sameFields(a.place, b.place) },
   );
   const ownPlace = () => cardPlace.peek().place;
   // The place the reading puts in the card: the card's place, for the thread the
@@ -534,18 +527,14 @@ export function createMarginCard({
     return control?.checkVisibility() ? control : null;
   };
 
-  // The asks the card's placement answers, each as state it reads as it places: where
+  // What a move of the card leaves for its placement, which it reads as it places: where
   // the transcript stood as a route moved the card's place, which the fit holds while
   // the user has done nothing since (`held`); and the thread a margin move puts the user
   // on once the card draws it (`setIntent`, `landing`).
-  const held = createStateAtom<{
-    key: string;
-    input: number;
-    scroll: number;
-  } | null>(null);
-  const landing = createStateAtom<string | null>(null);
+  let held: { key: string; input: number; scroll: number } | null = null;
+  let landing: string | null = null;
   // Whether a route's show is under way, which the margin's pass leaves alone.
-  const preparing = createStateAtom(false);
+  let preparing = false;
   // A request the card's placement answers (`ask`), each its own though it asks for
   // the thread the card already stands for: placed at once, in the next frame
   // (`CardMount`), or by the next placement the card begins anyway, as the draw that
@@ -584,7 +573,7 @@ export function createMarginCard({
   const cardDrawn = invalidation();
 
   function stepPreviewThread(step: -1 | 1) {
-    const shown = readAtom(shownCardAtom);
+    const shown = shownNow();
     if (!shown) return;
     const threadItems = shown.choice.items;
     const next = ListNavigation.step(shown.index, threadItems.length - 1, step, "none");
@@ -1194,11 +1183,10 @@ export function createMarginCard({
                         fit({ width, height, stood: room, scale, stationary }) {
                           if (!stillCurrent()) return;
                           cardMotion.suspendForFit(Math.max(room, height));
-                          const holding = held.peek();
                           const prior =
-                            holding?.key === active.threadKey &&
-                            holding.input === inputCount()
-                              ? holding
+                            held?.key === active.threadKey &&
+                            held.input === inputCount()
+                              ? held
                               : null;
                           const transcript = transcriptOf(card);
                           reading ??= transcript && {
@@ -1283,7 +1271,7 @@ export function createMarginCard({
                   .then((position) => {
                     if (!position || !stillCurrent()) return;
                     active.arriving = false;
-                    if (held.peek()?.key === active.threadKey) held.set(null);
+                    if (held?.key === active.threadKey) held = null;
                     const { scale } = active.side.landed(position);
                     const anew = !active.followed;
                     if (anew) active.followed = true;
@@ -1344,9 +1332,9 @@ export function createMarginCard({
                 // A margin move that lands on the card puts the user on its thread once the
                 // card draws it (`setIntent`, `land`); one the card draws another thread
                 // before is let go.
-                const asked = landing.peek();
-                if (asked !== null) {
-                  landing.set(null);
+                if (landing !== null) {
+                  const asked = landing;
+                  landing = null;
                   const destination =
                     asked === thread ? focusTarget(thread, { part: "thread" }) : null;
                   if (destination) focusDestination(destination, "move");
@@ -1739,12 +1727,12 @@ export function createMarginCard({
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
     };
     if (sameThread) holdReading(selectedKey);
-    else held.set(null);
+    else held = null;
     // The route's own request, asked before the draw that places the card for it; a
     // card staying at its row places at once, once the margin has readied its control.
     const stays = sameThread && prevIntent?.entryKey === entry.key;
     const request = stays ? null : ask("next");
-    preparing.set(true);
+    preparing = true;
     let preparedControl: Element | null;
     try {
       Atom.batch(() => {
@@ -1753,7 +1741,7 @@ export function createMarginCard({
       });
       preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
     } finally {
-      preparing.set(false);
+      preparing = false;
     }
     if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
@@ -1776,9 +1764,9 @@ export function createMarginCard({
   // while the user has done nothing since.
   function holdReading(key: string) {
     const transcript = transcriptOf(cardElement());
-    held.set(
-      transcript ? { key, input: inputCount(), scroll: transcript.scrollTop } : null,
-    );
+    held = transcript
+      ? { key, input: inputCount(), scroll: transcript.scrollTop }
+      : null;
   }
 
   /** Updates the open card's place (or keeps it when equal), for the thread the opening
@@ -1786,7 +1774,7 @@ export function createMarginCard({
    *  it again after the draw, afresh where its row moved. A margin move that lands on
    *  the card (`land`) puts the user on its thread once the card draws it. */
   function setIntent(next: CardIntent, land: boolean) {
-    if (land) landing.set(next.threadKey);
+    if (land) landing = next.threadKey;
     const before = ownPlace();
     if (before?.threadKey === next.threadKey) holdReading(next.threadKey);
     cardPlace.set({ place: next, leaving: null });
@@ -1815,10 +1803,8 @@ export function createMarginCard({
   // can no longer stand beside its passage goes to a seat or the floating panel only
   // once the card lets go (records/thread/destination.js, `entriesChanged`'s yield).
   function yieldPlace(leaving: Leaving | null = null) {
-    Atom.batch(() => {
-      landing.set(null);
-      cardPlace.set({ place: null, leaving });
-    });
+    landing = null;
+    cardPlace.set({ place: null, leaving });
   }
 
   function focusTarget(name: string, { part = null }: { part?: ThreadPart } = {}) {
@@ -1842,7 +1828,7 @@ export function createMarginCard({
     placeFor: (get: AtomRead) => get(cardPlace.atom).place?.threadKey ?? null,
     // The place the reading puts in the card, read through `get`.
     placedFor: (get: AtomRead) => get(placedAtom),
-    preparing: () => preparing.peek(),
+    preparing: () => preparing,
     selection,
     opener: openerControl,
     // The card's visible thread while open and in view, which commands read through `get`

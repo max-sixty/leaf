@@ -384,8 +384,7 @@ The landings, in order:
   (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that
   choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
   the thread the user is in, painted from the margin's chrome Layer
-  (`margin-projection.ts`, `trace`); the opener the card last hung from is a state
-  Atom. Each landing of the card's placement reports one fact, with the request it
+  (`margin-projection.ts`, `trace`). Each landing of the card's placement reports one fact, with the request it
   answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
   and a route or the off-flow judge waits for its own request's placement or its
   replacement's. Gone: `decideCardTransition`, the opening's `advance`,

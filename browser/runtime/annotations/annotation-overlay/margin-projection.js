@@ -365,11 +365,7 @@ export function createMarginProjection({
       control,
     }                                            = {},
   ) {
-    const asked          = Object.freeze({
-      entry,
-      to,
-      ...(control && { control }),
-    });
+    const asked          = Object.freeze({ entry, to, ...(control && { control }) });
     landing.set({ asked, intent });
   }
   // The landing asked of one row, which that row alone reads.
@@ -584,11 +580,7 @@ export function createMarginProjection({
               ((place.getBoundingClientRect().top - column.top) / column.height) * 100,
             )
           : null;
-      return {
-        index: rail.order.get(key) ?? 0,
-        of: rail.keys.length,
-        position,
-      };
+      return { index: rail.order.get(key) ?? 0, of: rail.keys.length, position };
     }).pipe(
       Atom.withEquality(
         (a              , b              ) =>
@@ -695,10 +687,7 @@ export function createMarginProjection({
         if (item.kind === "carrier") return [{ ...item, rows: item.rows.flatMap(key) }];
         return [{ ...item, items: keyed(item.items)                             }];
       });
-    return get(marginHomesAtom).map((lane) => ({
-      ...lane,
-      items: keyed(lane.items),
-    }));
+    return get(marginHomesAtom).map((lane) => ({ ...lane, items: keyed(lane.items) }));
   });
 
   // A row the rail drew, until it goes: in the directory, in the layout and in roving,
@@ -794,16 +783,9 @@ export function createMarginProjection({
     const spilled                       = !first
       ? null
       : first.kind === "contribution"
-        ? {
-            kind: "contribution",
-            key: first.record.key,
-            owner: first.record.owner,
-          }
+        ? { kind: "contribution", key: first.record.key, owner: first.record.owner }
         : first.kind === "reading"
-          ? {
-              kind: "reading",
-              items: first.choice.items.map(contributionItemKey),
-            }
+          ? { kind: "reading", items: first.choice.items.map(contributionItemKey) }
           : null;
     openPageMap(entry, { invoker: spill, spilled });
   }
@@ -922,9 +904,9 @@ export function createMarginProjection({
   }
 
   // The rail's nav, once the rail draws it (`mountRail`).
-  const railNav = createStateAtom                    (null);
+  let railNav                     = null;
   const roving = createMarginRoving({
-    nav: () => railNav.peek(),
+    nav: () => railNav,
     rows: rowsInOrder,
     row: (key) => rows.get(key),
     rowOf,
@@ -938,16 +920,14 @@ export function createMarginProjection({
   });
 
   // The keyboard arrival waiting for its margin row to show (`accompany`).
-  const awaitingRow = createStateAtom                (null);
+  let awaitingRow                 = null;
   // The opener the card hung from as the card was last moved or followed its thread
   // (`followCard`), by row and id or by a widget's mark's outlet, so the next move can
   // tell whether the user stood on it and whether a draw replaced it.
 
 
 
-  const lastOpener = createStateAtom                  (null, {
-    equals: sameFields,
-  });
+  let lastOpener                   = null;
   const openerNow = (get          )                   => {
     const shown = card.selection(get);
     if (!shown) return null;
@@ -967,7 +947,9 @@ export function createMarginProjection({
         : ref.id !== null
           ? controlNow(ref.entry, ref.id)
           : null;
-  const syncOpener = () => lastOpener.set(openerNow(readAtom));
+  const syncOpener = () => {
+    lastOpener = openerNow(readAtom);
+  };
 
   function unfoldOpenThreadOwner(entry       , carry         ) {
     // A newer gesture than the reactions' press, as a close is (`setOptionsOpen`).
@@ -1368,10 +1350,7 @@ export function createMarginProjection({
     card: (get          ) => keyboardRung(get),
     "margin-options": optionsRung,
   }         ;
-  const COMMANDS = {
-    card: "margin.back",
-    "margin-options": "margin.options.close",
-  };
+  const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
   const declareCardKeys = () =>
     declareKeys(
       Atom.make((get)                      =>
@@ -1578,16 +1557,15 @@ export function createMarginProjection({
   // the keyboard arrives on its toggle: what the user is at offers its actions, and
   // a question's digits name them. It folds again when they move anywhere else but in the
   // cluster itself, where focus keeps it open (the fold beside margin-roving.js, `arriveAtCluster`).
-  const currentLocationUnfolded = createStateAtom               (null);
+  let currentLocationUnfolded                = null;
   // The arrivals below are the keyboard's: the user's latest input was a key, not a
   // press (dom/focus.js, `pressLed`), since a press asks only for what it lands on. A Tab is
   // one, and so is any route a key began, or the runtime putting them back after one.
   const byKeyboard = () => !pressLed();
   function unfoldCurrentLocation(active                ) {
     const row = active && rowOf(active);
-    const unfolded = currentLocationUnfolded.peek();
-    if (row?.key === unfolded) {
-      currentLocationUnfolded.set(null);
+    if (row?.key === currentLocationUnfolded) {
+      currentLocationUnfolded = null;
       return;
     }
     const state = {
@@ -1603,20 +1581,20 @@ export function createMarginProjection({
             under(place, targetFor(candidate)),
         )
       : null;
-    if (entry?.key === unfolded) return;
-    if (unfolded && openKey() === unfolded)
+    if (entry?.key === currentLocationUnfolded) return;
+    if (currentLocationUnfolded && openKey() === currentLocationUnfolded)
       setOptionsOpen(null, false, { preservePreview: true });
-    currentLocationUnfolded.set(null);
+    currentLocationUnfolded = null;
     if (!entry || openKey() === entry.key) return;
     setOptionsOpen(entry, true, { preservePreview: true });
-    currentLocationUnfolded.set(entry.key);
+    currentLocationUnfolded = entry.key;
   }
   // A keyboard arrival whose row the page still withholds, as one in a pane the arrival
   // is scrolling to, has nothing to hang its card from yet, so the card it replaces
   // goes now and its own waits for the margin's next layout to show the row. Standing
   // anywhere else, hiding the annotations, or a pointer mode ends the wait.
   function accompany(node         , entry       ) {
-    awaitingRow.set(null);
+    awaitingRow = null;
     const choice = threadReading(entry);
     // A card accompanying the target opens for no route: it records itself as the
     // card the opening asks for, so a package's primary reader doesn't take it.
@@ -1627,11 +1605,11 @@ export function createMarginProjection({
       return;
     if (previewOpen() && card.selection(readAtom)?.entry.key !== entry.key)
       closePreview();
-    awaitingRow.set(node);
+    awaitingRow = node;
   }
   function accompanyShownRow() {
-    const node = awaitingRow.peek();
-    awaitingRow.set(null);
+    const node = awaitingRow;
+    awaitingRow = null;
     if (
       !node ||
       focused(readAtom) !== node ||
@@ -1654,7 +1632,7 @@ export function createMarginProjection({
   // (dom/press.js), as the comment box and the floating panel's field do. A press away,
   // Escape or its Close put it away.
   function followCurrentLocation() {
-    awaitingRow.set(null);
+    awaitingRow = null;
     const active = focused(readAtom);
     unfoldCurrentLocation(active);
     const selected = card.selection(readAtom);
@@ -1788,11 +1766,11 @@ export function createMarginProjection({
       return roving.focusForNavigation(control, cause);
     },
     mountRail: (toolbar, nav) => {
-      railNav.set(nav);
+      railNav = nav;
       const unmount = mountMarginLayer(toolbar, nav);
       return () => {
         unmount();
-        if (railNav.peek() === nav) railNav.set(null);
+        if (railNav === nav) railNav = null;
       };
     },
     registration,
@@ -1837,7 +1815,7 @@ export function createMarginProjection({
           )
             focusDestination(target, "return");
           if (previewOpen()) closePreview();
-          awaitingRow.set(null);
+          awaitingRow = null;
           optionsOpen.set(null);
         }
         roving.clearReveal();
@@ -1862,7 +1840,7 @@ export function createMarginProjection({
           (prevShown ? targetFor(prevShown.entry) : null) ??
           rows.get(prevIntent.entryKey)?.target ??
           null;
-        const prevOpener = lastOpener.peek();
+        const prevOpener = lastOpener;
         const prevControl = openerNode(prevOpener);
         const prevPosture               = currentLocationIn(readAtom, preview())
           ? "in-card"
@@ -1961,7 +1939,7 @@ export function createMarginProjection({
             controlFor: checkControl,
           });
           const decision = placeCard(
-            entriesChanged(prevIntent.threadKey, reading.entries),
+            entriesChanged(readAtom, prevIntent.threadKey, reading.entries),
             reading,
             prevPosture,
           );

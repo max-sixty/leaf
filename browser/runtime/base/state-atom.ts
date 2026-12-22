@@ -23,6 +23,24 @@ export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
 
+/** Resolves with the first reading of `read` that isn't null, read now and again as
+ *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
+export function until<T>(read: (get: AtomRead) => T | null): Promise<T> {
+  return new Promise((resolve) => {
+    let found = false;
+    const stop = documentRuntime.registry.subscribe(
+      Atom.make(read),
+      (next) => {
+        if (next === null || found) return;
+        found = true;
+        queueMicrotask(() => stop());
+        resolve(next);
+      },
+      { immediate: true },
+    );
+  });
+}
+
 export type StateHandle<T, W = T> = Readonly<{
   atom: Atom.Atom<T>;
   peek: () => T;

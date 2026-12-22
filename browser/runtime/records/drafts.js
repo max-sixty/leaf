@@ -969,6 +969,15 @@ export const takeSending = (attempt        ) => {
   return sent;
 };
 
+/** The generations this document is still sending, oldest first, each with the
+ * generation its own write would have replaced on the server (`over`). */
+
+export const undelivered = ()                =>
+  [...sending.values()].map((sent) => ({
+    ...sent,
+    over: draftCache.get(sent.ctx)?.pending?.attempt ?? null,
+  }));
+
 const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);
   return record && !record.settled ? record : null;
@@ -983,7 +992,7 @@ export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
 // A generation written again under its own attempt, as `holdReply` writes one, keeps
 // the words it put ahead of the user's (`ahead`).
-const keepDraft = (
+export const keepDraft = (
   ctx        ,
   record             ,
   ahead = draftCache.get(ctx)?.record.attempt === record.attempt

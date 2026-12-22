@@ -23,7 +23,10 @@ import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
+import { Notifications } from "../transport/notifications.js";
+import { takeLeft } from "../state/storage.js";
 import {
+  PAGE_DRAFT,
   RESUME_WRITING,
   activeDraftRecord,
   atEnd,
@@ -33,8 +36,10 @@ import {
   joinedDraftPayload,
   holdReply,
   isReply,
+  keepDraft,
   keepWritingPlace,
   loadDraft,
+  pageDraftContext,
   sendingOf,
   startSending,
   takeSending,
@@ -296,6 +301,35 @@ export function giveBackWords(
   saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+}
+
+/** Put back as unsent the words that this page's closed tabs were still sending
+ * (`undelivered`) and that `logged`, the log's events, doesn't hold. Each keeps its
+ * attempt where its draft stands empty, so the server settles one that did arrive. */
+export function takeUndelivered(logged                                        ) {
+  const arrived = new Set(logged.map(({ attempt }) => attempt));
+  const lost = (takeLeft()                 ).filter(
+    ({ words }) => !arrived.has(words.attempt),
+  );
+  // Newest first, since words given back go ahead of those a draft holds.
+  for (const { ctx, words, apart, over } of lost.toReversed()) {
+    const { attempt, text, payload } = words;
+    const now = activeDraftRecord(ctx)?.attempt ?? null;
+    const stands = now !== null && now !== attempt && now !== over;
+    if (stands && !apart) continue;
+    if (stands && ctx !== PAGE_DRAFT) {
+      giveBackWords(ctx, text, payload);
+      continue;
+    }
+    // Page comments sent apart stay apart, as saved drafts.
+    const at = stands ? pageDraftContext(attempt) : ctx;
+    keepDraft(at, words);
+    keepWritingPlace({ context: at, selection: atEnd(at), generation: randomId() });
+  }
+  if (lost.length)
+    getService(Notifications).notice("Not sent before its tab closed — draft kept", {
+      press: RESUME_WRITING,
+    });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's

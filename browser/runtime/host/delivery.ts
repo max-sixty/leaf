@@ -30,6 +30,8 @@ import {
 import { afterScript } from "../base/rendering.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
+import { undelivered } from "../records/drafts.js";
+import { leaveBehind } from "../state/storage.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
@@ -312,9 +314,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           )
             event.preventDefault();
         };
+        // The words it is still sending go to the page's next load as unsent
+        // (records/draft-delivery.js, `takeUndelivered`), unless Back restores this one.
+        const onPageHide = () => leaveBehind(undelivered());
+        const onPageShow = () => leaveBehind([]);
         window.addEventListener("beforeunload", onBeforeUnload);
+        window.addEventListener("pagehide", onPageHide);
+        window.addEventListener("pageshow", onPageShow);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
+          Effect.sync(() => {
+            window.removeEventListener("beforeunload", onBeforeUnload);
+            window.removeEventListener("pagehide", onPageHide);
+            window.removeEventListener("pageshow", onPageShow);
+          }),
         );
         return {
           drain,

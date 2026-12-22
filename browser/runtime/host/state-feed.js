@@ -44,11 +44,13 @@ import { DocumentConfig,                           runtime } from "../state/cont
 import { readAtom } from "../base/state-atom.js";
 import {
   applicationState,
+  readApplication,
   sendingAtom,
   stateApplying,
 } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp, streamHttp } from "../transport/http.js";
+import { takeUndelivered } from "../records/draft-delivery.js";
 import { Drafts } from "../records/drafts.js";
 import {
   completeState,
@@ -560,6 +562,8 @@ export class StateFeed extends Context.Service                             ()(
                   JSON.parse(event.data);
                 // The user's drafts, followed on their own.
                 drafts.hearDrafts(draftsNews);
+                const log = readApplication().authoritative;
+                if (log) takeUndelivered(log.events);
                 const held = readingInHand();
                 const next = observeNews(state.freshness, observed, held);
                 state.freshness = next.freshness;

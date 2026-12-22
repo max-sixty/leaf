@@ -46,6 +46,7 @@ from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -1106,20 +1107,10 @@ def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
 
 
 def walked_to(page, key, target):
-    """Press `key`, then wait for the walk to put focus on `target` and its travel to end.
-
-    The arrival focuses and issues its smooth scroll in one task, but the page's scroll
-    position first moves frames later, and `scroll_settled` counts those frames as
-    stillness. So the travel must be seen to start before its end is waited for, which
-    holds only for a destination the arrival moves the page to.
-    """
-    before = page.evaluate("document.scrollingElement.scrollTop")
+    """Press `key`, then wait for the walk to put focus on `target` and its glide to end."""
     page.keyboard.press(key)
     expect(page.locator(target)).to_be_focused()
-    page.wait_for_function(
-        "(before) => document.scrollingElement.scrollTop !== before", arg=before
-    )
-    scroll_settled(page)
+    rendered(page)
 
 
 def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_there(

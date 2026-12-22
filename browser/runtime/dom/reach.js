@@ -15,9 +15,9 @@
    far as the script that asked ends, so a box let go and held again within a script, as
    one a script moves is, keeps what it wore.
 
-   Leaf's browser floor is Chrome 132 (browser/browser-support.md): Chrome 132+ and Firefox
-   make overflowing scroll areas keyboard-focusable natively, so this module lends no
-   `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
+   Chrome, from 132, and Firefox make overflowing scroll areas keyboard-focusable
+   natively, so this module lends no `tabindex` for overflow (Safari's gap is recorded in
+   browser/browser-support.md). */
 
 import {
   isElement,

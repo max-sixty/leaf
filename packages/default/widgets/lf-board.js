@@ -1021,9 +1021,7 @@ export const Board = Html.component({
         return $.evolve({ drag: held });
       return $.evolve({
         drag: { ...held, placement: withCard(drag.placement, drag.card, to) },
-      }).run(
-        KeepPointer.make({ card: drag.card, pointer: drag.pointer.hand.pointer }),
-      );
+      }).run(KeepPointer.make({ card: drag.card, pointer: drag.pointer.hand.pointer }));
     },
     TickedFrame: ($) => {
       const { drag } = $.model;
@@ -1136,9 +1134,7 @@ export const Board = Html.component({
       root
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)
-        .onMount(
-          MoveCards({ placement: exhibit ? null : placement }),
-        )
+        .onMount(MoveCards({ placement: exhibit ? null : placement }))
         .children(
           columnViews,
           pointer

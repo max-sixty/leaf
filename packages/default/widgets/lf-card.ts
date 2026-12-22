@@ -309,7 +309,7 @@ export const Card = Html.component({
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
-    PressedDestination: ($, { column }) => 
+    PressedDestination: ($, { column }) =>
       $.send(BoardCardShare, destination($.props.id, column)).run(standing),
     TappedDestination: ($, { column }) => $.run(LeaveCard.make({ column })),
     LeftCard: ($, { column }) =>

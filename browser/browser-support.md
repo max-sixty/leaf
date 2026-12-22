@@ -595,6 +595,12 @@ Firefox. A `focusout` just before `popstate` with no script on its stack is this
 Playwright's Firefox 162 kept focus through Back on a plain page, so the drop may be
 gone.
 
+### `hashchange` for an intercepted step
+
+Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
+`records/history.ts` fires it; its header lists what each engine does. Recheck: log
+`popstate` and `hashchange` on a page that intercepts every `navigate` event.
+
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 
 Playwright's WebKit build 2370 sent `scrollend` on each frame of a PageDown's or Space's

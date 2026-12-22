@@ -1340,8 +1340,16 @@ test("each place drawing a thread holds news for its own reader", async () => {
   );
   assert.equal(shownIn(state, "panel")?.held, true, "the panel keeps its hold");
   // A measure decided as it was leaves the places as they were, so a reader measuring
-  // again on each pass draws nothing anew.
+  // again on each pass draws nothing anew, and one that finds only that the user now
+  // sees the seat keeps the object the seat draws.
   assert.equal(measured(state, "panel", edited), state);
+  const seen = measured(state, "outlet", edited, {
+    ...MOVES,
+    moves: false,
+    seen: true,
+  });
+  assert.equal(seen.places.outlet?.seen, true);
+  assert.equal(shownIn(seen, "outlet"), shownIn(state, "outlet"));
 });
 
 // A gesture that takes the user to the thread shows what every place holds, as the

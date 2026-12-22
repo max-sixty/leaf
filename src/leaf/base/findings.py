@@ -1586,10 +1586,6 @@ _TEXT = {
         f" {_blocks(v)}; write each as <code>, <strong> or <a href>, or, where the"
         " syntax is itself the text, put it in <code>, <samp> or <pre>"
     ),
-    "measurement-lag": lambda at, v: (
-        f"measurement behind its source: {_line(at, v)} pins source {v['source']!r}"
-        f" run {v['run']}, but that source now holds run {v['current_run']}"
-    ),
     "unreadable-data": lambda at, v: f"data source unreadable: {v['error']}",
     "relocated-anchor": lambda at, v: (
         f"open thread {v['thread']} anchor no longer resolves; its revision moves it"
@@ -1770,24 +1766,6 @@ _TEXT = {
         ),
         keeps=None,
     ),
-    "measured-source": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) declares `measured` but no required"
-            " `source` attribute"
-            + (f" (`{v['attr']}` is optional)" if v["attr"] else "")
-            + ", so an instance without one is never compared with its source's"
-            " latest run"
-        ),
-        keeps=None,
-    ),
-    "measured-run": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) names `{v['attr']}` as `measured`,"
-            " which is not a required nonempty string, so an instance without it is"
-            " never compared with its source's latest run"
-        ),
-        keeps=None,
-    ),
     # Its conditions, read against its own attributes.
     "predicate-attribute": _declared(
         lambda v: f"`{v['key']}` names undeclared attribute `{v['attr']}`"
@@ -1803,12 +1781,6 @@ _TEXT = {
         lambda v: (
             "`inputs` binding attributes are authored, but"
             f" {json_value(v['attrs'])} are written by value records"
-        )
-    ),
-    "run-written": _declared(
-        lambda v: (
-            f"`inputs` `measured` attribute `{v['attr']}` is an authored source"
-            " receipt, but is written by a value record"
         )
     ),
     # Its interactions: its question, and the state its verbs write.

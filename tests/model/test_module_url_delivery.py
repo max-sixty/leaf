@@ -504,14 +504,24 @@ def test_document_resource_collection_preserves_external_and_layer_resources(
 
 
 @pytest.mark.parametrize(
-    "value", ["https:", "https:/", "https:#x", "mailto:hello@example.com"]
+    "markup",
+    [
+        '<p title="https:">Hi</p>',
+        '<p title="https:/">Hi</p>',
+        '<p title="https:#x">Hi</p>',
+        '<p title="mailto:hello@example.com">Hi</p>',
+        '<div data="page/notes.txt">Hi</div>',
+        '<a href="mailto:hello@example.com">Hi</a>',
+        '<a href="#page/notes.txt">Hi</a>',
+        '<a href="/versions/v1.html">Hi</a>',
+        '<a href="https://example.com/page/notes.txt">Hi</a>',
+        '<iframe src="about:blank"></iframe>',
+    ],
 )
-def test_resource_collection_does_not_interpret_arbitrary_attributes_as_dependencies(
-    value,
-):
+def test_resource_collection_leaves_what_names_no_page_file(markup):
     from leaf.source.structure import SourceDocument
 
-    document = SourceDocument(f'<p title="{value}">Hi</p>')
+    document = SourceDocument(markup)
     assert not document.authoring.media_refs
     assert not document.authoring.resource_refs
 

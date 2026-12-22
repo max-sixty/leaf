@@ -731,12 +731,13 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
+def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
-    the controls a widget builds in the document as they dress its prose. They stop at
-    the chrome, which rolls a page rule as light as one class back to Leaf's own faces
-    (styles/chrome-guard.css): without that, a page's `button` rule turned all of the
-    panel's buttons cursive and red. In Chromium, a single-line select in the chrome
+    its own controls and prose. They stop at the chrome and at the controls a widget
+    builds in the document, which roll a page rule as light as one class back to Leaf's
+    own faces (styles/chrome-guard.css): without that, a page's `button` rule turned the
+    panel's buttons and a draft's cursive and red. A rule scoped to a widget still
+    restyles that widget's controls. In Chromium, a single-line select in the chrome
     keeps `overflow: clip` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
@@ -745,6 +746,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     keep working as page CSS does."""
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
+        '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p></lf-group>'
         '<p>See <a href="#d">the draft</a>.</p>'
     )
     page = open_page(
@@ -754,8 +756,9 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
                 leaf_page(
                     "t",
                     draft,
-                    head="<style>button, a, .lf-ui { font-family: cursive;"
+                    head="<style>button, a, svg, .lf-ui { font-family: cursive;"
                     " color: rgb(255, 0, 0); }"
+                    "#ask button { text-transform: uppercase; }"
                     "body { font-style: italic; letter-spacing: 3px; }"
                     ":root { --page-token: teal; }"
                     "html[data-lf-interactive] p > a { background-color: rgb(1, 2, 3); }"
@@ -777,11 +780,13 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
         const face = el => { const cs = getComputedStyle(el);
             return [el.className, cs.fontFamily, cs.color, cs.fontStyle, cs.letterSpacing]; };
+        const drawn = [...document.querySelectorAll('main .lf-ui, main svg[data-lf-icon]')];
         const selectStyle = getComputedStyle(
             document.querySelector('.lf-fp-chooser > select')
         );
         return {
-            controls: [...document.querySelectorAll('main button.lf-ui')].map(face),
+            controls: drawn.map(face),
+            scoped: getComputedStyle(document.querySelector('#ask button')).textTransform,
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
             chromeSelect: [
                 selectStyle.appearance,
@@ -803,18 +808,12 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     assert faces["prose"][1:5] == ["cursive", "rgb(255, 0, 0)", "italic", "3px"], faces[
         "prose"
     ]
-    assert faces["controls"], "the draft built no control to read"
+    assert faces["scoped"] == "uppercase", faces
+    assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
-    assert {tuple(face[1:3]) for face in faces["controls"]} == {
-        ("cursive", "rgb(255, 0, 0)")
-    }, faces["controls"]
-    inherited = [
-        face for face in faces["controls"] if face[3] == "italic" or face[4] == "3px"
-    ]
-    assert not inherited, inherited
     reached = [
         face
-        for face in faces["chrome"]
+        for face in [*faces["chrome"], *faces["controls"]]
         if "cursive" in face[1]
         or face[2] == "rgb(255, 0, 0)"
         or face[3] == "italic"

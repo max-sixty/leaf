@@ -84,7 +84,7 @@ Two layer names rank among Leaf's own: `@layer reset` sits below both Leaf and t
 theme (preserving list bullets and theme code frames), while `@layer base` (Tailwind's
 reset/element layer) outranks the page theme and sits below Leaf's widgets, idioms,
 controls, panel, and threads. Any other named layer or unlayered CSS outranks Leaf's
-rules (so utilities like `mt-0` restyle widgets). Wrap universal resets in `@layer reset`
+rules (so utilities like `mt-0` restyle a widget's own element). Wrap universal resets in `@layer reset`
 (or `@layer base`):
 
 ```css

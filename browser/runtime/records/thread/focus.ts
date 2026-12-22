@@ -9,16 +9,9 @@ import {
 import { onPress, pressRecords } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
-import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
-import { threadNamed, threadStateAtom } from "./state.js";
-import { threadKey } from "../../state/thread/model.js";
 import { replyIsEditing } from "./replies.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import type { createThreadDestinations } from "./destination.js";
-
-type UserIntent = ReturnType<typeof retainUserIntent>;
-type OpenThread = ReturnType<typeof createThreadDestinations>["openPageThread"];
 
 // A drawn thread's root is where the user is on it.
 export function focusThread(thread: Element, cause: "move" | "return") {
@@ -112,48 +105,3 @@ export const currentLocationThreadId = (get: AtomRead = readAtom) => {
   get(pressOver);
   return drawnThreadId(heldThread(get)) ?? pressedThread.kept();
 };
-
-// The intent restricted to the thread `id` still present: every thread takes a reply,
-// a resolved one too, which the reply reopens. A resolved thread takes the user's box
-// along only while a reply is being written in it (`replyIsEditing`): carrying the
-// caret would otherwise open a card that resolution closed again, over a box the user
-// never began in, as the empty box an opening leaves.
-const mayReplyTo = (id: string, intent: UserIntent) =>
-  restrictUserIntent(intent, () => {
-    const thread = threadNamed(id, readAtom(threadStateAtom));
-    return Boolean(
-      thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
-    );
-  });
-
-// A user on a reply box, or its Send, whose thread a surface stopped drawing goes on in
-// that thread's reply box wherever it stands now, its margin card or the floating panel
-// put up for it, on the same control (replies.js, `replyControlDestination`), with the
-// draft, caret and undo history its editing session carries (records/editor-sessions.js):
-// the reading of where threads are drawn moving them (destination.js, `goOn`), or a
-// live revision putting the user back where they wrote (features/version-continuity.js).
-// The thread must still stand open, or be resolved with a reply still being edited in it
-// (`mayReplyTo`). `scroll: false` lands the user back in a box they had scrolled away
-// from, moving no scroller to show it.
-export async function replyDestination(
-  id: string,
-  open: OpenThread,
-  intent: UserIntent,
-  {
-    destination = (thread) => threadPart(thread, "reply"),
-    scroll = true,
-  }: { destination?: (thread: Element) => Element | null; scroll?: boolean } = {},
-) {
-  const mayReply = mayReplyTo(id, intent);
-  if (!mayReply()) return null;
-  const shown = await open(id, { part: "reply", scroll, intent: mayReply });
-  const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
-  if (!thread || focused(readAtom) !== shown || !mayReply()) return null;
-  // Map the departed reply control (input or Send) to its counterpart on the new view
-  // (replies.js, `replyControlDestination`).
-  const control = destination(thread);
-  if (!control) return null;
-  if (control !== focused(readAtom))
-    mayReply.handoff(() => focusDestination(control, "move"));
-  return focused(readAtom) === control && mayReply() ? control : null;
-}

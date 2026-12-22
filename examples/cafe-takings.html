@@ -173,6 +173,7 @@
       }
       #send {
         grid-area: send;
+        max-inline-size: none;
         margin: 0;
         font-size: var(--lf-t-6);
         text-align: end;
@@ -197,6 +198,8 @@
       }
     </style>
     <script type="module">
+      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+
       const pounds = (n) => `£${Math.round(n).toLocaleString("en-GB")}`;
       const takes = (input) => Number(input.parentElement.textContent.replace("£", ""));
 
@@ -222,13 +225,12 @@
           year: pounds(pick.dataset.year),
         };
         for (const slot of shift.querySelectorAll("[data-say]"))
-          slot.textContent = say[slot.dataset.say];
-        document
-          .querySelector("#year .weeks path")
-          .setAttribute(
-            "d",
-            pick.nextElementSibling.firstElementChild.getAttribute("d"),
-          );
+          keepsText(slot, say[slot.dataset.say]);
+        keeps(
+          document.querySelector("#year .weeks path"),
+          "d",
+          pick.nextElementSibling.firstElementChild.getAttribute("d"),
+        );
       }
 
       const watch = new MutationObserver(draw);

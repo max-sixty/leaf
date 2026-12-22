@@ -125,6 +125,12 @@ main :is(h1, h2, h3) {
   font-size: 0.75rem;
   line-height: 1;
   text-align: center;
+  white-space: nowrap;
+}
+@media (width < 40rem) {
+  #chart li:nth-child(even) span {
+    visibility: hidden;
+  }
 }
 #yours {
   position: absolute;

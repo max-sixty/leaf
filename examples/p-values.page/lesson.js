@@ -1,3 +1,5 @@
+import { keeps, keepsText } from "/runtime/lib/keeps.js";
+
 const TOSSES = 20;
 const COINS = Array.from({ length: TOSSES + 1 }, (_, heads) => heads);
 
@@ -14,6 +16,9 @@ const chance = COINS.map((heads) => {
 const $ = (id) => document.getElementById(id);
 const sum = (numbers) => numbers.reduce((total, n) => total + n, 0);
 const headsIn = (run) => run.filter(Boolean).length;
+const keepsHtml = (node, html) => {
+  if (node.innerHTML !== html) node.innerHTML = html;
+};
 const count = (n) => n.toLocaleString("en-GB");
 
 /* How many coins landed on each number of heads, and the tosses of the latest one. */
@@ -45,25 +50,37 @@ function drawLab() {
   const coins = sum(tally);
   const tallest = Math.max(5, ...tally);
 
-  $("k").textContent = yours;
-  $("yours").firstElementChild.textContent = `your coin: ${yours}`;
+  keepsText($("k"), yours);
+  keepsText($("yours").firstElementChild, `your coin: ${yours}`);
   $("yours").style.setProperty("--heads", yours);
   document.querySelectorAll("#chart li").forEach((column, heads) => {
     column.classList.toggle("extreme", isExtreme(heads));
-    column.title = `${heads} heads: ${count(tally[heads])} of ${count(coins)} coins`;
+    keeps(
+      column,
+      "title",
+      `${heads} heads: ${count(tally[heads])} of ${count(coins)} coins`,
+    );
     column.querySelector("i").style.height = `${(tally[heads] / tallest) * 100}%`;
   });
-  $("chart").ariaLabel =
-    `How many of ${count(coins)} fair coins landed on each number of heads, from 0 to 20: ${tally.join(", ")}.`;
-  $("coins").innerHTML = last
-    ? `<span>Last coin:</span>${last.map((head) => (head ? '<i class="head">H</i>' : "<i>T</i>")).join("")}<span>${headsIn(last)} heads</span>`
-    : "No coins tossed yet.";
+  keeps(
+    $("chart"),
+    "aria-label",
+    `How many of ${count(coins)} fair coins landed on each number of heads, from 0 to 20: ${tally.join(", ")}.`,
+  );
+  keepsHtml(
+    $("coins"),
+    last
+      ? `<span>Last coin:</span>${last.map((head) => (head ? '<i class="head">H</i>' : "<i>T</i>")).join("")}<span>${headsIn(last)} heads</span>`
+      : "No coins tossed yet.",
+  );
 
   /* The p-value comes with enough coins to see it in, and then follows the slider. */
   if (coins < 100) {
-    $("pval").textContent = "p = ?";
-    $("say").innerHTML =
-      "How many fair coins land in the shaded part, at least as extreme as yours? That share is the <strong>p-value</strong>.";
+    keepsText($("pval"), "p = ?");
+    keepsHtml(
+      $("say"),
+      "How many fair coins land in the shaded part, at least as extreme as yours? That share is the <strong>p-value</strong>.",
+    );
     return;
   }
   const p = sum(chance.filter((_, heads) => isExtreme(heads)));
@@ -74,10 +91,15 @@ function drawLab() {
       ? "any number of heads"
       : `${10 - away} or fewer heads, or ${10 + away} or more`;
   const share = p < 0.001 ? "less than 0.1%" : `${(p * 100).toFixed(1)}%`;
-  $("pval").textContent = p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`;
-  $("say").innerHTML =
-    `<strong>${count(landed)} of ${count(coins)} fair coins</strong> were at least as extreme as yours: ${range}. ` +
-    `Toss more and more of them and the share settles at ${share}. That is the <strong>p-value</strong>.`;
+  keepsText($("pval"), p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
+  keepsHtml(
+    $("say"),
+    `<strong>${count(landed)} of ${count(coins)} fair coins</strong> came out at least as extreme as yours: ${range}. ` +
+      `The more you toss, the closer that share gets to ${share}, the <strong>p-value</strong>. ` +
+      (p < 0.05
+        ? "That’s rare for a fair coin, so yours looks biased."
+        : "That’s nothing unusual for a fair coin, so yours may well be fair."),
+  );
 }
 
 /* Say under each statement whether the answer given is right. The playground keeps the
@@ -88,10 +110,12 @@ function markQuiz() {
     const answer = $("quiz").getAttribute(`data-lf-playground-field-${name}`);
     const { truth } = claim.dataset;
     const why = claim.querySelector(".why");
-    why.hidden = answer !== "true" && answer !== "false";
-    why.dataset.right = answer === truth;
-    why.querySelector("strong").textContent =
-      answer === truth ? "Right." : `Not quite: this is ${truth}.`;
+    why.toggleAttribute("hidden", answer !== "true" && answer !== "false");
+    keeps(why, "data-right", answer === truth);
+    keepsText(
+      why.querySelector("strong"),
+      answer === truth ? "Right." : `Not quite: this is ${truth}.`,
+    );
   }
 }
 

@@ -282,7 +282,7 @@
       };
       form.addEventListener("input", count);
       count();
-      form.addEventListener("change", () => form.requestSubmit());
+      form.addEventListener("change", (event) => event.isTrusted && form.requestSubmit());
       form.addEventListener("submit", (event) => event.preventDefault());
     </script>
   </body>

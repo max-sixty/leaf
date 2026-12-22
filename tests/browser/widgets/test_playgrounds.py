@@ -1661,7 +1661,9 @@ def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
                 "</body>",
                 """<script>
   const form = document.getElementById("ticket-form");
-  form.addEventListener("change", () => form.requestSubmit());
+  form.addEventListener("change", (event) => {
+    if (event.isTrusted) form.requestSubmit();
+  });
 </script></body>""",
             )
         ),
@@ -1686,6 +1688,10 @@ def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
     with sending(page, "the withdrawal"):
         page.get_by_role("button", name="Undo send").click()
     expect(page.get_by_role("button", name="Send changes")).to_be_visible()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Note")).to_have_value("Nobody uses it")
+    round_trip(page)
     assert len(chosen()) == 2
 
 

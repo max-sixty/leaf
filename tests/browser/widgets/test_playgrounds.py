@@ -1769,6 +1769,41 @@ def test_a_double_press_sends_once_and_leaves_the_answer_standing(browser, serve
     assert [event["verb"] for event in actions(serve.page_dir)] == ["choose"]
 
 
+def test_what_is_sent_stands_under_the_answer_an_undo_returns_to(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Plan",
+                """<h1>Plan</h1><lf-playground id="plan" label="Go ahead?"><form>
+<button name="act" value="go">Approve the whole of the plan</button>
+<button name="act" value="hold">Hold it until the spring</button></form></lf-playground>""",
+            )
+        ),
+    )
+    go, hold = (page.get_by_role("button", name=name) for name in ("Approve", "Hold"))
+    note = page.locator(".lf-playground-note")
+
+    def under(answer):
+        expect(answer).to_have_attribute("aria-pressed", "true")
+        wait_for(
+            lambda: [
+                box["x"] + box["width"] / 2
+                for box in (note.bounding_box(), answer.bounding_box())
+            ],
+            lambda centres: abs(centres[0] - centres[1]) < 2,
+            failure="the note stands under another answer",
+        )
+
+    for answer in (go, hold):
+        with sending(page, "the answer"):
+            answer.click()
+        under(answer)
+    with sending(page, "the undo"):
+        note.get_by_role("button", name="Undo").click()
+    under(go)
+
+
 def test_a_pages_own_check_holds_the_form_back_as_the_browser_does(browser, serve):
     page = open_page(
         browser,

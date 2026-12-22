@@ -2003,6 +2003,8 @@ export const Playground = Html.component({
                   ),
                   interactive && (note || undoable)
                     ? h.span
+                        // Chromium leaves a box where it was as its anchor's name moves.
+                        .key(`note:${standing?.button?.key}`)
                         .class("lf-chrome", "lf-playground-note")
                         .attr("data-lf-gen", "1")
                         .children(

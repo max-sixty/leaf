@@ -1,4 +1,4 @@
-# Three small things on the playground, before "landing part ready"
+# Small things on the playground, before "landing part ready"
 
 Another session's reviewer used `243f295cb8` through a page. Reproduce each on your head before you change anything, and delete this file in your next commit. Don't start the full check again until these are in: rerun only what they reach, then the whole of it once.
 
@@ -13,6 +13,11 @@ Another session's reviewer used `243f295cb8` through a page. Reproduce each on y
 4. **Taking away one of two tick boxes loses the other's pick.** US East and AP South share a name and both are ticked. The author withdraws AP South. One box is left, so the field turns from a list into a yes or no, the old list no longer fits, and US East comes back unticked, sent or not. A pick that is still offered must stay. Going the other way, one box that becomes two, must keep its tick too. One test for each way.
 5. **The guide's narrow-layout sentence** leaves out that `controls="rail"` needs a container round it. `registry.json` has it right.
 6. **Cuts:** the custom `answered` near line 2351 if Leaf's default gives the same answer, and the two empty `additionalProperties` on nested maps in `registry.json`.
+
+**Two more, added at 11:05 PT:**
+
+7. **Three of your own tests fail at `28da73992e`,** three runs of three in Chromium on another machine: `test_the_agent_gets_what_the_form_holds_at_the_press` with `input`, `submit` and `neither`, each `On Me`. After the first answer is undone, On Me lists "Which stall?" with no "Book it" button, so line 2725 waits two minutes. On Me seems to offer the answer only while the form starts empty (`startsEmpty`, near line 1658), and the test's script adds `guest` boxes that already hold words. Decide which is right for the person: if On Me may answer a form in that state, fix the rule; if not, fix the test's later rounds. Say which in your report.
+8. **One paragraph for the guide,** in "What reaches you". People send a form and write in its words box "go with the oak", though they had ticked pine. I tried it at `28da73992e`. Moving `checked` alone does nothing, because a field the person set keeps their value; a field they never set follows the markup. `restated` on the playground shows the markup's values in every field and sends `input`, so a total follows, and it clears whatever the markup leaves out, their words included. `restated` on one field does nothing. So the guide should say, in about these words: "A field the reader set keeps their value when your markup changes. Where their own words change one, write everything in `values` into the form, with that change made, and mark the playground `restated`. Add `settled` if you need no further answer." One test that holds it: a sent form, rewritten that way, shows the change, keeps the other sent values and fires `input`.
 
 **Declined, so leave as it is:** after a person sends, the author takes a whole field away, and the line still says "Sent". Everything the form still shows was sent, so nothing is waiting on the person.
 

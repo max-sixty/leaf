@@ -63,952 +63,967 @@
           </p>
         </section>
       </div>
-      <lf-playground id="retry-runs" explore data-width="wide">
-        <fieldset
-          class="retry-versions"
-          id="retry-versions"
-          aria-label="Version of the code"
-        >
-          <label id="retry-version-before"
-            ><input type="radio" name="version" value="before" />
-            <strong>Before</strong>
-            <span>6 steps charge twice</span></label
+      <lf-playground id="retry-runs">
+        <form data-width="wide">
+          <fieldset
+            class="retry-versions"
+            id="retry-versions"
+            aria-label="Version of the code"
           >
-          <label id="retry-version-pr"
-            ><input type="radio" name="version" value="pr" checked />
-            <strong>This pull request</strong>
-            <span>5 steps charge twice</span></label
-          >
-          <label id="retry-version-send"
-            ><input type="radio" name="version" value="send" />
-            <strong>Fix 1: send the key on</strong>
-            <span>No step charges twice</span></label
-          >
-          <label id="retry-version-save"
-            ><input type="radio" name="version" value="save" />
-            <strong>Fix 2: save the key first</strong>
-            <span>No step charges twice</span></label
-          >
-        </fieldset>
-        <div class="retry-stage">
-          <div class="retry-result" id="retry-result">
-            <p class="retry-heading" role="status">
-              The card is charged twice<small
-                >The processor’s reply came too late.</small
-              >
-            </p>
-            <div class="retry-slips">
-              <div class="retry-slip">
-                <span>Charge</span><strong>$84.00</strong>
-                <dl>
-                  <dt>order</dt>
-                  <dd>1042</dd>
-                  <dt>charge</dt>
-                  <dd>ch_1</dd>
-                  <dt>at</dt>
-                  <dd>0.004 s</dd>
-                </dl>
-              </div>
-              <div class="retry-slip copy">
-                <span>Second charge</span><strong>$84.00</strong>
-                <dl>
-                  <dt>order</dt>
-                  <dd>1042</dd>
-                  <dt>charge</dt>
-                  <dd>ch_2</dd>
-                  <dt>at</dt>
-                  <dd>6.020 s</dd>
-                </dl>
+            <label id="retry-version-before"
+              ><input type="radio" name="version" value="before" />
+              <strong>Before</strong>
+              <span>6 steps charge twice</span></label
+            >
+            <label id="retry-version-pr"
+              ><input type="radio" name="version" value="pr" checked />
+              <strong>This pull request</strong>
+              <span>5 steps charge twice</span></label
+            >
+            <label id="retry-version-send"
+              ><input type="radio" name="version" value="send" />
+              <strong>Fix 1: send the key on</strong>
+              <span>No step charges twice</span></label
+            >
+            <label id="retry-version-save"
+              ><input type="radio" name="version" value="save" />
+              <strong>Fix 2: save the key first</strong>
+              <span>No step charges twice</span></label
+            >
+          </fieldset>
+          <div class="retry-stage">
+            <div class="retry-result" id="retry-result">
+              <p class="retry-heading" role="status">
+                The card is charged twice<small
+                  >The processor’s reply came too late.</small
+                >
+              </p>
+              <div class="retry-slips">
+                <div class="retry-slip">
+                  <span>Charge</span><strong>$84.00</strong>
+                  <dl>
+                    <dt>order</dt>
+                    <dd>1042</dd>
+                    <dt>charge</dt>
+                    <dd>ch_1</dd>
+                    <dt>at</dt>
+                    <dd>0.004 s</dd>
+                  </dl>
+                </div>
+                <div class="retry-slip copy">
+                  <span>Second charge</span><strong>$84.00</strong>
+                  <dl>
+                    <dt>order</dt>
+                    <dd>1042</dd>
+                    <dt>charge</dt>
+                    <dd>ch_2</dd>
+                    <dt>at</dt>
+                    <dd>6.020 s</dd>
+                  </dl>
+                </div>
               </div>
             </div>
+            <div class="retry-listings">
+              <fieldset
+                class="retry-listing"
+                id="retry-code-before"
+                aria-label="shop/payments.py before the pull request"
+              >
+                <div class="retry-line quiet" data-line="10">
+                  <span class="retry-src"
+                    ><code style="--in: 0">@payments.post("/payments")</code></span
+                  >
+                </div>
+                <div class="retry-line quiet" data-line="11">
+                  <span class="retry-src"
+                    ><code style="--in: 0">def create_payment():</code></span
+                  ><span class="retry-file">shop/payments.py</span>
+                </div>
+                <label class="retry-line" id="retry-before-12" data-line="12"
+                  ><input type="radio" name="stop-before" value="12" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">order = request.get_json()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-before-13" data-line="13"
+                  ><input type="radio" name="stop-before" value="13" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >order_id, amount = order["order_id"], order["amount"]</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-before-14" data-line="14"
+                  ><input type="radio" name="stop-before" value="14" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">customer = current_customer()</code></span
+                  ></label
+                >
+                <div class="retry-line quiet gap"></div>
+                <label class="retry-line" id="retry-before-16" data-line="16"
+                  ><input type="radio" name="stop-before" value="16" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >charge = processor.charge(customer, amount)</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line event twice" id="retry-before-late"
+                  ><input type="radio" name="stop-before" value="late" checked /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    >The card is charged, but the processor replies too late</span
+                  ></label
+                >
+                <label class="retry-line twice" id="retry-before-17" data-line="17"
+                  ><input type="radio" name="stop-before" value="17" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">with pool.connection() as db:</code></span
+                  ></label
+                >
+                <label class="retry-line twice" id="retry-before-18" data-line="18"
+                  ><input type="radio" name="stop-before" value="18" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s,
+                      %s, %s)",</code
+                    ><code style="--in: 12">(order_id, charge["id"], amount),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line event twice" id="retry-before-commit"
+                  ><input type="radio" name="stop-before" value="commit" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    >The server is killed at the end of the block, before the
+                    commit</span
+                  ></label
+                >
+                <label class="retry-line twice" id="retry-before-22" data-line="22"
+                  ><input type="radio" name="stop-before" value="22" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >return {"charge_id": charge["id"]}, 201</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line event twice" id="retry-before-lost"
+                  ><input type="radio" name="stop-before" value="lost" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    >The reply never reaches the customer’s app</span
+                  ></label
+                >
+              </fieldset>
+              <fieldset
+                class="retry-listing"
+                id="retry-code-pr"
+                aria-label="shop/payments.py in the pull request"
+              >
+                <div class="retry-line quiet" data-line="11">
+                  <span class="retry-src"
+                    ><code style="--in: 0">@payments.post("/payments")</code></span
+                  >
+                </div>
+                <div class="retry-line quiet" data-line="12">
+                  <span class="retry-src"
+                    ><code style="--in: 0">def create_payment():</code></span
+                  ><span class="retry-file">shop/payments.py</span>
+                </div>
+                <label class="retry-line" id="retry-pr-13" data-line="13"
+                  ><input type="radio" name="stop-pr" value="13" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">order = request.get_json()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-14" data-line="14"
+                  ><input type="radio" name="stop-pr" value="14" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >order_id, amount = order["order_id"], order["amount"]</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-15" data-line="15"
+                  ><input type="radio" name="stop-pr" value="15" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">customer = current_customer()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-16" data-line="16" data-new=""
+                  ><input type="radio" name="stop-pr" value="16" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >key = request.headers["Idempotency-Key"]</code
+                    ></span
+                  ></label
+                >
+                <div class="retry-line quiet gap"></div>
+                <div class="retry-line quiet" data-line="18" data-new="">
+                  <span class="retry-src"
+                    ><code style="--in: 4" class="note"
+                      ># One transaction, so the key and the payment are saved together
+                      or not at all.</code
+                    ></span
+                  >
+                </div>
+                <label class="retry-line" id="retry-pr-19" data-line="19"
+                  ><input type="radio" name="stop-pr" value="19" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">with pool.connection() as db:</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-20" data-line="20" data-new=""
+                  ><input type="radio" name="stop-pr" value="20" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">claimed = db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
+                    ><code style="--in: 12"
+                      >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING
+                      key",</code
+                    ><code style="--in: 12">(customer, key, Jsonb(order)),</code
+                    ><code style="--in: 8">).fetchone()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-25" data-line="25" data-new=""
+                  ><input type="radio" name="stop-pr" value="25" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">if not claimed:</code></span
+                  ></label
+                >
+                <div class="retry-line quiet" data-line="26" data-new="">
+                  <span class="retry-src"
+                    ><code style="--in: 12"
+                      >return replay(db, customer, key, order)</code
+                    ></span
+                  >
+                </div>
+                <div class="retry-line quiet gap"></div>
+                <label class="retry-line" id="retry-pr-28" data-line="28" data-new=""
+                  ><input type="radio" name="stop-pr" value="28" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8"
+                      >charge = processor.charge(customer, amount)</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line event twice" id="retry-pr-late"
+                  ><input type="radio" name="stop-pr" value="late" checked /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    >The card is charged, but the processor replies too late</span
+                  ></label
+                >
+                <label class="retry-line twice" id="retry-pr-29" data-line="29"
+                  ><input type="radio" name="stop-pr" value="29" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s,
+                      %s, %s)",</code
+                    ><code style="--in: 12">(order_id, charge["id"], amount),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label
+                  class="retry-line twice"
+                  id="retry-pr-33"
+                  data-line="33"
+                  data-new=""
+                  ><input type="radio" name="stop-pr" value="33" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8"
+                      >response = {"charge_id": charge["id"]}</code
+                    ></span
+                  ></label
+                >
+                <label
+                  class="retry-line twice"
+                  id="retry-pr-34"
+                  data-line="34"
+                  data-new=""
+                  ><input type="radio" name="stop-pr" value="34" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"UPDATE idempotency_keys SET response = %s"</code
+                    ><code style="--in: 12"
+                      >" WHERE customer_id = %s AND key = %s",</code
+                    ><code style="--in: 12">(Jsonb(response), customer, key),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line event twice" id="retry-pr-commit"
+                  ><input type="radio" name="stop-pr" value="commit" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="2 charges"
+                  ></span
+                  ><span class="retry-src"
+                    >The server is killed at the end of the block, before the
+                    commit</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-pr-39" data-line="39" data-new=""
+                  ><input type="radio" name="stop-pr" value="39" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">return response, 201</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-pr-lost"
+                  ><input type="radio" name="stop-pr" value="lost" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The reply never reaches the customer’s app</span
+                  ></label
+                >
+              </fieldset>
+              <fieldset
+                class="retry-listing"
+                id="retry-code-send"
+                aria-label="shop/payments.py with fix 1"
+              >
+                <div class="retry-line quiet" data-line="11">
+                  <span class="retry-src"
+                    ><code style="--in: 0">@payments.post("/payments")</code></span
+                  >
+                </div>
+                <div class="retry-line quiet" data-line="12">
+                  <span class="retry-src"
+                    ><code style="--in: 0">def create_payment():</code></span
+                  ><span class="retry-file">shop/payments.py</span>
+                </div>
+                <label class="retry-line" id="retry-send-13" data-line="13"
+                  ><input type="radio" name="stop-send" value="13" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">order = request.get_json()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-14" data-line="14"
+                  ><input type="radio" name="stop-send" value="14" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >order_id, amount = order["order_id"], order["amount"]</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-15" data-line="15"
+                  ><input type="radio" name="stop-send" value="15" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">customer = current_customer()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-16" data-line="16"
+                  ><input type="radio" name="stop-send" value="16" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >key = request.headers["Idempotency-Key"]</code
+                    ></span
+                  ></label
+                >
+                <div class="retry-line quiet gap"></div>
+                <div class="retry-line quiet" data-line="18">
+                  <span class="retry-src"
+                    ><code style="--in: 4" class="note"
+                      ># One transaction, so the key and the payment are saved together
+                      or not at all.</code
+                    ></span
+                  >
+                </div>
+                <label class="retry-line" id="retry-send-19" data-line="19"
+                  ><input type="radio" name="stop-send" value="19" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">with pool.connection() as db:</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-20" data-line="20"
+                  ><input type="radio" name="stop-send" value="20" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">claimed = db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
+                    ><code style="--in: 12"
+                      >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING
+                      key",</code
+                    ><code style="--in: 12">(customer, key, Jsonb(order)),</code
+                    ><code style="--in: 8">).fetchone()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-25" data-line="25"
+                  ><input type="radio" name="stop-send" value="25" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">if not claimed:</code></span
+                  ></label
+                >
+                <div class="retry-line quiet" data-line="26">
+                  <span class="retry-src"
+                    ><code style="--in: 12"
+                      >return replay(db, customer, key, order)</code
+                    ></span
+                  >
+                </div>
+                <div class="retry-line quiet gap"></div>
+                <label class="retry-line" id="retry-send-28" data-line="28" data-new=""
+                  ><input type="radio" name="stop-send" value="28" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8"
+                      >charge = processor.charge(customer, amount,
+                      f"{customer}:{key}")</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-send-late"
+                  ><input type="radio" name="stop-send" value="late" checked /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The card is charged, but the processor replies too late</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-29" data-line="29"
+                  ><input type="radio" name="stop-send" value="29" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s,
+                      %s, %s)",</code
+                    ><code style="--in: 12">(order_id, charge["id"], amount),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-33" data-line="33"
+                  ><input type="radio" name="stop-send" value="33" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8"
+                      >response = {"charge_id": charge["id"]}</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-34" data-line="34"
+                  ><input type="radio" name="stop-send" value="34" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"UPDATE idempotency_keys SET response = %s"</code
+                    ><code style="--in: 12"
+                      >" WHERE customer_id = %s AND key = %s",</code
+                    ><code style="--in: 12">(Jsonb(response), customer, key),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-send-commit"
+                  ><input type="radio" name="stop-send" value="commit" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The server is killed at the end of the block, before the
+                    commit</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-send-39" data-line="39"
+                  ><input type="radio" name="stop-send" value="39" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">return response, 201</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-send-lost"
+                  ><input type="radio" name="stop-send" value="lost" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The reply never reaches the customer’s app</span
+                  ></label
+                >
+              </fieldset>
+              <fieldset
+                class="retry-listing"
+                id="retry-code-save"
+                aria-label="shop/payments.py with fix 2"
+              >
+                <div class="retry-line quiet" data-line="11">
+                  <span class="retry-src"
+                    ><code style="--in: 0">@payments.post("/payments")</code></span
+                  >
+                </div>
+                <div class="retry-line quiet" data-line="12">
+                  <span class="retry-src"
+                    ><code style="--in: 0">def create_payment():</code></span
+                  ><span class="retry-file">shop/payments.py</span>
+                </div>
+                <label class="retry-line" id="retry-save-13" data-line="13"
+                  ><input type="radio" name="stop-save" value="13" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">order = request.get_json()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-14" data-line="14"
+                  ><input type="radio" name="stop-save" value="14" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >order_id, amount = order["order_id"], order["amount"]</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-15" data-line="15"
+                  ><input type="radio" name="stop-save" value="15" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">customer = current_customer()</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-16" data-line="16"
+                  ><input type="radio" name="stop-save" value="16" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >key = request.headers["Idempotency-Key"]</code
+                    ></span
+                  ></label
+                >
+                <div class="retry-line quiet gap"></div>
+                <div class="retry-line quiet" data-line="18" data-new="">
+                  <span class="retry-src"
+                    ><code style="--in: 4" class="note"
+                      ># Save the key first, and give the connection back before calling
+                      the processor.</code
+                    ></span
+                  >
+                </div>
+                <label class="retry-line" id="retry-save-19" data-line="19"
+                  ><input type="radio" name="stop-save" value="19" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">with pool.connection() as db:</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-20" data-line="20" data-new=""
+                  ><input type="radio" name="stop-save" value="20" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
+                    ><code style="--in: 12"
+                      >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",</code
+                    ><code style="--in: 12">(customer, key, Jsonb(order)),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-25" data-line="25" data-new=""
+                  ><input type="radio" name="stop-save" value="25" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">saved = db.execute(</code
+                    ><code style="--in: 12"
+                      >"SELECT request, response FROM idempotency_keys"</code
+                    ><code style="--in: 12"
+                      >" WHERE customer_id = %s AND key = %s",</code
+                    ><code style="--in: 12">(customer, key),</code
+                    ><code style="--in: 8">).fetchone()</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-save-commit1"
+                  ><input type="radio" name="stop-save" value="commit1" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The server is killed at the end of the block, before the
+                    commit</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-30" data-line="30" data-new=""
+                  ><input type="radio" name="stop-save" value="30" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">if saved["request"] != order:</code></span
+                  ></label
+                >
+                <div class="retry-line quiet" data-line="31" data-new="">
+                  <span class="retry-src"
+                    ><code style="--in: 8"
+                      >return {"error": "this key was used for a different payment"},
+                      422</code
+                    ></span
+                  >
+                </div>
+                <label class="retry-line" id="retry-save-32" data-line="32" data-new=""
+                  ><input type="radio" name="stop-save" value="32" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">if saved["response"]:</code></span
+                  ></label
+                >
+                <div class="retry-line quiet" data-line="33" data-new="">
+                  <span class="retry-src"
+                    ><code style="--in: 8">return saved["response"], 201</code></span
+                  >
+                </div>
+                <div class="retry-line quiet gap"></div>
+                <label class="retry-line" id="retry-save-35" data-line="35" data-new=""
+                  ><input type="radio" name="stop-save" value="35" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4"
+                      >charge = processor.charge(customer, amount,
+                      f"{customer}:{key}")</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-save-late"
+                  ><input type="radio" name="stop-save" value="late" checked /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The card is charged, but the processor replies too late</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-36" data-line="36" data-new=""
+                  ><input type="radio" name="stop-save" value="36" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">with pool.connection() as db:</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-37" data-line="37" data-new=""
+                  ><input type="radio" name="stop-save" value="37" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s,
+                      %s, %s)"</code
+                    ><code style="--in: 12">" ON CONFLICT (charge_id) DO NOTHING",</code
+                    ><code style="--in: 12">(order_id, charge["id"], amount),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-42" data-line="42"
+                  ><input type="radio" name="stop-save" value="42" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8"
+                      >response = {"charge_id": charge["id"]}</code
+                    ></span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-43" data-line="43"
+                  ><input type="radio" name="stop-save" value="43" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 8">db.execute(</code
+                    ><code style="--in: 12"
+                      >"UPDATE idempotency_keys SET response = %s"</code
+                    ><code style="--in: 12"
+                      >" WHERE customer_id = %s AND key = %s",</code
+                    ><code style="--in: 12">(Jsonb(response), customer, key),</code
+                    ><code style="--in: 8">)</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-save-commit2"
+                  ><input type="radio" name="stop-save" value="commit2" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The server is killed at the end of the block, before the
+                    commit</span
+                  ></label
+                >
+                <label class="retry-line" id="retry-save-48" data-line="48"
+                  ><input type="radio" name="stop-save" value="48" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    ><code style="--in: 4">return response, 201</code></span
+                  ></label
+                >
+                <label class="retry-line event" id="retry-save-lost"
+                  ><input type="radio" name="stop-save" value="lost" /><span
+                    class="retry-mark"
+                    role="img"
+                    aria-label="1 charge"
+                  ></span
+                  ><span class="retry-src"
+                    >The reply never reaches the customer’s app</span
+                  ></label
+                >
+              </fieldset>
+            </div>
+            <div class="retry-after" id="retry-after">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Where</th>
+                    <th scope="col">After the failure</th>
+                    <th scope="col">After the retry</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">The customer’s app</th>
+                    <td>504 after 5.0 s</td>
+                    <td class="second">201, ch_2</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>idempotency_keys</code></th>
+                    <td>empty</td>
+                    <td>key and response</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><code>payments</code></th>
+                    <td>empty</td>
+                    <td class="second">ch_2</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Card processor</th>
+                    <td>ch_1</td>
+                    <td class="second">ch_1, ch_2</td>
+                  </tr>
+                </tbody>
+              </table>
+              <details id="retry-log" open>
+                <summary>Recorded log</summary>
+                <ol class="retry-log">
+                  <li><span>0.000</span><span>app</span><span>POST /payments</span></li>
+                  <li><span>0.002</span><span>postgres</span><span>BEGIN</span></li>
+                  <li>
+                    <span>0.002</span><span>postgres</span
+                    ><span>INSERT INTO idempotency_keys …</span>
+                  </li>
+                  <li>
+                    <span>0.004</span><span>processor</span
+                    ><span>charge ch_1, $84.00</span>
+                  </li>
+                  <li><span>5.009</span><span>postgres</span><span>ROLLBACK</span></li>
+                  <li>
+                    <span>5.011</span><span>app</span><span>504 after 5.0 s</span>
+                  </li>
+                  <li>
+                    <span>6.016</span><span>app</span
+                    ><span>retry POST /payments, same key</span>
+                  </li>
+                  <li><span>6.018</span><span>postgres</span><span>BEGIN</span></li>
+                  <li>
+                    <span>6.019</span><span>postgres</span
+                    ><span>INSERT INTO idempotency_keys …</span>
+                  </li>
+                  <li class="copy">
+                    <span>6.020</span><span>processor</span
+                    ><span>charge ch_2, $84.00</span>
+                  </li>
+                  <li>
+                    <span>6.021</span><span>postgres</span
+                    ><span>INSERT INTO payments …</span>
+                  </li>
+                  <li>
+                    <span>6.021</span><span>postgres</span
+                    ><span>UPDATE idempotency_keys …</span>
+                  </li>
+                  <li><span>6.021</span><span>postgres</span><span>COMMIT</span></li>
+                  <li><span>6.023</span><span>app</span><span>201, ch_2</span></li>
+                </ol>
+              </details>
+            </div>
           </div>
-          <div class="retry-listings">
-            <fieldset
-              class="retry-listing"
-              id="retry-code-before"
-              aria-label="shop/payments.py before the pull request"
-            >
-              <div class="retry-line quiet" data-line="10">
-                <span class="retry-src"
-                  ><code style="--in: 0">@payments.post("/payments")</code></span
-                >
-              </div>
-              <div class="retry-line quiet" data-line="11">
-                <span class="retry-src"
-                  ><code style="--in: 0">def create_payment():</code></span
-                ><span class="retry-file">shop/payments.py</span>
-              </div>
-              <label class="retry-line" id="retry-before-12" data-line="12"
-                ><input type="radio" name="stop-before" value="12" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">order = request.get_json()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-before-13" data-line="13"
-                ><input type="radio" name="stop-before" value="13" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >order_id, amount = order["order_id"], order["amount"]</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-before-14" data-line="14"
-                ><input type="radio" name="stop-before" value="14" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">customer = current_customer()</code></span
-                ></label
-              >
-              <div class="retry-line quiet gap"></div>
-              <label class="retry-line" id="retry-before-16" data-line="16"
-                ><input type="radio" name="stop-before" value="16" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >charge = processor.charge(customer, amount)</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line event twice" id="retry-before-late"
-                ><input type="radio" name="stop-before" value="late" checked /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  >The card is charged, but the processor replies too late</span
-                ></label
-              >
-              <label class="retry-line twice" id="retry-before-17" data-line="17"
-                ><input type="radio" name="stop-before" value="17" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">with pool.connection() as db:</code></span
-                ></label
-              >
-              <label class="retry-line twice" id="retry-before-18" data-line="18"
-                ><input type="radio" name="stop-before" value="18" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s, %s,
-                    %s)",</code
-                  ><code style="--in: 12">(order_id, charge["id"], amount),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line event twice" id="retry-before-commit"
-                ><input type="radio" name="stop-before" value="commit" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  >The server is killed at the end of the block, before the commit</span
-                ></label
-              >
-              <label class="retry-line twice" id="retry-before-22" data-line="22"
-                ><input type="radio" name="stop-before" value="22" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >return {"charge_id": charge["id"]}, 201</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line event twice" id="retry-before-lost"
-                ><input type="radio" name="stop-before" value="lost" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  >The reply never reaches the customer’s app</span
-                ></label
-              >
-            </fieldset>
-            <fieldset
-              class="retry-listing"
-              id="retry-code-pr"
-              aria-label="shop/payments.py in the pull request"
-            >
-              <div class="retry-line quiet" data-line="11">
-                <span class="retry-src"
-                  ><code style="--in: 0">@payments.post("/payments")</code></span
-                >
-              </div>
-              <div class="retry-line quiet" data-line="12">
-                <span class="retry-src"
-                  ><code style="--in: 0">def create_payment():</code></span
-                ><span class="retry-file">shop/payments.py</span>
-              </div>
-              <label class="retry-line" id="retry-pr-13" data-line="13"
-                ><input type="radio" name="stop-pr" value="13" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">order = request.get_json()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-14" data-line="14"
-                ><input type="radio" name="stop-pr" value="14" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >order_id, amount = order["order_id"], order["amount"]</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-15" data-line="15"
-                ><input type="radio" name="stop-pr" value="15" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">customer = current_customer()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-16" data-line="16" data-new=""
-                ><input type="radio" name="stop-pr" value="16" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >key = request.headers["Idempotency-Key"]</code
-                  ></span
-                ></label
-              >
-              <div class="retry-line quiet gap"></div>
-              <div class="retry-line quiet" data-line="18" data-new="">
-                <span class="retry-src"
-                  ><code style="--in: 4" class="note"
-                    ># One transaction, so the key and the payment are saved together or
-                    not at all.</code
-                  ></span
-                >
-              </div>
-              <label class="retry-line" id="retry-pr-19" data-line="19"
-                ><input type="radio" name="stop-pr" value="19" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">with pool.connection() as db:</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-20" data-line="20" data-new=""
-                ><input type="radio" name="stop-pr" value="20" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">claimed = db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
-                  ><code style="--in: 12"
-                    >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING key",</code
-                  ><code style="--in: 12">(customer, key, Jsonb(order)),</code
-                  ><code style="--in: 8">).fetchone()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-25" data-line="25" data-new=""
-                ><input type="radio" name="stop-pr" value="25" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">if not claimed:</code></span
-                ></label
-              >
-              <div class="retry-line quiet" data-line="26" data-new="">
-                <span class="retry-src"
-                  ><code style="--in: 12"
-                    >return replay(db, customer, key, order)</code
-                  ></span
-                >
-              </div>
-              <div class="retry-line quiet gap"></div>
-              <label class="retry-line" id="retry-pr-28" data-line="28" data-new=""
-                ><input type="radio" name="stop-pr" value="28" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8"
-                    >charge = processor.charge(customer, amount)</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line event twice" id="retry-pr-late"
-                ><input type="radio" name="stop-pr" value="late" checked /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  >The card is charged, but the processor replies too late</span
-                ></label
-              >
-              <label class="retry-line twice" id="retry-pr-29" data-line="29"
-                ><input type="radio" name="stop-pr" value="29" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s, %s,
-                    %s)",</code
-                  ><code style="--in: 12">(order_id, charge["id"], amount),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label
-                class="retry-line twice"
-                id="retry-pr-33"
-                data-line="33"
-                data-new=""
-                ><input type="radio" name="stop-pr" value="33" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8"
-                    >response = {"charge_id": charge["id"]}</code
-                  ></span
-                ></label
-              >
-              <label
-                class="retry-line twice"
-                id="retry-pr-34"
-                data-line="34"
-                data-new=""
-                ><input type="radio" name="stop-pr" value="34" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"UPDATE idempotency_keys SET response = %s"</code
-                  ><code style="--in: 12">" WHERE customer_id = %s AND key = %s",</code
-                  ><code style="--in: 12">(Jsonb(response), customer, key),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line event twice" id="retry-pr-commit"
-                ><input type="radio" name="stop-pr" value="commit" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="2 charges"
-                ></span
-                ><span class="retry-src"
-                  >The server is killed at the end of the block, before the commit</span
-                ></label
-              >
-              <label class="retry-line" id="retry-pr-39" data-line="39" data-new=""
-                ><input type="radio" name="stop-pr" value="39" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">return response, 201</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-pr-lost"
-                ><input type="radio" name="stop-pr" value="lost" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The reply never reaches the customer’s app</span
-                ></label
-              >
-            </fieldset>
-            <fieldset
-              class="retry-listing"
-              id="retry-code-send"
-              aria-label="shop/payments.py with fix 1"
-            >
-              <div class="retry-line quiet" data-line="11">
-                <span class="retry-src"
-                  ><code style="--in: 0">@payments.post("/payments")</code></span
-                >
-              </div>
-              <div class="retry-line quiet" data-line="12">
-                <span class="retry-src"
-                  ><code style="--in: 0">def create_payment():</code></span
-                ><span class="retry-file">shop/payments.py</span>
-              </div>
-              <label class="retry-line" id="retry-send-13" data-line="13"
-                ><input type="radio" name="stop-send" value="13" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">order = request.get_json()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-14" data-line="14"
-                ><input type="radio" name="stop-send" value="14" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >order_id, amount = order["order_id"], order["amount"]</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-15" data-line="15"
-                ><input type="radio" name="stop-send" value="15" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">customer = current_customer()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-16" data-line="16"
-                ><input type="radio" name="stop-send" value="16" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >key = request.headers["Idempotency-Key"]</code
-                  ></span
-                ></label
-              >
-              <div class="retry-line quiet gap"></div>
-              <div class="retry-line quiet" data-line="18">
-                <span class="retry-src"
-                  ><code style="--in: 4" class="note"
-                    ># One transaction, so the key and the payment are saved together or
-                    not at all.</code
-                  ></span
-                >
-              </div>
-              <label class="retry-line" id="retry-send-19" data-line="19"
-                ><input type="radio" name="stop-send" value="19" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">with pool.connection() as db:</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-20" data-line="20"
-                ><input type="radio" name="stop-send" value="20" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">claimed = db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
-                  ><code style="--in: 12"
-                    >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING key",</code
-                  ><code style="--in: 12">(customer, key, Jsonb(order)),</code
-                  ><code style="--in: 8">).fetchone()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-25" data-line="25"
-                ><input type="radio" name="stop-send" value="25" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">if not claimed:</code></span
-                ></label
-              >
-              <div class="retry-line quiet" data-line="26">
-                <span class="retry-src"
-                  ><code style="--in: 12"
-                    >return replay(db, customer, key, order)</code
-                  ></span
-                >
-              </div>
-              <div class="retry-line quiet gap"></div>
-              <label class="retry-line" id="retry-send-28" data-line="28" data-new=""
-                ><input type="radio" name="stop-send" value="28" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8"
-                    >charge = processor.charge(customer, amount,
-                    f"{customer}:{key}")</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-send-late"
-                ><input type="radio" name="stop-send" value="late" checked /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The card is charged, but the processor replies too late</span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-29" data-line="29"
-                ><input type="radio" name="stop-send" value="29" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s, %s,
-                    %s)",</code
-                  ><code style="--in: 12">(order_id, charge["id"], amount),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-33" data-line="33"
-                ><input type="radio" name="stop-send" value="33" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8"
-                    >response = {"charge_id": charge["id"]}</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-34" data-line="34"
-                ><input type="radio" name="stop-send" value="34" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"UPDATE idempotency_keys SET response = %s"</code
-                  ><code style="--in: 12">" WHERE customer_id = %s AND key = %s",</code
-                  ><code style="--in: 12">(Jsonb(response), customer, key),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-send-commit"
-                ><input type="radio" name="stop-send" value="commit" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The server is killed at the end of the block, before the commit</span
-                ></label
-              >
-              <label class="retry-line" id="retry-send-39" data-line="39"
-                ><input type="radio" name="stop-send" value="39" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">return response, 201</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-send-lost"
-                ><input type="radio" name="stop-send" value="lost" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The reply never reaches the customer’s app</span
-                ></label
-              >
-            </fieldset>
-            <fieldset
-              class="retry-listing"
-              id="retry-code-save"
-              aria-label="shop/payments.py with fix 2"
-            >
-              <div class="retry-line quiet" data-line="11">
-                <span class="retry-src"
-                  ><code style="--in: 0">@payments.post("/payments")</code></span
-                >
-              </div>
-              <div class="retry-line quiet" data-line="12">
-                <span class="retry-src"
-                  ><code style="--in: 0">def create_payment():</code></span
-                ><span class="retry-file">shop/payments.py</span>
-              </div>
-              <label class="retry-line" id="retry-save-13" data-line="13"
-                ><input type="radio" name="stop-save" value="13" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">order = request.get_json()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-14" data-line="14"
-                ><input type="radio" name="stop-save" value="14" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >order_id, amount = order["order_id"], order["amount"]</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-15" data-line="15"
-                ><input type="radio" name="stop-save" value="15" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">customer = current_customer()</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-16" data-line="16"
-                ><input type="radio" name="stop-save" value="16" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >key = request.headers["Idempotency-Key"]</code
-                  ></span
-                ></label
-              >
-              <div class="retry-line quiet gap"></div>
-              <div class="retry-line quiet" data-line="18" data-new="">
-                <span class="retry-src"
-                  ><code style="--in: 4" class="note"
-                    ># Save the key first, and give the connection back before calling
-                    the processor.</code
-                  ></span
-                >
-              </div>
-              <label class="retry-line" id="retry-save-19" data-line="19"
-                ><input type="radio" name="stop-save" value="19" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">with pool.connection() as db:</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-20" data-line="20" data-new=""
-                ><input type="radio" name="stop-save" value="20" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO idempotency_keys (customer_id, key, request)"</code
-                  ><code style="--in: 12"
-                    >" VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",</code
-                  ><code style="--in: 12">(customer, key, Jsonb(order)),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-25" data-line="25" data-new=""
-                ><input type="radio" name="stop-save" value="25" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">saved = db.execute(</code
-                  ><code style="--in: 12"
-                    >"SELECT request, response FROM idempotency_keys"</code
-                  ><code style="--in: 12">" WHERE customer_id = %s AND key = %s",</code
-                  ><code style="--in: 12">(customer, key),</code
-                  ><code style="--in: 8">).fetchone()</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-save-commit1"
-                ><input type="radio" name="stop-save" value="commit1" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The server is killed at the end of the block, before the commit</span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-30" data-line="30" data-new=""
-                ><input type="radio" name="stop-save" value="30" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">if saved["request"] != order:</code></span
-                ></label
-              >
-              <div class="retry-line quiet" data-line="31" data-new="">
-                <span class="retry-src"
-                  ><code style="--in: 8"
-                    >return {"error": "this key was used for a different payment"},
-                    422</code
-                  ></span
-                >
-              </div>
-              <label class="retry-line" id="retry-save-32" data-line="32" data-new=""
-                ><input type="radio" name="stop-save" value="32" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">if saved["response"]:</code></span
-                ></label
-              >
-              <div class="retry-line quiet" data-line="33" data-new="">
-                <span class="retry-src"
-                  ><code style="--in: 8">return saved["response"], 201</code></span
-                >
-              </div>
-              <div class="retry-line quiet gap"></div>
-              <label class="retry-line" id="retry-save-35" data-line="35" data-new=""
-                ><input type="radio" name="stop-save" value="35" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4"
-                    >charge = processor.charge(customer, amount,
-                    f"{customer}:{key}")</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-save-late"
-                ><input type="radio" name="stop-save" value="late" checked /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The card is charged, but the processor replies too late</span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-36" data-line="36" data-new=""
-                ><input type="radio" name="stop-save" value="36" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">with pool.connection() as db:</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-37" data-line="37" data-new=""
-                ><input type="radio" name="stop-save" value="37" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"INSERT INTO payments (order_id, charge_id, amount) VALUES (%s, %s,
-                    %s)"</code
-                  ><code style="--in: 12">" ON CONFLICT (charge_id) DO NOTHING",</code
-                  ><code style="--in: 12">(order_id, charge["id"], amount),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-42" data-line="42"
-                ><input type="radio" name="stop-save" value="42" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8"
-                    >response = {"charge_id": charge["id"]}</code
-                  ></span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-43" data-line="43"
-                ><input type="radio" name="stop-save" value="43" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 8">db.execute(</code
-                  ><code style="--in: 12"
-                    >"UPDATE idempotency_keys SET response = %s"</code
-                  ><code style="--in: 12">" WHERE customer_id = %s AND key = %s",</code
-                  ><code style="--in: 12">(Jsonb(response), customer, key),</code
-                  ><code style="--in: 8">)</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-save-commit2"
-                ><input type="radio" name="stop-save" value="commit2" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The server is killed at the end of the block, before the commit</span
-                ></label
-              >
-              <label class="retry-line" id="retry-save-48" data-line="48"
-                ><input type="radio" name="stop-save" value="48" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  ><code style="--in: 4">return response, 201</code></span
-                ></label
-              >
-              <label class="retry-line event" id="retry-save-lost"
-                ><input type="radio" name="stop-save" value="lost" /><span
-                  class="retry-mark"
-                  role="img"
-                  aria-label="1 charge"
-                ></span
-                ><span class="retry-src"
-                  >The reply never reaches the customer’s app</span
-                ></label
-              >
-            </fieldset>
-          </div>
-          <div class="retry-after" id="retry-after">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Where</th>
-                  <th scope="col">After the failure</th>
-                  <th scope="col">After the retry</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">The customer’s app</th>
-                  <td>504 after 5.0 s</td>
-                  <td class="second">201, ch_2</td>
-                </tr>
-                <tr>
-                  <th scope="row"><code>idempotency_keys</code></th>
-                  <td>empty</td>
-                  <td>key and response</td>
-                </tr>
-                <tr>
-                  <th scope="row"><code>payments</code></th>
-                  <td>empty</td>
-                  <td class="second">ch_2</td>
-                </tr>
-                <tr>
-                  <th scope="row">Card processor</th>
-                  <td>ch_1</td>
-                  <td class="second">ch_1, ch_2</td>
-                </tr>
-              </tbody>
-            </table>
-            <details id="retry-log" open>
-              <summary>Recorded log</summary>
-              <ol class="retry-log">
-                <li><span>0.000</span><span>app</span><span>POST /payments</span></li>
-                <li><span>0.002</span><span>postgres</span><span>BEGIN</span></li>
-                <li>
-                  <span>0.002</span><span>postgres</span
-                  ><span>INSERT INTO idempotency_keys …</span>
-                </li>
-                <li>
-                  <span>0.004</span><span>processor</span
-                  ><span>charge ch_1, $84.00</span>
-                </li>
-                <li><span>5.009</span><span>postgres</span><span>ROLLBACK</span></li>
-                <li><span>5.011</span><span>app</span><span>504 after 5.0 s</span></li>
-                <li>
-                  <span>6.016</span><span>app</span
-                  ><span>retry POST /payments, same key</span>
-                </li>
-                <li><span>6.018</span><span>postgres</span><span>BEGIN</span></li>
-                <li>
-                  <span>6.019</span><span>postgres</span
-                  ><span>INSERT INTO idempotency_keys …</span>
-                </li>
-                <li class="copy">
-                  <span>6.020</span><span>processor</span
-                  ><span>charge ch_2, $84.00</span>
-                </li>
-                <li>
-                  <span>6.021</span><span>postgres</span
-                  ><span>INSERT INTO payments …</span>
-                </li>
-                <li>
-                  <span>6.021</span><span>postgres</span
-                  ><span>UPDATE idempotency_keys …</span>
-                </li>
-                <li><span>6.021</span><span>postgres</span><span>COMMIT</span></li>
-                <li><span>6.023</span><span>app</span><span>201, ch_2</span></li>
-              </ol>
-            </details>
-          </div>
-        </div>
+        </form>
       </lf-playground>
       <p id="retry-map-reading">
         The pull request does fix the last two steps: once the transaction commits, a

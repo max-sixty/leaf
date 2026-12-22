@@ -4,19 +4,20 @@
  * matches those identities in the arriving document and skips nodes the patch retained,
  * which keep their state, except a select: it holds its choice in its options, which
  * the patch may rebuild, so a retained select takes its choice back.
- * Generated controls, and an author's whose value a widget keeps, may name a stable
+ * Generated controls, and an author's while a widget holds its value, name a stable
  * `data-lf-carry` key inside their nearest named owner, which must itself match authored markup by id and tag. Another named
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. Other unnamed elements and changed tags carry nothing.
+ * and drawing. A form field with neither goes by its `name` there, where it is the only
+ * one (`partOf`). Other unnamed elements and changed tags carry nothing.
  *
  * The words in each editor the user wrote in, a field that takes typing or a box the
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
  * state and every draw of the page (records/typed-words.js), read from the editor
  * itself (`captureTyped`). The editor is their one unit: where a replacement leaves no
- * editor holding them, neither the one they were typed in nor, for a field with an id,
- * the one the id names now, they join the page's own draft, once, and the editor is no
+ * editor holding them, neither the one they were typed in nor the one its id or `name`
+ * names now (`fieldFor`), they join the page's own draft, once, and the editor is no
  * longer theirs (`keepTyped`). A field that has ever held a password carries nothing
  * (dom/user-inputs.js, `UserInputs`).
  *
@@ -99,6 +100,26 @@ import type { Caret } from "../base/held-place.js";
 // out through the shadow root a widget draws into, where the page's own tree holds only
 // the host.
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
+
+const FIELD = "input, select, textarea";
+// The key that names a control inside its owner.
+const partOf = (node: Element): string | null => {
+  const part = node.getAttribute("data-lf-carry");
+  if (part !== null && !(node.id && node.matches(FIELD))) return part;
+  const name = !node.id && node.matches(FIELD) ? node.getAttribute("name") : null;
+  const owner = name ? partOwner(node) : null;
+  return owner && partsIn(owner, name!).length === 1 ? name : null;
+};
+const partsIn = (owner: Element, part: string) => {
+  const key = CSS.escape(part);
+  return [owner, owner.shadowRoot]
+    .flatMap((tree) => [
+      ...(tree?.querySelectorAll(
+        `[data-lf-carry="${key}"], :is(${FIELD})[name="${key}"]:not([id])`,
+      ) ?? []),
+    ])
+    .filter((node) => partOwner(node) === owner);
+};
 
 // What the user changed in this document, and the fields that have held a password.
 const userInputs = () => getService(UserInputs);
@@ -192,7 +213,7 @@ export function nameIn(holder: Element, active: Element): FocusKey {
   const inside = (node: Element | null | undefined): node is Element =>
     Boolean(node && node !== holder && renderedUnder(node, holder)) &&
     (!page || inPage(node as Element));
-  const part = active.getAttribute("data-lf-carry");
+  const part = partOf(active);
   const owner = part === null ? null : partOwner(active);
   if (part !== null && inside(owner))
     return { id: owner.id, name: owner.localName, part, partName: active.localName };
@@ -335,17 +356,19 @@ function keyedFocus(
   { part, partName }: { part?: string; partName?: string },
 ) {
   if (part === undefined) return owner;
-  const keyed = `[data-lf-carry="${CSS.escape(part)}"]`;
-  return (
-    [owner, owner.shadowRoot]
-      .flatMap((tree) => [...(tree?.querySelectorAll(keyed) ?? [])])
-      .find((node) => node.localName === partName && partOwner(node) === owner) ?? null
-  );
+  return partsIn(owner, part).find((node) => node.localName === partName) ?? null;
 }
 
-// The words in an editor the user wrote in, after its label, with its id where it has
-// one (`captureTyped`).
-export type TypedWords = { words: string; label?: string; id?: string };
+// The words in an editor the user wrote in, after its label, with its id, or else its
+// name in its owner (`captureTyped`).
+export type TypedWords = {
+  words: string;
+  label?: string;
+  id?: string;
+  owner?: string;
+  part?: string;
+  partName?: string;
+};
 export type CarryRecord = {
   id: string;
   name: string;
@@ -376,7 +399,7 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     const record: CarryRecord = { id: node.id, name: node.localName };
     if (focus?.id === node.id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
-    const state = controlState(node);
+    const state = node.hasAttribute("data-lf-carry") ? null : controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
       record.state = state;
     const layer = nativeLayerKind(node);
@@ -411,10 +434,22 @@ export const captureTyped = (): [Element, TypedWords][] =>
     if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
     const label = accessibleName(node) || node.getAttribute("name");
-    return words.trim()
-      ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
-      : [];
+    const part = partOf(node);
+    const named = node.id
+      ? { id: node.id }
+      : part && { owner: partOwner(node)!.id, part, partName: node.localName };
+    return words.trim() ? [[node, { words, ...(label && { label }), ...named }]] : [];
   });
+
+/** The element that goes now by the identity `record` was captured with. */
+export const fieldFor = (record: CarryRecord | TypedWords): Element | null => {
+  if (record.id !== undefined) return elementById(record.id, pageDocument());
+  const owner =
+    "owner" in record && record.owner
+      ? elementById(record.owner, pageDocument())
+      : null;
+  return owner && keyedFocus(owner, record);
+};
 
 // What a reload carries of the page (records/history.js): its controls' states and the
 // user's words. Focus and its caret are the record's, which puts them back once the page
@@ -459,7 +494,12 @@ export function restoreCarry(
   };
   const positions: CarryRecord[] = [];
   for (const record of records ?? []) {
-    if ("words" in record) continue;
+    if ("words" in record) {
+      // A field with an id takes its words with its state, below.
+      const field = record.id === undefined ? fieldFor(record) : null;
+      if (field) putControlState(field, { value: record.words });
+      continue;
+    }
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

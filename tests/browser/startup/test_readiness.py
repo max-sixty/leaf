@@ -279,9 +279,9 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     assert held, "the positive control did not hold the first state response"
     playground = page.locator("#notification-playground")
-    expect(playground.locator("aside")).to_be_visible()
+    expect(playground.locator("form")).to_be_visible()
     expect(playground.locator("lf-playground-preset").first).to_be_visible()
-    expect(playground.locator(".lf-playground-actions")).to_be_visible()
+    expect(playground.locator("[data-lf-playground-submit]")).to_be_visible()
     submit = playground.get_by_role("button", name="Create notification")
     expect(submit).to_be_disabled()
     expect(panel_field(page)).to_have_attribute("placeholder", LOADING)

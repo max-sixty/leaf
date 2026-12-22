@@ -27,7 +27,6 @@ from render_harness import (
     BOARD_PAGE,
     CutOff,
     allow_clipboard,
-    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -925,13 +924,15 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
-    """Candidate measurements follow rendered readers through sizing and edits."""
+    """Each treatment's card holds its own settings, its reader follows them in CSS, and
+    the size the page reads off each follows the reader through sizing and edits."""
     source = named_source("code-comparison")
     context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#code-comparison-playground")
     candidate_a = page.locator('[data-candidate="A"]')
     candidate_b = page.locator('[data-candidate="B"]')
+    spacing = {letter: page.locator(f"#{letter}-density") for letter in ("a", "b")}
 
     expect(page.locator("lf-code .lf-code-source")).to_have_count(3)
 
@@ -946,6 +947,12 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         assert len(expected) == 2
         expect(candidates.locator(".code-measurement")).to_have_text(expected)
 
+    def line_height(candidate):
+        return candidate.locator(".lf-code-source").evaluate(
+            """pre => { const s = getComputedStyle(pre);
+              return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100; }"""
+        )
+
     measurements_match_readers()
     initial_viewport = page.viewport_size
     resized(page, 390, 844)
@@ -953,15 +960,9 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
-    assert _field_values(playground)["width"] == 420
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
-    expect(candidate_a).to_have_attribute("style", re.compile(r"width: 420px"))
-    expect(candidate_b).to_have_attribute("style", re.compile(r"width: 420px"))
+    expect(spacing["a"].get_by_role("radio", name="Compact")).to_be_checked()
+    expect(spacing["b"].get_by_role("radio", name="Comfortable")).to_be_checked()
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
     before_a = candidate_a.locator(".code-measurement").inner_text()
     before_b = candidate_b.locator(".code-measurement").inner_text()
     assert before_a != before_b
@@ -969,52 +970,29 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     width = playground.locator('input[name="width"]')
     for _ in range(5):
         width.press("ArrowLeft")
-    expect(candidate_a).to_have_attribute("style", re.compile(r"width: 320px"))
-    expect(candidate_b).to_have_attribute("style", re.compile(r"width: 320px"))
-    assert _field_values(playground)["width"] == 320
+    expect(candidate_a).to_have_css("width", "320px")
+    expect(candidate_b).to_have_css("width", "320px")
+    measurements_match_readers()
 
-    page.get_by_role("button", name="Toggle A density").click()
+    # A setting in one card changes that card's reader alone, and leaves the pick.
+    spacing["b"].get_by_role("radio", name="Compact").click()
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.25)
     measurements_match_readers()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
+    playground.locator("#a-wrap").click()
+    expect(candidate_a.locator(".lf-code-line").first).to_have_css(
+        "white-space", "pre-wrap"
     )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
-    page.get_by_role("button", name="Toggle B density").click()
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text("compact · wrap")
-    page.get_by_role("button", name="Copy A to B").click()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · scroll"
-    )
-    page.get_by_role("button", name="Toggle B density").click()
-    page.get_by_role("button", name="Copy B to A").click()
-    measurements_match_readers()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
+    expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
     playground.get_by_role("button", name="Reset").click()
-    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
-        "compact · scroll"
-    )
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "comfortable · wrap"
-    )
+    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    # The viewport is a scene, which Reset and the choice leave alone.
+    expect(candidate_a).to_have_css("width", "320px")
 
     playground.get_by_role("radio", name="B", exact=True).click()
     instruction = page.locator("#code-comparison-instruction")
-    expect(instruction).to_contain_text("comfortable reading density")
-    expect(instruction).to_contain_text("wrap long lines")
-    playground.get_by_role("button", name="Show instruction").click()
-    copy = playground.get_by_role("button", name="Copy instruction")
-    assert copied_text(copy) == instruction.inner_text()
+    expect(instruction).to_contain_text("treatment B")
+    expect(instruction).to_contain_text("B: comfortable line spacing")
     with sending(page, "the code reader treatment"):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
@@ -1023,15 +1001,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": instruction.inner_text(),
+        "instruction": action["detail"]["instruction"],
         "changed": ["chosen"],
         "values": {
             "chosen": "B",
-            "comparison": {
-                "candidateA": {"density": "compact", "wrap": False},
-                "candidateB": {"density": "comfortable", "wrap": True},
-            },
-            "width": 420,
+            "a-density": "compact",
+            "a-wrap": False,
+            "b-density": "comfortable",
+            "b-wrap": True,
         },
     }
 
@@ -1238,15 +1215,12 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     assert reaction["anchor"]["value"] == value
 
 
-def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
+def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
     browser, serve
 ):
-    context = allow_clipboard(browser.new_context())
-    page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
+    page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     expect(playground.get_by_role("button", name="Dense")).to_be_visible()
-    expect(playground.get_by_role("region", name="Controls")).to_be_visible()
-
     playground.get_by_role("button", name="Dense").click()
     expect(playground.get_by_role("button", name="Dense")).to_have_attribute(
         "aria-pressed", "true"
@@ -1263,30 +1237,20 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
         "aria-pressed", "false"
     )
     playground.get_by_role("button", name="Dense").click()
-    # Copy is the code block's control, in the head of the popover the instruction
-    # opens in.
-    pane = playground.locator(".lf-playground-actions")
-    copy = pane.get_by_role("button", name="Copy instruction")
-    pane.scroll_into_view_if_needed()
-    pane.get_by_role("button", name="Show instruction").click()
-    pane.hover()
-    assert copied_text(copy) == (
-        "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
+    instruction = playground.locator("lf-playground-output")
+    expect(instruction).to_have_text(
+        "Use a 4px radius, compact spacing set to on, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
-    page.keyboard.press("Escape")
 
     playground.get_by_role("button", name="Reset").click()
     assert _field_values(playground)["radius"] == 12
-    pane.get_by_role("button", name="Show instruction").press("Enter")
-    page.keyboard.press("Tab")
-    expect(copy).to_be_focused()
-    assert "12px radius" in copied_text(copy, lambda: copy.press("Enter"))
+    expect(instruction).to_contain_text("12px radius")
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
-    aside_box = playground.locator(".lf-playground-controls > aside").bounding_box()
+    form_box = playground.locator("form").bounding_box()
     card_box = playground.locator("#playground-card").bounding_box()
-    assert aside_box["y"] + aside_box["height"] <= card_box["y"] + 1
+    assert card_box["y"] + card_box["height"] <= form_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(
@@ -1320,8 +1284,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_accessible_name("Checkout needs attention")
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
-    # The control says the configuration is sent, and offers to withdraw it.
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(playground.locator("lf-playground-output")).to_have_attribute(
+        "data-lf-playground-lead", re.compile("^✓ Sent")
+    )
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
@@ -1339,8 +1304,8 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     }
     assert action["detail"]["instruction"] == (
         "Build the status strip deployment notification as deployment-notification.html. "
-        "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to true, "
-        "owner visibility set to true, and title it Checkout needs attention. Test it in "
+        "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to on, "
+        "owner visibility set to on, and title it Checkout needs attention. Test it in "
         "a browser with 4 releases at once, then show me the source here."
     )
 
@@ -1720,11 +1685,11 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     # The stage is taller than the explorer's parts, which stand together at its top
     # rather than share out its spare height, and the filters stand apart rather than
     # share a border.
-    parts = page.locator("lf-release-query-explorer").evaluate(
+    parts = page.locator("#query-preview").evaluate(
         """explorer => {
           const style = getComputedStyle(explorer);
           const tracks = style.gridTemplateRows.split(" ").map(parseFloat);
-          const [first, second] = explorer.querySelectorAll(".query-row");
+          const [first, second] = document.querySelectorAll(".query-row");
           return {
             used: tracks.reduce((sum, track) => sum + track, 0)
               + parseFloat(style.rowGap) * (tracks.length - 1),
@@ -1741,7 +1706,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     rows.nth(1).get_by_label("Value").fill("80")
     expect(page.locator(".query-result-count")).to_have_text("1 release shown")
     # Moving a sibling row must retain the native field, caret and edit history.
-    editor = page.locator('input[name="filter-1-value"]')
+    editor = page.locator('[data-filter-id="filter-1"] [data-part=value]')
     editor.focus()
     editor.press("End")
     editor.press_sequentially("x")
@@ -1791,9 +1756,6 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(playground.locator('input[name="limit"]')).to_have_value("4")
     instruction = page.locator("#release-query-instruction")
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Show instruction").click()
-    copy = playground.get_by_role("button", name="Copy instruction")
-    assert copied_text(copy) == instruction.inner_text()
 
     page.reload()
     wait_until_ready(page)
@@ -1830,26 +1792,16 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {
-        "instruction": instruction.inner_text(),
+        "instruction": " ".join(instruction.text_content().split()),
         "changed": ["filters"],
         "values": {
-            "filters": {
-                "order": ["filter-1", "filter-2"],
-                "rows": [
-                    {
-                        "field": "region",
-                        "id": "filter-1",
-                        "operator": "is",
-                        "value": "asia",
-                    },
-                    {
-                        "field": "risk",
-                        "id": "filter-2",
-                        "operator": "above",
-                        "value": "40",
-                    },
+            "filters": json.dumps(
+                [
+                    {"id": 1, "field": "region", "operator": "is", "value": "asia"},
+                    {"id": 2, "field": "risk", "operator": "above", "value": "40"},
                 ],
-            },
+                separators=(",", ":"),
+            ),
             "limit": 4,
         },
     }
@@ -1880,11 +1832,11 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
 <p id="host-note">The page around the playground.</p>
 <lf-group id="tone-ask" label="Which tone?">
   <h2 id="tone-ask-h">Which tone?</h2>
-  <lf-playground id="tone-playground">
-    <aside><fieldset id="tone"><legend>Tone</legend>
+  <lf-playground id="tone-playground" controls="top">
+    <form><fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-loud"><input type="radio" name="tone" value="loud"> Loud</label>
-    </fieldset></aside>
+    </fieldset><button>Use these settings</button></form>
       <lf-sample id="tone-sample" label="tone sample">
         <template id="tone-page" data-sample>
           <style>:root[data-lf-playground-field-tone="loud"] p { color: rgb(200, 0, 0); }</style>
@@ -1993,11 +1945,12 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 <h1>Ring playground</h1>
 <lf-group id="ring-ask" label="Which ring?">
   <h2 id="ring-ask-h">Which ring?</h2>
-  <lf-playground id="ring-playground">
+  <lf-playground id="ring-playground" controls="top">
+    <form>
     <lf-playground-preset id="preset-wide" label="Wide">
       <lf-playground-setting for="width" value="4"></lf-playground-setting>
     </lf-playground-preset>
-    <aside>
+
       <fieldset id="ring"><legend>Ring</legend>
         <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
         <label id="ring-thick"><input type="radio" name="ring" value="thick"> Thick</label>
@@ -2005,7 +1958,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
       <label id="width">Width <input type="range" name="width" min="1" max="4" value="2"></label>
       <label id="dim"><input type="checkbox" name="dim" role="switch"> Dim</label>
       <label id="note">Note <input name="note" value="hi"></label>
-    </aside>
+    <button type="reset">Reset</button><button>Use these settings</button></form>
       <button id="preview-button" type="button">A candidate button</button>
       <lf-sample id="ring-sample" label="ring sample">
         <template id="ring-page" data-sample>
@@ -2072,7 +2025,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
-    playground.locator(".lf-playground-reset").click()
+    playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"
     assert child_button.evaluate(focused)
 

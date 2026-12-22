@@ -3746,7 +3746,7 @@ def playground_controls(page: Page) -> None:
     control = page.get_by_role("slider", name="Concurrent release events")
     control.focus()
     control.press("ArrowRight")
-    page.locator("#notification-playground aside").scroll_into_view_if_needed()
+    page.locator("#notification-playground > form").scroll_into_view_if_needed()
 
 
 def playground_explanation(page: Page) -> None:
@@ -3767,8 +3767,8 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened over the page, with its copy."""
-    page.get_by_role("button", name="Show instruction").click()
+    """The playground's instruction opened under its preview."""
+    page.get_by_text("Instruction to agent", exact=True).click()
     expect(page.locator("lf-playground-output")).to_be_visible()
     page.mouse.move(0, 0)
 

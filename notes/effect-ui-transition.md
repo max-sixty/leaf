@@ -360,7 +360,7 @@ The landings, in order:
   box on Send (the maintainer, 21 Dec), rebuilt as an Effect UI step view transition
   with one `viewTransitionName` for the box and its card, so the `SendFrame` that every
   opening carries as `origin` and the box's room reserved in the card's shape go.
-- **3e. Versions: done (#PR).** `Versions` (`features/version.ts`) is a host service in
+- **3e. Versions: done (#10668).** `Versions` (`features/version.ts`) is a host service in
   the root's scope: state application asks it to admit each newer revision
   (`prepareActivation`), the state feed reads again as a held revision's hold ends
   (`rereads`), as it does once the user asks for the latest over what they hold

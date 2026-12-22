@@ -175,8 +175,7 @@ turn/start:
           }
          ],
          "handling": {
-          "h1": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”.",
-          "h2": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”."
+          "h1": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”."
          },
          "events": [
           {
@@ -202,8 +201,7 @@ turn/start:
             "ref": "00000001:0:user-event"
            },
            "handling": [
-            "h1",
-            "h2"
+            "h1"
            ]
           }
          ]

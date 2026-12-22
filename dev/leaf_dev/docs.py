@@ -179,7 +179,10 @@ KEY_SECTIONS = {
         "How the element's words and parts take comments, and whether it stands in a "
         "line of text.",
     ),
-    "views": ("Paint", "How much room the element takes, and which of its views shows."),
+    "views": (
+        "Paint",
+        "How much room the element takes, and which of its views shows.",
+    ),
     "inputs": ("Data", "The values the element reads and publishes."),
     "example": ("Authoring", "What an agent reads before it writes the element."),
 }

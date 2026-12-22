@@ -54,14 +54,14 @@ class PageUnreadable(Refused):
     running for the others, and the prompt hook names it to the agent."""
 
     def __init__(self, reason: str, page_dir: Path | None = None):
-        target = str(page_dir) if page_dir is not None else "<page>"
+        page = str(page_dir) if page_dir is not None else "<page>"
         super().__init__(
             f"Leaf can't read the page: {reason}. "
-            f"`leaf page events {target}` still prints its log. "
-            "If an earlier Leaf wrote the page, write it "
-            "into a new directory, restating what its log leaves open, hand over that "
-            f"page's URL, and run `leaf page release {target}` so the session stops "
-            "holding it."
+            f"`leaf page events {page}` still prints its log. "
+            "If an earlier Leaf wrote the page, make it again at the address the user "
+            f"has, restating what its log leaves open: `mv {page} {page}-old`, which "
+            f"ends its server; write the page at {page}; then `leaf server start {page} "
+            f"--port PORT`, with the port in `{page}-old/service@*.json`."
         )
 
 

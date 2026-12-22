@@ -67,7 +67,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 
-import { onPress, pressing, startPressTracking } from "./press.js";
+import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import {
   activeIn,
@@ -973,8 +973,9 @@ function reconcile(step                      , pressed                    ) {
 
 // Focus entering a frame reaches this document only as the window's `blur`, and Firefox
 // updates `activeElement` to the frame after `blur` dispatches, so the reading waits a
-// task. That still tells nothing of whether a press or a key acted inside the frame, so a
-// live sample's owner reports each in-frame input by its event `type` here (`pressLed`).
+// task. Focus that neither a Tab nor a placement here was moving went in by a press in the
+// frame. What the user does inside it later is told only by a live sample, whose owner
+// reports each in-frame input by its event `type` here (`pressLed`).
 export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") setPressedPath(null);
@@ -984,8 +985,12 @@ export function inputInFrame(frame                   , type        ) {
 }
 
 window.addEventListener("blur", () => {
+  const movedHere = stepping !== null || placing !== null;
   setTimeout(() => {
-    if (isHTML(deepFocus(), "iframe")) reconcile(null, null);
+    const frame = deepFocus();
+    if (!isHTML(frame, "iframe")) return;
+    if (movedHere) reconcile(null, null);
+    else inputInFrame(frame, "pointerdown");
   });
 });
 
@@ -1123,9 +1128,12 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is typing: where they are takes printed keys as text
-// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
-// revision that replaces the document, wait while it holds (transport/server-client.js,
-// features/version.js). An IME composition needs no reading of its own: it runs only in
-// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
-export const typing = (get          ) => typesText(focused(get));
+// Whether the user is typing, where they are taking printed keys as text
+// (dom/focus-targets.js, `typesText`), or pressing, read through `get`. A forced reload,
+// and a revision that replaces the document, wait while it holds
+// (transport/server-client.js, features/version.js). A press on a control outside the
+// field takes focus as it goes down, and clicks only at its release. An IME composition
+// needs no reading of its own: it runs only in the editor that holds focus, and
+// Chromium and Firefox both end it as focus leaves.
+export const typingOrPressing = (get          ) =>
+  typesText(focused(get)) || pressHeld(get);

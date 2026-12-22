@@ -288,8 +288,8 @@ lf-suggestion:has(
  * by the padding as part of the gesture, and the pin takes its final seat once.
  *
  * Padding alone. The tint going is paint, which a state change may do freely, and a
- * transitioned background is the thing the option group's own comment above warns
- * about: the tokens themselves move when the user's system flips to dark, so every
+ * transitioned background would show
+ * another change: the tokens themselves move when the user's system flips to dark, so every
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
 lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {

@@ -322,8 +322,8 @@ function marginBox(where: Destination, box: DOMRect) {
 }
 
 // What of `out` a landing can show: all of it but what the boxes between `shown` and the
-// nearest box that scrolls it clip, which no landing moves, as a joined option group's
-// own edge cuts the ring's room around its row. A box that scrolls, as a wide table's
+// nearest box that scrolls it clip, which no landing moves, as a frame's own
+// edge cuts the ring's room around a row in it. A box that scrolls, as a wide table's
 // does sideways, is one a landing moves.
 function landable(shown: Destination, out: DOMRect): Box {
   for (

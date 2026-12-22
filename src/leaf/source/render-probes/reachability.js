@@ -33,8 +33,8 @@ export function sealedAxes(style) {
 // It is the failure with no witness. Nothing overflows the page, so the sideways-scroll
 // check is quiet; nothing is past the column, so that gate is quiet; the words are in a
 // text node and technically selectable, so the unreachable-words gate is quiet. What the
-// user gets is a question with no visible way to answer it — as when an option group
-// in its row form states `width: 100%` on options that a live-page rule gives a 30px
+// user gets is a question with no visible way to answer it — as when a
+// joined group of rows states `width: 100%` on rows that a live-page rule gives a 30px
 // keyboard-address rail: under the default box-sizing those are the row's width *plus*
 // its padding, so every row runs 28px wider than the group whose `overflow: hidden`
 // keeps its cells' hairlines square, and the last cell, the pick mark, goes over the

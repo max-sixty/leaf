@@ -70,9 +70,9 @@ lf-metric[view="spark"] {
   vector-effect: non-scaling-stroke;
 }
 
-:is(.lf-metric-bar, .lf-metric-spark)[data-lf-tone="warn"] {
+:is(.lf-metric-bar, .lf-metric-spark > path)[data-lf-tone="warn"] {
   --lf-metric-mark: var(--lf-warn);
 }
-:is(.lf-metric-bar, .lf-metric-spark)[data-lf-tone="danger"] {
+:is(.lf-metric-bar, .lf-metric-spark > path)[data-lf-tone="danger"] {
   --lf-metric-mark: var(--lf-danger);
 }

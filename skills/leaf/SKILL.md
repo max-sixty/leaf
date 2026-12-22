@@ -161,8 +161,10 @@ a tab; on a long one, a link away from the first screen.
 Anything else you need from them, such as running a command, goes on the same list as a
 question of its own (`references/conversation-loop.md`, "The On lists").
 
-Where the user would choose by trying, let the control that tries an option also record
-the pick, which is what a playground does.
+Where the options are versions of one thing the user can see, such as a layout, a place on
+a map or a set of values, ask with a playground: one large preview that each choice
+changes, whose controls record the pick. Options as cards suit alternatives that each have
+a case of their own.
 
 ## The document
 

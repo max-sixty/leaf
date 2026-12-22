@@ -301,6 +301,7 @@ test("a choice records what the form sends: its enabled fields, the button press
     s.send(Message.Submitted({ left: ["tone"], button: 1, says: "Team, for £24" }));
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", plan: "team" },
+      changed: [],
       says: { plan: "Team, for £24" },
       instruction: "Build it.",
     });

@@ -120,6 +120,9 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
+  & > :focus-within {
+    z-index: 2;
+  }
 }
 
 /* The name, and the case under it. The title's own margin, and that of a paragraph

@@ -128,7 +128,7 @@ const UndoAndBoxes = Html.component({
         h.div
           .key(id)
           .attr("data-rewrite", id)
-          .children(Root(h, { key: "box" })),
+          .children(Root(h, { key: id })),
       ),
     ]),
 });

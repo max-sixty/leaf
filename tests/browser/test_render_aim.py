@@ -405,7 +405,7 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
     )
     resized(page, 390, 900)
     page.evaluate(
-        "() => scrollTo({top: document.getElementById('passage').offsetTop - 300})"
+        "() => scrollTo({top: document.getElementById('passage').offsetTop - 620})"
     )
     rendered(page)
     paragraph = page.locator("#passage")

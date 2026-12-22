@@ -166,7 +166,7 @@ export const revealOnShrink = Layer.effectDiscard(
     let lastHeight = windowHeight();
     let frame = 0;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
-    for (const target of [globalThis, visualViewport])
+    for (const target of [window, window.visualViewport])
       target?.addEventListener(
         "resize",
         () => {

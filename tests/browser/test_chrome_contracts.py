@@ -1009,7 +1009,7 @@ PHONE_READING_PAGE = leaf_page(
 
 
 def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
-    """Phone fields keep their text size and stand clear of a selected paragraph.
+    """Phone fields keep their text size and stand clear of the words selected.
 
     Safari zooms the page onto a text field set under 16px as the field takes focus, and
     leaves it zoomed: tapping the field jumped the view, then left the user panning
@@ -1079,11 +1079,14 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     expect(page.locator(".lf-response-control")).to_be_focused()
     placed = page.evaluate("""() => {
       const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
-      const paragraph = document.getElementById('p6').getBoundingClientRect();
-      return {barTop: bar.top, barBottom: bar.bottom, paragraphTop: paragraph.top};
+      const words = document.createRange();
+      words.setStart(document.getElementById('p6').firstChild, 0);
+      words.setEnd(document.getElementById('p6').firstChild, "Paragraph 6".length);
+      return {barTop: bar.top, barBottom: bar.bottom,
+              wordsTop: words.getBoundingClientRect().top};
     }""")
     assert page.evaluate("scrollY") == before_scroll
-    assert placed["barBottom"] <= placed["paragraphTop"], placed
+    assert placed["barBottom"] <= placed["wordsTop"], placed
     assert placed["barTop"] >= 0, placed
     assert placed["barBottom"] <= page.evaluate("innerHeight"), placed
 

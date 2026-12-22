@@ -703,7 +703,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     # In a field the key takes back typing.
-    playground.get_by_role("button", name="Use these settings").focus()
+    playground.locator(".lf-playground-note").focus()
     undo_offered(page)
     with sending(page, "the refused undo"):
         page.keyboard.press("ControlOrMeta+z")
@@ -1057,11 +1057,12 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 
 def test_a_press_in_flight_reads_as_sent_and_a_second_sends_nothing(browser, serve):
-    """The press draws its result at once and leaves the button as it was, neither
-    busy nor disabled, and there is nothing newer for another press to send."""
+    """The press draws its result at once, before the server answers, and the note that
+    takes the button's place has nothing newer for another press to send."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     choose = playground.locator("[data-lf-playground-submit]")
+    note = playground.locator(".lf-playground-note")
     held = []
     page.route("**/api/event", lambda route: held.append(route))
 
@@ -1071,22 +1072,17 @@ def test_a_press_in_flight_reads_as_sent_and_a_second_sends_nothing(browser, ser
     expect(playground.locator("lf-playground-output")).to_have_attribute(
         "data-lf-playground-lead", re.compile("^✓ Sent")
     )
-    expect(choose).to_have_accessible_name("Use these settings")
-    expect(choose).to_be_enabled()
-    expect(choose).not_to_have_attribute("aria-busy", "true")
-    expect(choose).to_be_focused()
-    choose.press("Space")
+    expect(choose).to_be_hidden()
+    expect(note).to_be_focused()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
     rendered(page)
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(choose).to_have_accessible_name("Use these settings")
-    expect(choose).to_be_focused()
+    expect(note).to_be_focused()
     assert len(actions(serve.page_dir)) == 1
 
 
@@ -2081,7 +2077,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     wait_for_revision(page, 3)
     expect(page.get_by_role("checkbox", name="cup")).to_have_count(0)
     expect(note).to_contain_text("✓ Sent to Claude")
-    save.click()
+    page.locator("#card form").evaluate("form => form.requestSubmit()")
     round_trip(page)
     assert len(choices()) == 2
 
@@ -2505,26 +2501,25 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         ),
     )
     save, note = page.locator("#save"), page.locator(".lf-playground-note")
-    after = page.locator("#after")
     back = note.get_by_role("button", name="Undo")
-    said = "" if sentence == "{}" else "✓ Sent to Claude "
+    said = "" if sentence == "{}" else r"✓ Sent to Claude\s+"
 
-    def box(node):
-        return {key: round(value) for key, value in node.bounding_box().items()}
+    def boxes():
+        rendered(page)
+        return page.evaluate("""() => ['#save', '.lf-playground-note', '#after'].map(at => {
+          const box = document.querySelector(at)?.getBoundingClientRect();
+          return box && ['x', 'y', 'height', 'width'].map(side => Math.round(box[side]));
+        })""")
 
     def stands_in():
         expect(save).to_be_hidden()
         expect(note).to_have_text(re.compile(rf"^{said}Undo$"), use_inner_text=True)
-        held, over = box(save), box(note)
-        assert (held["x"], held["y"], held["height"]) == (
-            over["x"],
-            over["y"],
-            over["height"],
-        )
-        assert held["width"] >= over["width"]
-        assert box(after) == below
+        held, over, under = boxes()
+        assert held[:3] == over[:3]
+        assert held[3] >= over[3]
+        assert under == below
 
-    where, below = box(save), box(after)
+    where, _, below = boxes()
     save.focus()
     with sending(page, "the size"):
         page.keyboard.press("Enter")
@@ -2539,16 +2534,12 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
 
     page.get_by_label("Size", exact=True).fill("4")
     expect(save).to_be_visible()
-    held = box(save)
-    assert (held["x"], held["y"], held["height"]) == (
-        where["x"],
-        where["y"],
-        where["height"],
-    )
+    held, *_ = boxes()
+    assert held[:3] == where[:3]
     if said:
         expect(note).to_contain_text("Changes not sent to Claude yet")
     with sending(page, "the new size"):
-        save.dblclick(position={"x": held["width"] / 2, "y": held["height"] / 2})
+        save.dblclick(position={"x": held[3] / 2, "y": held[2] / 2})
     stands_in()
     round_trip(page)
     assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 2

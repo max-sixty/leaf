@@ -1504,22 +1504,23 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       };
       // The note takes focus from the button it stands in for, rather than Undo, which a
       // second Enter would press. The button takes it back as the note or its Undo goes.
-      let last: Element | null = null;
+      let last: EventTarget | null = null;
       let standing: { button: HTMLElement; placed: boolean } | null = null;
       const keepFocus = () => {
         const before = standing;
         const button = submitsOf(host).find((each) => each.getAttribute(STANDING));
-        const note = host.querySelector<HTMLElement>(`.lf-playground-note`);
+        const note = host.querySelector<HTMLElement>(".lf-playground-note");
         const placed = !!note?.hasAttribute(PLACED);
         standing = button ? { button, placed } : null;
         const at = document.activeElement;
-        const lost = last !== null && !last.isConnected && at === document.body;
+        const lost =
+          at === document.body &&
+          last instanceof Element &&
+          !last.isConnected &&
+          last.matches(".lf-playground-note, .lf-playground-undo");
         if (placed && note && at === button) focusDestination(note, "return");
         else if (before && (lost || (before.placed && !placed && at === note)))
           focusDestination(before.button, "return");
-        last = document.activeElement?.closest(".lf-playground-note")
-          ? document.activeElement
-          : null;
       };
       // What the page shows of the words and the buttons, read again as either changes.
       const readPage = () => {
@@ -1575,6 +1576,9 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             () => queueMicrotask(() => signal.aborted || syncDom()),
             { signal },
           );
+          window.addEventListener("focusin", ({ target }) => (last = target), {
+            signal,
+          });
           const stop = args.interactive
             ? hearing(host, {
                 signal,

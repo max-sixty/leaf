@@ -116,7 +116,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
         lambda answer: (
             answers.append((urlsplit(answer.url).path, answer.status))
             if answer.request.resource_type in ("fetch", "xhr")
-            and not answer.url.endswith("/favicon.ico")
+            and urlsplit(answer.url).path != "/favicon.ico"
             else None
         ),
     )
@@ -135,15 +135,15 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
         write(page_comment(page), words)
     with answered("/api/event", words):
         page.keyboard.press("ControlOrMeta+Enter")
-    with answered("/versions/v1.html"), answered("/api/view"):
-        compare_with(page, 1)
+    # Whichever of the comparison's two reads is refused first ends the other.
+    compare_with(page, 1)
+    expect_panel_says(page, "v1 not loaded")
     assert {answer for answer in answers if answer[1] != 409} == set()
     kept = [path for path in second.rglob("*") if path.is_file()]
     assert [path for path in kept if words.encode() in path.read_bytes()] == []
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile("Hit a problem")
     )
-    expect_panel_says(page, "v1 not loaded")
 
     other.close()
     serve_at(first)

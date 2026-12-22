@@ -542,6 +542,18 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     return foreign
 
 
+def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
+    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
+    the page protocol before this one's, or this one's own where not `older`."""
+    registry = root / cleanup_model.KERNEL_REGISTRY.relative_to(
+        cleanup_model.PLUGIN_ROOT
+    )
+    registry.parent.mkdir(parents=True)
+    protocol = cleanup_model.kernel_protocol() - older
+    cleanup_model.write_json(registry, {"$events": {"protocol": protocol}})
+    sessions_model.record_hook_seen(session, root)
+
+
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 

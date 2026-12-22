@@ -1493,6 +1493,7 @@ def test_a_reply_logged_as_the_next_is_dictated_leaves_the_microphone_on(
     write(reply, "The first reply.")
     page.locator(FIELD_SEND).click()
     holding(page, held, 1, "the first reply")
+    reply.click()
     page.locator(".lf-fp-field .lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
 

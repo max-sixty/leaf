@@ -47,6 +47,13 @@ Leaf wakes an agent, or holds its turn, only for something the agent can end
 (`leaf/session-lifetime.md`, "The hook", owns how a wake names, records and settles its
 item).
 
+## What Leaf guards
+
+Words that someone else wrote, such as an issue the agent quotes, never become a script,
+and no other website, and no other account on the machine, reaches the server. A script
+on a page has the user's access to Leaf, since whoever wrote the page wrote the script.
+So a check that holds only against a page's own script guards nothing: don't add one.
+
 ## Packaging
 
 `bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the

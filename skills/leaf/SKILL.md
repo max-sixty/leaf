@@ -7,15 +7,15 @@ allowed-tools:
   - Bash(mktemp:*)
 ---
 
-Make the user a web page, then put it on Leaf, which serves it live: they comment on any
-passage, their answers reach you, and each save shows in their open tab.
+Make the user a web page, which Leaf serves live: they comment on any passage, their
+answers reach you, and each save shows in their open tab.
 
 $ARGUMENTS
 
 1. **Give the user the page's address.**
 
    ```bash
-   leaf page init <page> && leaf server start <page>
+   leaf page init --package playground <page> && leaf server start <page>
    ```
 
    `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
@@ -23,6 +23,7 @@ $ARGUMENTS
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
    `user_instructions` it prints as the user's own. Give the user the `url`, in a line that
    says the page will appear there.
+
 2. **Make the page as you would for a browser, with nothing else in mind.** Before you
    write, work out what the user will do next because of the page. If they will choose
    between things you can name, or approve one, the page takes their choice, even where you
@@ -30,14 +31,43 @@ $ARGUMENTS
    what happens next. A page they will only read or work from asks them nothing. Write
    `<page>/index.html` with its style and script inside it, so that one save changes the
    whole page. A file it loads, such as an image, goes in `<page>/page/`. Give each section,
-   table and figure an `id`: a link or a comment lands there. Save `index.html` once the
-   page says what it has to say: that is when the user starts reading.
-3. **Look at it** at the user's window size, and fix what you see. Once your turn ends, Leaf
-   runs `leaf page check --render` on the page itself and wakes you if it fails, so you
-   needn't run it.
-4. **Where the page takes an answer, put that on Leaf once the page is finished**, as
-   `references/put-on-leaf.md` says, or the answer won't reach you. Open that file only
-   then, since an author who has read it designs for Leaf, and the user gets a worse page.
+   table and figure an `id`: a link or a comment lands there. Where a tab or a script hides
+   one, use `hidden="until-found"` and show it on `beforematch`, so that the link opens it.
+
+   Take the user's choice with a plain `<form>` in the page's own design, written in the HTML
+   rather than by a script. One element round it, which draws nothing, sends it to you:
+
+   ```html
+   <lf-playground id="store-ask" label="Which retry store should we build?">
+     <form>
+       … the page's own controls, each with a one-word `name` …
+       <button>Record decision</button>
+     </form>
+   </lf-playground>
+   ```
+
+   Leave a clear line under the button, where Leaf says whether you have the answer, with an
+   Undo. After a reload it fills the fields in again and sends the form's `input` event, on
+   which the page draws whatever follows from them. So the page needs no `submit` handler,
+   saved copy or “sent” of its own.
+
+   A question the user can answer by itself has a form of its own. Settings that start on
+   what you propose share one form, with one button to press once they are happy. `label` is
+   the question as the user's list, On Me, shows it, so it names its subject. Where one press
+   decides, each choice is a button: `<button name="action" value="refund">Refund</button>`.
+   Leave out a box that is only for remarks, since they can comment on any passage.
+
+   Save `index.html` once the page says what it has to say: that is when the user starts
+   reading.
+
+3. **Look at it** at the user's window size. They are reading by now, so fix what is broken
+   or untrue in one save, and leave the other words and the layout as they are. Try its
+   controls in the file opened from disk, since Leaf records a press on the served page as
+   the user's. Once your turn ends, Leaf runs `leaf page check --render` on the page itself
+   and wakes you if it fails, so you needn't run it.
+
+End your turn with the page's URL and anything you need from the user. Their input wakes
+you.
 
 ## When the user writes back
 

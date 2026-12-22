@@ -1192,8 +1192,8 @@ def test_a_page_script_fetches_the_page_s_files_served_and_exported(
     browser, serve, tmp_path
 ):
     """A page names its files as `/page/…` in its markup, and a script's `fetch` of that
-    path gets the copy the revision on screen captured: the newest on the live page, and
-    the version's own at its address and in its export."""
+    path, encoded and with a query as any URL may be, gets the newest copy on the live
+    page, and the version's own at its address and in its export."""
     version = serve(
         leaf_page(
             "Readings",
@@ -1201,14 +1201,14 @@ def test_a_page_script_fetches_the_page_s_files_served_and_exported(
             head='<script src="/page/app.js"></script>',
         ),
         page_files={
-            "app.js": 'fetch("/page/data.json").then((answer) => answer.json())'
+            "app.js": 'fetch("/page/my%20data.json?v=2").then((answer) => answer.json())'
             '.then((reading) => { document.querySelector("#reading").textContent = reading; });',
-            "data.json": '"first"',
+            "my data.json": '"first"',
         },
     )
     out = tmp_path / "offline.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
-    (serve.page_dir / "page" / "data.json").write_text('"second"', encoding="utf-8")
+    (serve.page_dir / "page" / "my data.json").write_text('"second"', encoding="utf-8")
     for url, reading in (
         (live_url(version), "second"),
         (version, "first"),

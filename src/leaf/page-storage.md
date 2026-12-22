@@ -48,7 +48,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   and `page/widgets/`. These are candidate inputs only: each revision captures every
   file here but hidden ones (`revision_artifact.page_files`), and delivery reads the
   revision's captured copies. A page script's request for `/page/…` answers from the
-  revision its document shows (`http_routes._serve_page_file`).
+  revision its document's address pins, or from the active one for the document at the
+  page root (`http_routes._serve_page_file`).
 
 - `media/` — content-addressed media shared across revisions (`media.py`). A name is
   always the one `media.media_name` mints for its bytes, and `page check` and the

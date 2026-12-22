@@ -10,9 +10,9 @@ page.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
-relative files inside `page/`. Any script fetches a file under `page/` by the path the page
-names it by, as in `fetch("/page/data.json")`, and gets the copy captured with the
-revision it runs in, in an export too. Hidden files are not captured.
+relative files inside `page/`. Every non-hidden file under `page/` is captured with each
+revision. Any script fetches a data file there by the path the page would name it by, as
+in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
 Content- and style-only revisions update the open page in place (preserving untouched DOM
 nodes and control state); JavaScript or registry changes reload the page (preserving

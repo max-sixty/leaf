@@ -390,14 +390,21 @@ def _page_data(page_dir: Path, document: SourceDocument, registry: dict) -> dict
 
 def _page_file_fetch(resources: Mapping[str, str]) -> str:
     """The script that answers a page script's `fetch` of a file the page ships, by the
-    path the page names it by (`/page/…`), from the copy the file carries: no server is
-    there to answer it (`http_routes._serve_page_file`)."""
+    path the page names it by (`/page/…`), from the copy the file carries, since no
+    server is there to answer it (`http_routes._serve_page_file`)."""
     files = {path: url for path, url in resources.items() if path.startswith("/page/")}
     return runtime_element(
         "script",
         {},
-        f"{{ const files = {json_script(files)}, {{ fetch }} = window;"
-        " window.fetch = (input, init) => fetch(files[input] ?? input, init); }",
+        f"""{{
+  const files = {json_script(files)};
+  const {{ fetch }} = window;
+  window.fetch = (input, init) => {{
+    const page = typeof input === "string" && input.startsWith("/page/");
+    const path = page && decodeURI(new URL(input, "https://page.invalid").pathname);
+    return fetch(files[path] ?? input, init);
+  }};
+}}""",
     )
 
 

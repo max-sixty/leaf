@@ -19,6 +19,7 @@ from leaf.base.files import (
     missing_revision,
     revision_num,
     stamped_version,
+    version_name,
     version_num,
     version_revisions,
 )
@@ -30,7 +31,6 @@ from leaf.base.schema import (
     MEDIA_TYPES,
     REVISION_NAME,
     SERVED_PATH,
-    VERSION_NAME,
 )
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
@@ -242,16 +242,19 @@ def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
 
 def _document_revision(endpoint: RouteEndpoint) -> int | None:
     """The revision shown by the document that made this request: the one its address
-    pins, at `/revisions/` or `/versions/`, which the browser sends as the referrer, or
-    else the active one, which the document at the page root follows."""
+    pins, which the browser sends as the referrer, or else the active one, which the
+    document at the page root follows. That document can stand a revision behind for a
+    while, as when it holds an arriving one off what the user is doing. Its scripts are
+    the same in both, since a change to one reloads the page."""
     source = endpoint.source
+    pinned = {f"/revisions/{name}": n for n, name in source.revision_names.items()} | {
+        f"/versions/{version_name(version)}": revision
+        for version, revision in version_revisions(source.events()).items()
+    }
     address = urlsplit(endpoint.headers.get("Referer", "")).path
-    pinned = address.removeprefix(endpoint.page_root)
-    if re.fullmatch(rf"/versions/{VERSION_NAME}\.html", pinned):
-        return version_revisions(source.events()).get(version_num(Path(pinned).name))
-    if re.fullmatch(rf"/revisions/{REVISION_NAME}\.html", pinned):
-        return revision_num(Path(pinned).name)
-    return source.active_revision()
+    return pinned.get(
+        address.removeprefix(endpoint.page_root), source.active_revision()
+    )
 
 
 def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
@@ -259,10 +262,10 @@ def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
 
     Delivery sends each reference it can read, such as a link or an import, to the
     file's address under its revision. An address a page's script builds, as for a
-    `fetch`, reaches the server as written, so the file is found here in the revision
-    of the document that asked."""
+    `fetch` or an image it draws, reaches the server as written, so the file is found
+    here in the revision of the document that asked."""
     revision = _document_revision(endpoint)
-    if revision not in endpoint.source.revision_names:
+    if revision is None:
         return None
     return endpoint.revision_resource(
         endpoint.source.artifact(revision),

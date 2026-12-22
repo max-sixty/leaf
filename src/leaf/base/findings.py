@@ -828,14 +828,8 @@ _TEXT = {
             " inside it draws a box; put the words in an element that takes a box"
         ),
     ),
-    "devtools-issue": lambda at, v: (
-        f"DevTools issue {v['issue']}"
-        + (f" at {at}" if at else "")
-        + (
-            f" ({', '.join(f'{k}={json_value(x)}' for k, x in v['details'])})"
-            if v["details"]
-            else ""
-        )
+    "dead-label": lambda at, v: (
+        f"{at} says {json_value(v['words'])} but labels no control"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
@@ -871,8 +865,8 @@ _TEXT = {
     "page-scrolls": lambda at, v: (
         f"the page scrolls sideways by {v['past']}px"
         + (
-            " (widest: "
-            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            " (past the window: "
+            + ", ".join(f"{item['at']} by {item['past']}px" for item in v["widest"])
             + ")"
             if v.get("widest")
             else ""
@@ -2341,11 +2335,6 @@ _TEXT = {
     ),
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
-    ),
-    "plan-depth": lambda at, v: (
-        f"plan step {v['step']!r} is at depth {v['depth']}, more than one below the"
-        " step before it, so the plan shows it one level below that step; the first"
-        " step is at depth 0 and each is at most one deeper than the one above"
     ),
     "unknown-plan-item": _refuses(
         _NAMES,

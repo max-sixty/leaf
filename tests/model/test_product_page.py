@@ -380,10 +380,7 @@ def test_the_event_log_page_quotes_the_registry():
     entry = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())["lf-options"]
     block = code_block(source, "options-verbs")
     shown = json.loads("{" + block + "}")
-    assert shown == {
-        "verbs": entry["verbs"],
-        "awaits": {"value": entry["awaits"]["value"]},
-    }
+    assert shown == {"verbs": entry["verbs"], "awaits": entry["awaits"]}
     lines = block.splitlines()
     noted = []
     for note in source.tree.select("lf-code#options-verbs > lf-note"):
@@ -398,6 +395,7 @@ def test_the_event_log_page_quotes_the_registry():
         '"answer": ',
         '"awaits": ',
         '"value": ',
+        '"when": ',
     ]
     assert [line[: len(key)] for line, key in zip(noted, explained, strict=True)] == (
         explained

@@ -4238,21 +4238,9 @@ def test_page_inspection_places_cards_among_identified_siblings(page_dir):
     ]
 
 
-@pytest.mark.parametrize(
-    ("files", "refusal"),
-    [
-        ([], "should be non-empty"),
-        (
-            [{"path": path} for path in ["a,b", "a", "b", "a,b", "a", "b"]],
-            'record keys must be unique; repeated ["a", "a,b", "b"]',
-        ),
-    ],
-)
-def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(
-    page_dir, files, refusal
-):
-    """A manifest needs a nonempty list of unique file keys, and a refusal names each
-    repeated key once, whatever characters it holds."""
+def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(page_dir):
+    """A manifest's file keys are unique, and a refusal names each repeated key once,
+    whatever characters it holds."""
     (page_dir / "index.html").write_text(
         before_choice(
             PAGE,
@@ -4265,9 +4253,17 @@ def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(
         "set",
         page_dir,
         "reading-patch",
-        input=json.dumps({"files": [{**file, "patch": patch} for file in files]}),
+        input=json.dumps(
+            {
+                "files": [
+                    {"path": path, "patch": patch}
+                    for path in ["a,b", "a", "b", "a,b", "a", "b"]
+                ]
+            }
+        ),
     )
     assert written.exit_code == 1
+    refusal = 'record keys must be unique; repeated ["a", "a,b", "b"]'
     assert refusal in json.loads(written.output)["error"]
 
 
@@ -5152,6 +5148,69 @@ def test_native_git_file_operations_survive_capture_without_invented_hunks(
     for value in (manifest, empty, binary):
         page_data_model.cmd_data_set(page_dir, "native-patch", value)
         assert read_page_data(page_dir)["sources"]["native-patch"]["value"] == value
+
+
+def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
+    """Given `git diff`'s arguments, `patch_manifest.py` builds one manifest under each
+    setting that changes what a piped `git diff` prints. It takes a comparison whose exit
+    status reports differences, and passes on Git's own refusal."""
+    repository = tmp_path / "configured"
+    (repository / "src").mkdir(parents=True)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repository), *args], check=True)
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (repository / "src/app.py").write_text("one\ntwo\n")
+    (repository / "old name.txt").write_text("kept\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    (repository / "src/app.py").write_text("one\n2\n")
+    git("mv", "old name.txt", "new name.txt")
+    (repository / "new.py").write_text("new\n")
+
+    def run(*args: str, setting: str | None = None, patch: str = ""):
+        key, _, value = (setting or "").partition("=")
+        chosen = {"GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": value}
+        return subprocess.run(
+            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.py", *args],
+            cwd=repository,
+            env={**os.environ, **({"GIT_CONFIG_COUNT": "1"} | chosen if key else {})},
+            input=patch,
+            text=True,
+            capture_output=True,
+        )
+
+    plain = run("HEAD")
+    files = json.loads(plain.stdout)["files"]
+    assert [file["path"] for file in files] == ["new name.txt", "src/app.py"]
+    assert files[1]["before"] == "one\ntwo\n"
+    for setting in (
+        "diff.mnemonicPrefix=true",
+        "diff.noprefix=true",
+        "diff.external=echo",
+        "color.ui=always",
+    ):
+        assert run("HEAD", setting=setting).stdout == plain.stdout, setting
+
+    outside = json.loads(run("--no-index", "src/app.py", "new.py").stdout)["files"]
+    assert "+new" in outside[0]["patch"]
+    assert json.loads(run("HEAD", "HEAD").stdout) == {"files": []}
+
+    refused = run("no-such-branch")
+    assert refused.returncode and "no-such-branch" in refused.stderr
+    # A piped patch that lost its form, or never arrived, is refused rather than taken
+    # for a comparison with no changes.
+    for piped in (
+        "\x1b[1mdiff --git a/app.py b/app.py\x1b[m\n",
+        "app.py --- Python\n",
+        "",
+    ):
+        unread = run(patch=piped)
+        assert unread.returncode and not unread.stdout, piped
+        assert "diff --git" in unread.stderr, piped
 
 
 def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(

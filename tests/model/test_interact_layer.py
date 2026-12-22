@@ -4408,7 +4408,7 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
         "instructions"
     ]["producer"]
     [(package, script)] = re.findall(
-        r"\| leaf package run (\S+) (\S+) \| leaf data set ",
+        r"leaf package run (\S+) (\S+) .*\| leaf data set ",
         producer,
     )
     named_package_result = layer_model.named_package(package)

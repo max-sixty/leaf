@@ -89,7 +89,7 @@ import { threadByKey, threadOf } from "./panel-routes.js";
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
  *  end; after a press on its held news, at the first message the news showed, among those
  *  not `before` it; and reopened where the user had read it to (`reading`,
- *  records/thread/reply-landing.js, `restoreCurrentLocation`). */
+ *  `restoreCurrentLocation`). */
 export type ThreadLanding =
   | { at: "turn" }
   | { at: "end" }
@@ -305,15 +305,15 @@ export function createPanelThread({
   // Opening a thread in the view shows what the card the view draws holds back, as
   // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
   // the page's primary reader; a seat drawing the same thread keeps what it holds back.
-  // The view's arrival does this once it stands (panel.js, `arrival`).
+  // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {
     const id = presentation?.primary ? drawnThreadId(threadView()) : null;
     if (id) showHeld(id, [PANEL]);
   }
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (panel.js, `focusThread`), or on the thread a send starts
-  // (`part`), and the view it was chosen from goes, uncovering the page.
+  // its reply as a row's opening does (records/thread/focus.js), or on the thread a
+  // send starts (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key: string,
     {
@@ -364,8 +364,8 @@ export function createPanelThread({
   // editor in the field (a thread's reply for the page's comment, or back) is declined
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
-  // of the user's. It answers once what it shows has arrived (panel.js,
-  // `arrival`): the thread's view, or Threads.
+  // of the user's. It answers once what it shows has arrived (panel-nav.js,
+  // `viewArrival`): the thread's view, or Threads.
   const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }: { thread?: string | null }) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
@@ -626,7 +626,7 @@ export function createPanelThread({
       // placement, which ends once the page can draw it. The view shows the thread the
       // reading of where the open thread is drawn puts here (panel-state.js,
       // `createPanelStore`); asked to open it, the thread arrives in the view
-      // (panel.js, `arrive`), and the user lands in it where the route takes
+      // (`arrive`), and the user lands in it where the route takes
       // them once it is drawn (`request.part`): the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
       takes,

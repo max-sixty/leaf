@@ -87,7 +87,7 @@ def test_a_single_space_is_message_content_in_every_comment_box(browser, serve):
         expect(send).to_have_attribute("aria-disabled", "false")
         if box != "anchored-comment-box":
             # The panel's field shows Send only once its words hold more than space
-            # (panel/panel.js, `typing`), so its keys send the space.
+            # (records/comment-field.js), so its keys send the space.
             with sending(page, f"the {box} message"):
                 field.press("ControlOrMeta+Enter")
         else:

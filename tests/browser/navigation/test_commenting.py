@@ -571,7 +571,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     the cursor.
 
     Where they are located is the unanswered decision first, because that is what the page
-    has already told them: markHere rings the whole question when m/M lands on its control.
+    has already told them: Leaf rings the whole question when m/M lands on its control.
     Below a decision it is the innermost item, which is the aim's own reading — so a focused
     link speaks for the paragraph holding it, no id of its own being what an anchor needs.
 
@@ -1154,9 +1154,10 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     page.evaluate("() => document.activeElement?.blur()")
 
     # The picked group is the control on the other side: answered, so off both readings,
-    # and the switch leaves it there. Read after the repaint, because `markHere` paints
-    # inside the shared repaint frame — an absence read in the same round trip as the focus is
-    # the frame before the paint, and stays green while a ring lands here a frame later.
+    # and the switch leaves it there. Read after the repaint, because the ring is
+    # painted in the shared repaint frame — an absence read in the same round trip as
+    # the focus is the frame before the paint, and stays green while a ring lands here a
+    # frame later.
     page.locator("#picked .lf-pick").first.focus()
     rendered(page)
     assert page.locator("[data-lf-question]").count() == 0, (

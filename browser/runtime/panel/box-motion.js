@@ -141,7 +141,8 @@ const holdThread = (height               , writing = false) => {
     hold(height, writing);
 };
 /** The open thread's view holds the height it stands at, where nothing holds it yet,
- *  through the change a press on its head line makes (thread.js, `holdView`). */
+ *  through the change a press on its head line makes (thread.js, `showNews`,
+ *  `resolving`). */
 export const holdThreadView = () => holdThread(heightOf(threadView()));
 /** The view of the user's own act fits what it holds again, as Expand asks. */
 export const fitView = () => hold(null);

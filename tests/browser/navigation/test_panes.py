@@ -1669,13 +1669,15 @@ def test_a_thread_walk_lands_immediately_on_a_line_the_browser_can_skip(browser,
       const log = document.querySelector("#log");
       log.children[3].style.contentVisibility = "auto";
       log.children[3].style.containIntrinsicSize = "auto 90px";
-      window.addEventListener("keydown", () => {
+      // The walk runs in the press's own task, so the next frame shows what it did.
+      window.addEventListener("keydown", () => requestAnimationFrame(() => {
         const line = log.children[3].getBoundingClientRect();
         const box = log.getBoundingClientRect();
         window.lineShown = line.top >= box.top && line.bottom <= box.bottom;
-      }, {once: true});
+      }), {capture: true, once: true});
     }""")
     page.keyboard.press("t")
+    page.wait_for_function("() => window.lineShown !== undefined")
     assert page.evaluate("window.lineShown")
     scroll_settled(page)
     expect(page.locator("#log p").nth(3)).to_be_in_viewport()

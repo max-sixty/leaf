@@ -48,7 +48,7 @@ const MyWorkReading = UiAtom.share(
           source.kind === "message"
             ? "Reply"
             : source.kind === "update"
-              ? "Review resend"
+              ? "Send it again"
               : "Answer",
       };
     };
@@ -97,9 +97,7 @@ const MyWork = Html.component({
       const body = root.attr("role", "region").attr("aria-label", "On Me");
       if (phase !== "ready")
         return body.children(
-          empty(
-            phase === "offline" ? "On Me is unavailable offline" : "Loading On Me…",
-          ),
+          empty(phase === "offline" ? "On Me couldn't be loaded" : "Loading On Me…"),
         );
       return body.children(
         h.div

@@ -7,6 +7,7 @@ Run from the repo root:
 
 import difflib
 import fcntl
+import html
 import http.cookiejar
 import json
 import os
@@ -28,6 +29,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
+from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
@@ -52,8 +54,6 @@ from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import agent_queue as agent_queue_model
-from leaf.agents import codex as codex_model
-from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
@@ -68,7 +68,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
-from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.base.standing import collection
@@ -2191,11 +2190,16 @@ def comment_once_served():
         thread.join(timeout=STATED_TIMEOUT)
 
 
-def entered_contexts(event_ids) -> list[str]:
+def entered_contexts(harness, event_ids) -> list[str]:
     """What a harness's record shows entered the model's context where the inputs
-    `event_ids` did (`Harness.entered_context`): one inline handover of them."""
+    `event_ids` did (`Harness.entered_context`): one inline handover of them, from the
+    pages its session holds."""
     events = [{"id": event_id} for event_id in sorted(event_ids)]
-    return [delivery_model.inline_context({"batches": [{"events": events}]})]
+    batches = [
+        {"page": str(page), "events": events}
+        for page in transaction_model.held_pages(harness.session)
+    ]
+    return [delivery_model.inline_context({"batches": batches})]
 
 
 class ContextRecord:
@@ -2227,7 +2231,9 @@ def context_record(monkeypatch):
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(record.entered(harness)),
+        lambda harness, payload, marker: entered_contexts(
+            harness, record.entered(harness)
+        ),
     )
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
@@ -3114,24 +3120,66 @@ def app_server_fixture():
     )
 
 
-def codex_records(session_id: str) -> list[tuple[Path, dict]]:
-    """Each of the task's live delivery records, by the path its readers name it
-    (`codex.RECORD`), whose stem is its delivery id."""
-    directory = codex_state_model.delivery_dir(session_id)
-    return [
-        (path, files_model.read_json(codex_model.RECORD.file(path)))
-        for path in sorted(codex_model.RECORD.glob(directory))
-    ]
+class CodexRollout:
+    """A Codex task's transcript at `path`, in the records Codex writes. Each method
+    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
 
+    def __init__(self, path: Path, session: str = "codex-thread"):
+        self.path = path
+        self.session = session
+        self.write("session_meta", id=session)
 
-def _codex_delivery(page_dir, text="Answer this"):
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": text}
-    )
-    return codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
+    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
+        written = (at or datetime.now(UTC)).astimezone(UTC)
+        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with self.path.open("a") as stream:
+            stream.write(
+                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
+                + "\n"
+            )
+
+    def started(self, turn: str, at: datetime | None = None) -> None:
+        self.write("event_msg", at=at, type="task_started", turn_id=turn)
+
+    def completed(self, turn: str) -> None:
+        self.write("event_msg", type="task_complete", turn_id=turn)
+
+    def aborted(self, turn: str) -> None:
+        self.write("event_msg", type="turn_aborted", turn_id=turn)
+
+    def hooked(self, output: str) -> None:
+        """What a hook printed, `output`, entering the model's context, in the records
+        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
+        Stop hook's reason as a user message holding a `hook_prompt` element."""
+        answer = json.loads(output)
+        stopped = "decision" in answer
+        text = (
+            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
+            if stopped
+            else answer["hookSpecificOutput"]["additionalContext"]
+        )
+        self.write(
+            "response_item",
+            type="message",
+            role="user" if stopped else "developer",
+            content=[{"type": "input_text", "text": text}],
+        )
+
+    def tool_output(self, turn: str, output: str) -> None:
+        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
+        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        self.write(
+            "event_msg",
+            type="item_completed",
+            thread_id=self.session,
+            turn_id=turn,
+            item={
+                "type": "FunctionCallOutput",
+                "id": f"fco_{turn}",
+                "name": "leaf_delivery",
+                "output": output,
+            },
+        )
 
 
 # A page whose suggestion answers c1, which is the one shipped shape where the

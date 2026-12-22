@@ -1661,6 +1661,49 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     ]
 
 
+@pytest.mark.parametrize(
+    ("chart", "keys", "ringed", "words"),
+    [
+        ("p-dots", ["End"], "week 4", "week 3, sessions 8,412"),
+        (
+            "p-line",
+            ["ArrowRight", "ArrowDown"],
+            "week 2026-05-04",
+            "team frontend, week 2026-05-11, hours 21",
+        ),
+    ],
+)
+def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
+    browser, serve, chart, keys, ringed, words
+):
+    """With the pointer resting on a dot or a line's vertex and the keys' ring on
+    another point, on a line another vertex of the same line, Alt aims at the point
+    under the pointer, and Alt and a click comment on it."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    drawing = page.locator(f"#{chart} svg[role=img]")
+    expect(drawing).to_be_visible()
+    corner = drawing.bounding_box()
+    x, y = page.evaluate(DATUM_AT, [chart, POINT_SHAPES.get(chart), 2])["at"]
+    x, y = corner["x"] + x, corner["y"] + y
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    expect(page.locator(f"#{chart}")).to_be_focused()
+    for key in keys:
+        page.keyboard.press(key)
+    assert ringed in said(page)
+    page.keyboard.down("Alt")
+    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    expect(aim).to_have_count(1)
+    box = aim.bounding_box()
+    assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        f"\u00a7 chart \u00b7 {words}"
+    )
+
+
 def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     """Alt aims at a dot's point while the pointer stands on the dot, and at the whole
     chart once the pointer moves off it, though the dot's reading still stands there,
@@ -2266,7 +2309,7 @@ def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator("#p-line")).not_to_be_focused()
     expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
-    expect(page.locator("#p-line .lf-chart-aim")).to_have_attribute("display", "none")
+    expect(page.locator("#p-line [data-lf-aimed]")).to_have_count(0)
 
 
 def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(

@@ -80,6 +80,15 @@ export function createLeaf(field                                ) {
     else openDoor(door);
   }
 
+  function pressName(get          ) {
+    const { anchored, folded, leafCloses } = panelRow(get);
+    const door = opens(get);
+    if (leafCloses) return "Close";
+    if (folded && (anchored ? unfolds(get) : door !== "user"))
+      return "Unfold the panel";
+    return LEAF_PRESSES[door];
+  }
+
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
   // it, and stays away while a notice stands at the folded icon's side.
@@ -87,17 +96,12 @@ export function createLeaf(field                                ) {
     const { anchored, folded, leafCloses } = panelRow(get);
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
-    const door = opens(get);
-    const name =
-      anchored && leafCloses
-        ? "Close"
-        : folded && (anchored ? unfolds(get) : door !== "user")
-          ? "Unfold Leaf"
-          : LEAF_PRESSES[door];
+    // Over an open view the icon keeps the view's name, since `expanded` says it is open.
+    const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
     const counts = [
       onUser && `${onUser} waiting on me`,
       news
-        ? `${counted(news, "thread")} with news`
+        ? counted(news, "unread thread")
         : kept && `${counted(kept, "draft")} unsent`,
     ]
       .filter(Boolean)
@@ -105,12 +109,16 @@ export function createLeaf(field                                ) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored ? !folded : folded && door !== "user" ? null : leafCloses,
+      expanded: anchored
+        ? !folded
+        : folded && opens(get) !== "user"
+          ? null
+          : leafCloses,
       says:
         folded && passing(get)
           ? null
           : { name, counts, status: folded ? status.explanationParts : null },
     };
   }
-  return { marks, opens, press, face };
+  return { marks, press, pressName, face };
 }

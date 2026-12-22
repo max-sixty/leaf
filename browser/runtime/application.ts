@@ -91,10 +91,8 @@ import {
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
-import {
-  createVersionController,
-  type takeInitialDocument,
-} from "./features/version.js";
+import { RevisionHost, Versions, type InitialDocument } from "./features/version.js";
+import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
 import { boxAnchor, commentSeatAtom } from "./annotations/composing/box.js";
 import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.js";
@@ -173,7 +171,7 @@ import type * as AnnotationOverlay from "./annotations/annotation-overlay/index.
 type AnnotationRenderer = typeof AnnotationOverlay;
 
 type ApplicationBootOptions = {
-  initialDocument: ReturnType<typeof takeInitialDocument>;
+  initialDocument: InitialDocument;
   annotationRenderer: AnnotationRenderer | null;
 };
 
@@ -201,15 +199,12 @@ function createApplication({
       yield* Effect.addFinalizer(() => Effect.sync(stop));
     }),
   );
-  // The gestures this tab has sent that the log hasn't answered, and whether any
-  // stands, read through `get`, or once with `readAtom`.
+  // The gestures this tab has sent that the log hasn't answered, read through `get`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
-  const hasPending = (get: AtomRead) => pendingEntries(get).length > 0;
 
   let threadPresenter: ReturnType<typeof createThreadPresentation>;
   let threadDestinations: ReturnType<typeof createThreadDestinations>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
-  let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
   let floatingPanel: ReturnType<typeof createPanel>;
   let writingResume: ReturnType<typeof createWritingResume>;
@@ -265,33 +260,6 @@ function createApplication({
         ? (intent: UserIntent) => restore(snapshot, intent)
         : null;
     };
-
-  const version = createVersionController({
-    initialDocument,
-    openThread: (id, options) =>
-      openPageThread(id, {
-        reader: "standing",
-        ...options,
-        travel: false,
-      }),
-    midComposition,
-    hasPending,
-    readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
-    syncLayout: refreshLayout,
-    patchLocations: [
-      keepLocation(
-        () => floatingPanel.captureCurrentLocation(),
-        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
-      ),
-      keepLocation(
-        () => overlay?.captureCurrentLocation() ?? null,
-        (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
-      ),
-    ],
-    captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
-    restoreQuestionCurrentLocation: (currentLocation) =>
-      items.restoreCurrentLocation(currentLocation),
-  });
 
   function afterEnqueue(entry: DeliveryHandle) {
     // Enqueue has already published, and each owner that draws what it published reports
@@ -472,7 +440,6 @@ function createApplication({
     if (attempts.length) nextRender(() => applicationState.markDrawn(attempts));
   };
   const stateApplicationLayer = StateApplication.layer({
-    prepareActivation: (state) => version.prepareActivation(state),
     accountPending: (events) => drawnAnswers(ledger.present(events)),
   });
 
@@ -501,9 +468,9 @@ function createApplication({
     },
   });
 
-  const stateFeedLayer = StateFeed.layer({
-    receiveState,
-  }).pipe(Layer.provideMerge(stateApplicationLayer));
+  const stateFeedLayer = StateFeed.layer({}).pipe(
+    Layer.provideMerge(stateApplicationLayer),
+  );
 
   const freezeAnchor = (
     anchor: import("../types/domain.js").Anchor,
@@ -651,7 +618,7 @@ function createApplication({
   // The chrome's controllers, made before the document's root draws. Each acts on what
   // its view draws once the view stands: the floating panel binds to its box as the box
   // mounts (panel/panel.js, `PanelHost`).
-  items = createQuestionView({
+  const items = createQuestionView({
     focusForNavigation,
     arrive: anchorTravel.arrive,
     openPageThread,
@@ -707,9 +674,34 @@ function createApplication({
     threadActions,
     commands: inlineView,
   });
+  const versionsLayer = Versions.layer(initialDocument).pipe(
+    Layer.provide(
+      Layer.succeed(RevisionHost, {
+        midComposition,
+        refreshLayout,
+        openThread: (id, options) =>
+          openPageThread(id, { reader: "standing", ...options, travel: false }),
+        patchLocations: [
+          keepLocation(
+            () => floatingPanel.captureCurrentLocation(),
+            (snapshot, intent) =>
+              floatingPanel.restoreCurrentLocation(snapshot, intent),
+          ),
+          keepLocation(
+            () => overlay?.captureCurrentLocation() ?? null,
+            (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
+          ),
+        ],
+        captureQuestionCurrentLocation: items.captureCurrentLocation,
+        restoreQuestionCurrentLocation: items.restoreCurrentLocation,
+      }),
+    ),
+  );
   // The chrome's controllers that the Layers below reach, each as the application made
-  // it.
+  // it, and version travel, which state application, the state feed and the page's
+  // startup reach.
   const controllers = Layer.mergeAll(
+    versionsLayer,
     Layer.succeed(OnListWalk, onListWalk),
     Layer.succeed(GoToSequence, goToSequence),
     threadActionsLayer,
@@ -816,7 +808,7 @@ function createApplication({
     ...(offlineInteractive
       ? []
       : [
-          version.layer,
+          holdFailedSave,
           selectionLayer,
           matchPressLayer,
           aimLayer,
@@ -833,7 +825,6 @@ function createApplication({
     layer,
     overlay,
     threadDestinations,
-    version,
     anchorTravel,
     floatingPanel,
     panel: panel.panel,

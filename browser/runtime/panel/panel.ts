@@ -11,7 +11,7 @@
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
  * base/page-controls.js), the threads (`readThreads`), the On lists (`onListsAtom`), the
- * versions (`versionPicker`), the drafts (records/drafts.js), the passing notices
+ * versions (features/version-picker.js, features/version.js), the drafts (records/drafts.js), the passing notices
  * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
  *
  * The box has three sizes, and which it stands at follows what the user does, so no

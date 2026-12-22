@@ -73,7 +73,8 @@ import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
-import { comparableAt, revisionBase, sawLast } from "../features/version-picker.js";
+import { comparableAt, sawLast } from "../features/version-picker.js";
+import { revisionBase } from "../features/version-comparison.js";
 import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
@@ -120,7 +121,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry,
+        AtomRegistry.AtomRegistry | ServerClient,
         never,
         void
       >().pipe(Effect.map(unhandledRunner));

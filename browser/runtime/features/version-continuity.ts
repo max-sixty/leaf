@@ -37,7 +37,6 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
-import { UserInputs } from "../dom/user-inputs.js";
 import {
   afterSettling,
   observePreparations,
@@ -131,9 +130,9 @@ import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
-import { ServerClient } from "../transport/server-client.js";
-import { EditorSessions } from "../records/editor-sessions.js";
-import { getService } from "../base/document-context.js";
+import type { ServerClientService } from "../transport/server-client.js";
+import type { EditorSessionsService } from "../records/editor-sessions.js";
+import type { RevisionHostService } from "./version.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
@@ -148,14 +147,25 @@ export type CapturedView = {
 type Controls = readonly (CarryRecord | TypedWords)[];
 
 export function createVersionContinuity({
-  openThread,
-  captureQuestionCurrentLocation,
-  restoreQuestionCurrentLocation,
+  host: { openThread, captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
+  serverClient,
+  sessions,
+  edited,
+  signal,
 }: {
-  openThread: Parameters<typeof replyDestination>[1];
-  captureQuestionCurrentLocation: () => string | null;
-  restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
+  host: RevisionHostService;
+  serverClient: ServerClientService;
+  /** The editing sessions a reply being written goes on in (`continueReply`). */
+  sessions: EditorSessionsService;
+  /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
+  edited: (node: Element) => boolean;
+  /** Aborted as the scope that made continuity closes, which ends everything it heard. */
+  signal: AbortSignal;
 }) {
+  // A watcher continuity starts stands until its scope closes (`signal`).
+  const whileOpen = (remove: () => unknown) =>
+    signal.addEventListener("abort", remove, { once: true });
+
   // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
   const savedViews = stateOf(tabValue("lf-view"));
 
@@ -187,7 +197,7 @@ export function createVersionContinuity({
     try {
       await land();
     } catch (error) {
-      getService(ServerClient).reportPageError(error, `Revision continuity failed`);
+      serverClient.reportPageError(error, `Revision continuity failed`);
     }
   }
 
@@ -229,7 +239,6 @@ export function createVersionContinuity({
   // through the route's awaited landing (records/editor-sessions.js, `engage`), then
   // goes on where a box presents the reply, and ends where none does.
   async function continueReply(context: string, land: () => Promise<Element | null>) {
-    const sessions = getService(EditorSessions);
     const begunHere = !sessions.engaged(context);
     if (begunHere) sessions.engage(context);
     try {
@@ -668,16 +677,17 @@ export function createVersionContinuity({
   const SETTLING = 12;
   const SETTLING_MS = 1000;
   let closeWindow = () => {};
-  // Heard from the controller's start, since a preparation reports its end only to
+  // Heard from the service's start, since a preparation reports its end only to
   // those who heard it begin, and one a width change sets going can begin before the
   // shift that opens the window is announced.
   let preparation: (phase: PreparationPhase) => void = () => {};
-  observePreparations((phase) => preparation(phase));
+  whileOpen(observePreparations((phase) => preparation(phase)));
   const stopReapplying = () => {
     reapply?.disconnect();
     reapply = null;
     closeWindow();
   };
+  whileOpen(stopReapplying);
   const releaseHolds = () => {
     holds.clear();
     stopReapplying();
@@ -885,11 +895,8 @@ export function createVersionContinuity({
         : null;
   }
 
-  let readingContinuityInstalled = false;
   function installReadingContinuity() {
-    if (readingContinuityInstalled) return;
-    readingContinuityInstalled = true;
-    watchReadingRegionTransitions(readingRegionTransition);
+    whileOpen(watchReadingRegionTransitions(readingRegionTransition));
     // A scroll is recorded on the first frame no scroll event reached: a long page is
     // read once a gesture rather than each frame. `scrollend` would say the same, but
     // Chrome holds it for a wheel until its gesture times out, past a resize that soon.
@@ -913,21 +920,28 @@ export function createVersionContinuity({
       resting = true;
       rest(scrolls);
     };
-    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    document.addEventListener("scroll", scrolled, {
+      capture: true,
+      passive: true,
+      signal,
+    });
     // A scroll's end is the reader's choice (dom/scrolling.js), and a place taken before it
     // would read as older than that choice. WebKit, and Chromium for touch, end a scroll
     // frames after its last scroll event, so the end takes a place of its own. Like the
     // scroll listener above, it reads the document's own scrollers.
-    watchScrollEnds((box) => {
-      if (box.getRootNode() !== document) return;
-      const written = writing.get(box);
-      if (written !== undefined) {
-        if (!inputSince(box, written)) ownEnd.set(box, scrollChoices());
-        writing.delete(box);
-      }
-      nextRender(() => recordPlaces([box]));
-    });
-    for (const type of ["popstate", "hashchange"]) addEventListener(type, releaseHolds);
+    whileOpen(
+      watchScrollEnds((box) => {
+        if (box.getRootNode() !== document) return;
+        const written = writing.get(box);
+        if (written !== undefined) {
+          if (!inputSince(box, written)) ownEnd.set(box, scrollChoices());
+          writing.delete(box);
+        }
+        nextRender(() => recordPlaces([box]));
+      }),
+    );
+    for (const type of ["popstate", "hashchange"])
+      addEventListener(type, releaseHolds, { signal });
     // Arriving or editing changes the place even when no scroller moves. It is recorded
     // once a frame for each box, after any seat or layout commits, in the latest record's
     // turn: a key and the arrival it makes, or a key and its input, are read there once,
@@ -950,21 +964,24 @@ export function createVersionContinuity({
         }),
       );
     };
-    onCurrentLocation(recordCurrentLocation);
-    onReadingInput(recordCurrentLocation);
+    whileOpen(onCurrentLocation(recordCurrentLocation));
+    whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.
-    onUserInput((event) => {
-      if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
-      if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
-        return;
-      const at = event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
-      const element =
-        at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
-      const box = inputScroller(element, event);
-      touched.set(box, inputCount());
-      held(box);
-    });
+    whileOpen(
+      onUserInput((event) => {
+        if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
+        if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
+          return;
+        const at =
+          event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
+        const element =
+          at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
+        const box = inputScroller(element, event);
+        touched.set(box, inputCount());
+        held(box);
+      }),
+    );
     nextRender(() =>
       recordPlaces([
         pageScroller,
@@ -1119,10 +1136,14 @@ export function createVersionContinuity({
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
-    addEventListener("pagehide", () => {
-      if (anchoringIsReady() && !pendingRestoration()?.owes())
-        savedViews.set(captureView());
-    });
+    addEventListener(
+      "pagehide",
+      () => {
+        if (anchoringIsReady() && !pendingRestoration()?.owes())
+          savedViews.set(captureView());
+      },
+      { signal },
+    );
     // The values typed into the page's form and its disclosures come back as the
     // document arrives, under the arrival's one intent (records/history.js,
     // `beginArrival`), from the checkpoint the entry kept. A control the user has
@@ -1142,7 +1163,6 @@ export function createVersionContinuity({
         "id" in record ? elementById(record.id, pageDocument()) : null,
       ]),
     );
-    const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>

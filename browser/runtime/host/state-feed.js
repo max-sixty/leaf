@@ -60,6 +60,7 @@ import {
 } from "../transport/server-client.js";
 
 import { StateApplication } from "./state-application.js";
+import { Versions } from "../features/version.js";
 import { followsPages, hearPages, onFollowChange } from "./live-pages.js";
 
 
@@ -75,7 +76,6 @@ class NewsError extends Schema.TaggedError
  ()("NewsError", {
   message: Schema.String,
 }) {}
-
 
 
 
@@ -310,6 +310,7 @@ export class StateFeed extends Context.Service                             ()(
         const serverClient = yield* ServerClient;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
+        const versions = yield* Versions;
         const runReadHandle = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
         );
@@ -317,6 +318,9 @@ export class StateFeed extends Context.Service                             ()(
           Effect.map(unhandledRunner),
         );
         const runClock = yield* FiberHandle.makeRuntime                    ().pipe(
+          Effect.map(unhandledRunner),
+        );
+        const runRereads = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
         );
         const runHttpPromise = yield* FiberSet.makeRuntimePromise();
@@ -386,10 +390,9 @@ export class StateFeed extends Context.Service                             ()(
           await tick();
         }
 
-        // A read and its application together, for the callers that want to be told when the
-        // page has taken the answer in: the buffered first read, and a revision
-        // activation, which asks for the state it is about to show.
-        async function readAndApply(read                        = buffer()) {
+        // A read and its application together, for the caller that wants to be told when
+        // the page has taken the answer in: the buffered first read.
+        async function readAndApply(read                       ) {
           const answer = await read;
           if ("error" in answer) throw answer.error;
           const { state, fault } = answer;
@@ -718,12 +721,17 @@ export class StateFeed extends Context.Service                             ()(
                 Effect.asVoid,
               ),
             );
+            // A revision a hold kept out asks for a fresh read as its hold ends
+            // (features/version.js, `rereads`), which takes the read slot as any
+            // unconditional request does.
+            runRereads(
+              versions.rereads.pipe(Stream.runForEach(() => Effect.sync(item))),
+            );
             listen();
           });
         }
 
         return {
-          readAndApply,
           startFeed,
           onClockTick: (listener) =>
             registry.subscribe(ticksAtom, () => {

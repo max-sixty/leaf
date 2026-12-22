@@ -1490,10 +1490,10 @@ def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_di
         "--question",
         "--text",
         "That depends on two things.\n\n"
-        '<lf-group label="Which store?"><lf-options id="store">'
+        '<lf-group id="store-ask" label="Which store?"><lf-options id="store">'
         '<lf-option id="own">Its own</lf-option>'
         '<lf-option id="shared">The shared one</lf-option></lf-options></lf-group>'
-        '<lf-group label="Which queue?"><lf-options id="queue">'
+        '<lf-group id="queue-ask" label="Which queue?"><lf-options id="queue">'
         '<lf-option id="fast">Fast</lf-option>'
         '<lf-option id="slow">Slow</lf-option></lf-options></lf-group>',
     )

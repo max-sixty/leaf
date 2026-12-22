@@ -743,8 +743,8 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
     # payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
     # Antigravity's `plugins/leaf`, or an extracted arm) dates itself by its module's
     # ctime, which moves even when a copy keeps mtimes. It doesn't invoke Git, which
-    # would walk up into any enclosing repo. Where the directory name is a commit SHA, as Claude Code
-    # names its cache entries, record that commit too.
+    # would walk up into any enclosing repo. Where the directory name is a commit SHA,
+    # as Claude Code names its cache entries, record that commit too.
     if not (root / ".git").exists():
         if source.is_file():
             commit, committed = source.with_name("archived.txt").read_text().split()
@@ -820,9 +820,8 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     A server keeps the runtime and layer it started with, so what this process checks
     may not be what the user's tab draws until the server restarts, as the session's
     next prompt restarts one an update left behind (`reconnect.to_move`). `leaf server
-    start` restarts such a server under this Leaf
-    (`hosting.start_page`), and `page check` notes it
-    (`authored_checks.source.source_advice`)."""
+    start` restarts such a server under this Leaf (`hosting.start_page`), and `page
+    check` notes it (`authored_checks.source.source_advice`)."""
     server = running_server(page_dir)
     if server is None:
         return None

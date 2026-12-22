@@ -27,6 +27,7 @@ from interact_support import (
     entered_wait,
     handed_over,
     heard_next,
+    held_by_pi,
     inlined,
     last_deliverable_seq,
     serving,
@@ -526,26 +527,25 @@ def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     assert nudged == []
 
 
+@held_by_pi
 def test_advice_holds_no_turn_and_goes_in_with_what_a_hook_hands_over(
-    claimed, printing, told, capsys
+    claimed, told, capsys
 ):
     [advice] = told([ADVICE])
     repeated = {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": True}
-    hooks_model.cmd_hook("claude-code", repeated)
+    hooks_model.cmd_hook("pi", repeated)
     assert capsys.readouterr().out == ""
 
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "is it readable?"}
     )
     sessions_model.prompt_turn("s1")
-    hooks_model.cmd_hook("claude-code", repeated)
+    hooks_model.cmd_hook("pi", repeated)
     envelope = inlined(continued(json.loads(capsys.readouterr().out)))
     [batch] = envelope["batches"]
     assert [e["id"] for e in batch["events"]] == [advice["id"], comment["id"]]
 
-    # The Stop that follows the continued turn confirms what it read, advice included.
-    hooks_model.cmd_hook("claude-code", repeated)
-    capsys.readouterr()
+    # The handover confirms what it carried, advice included.
     assert acknowledged_through(claimed) == last_deliverable_seq(claimed)
     assert advice["id"] not in [e["id"] for e in deliverable(claimed)]
 

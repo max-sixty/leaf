@@ -26,7 +26,6 @@ from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
 from leaf.log.event_log import read_events
-from leaf.records.activity import WORKING_GRACE
 from leaf.source.render_probes import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
@@ -97,17 +96,16 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # the head is read where the box comes to rest.
     panel_settled(page, view="thread")
     head = metadata.bounding_box()
-    # The agent's progress message, last renewed longer ago than the working grace,
-    # changes On it to the longer stale receipt while its answer still waits. The
-    # words spend their own retained box.
-    renewed = datetime.now().astimezone() - WORKING_GRACE - timedelta(minutes=1)
+    # A line from before the hosted session took the page changes On it to the longer
+    # Stopped while its answer still waits. The words spend their own retained box.
+    renewed = datetime.now().astimezone() - timedelta(hours=1)
     declare_work(
         page_dir, "Looking at the page.", item=comment["id"], ts=renewed.isoformat()
     )
     told(page)
     rendered(page)
-    expect(receipt).to_have_text("Gone quiet")
-    expect_preview_words(receipt, "Gone quiet · Looking at the page.")
+    expect(receipt).to_have_text("Stopped")
+    expect_preview_words(receipt, "Stopped · Looking at the page.")
     assert receipt_words() > receipt_width, (
         initial_receipt,
         receipt_width,

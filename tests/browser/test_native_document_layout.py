@@ -4,6 +4,7 @@ activate."""
 import pytest
 from in_page import native_document_layout
 from playwright.sync_api import expect
+from render_cases_layout import SHOT_SRC, SHOTS
 from render_harness import (
     displayed,
     leaf_page,
@@ -230,6 +231,37 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
         box = page.locator(f"#{capped}").bounding_box()
         assert box["width"] == pytest.approx(measure, abs=1), capped
     assert page.locator("#head-bar").bounding_box()["width"] > measure
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_framed_image_keeps_its_height_as_it_loads(request, serve, engine):
+    src = SHOT_SRC["before"]
+    image = f'<img src="{src}" loading="lazy" width="600" height="300" alt="Wide">'
+    source = leaf_page(
+        "Loading",
+        f"""<h1>Loading</h1><div id="room" style="width: 320px">
+<p>{image}</p><table><tr><td>{image}</td><td>Beside it</td></tr></table>
+<span style="display: inline-block">{image}</span></div>""",
+        head="<style>#room img { border: 2px solid; padding: 12px; }</style>",
+    )
+    context = request.getfixturevalue(engine).new_context()
+    held = []
+    context.route(f"**{src}", lambda route: held.append(route))
+    page = open_page(
+        context.browser, serve(source, media={src: SHOTS["before"]}), context=context
+    )
+
+    def sizes():
+        return page.evaluate("""() => [...document.querySelectorAll("#room img")].map(
+          (image) => [image.offsetWidth, image.offsetHeight, image.naturalWidth])""")
+
+    before = sizes()
+    assert all(0 < width <= 348 and not natural for width, _, natural in before), before
+    for route in held:
+        route.continue_()
+    page.wait_for_function("""() =>
+      [...document.querySelectorAll("#room img")].every((image) => image.naturalWidth)""")
+    assert [size[:2] for size in sizes()] == [size[:2] for size in before]
 
 
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):

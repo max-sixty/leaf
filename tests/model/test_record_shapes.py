@@ -6,6 +6,7 @@ any shape of it stands, and the agent learns what an update left in a page
 import json
 import os
 import re
+import subprocess
 import threading
 
 import pytest
@@ -190,13 +191,27 @@ def test_a_watch_keeps_its_page_through_a_change_of_the_claims_shape(
 
 @pytest.mark.parametrize(
     "moved",
-    ["taken-here", "taken-there", "released", "ended", "resumed", "preview"],
+    [
+        "taken-here",
+        "taken-there",
+        "released",
+        "preview",
+        "elsewhere",
+        "ended",
+        "resumed",
+    ],
 )
 def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, moved):
     """A hook claims again only a page the session's claim of another shape still
     holds: none that another session took under either Leaf, or took and released, or
-    that a developer preview's own command serves. A session that ended, or that runs
-    in another process now, waits for its prompt, since a claim opens a turn."""
+    that a developer preview's own command serves. Nor does it claim for a session
+    still living in another process. One that ended, or whose process exited, waits
+    for its prompt, since a claim opens a turn."""
+    if moved == "resumed":
+        # The claiming process has exited.
+        exited = subprocess.Popen(["true"])
+        exited.wait()
+        record_claim(claimed, pid=exited.pid)
     claim_at_another_shape(claimed)
     if moved == "taken-here":
         record_claim(claimed, id="other")
@@ -210,9 +225,9 @@ def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, move
         claims_model.remove_claim(claims_model.claim_path(claimed))
     elif moved == "ended":
         sessions_model.end_session("s1")
-    elif moved == "resumed":
+    elif moved == "elsewhere":
         monkeypatch.setenv("CLAUDE_PID", str(os.getppid()))
-    else:
+    elif moved == "preview":
         service_model.PREVIEW.file(claimed / schema_model.PREVIEW_FILE).write_text("{}")
     claims = {
         path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
@@ -222,10 +237,9 @@ def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, move
     assert claims == {
         path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
     }
-    assert transaction_model.held_pages("s1") == []
-    if moved in {"ended", "resumed"}:
-        run_hook(monkeypatch, "UserPromptSubmit")
-        assert transaction_model.held_pages("s1") == [claimed]
+    run_hook(monkeypatch, "UserPromptSubmit")
+    taken = [claimed] if moved in {"ended", "resumed"} else []
+    assert transaction_model.held_pages("s1") == taken
 
 
 def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(

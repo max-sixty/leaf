@@ -295,9 +295,14 @@ installing a new version of Leaf never frees a page by accident:
 
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
-- After a change to the claim's shape, the session has no claim the new Leaf can read,
-  so nothing moves its pages to the new copy. Their servers go on under the old one, and
-  their input waits until the session runs `leaf page claim` on each.
+- After a change to the claim's shape, the session's next hook or watch claims its pages
+  again (`reconnect.renew_claims`). What says that the session holds a page is its
+  locator, a link in the session's directory under `claims/` that is named as the claim's
+  file is and leads to the page (`claims.pages_at_another_shape`). Every Leaf reads
+  locators at every shape, so their name and target keep their meaning. The session
+  takes back no page that another session claimed since. Where two sessions' locators
+  name one claim, neither takes the page, and its input waits for a `leaf page claim`.
+  A Codex session between turns runs no hook, so its input waits for its next prompt.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.
 

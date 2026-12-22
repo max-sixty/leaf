@@ -65,6 +65,7 @@ from pathlib import Path
 from leaf.base import state
 from leaf.base.claims import pages_at_another_shape
 from leaf.base.findings import Finding
+from leaf.base.harness import owner_lives
 from leaf.base.harnesses.base import Harness
 from leaf.base.refusals import Refused
 from leaf.base.service import (
@@ -74,7 +75,7 @@ from leaf.base.service import (
     is_preview,
     prepare_claim,
 )
-from leaf.base.sessions import session_live, session_record
+from leaf.base.sessions import session_record
 from leaf.log.event_log import initialized
 
 
@@ -129,15 +130,11 @@ def renew_claims(harness: Harness, started: float, payload: dict) -> None:
     of another shape (`claims.pages_at_another_shape`), as after an update that changed
     the claim's shape, for the hook that began at `started` with `payload`.
 
-    A session that ended or runs in another process takes its pages back only at a
-    prompt, since its claim opens a turn. A developer preview keeps the claim its own
-    command made. A page whose lock isn't free in time is left to the next hook."""
-    if not (pages := pages_at_another_shape(harness.session)):
-        return
-    record = session_record(harness.session)
-    if payload.get("hook_event_name") != "UserPromptSubmit" and not (
-        session_live(record) and record["owner"] == harness.owner()
-    ):
+    A developer preview keeps the claim its own command made. A page whose lock isn't
+    free in time is left to the next hook."""
+    pages = pages_at_another_shape(harness.session)
+    prompted = payload.get("hook_event_name") == "UserPromptSubmit"
+    if not pages or not _may_claim(harness, prompted):
         return
     from leaf.base.leases import serving_locked
     from leaf.pages.hosting import preparing_delivery
@@ -158,6 +155,21 @@ def renew_claims(harness: Harness, started: float, payload: dict) -> None:
                 claim = prepare_claim(harness, page_dir, payload.get("cwd"))
                 with page.publishing_claim(claim):
                     pass
+
+
+def _may_claim(harness: Harness, prompted: bool) -> bool:
+    """Whether a hook may claim pages for `harness`'s session. While the session lives,
+    only a hook of the process it lives in may. A session that ended, as before a
+    resume, waits for a prompt, since a claim opens its next generation's turn."""
+    record = session_record(harness.session)
+    if record is None or not owner_lives(
+        {"id": harness.session, **record["owner"]}, record
+    ):
+        return prompted
+    try:
+        return record["owner"] == harness.owner()
+    except Refused:
+        return False
 
 
 def follow_session_copy(harness: Harness, started: float) -> None:

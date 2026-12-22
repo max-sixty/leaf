@@ -1909,7 +1909,11 @@ export const Playground = Html.component({
       const theirs = { ...tuneValues($.props.state), ...$.model.retained };
       const next = {
         ...reset,
-        retained: picked(reset.retained, Object.keys(theirs))                     ,
+        retained: Object.fromEntries(
+          Object.entries(reset.retained).filter(([name]) =>
+            Object.hasOwn(theirs, name),
+          ),
+        ),
       };
       const { retained, commands } = commit($.props, next);
       const cleared = same(held, start) ? null : held;

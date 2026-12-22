@@ -23,10 +23,10 @@ too, and several with one name are a list. `changed` lists the fields that diffe
 your markup. Go ahead with the others and name them in your reply. Where you need a
 decision on each row, write radio buttons with none picked.
 
-A button with no `name` gives its place to “✓ Sent to Claude” and Undo until something
-changes. Where one press decides, make each answer a button with the same `name` and its
-own `value`, which arrives in `values`, with the button's words in `says`. They stay,
-and that line comes below the form.
+A button with no `name` gives its place to Undo, and Leaf says “✓ Sent to Claude”, until
+something changes. Where one press decides, make each answer a button with the same
+`name` and its own `value`, which arrives in `values`, with the button's words in
+`says`. They stay, and that line comes below the form.
 
 A form with no submit button sends nothing. Use one for a page that only explores, and a
 second one in the same playground for how a preview is seen, such as its theme.

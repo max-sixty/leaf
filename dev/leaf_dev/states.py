@@ -551,6 +551,13 @@ def panel_errors(page: Page) -> None:
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
+def without_news(page: Page) -> None:
+    """Reload the page without its news stream. A route can't end a stream the page
+    already holds, so one set after this reaches everything the page asks."""
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+
+
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering, a
     report that the page is reconnecting on its own. An unheld page reports instead that
@@ -566,7 +573,7 @@ def panel_unreachable(page: Page) -> None:
     state = PageClient(served_page.get().address).state()
     state["activity"]["presence"] = "here"
     page.route("**/api/state*", held)
-    page.reload()
+    without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
@@ -577,9 +584,7 @@ def panel_unreachable(page: Page) -> None:
 def panel_closed(page: Page) -> None:
     """A comment sent once the page has closed, its server having stopped after no
     session held it, which leaves the comment waiting in this tab."""
-    # A route can't end the news stream a page already holds open.
-    page.route("**/api/news*", lambda route: route.abort())
-    page.reload()
+    without_news(page)
     wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route("**/api/**", lambda route: route.abort())
     field = page.locator(".lf-fp-field leaf-text")
@@ -594,6 +599,8 @@ def panel_closed(page: Page) -> None:
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),

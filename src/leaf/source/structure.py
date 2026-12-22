@@ -426,7 +426,7 @@ class SourceDocument:
     TurboHTML owns HTML recovery and source locations. This class retains Leaf's
     authoring-specific indexes and its stricter errors for ambiguous source constructs:
     element ids and their enclosing widget, external assets and metadata, each lf-*
-    element's attributes and direct contents, title and styles, and the
+    element's attributes and direct contents, styles, and the
     exact authored construction. It does not maintain a second element stack or
     tree-building grammar, and it keeps foreign SVG as exact source rather than
     reconstructing it.
@@ -478,6 +478,18 @@ class SourceDocument:
         if self.lf_elements:
             for control in self._controls:
                 self._sends(control)
+
+    @property
+    def title(self) -> str:
+        """What the page is called: the text of its first `<title>`, as a browser's
+        `document.title` reads it, which passes by a drawing's and a template's."""
+        for title in self.tree.find_all("title"):
+            if title.namespace is turbohtml.Namespace.HTML and not title.closest(
+                "template"
+            ):
+                words = re.split(f"[{''.join(ASCII_WHITESPACE)}]", title.text)
+                return " ".join(filter(None, words))
+        return ""
 
     @cached_property
     def authoring(self) -> "Authoring":
@@ -846,7 +858,6 @@ class Authoring:
         # {tag, id, line, attr, value, in_template, content} per authored allocation
         # (`AUTHORED_ALLOCATIONS`).
         self.authored_allocations = []
-        self.title = ""  # what <title> says, for the transcript's heading
         # {tag, line, under, holds} per id-less pointable block, where under is the
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
         # land, and holds says something inside it takes an aim: a whole block that
@@ -1176,8 +1187,6 @@ class Authoring:
             self.style_blocks.append(
                 {"css": element.text, "line": line, "attrs": attrs}
             )
-        elif element.tag == "title":
-            self.title += element.text
 
 
 def rel_tokens(attrs: dict) -> frozenset[str]:

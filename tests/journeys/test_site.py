@@ -900,7 +900,7 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     page.route(url, answer)
     page.route(url + "?*", answer)
     page.goto(url, wait_until="load")
-    banner = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    banner = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     expect(banner).to_be_visible()
     holding(page, rounds, 3, "three probe rounds from the replacement document")
     assert len(documents) == 2, documents
@@ -967,7 +967,7 @@ def test_a_page_that_starts_after_a_fault_takes_its_notice_back(
     page.add_init_script(COUNT_PROBES)
 
     page.goto(url, wait_until="load")
-    notice = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    notice = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     # The supervisor took the fault, so its probe has been asking.
     expect(page.locator("html")).to_have_attribute(
@@ -1038,7 +1038,7 @@ def test_a_probe_in_flight_leaves_a_page_that_started_alone(served_example, brow
     page.wait_for_function("() => window.__lfProbes.handled >= 1")
     assert len(documents) == 1, documents
     expect(
-        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+        page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     ).to_have_count(0)
     take_browser_errors(page)
 
@@ -1208,7 +1208,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name
         source = document.read_text(encoding="utf-8")
-        expected_title = SourceDocument(source).authoring.title.strip()
+        expected_title = SourceDocument(source).title
         assert expected_title
         assert page.title() == expected_title, name
         # The page's own heading, in its header: a Markdown preview on the page draws

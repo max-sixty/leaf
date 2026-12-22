@@ -73,9 +73,9 @@ test("Select mode's way out says where it goes as search opens over the hints", 
   };
 
   assert.equal(await pressed("s"), true);
-  assert.equal(wayOut(), "close picker");
+  assert.equal(wayOut(), "exit Select mode");
   assert.equal(await pressed("/"), true);
   assert.equal(wayOut(), "back to hints");
   assert.equal(await pressed("Escape"), true);
-  assert.equal(wayOut(), "close picker");
+  assert.equal(wayOut(), "exit Select mode");
 });

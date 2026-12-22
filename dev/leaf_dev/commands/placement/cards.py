@@ -32,8 +32,8 @@ most on room, in the wide and narrow windows.
 
 Each case is visited in each window on each arm through `leaf_dev.visits`, the loop
 `leaf-dev probe` runs, so a case reads what Leaf draws on its own: it sets only the
-page, the thread's words and the reader's input. `--base` adds the merge base with
-`main`, or REF, beside this working tree.
+page, the thread's words and the reader's input. `--base` adds the merge base,
+or REF, beside this working tree.
 
 Where the reader comments, the gallery draws the box as it opens and once their
 comment is typed, beside the card Send opens, so a box that opens at another width or

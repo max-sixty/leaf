@@ -15,6 +15,7 @@ from render_harness import (
 )
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, serve):
     page = open_page(
         browser,

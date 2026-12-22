@@ -119,6 +119,7 @@ def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve
         "bad-height": "as data-height on the element",
         "bad-offset": "marks[0] (text): dy is not a number",
         "bad-inset": "marks[0] (bar): insetTop is not a number",
+        "bad-column": 'a mark reads "hour", a column no row has. The rows have week, hours',
     }
     # Each refusal is the chart's own, so every bad body stands on one page.
     source = leaf_page(

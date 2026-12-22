@@ -60,14 +60,13 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    page will appear there.
 
 2. **Make the page as you would for a browser, with nothing else in mind.** Before you
-   write, work out what the user will do next because of the page. If they will choose
-   between things you can name, or approve one, the page takes their choice, even where you
-   recommend it, and shows them their whole answer in one place: each choice, its note, and
-   what happens next. A page they will only read or work from asks them nothing. Write
-   `<page>/index.html` with its style and script inside it, so that one save changes the
-   whole page. A file it loads goes in `<page>/page/`. Give each section, table and figure an
-   `id`: a link or a comment lands there. Where a tab or a script hides one, use
-   `hidden="until-found"` and show it on `beforematch`.
+   write, work out what you have been asked to do once the user has read the page. If that
+   waits on their choice or approval, the page takes it, and shows them their whole answer
+   in one place: each choice, its note, and what happens next. Otherwise it asks them
+   nothing. Write `<page>/index.html` with its style and script inside it, so that one save
+   changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table
+   and figure an `id`: a link or a comment lands there. Where a tab or a script hides one,
+   use `hidden="until-found"` and show it on `beforematch`.
 
    Take the user's choice with a plain `<form>` in the page's own design, written in the
    HTML rather than by a script. One element round it sends it to you, and no button outside
@@ -99,9 +98,8 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
 
    Leave a clear line under the button, where Leaf says whether you have the answer and
    offers Undo. After a reload Leaf fills the fields in again, so the page needs no `submit`
-   handler, saved copy or “sent” of its own. `lf-page-interface` comes once Leaf has drawn
-   the page and after each of your saves, which don't run an unchanged script again, so
-   `draw` looks each element up anew.
+   handler, saved copy or “sent” of its own. `lf-page-interface` comes after each of your
+   saves, which don't run an unchanged script again, so `draw` looks each element up anew.
 
    A question the user can answer by itself has a form of its own. Settings that start on
    what you propose share one form, with one button to accept them all. `label` is the

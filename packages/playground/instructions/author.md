@@ -93,7 +93,7 @@ Where the answers are a few buttons, such as Approve and Hold, give each a `name
 them. Put settings that change only the conditions the preview is seen in, such as a
 sample journey while the reader sets fares, in a second form with no submit button.
 
-A field's `name` is what sends it, in letters, digits, hyphens and underscores. Range and number inputs send
+A field's `name` is what sends it. Range and number inputs send
 numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects
 send arrays, and other fields send strings. An empty number and a radio group with no
 selection send `null`. The browser holds back a form with a number outside its `min` and
@@ -113,14 +113,7 @@ the form's `input` event and reads the form.
 
 Where the user edits something no control holds, such as filter rows or a graph, hold it as
 JSON in a hidden field, `<input type="hidden" name="filters" value='[…]'>`. The page script
-draws an editor from the field's value and records an edit as a user's own
-would be:
-
-```js
-const input = form.elements.filters;
-input.value = JSON.stringify(next);
-input.dispatchEvent(new Event("input", { bubbles: true }));
-```
+draws an editor from the field's value and writes each edit back into it.
 
 Presets, reset, undo, reload and submission then treat it as any other field. Give
 the editor's own controls `form=""`, so they aren't part of the form. Store the data

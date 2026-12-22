@@ -63,10 +63,9 @@ preview can then show one option while the record holds another. So when you mak
 existing question's comparison interactive, move the question into the playground under
 the same id rather than adding controls beside its choice widget.
 
-When the page exists to compare approaches, ask the question in the title and headings
-without prejudging it: develop each alternative to the same depth on the same example,
-list its open questions, mark any recommendation as advice, and leave implementation
-details until after the pick.
+When the page exists to compare approaches, develop each alternative to the same depth on
+the same example, list its open questions, mark any recommendation as advice, and leave
+implementation details for later.
 
 ## Asking and retiring
 

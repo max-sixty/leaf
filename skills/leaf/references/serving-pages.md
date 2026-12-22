@@ -6,10 +6,11 @@ the flags; this reference says when to use them and what the user should know.
 
 ## A copy for where the address doesn't reach
 
-A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
-needn't be told. When someone who will read the page can't reach that address, such as
-the user on their phone, a person they send it to or whoever gets a scheduled report,
-make a copy at the first handoff, without waiting to be asked:
+When someone who will read the page can't reach its URL, make them a copy at the first
+handoff, without waiting to be asked. That may be the user on their phone, a person they
+send it to, or whoever gets a scheduled report. A URL on `127.0.0.1` opens only in a
+browser on this machine, which a user sitting at it needn't be told, and one on another
+address opens only where the network reaches it:
 
 ```bash
 leaf page export <page> --draft -o <file>
@@ -18,10 +19,10 @@ leaf page export <page> --draft -o <file>
 The copy is one file that opens on a phone or a computer, and prints. It needs no
 connection unless the page loads something from another site. It shows the page as it
 stands and keeps nothing done in it, such as a pick or a ticked box, so the user makes
-their choices on the page first. It doesn't follow the page: say so, and make a new one
-when a change matters to whoever reads it. Send the user the file if your harness can.
-Otherwise write it where they can get it from the device they're on, and tell them to
-pass it to anyone else who needs it.
+their choices on the page first. It doesn't follow the page: say so, and remake it after
+a change that matters to them, once you have saved and answered. Send the user the file
+if your harness can. Otherwise write it where they can get it from the device they're
+on, and tell them to pass it on.
 
 When the page asks something of a user who isn't at this machine, ask it in the chat
 instead, or serve the page at an address their browser reaches ("Unreachable URLs and

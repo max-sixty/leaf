@@ -26,6 +26,7 @@ from interact_support import (
     available_loopback_port,
     drop_claim,
     fetch,
+    fixture_service,
     owed_answers,
     page_state,
     read_record,
@@ -40,6 +41,7 @@ from interact_support import (
     write_record,
 )
 from model.test_codex_adapter import (
+    CODEX_TASK,
     adapter_log,
     claim_command,
     codex_start_announcement,
@@ -53,11 +55,13 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
 from leaf.base import files as files_model
+from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
@@ -273,6 +277,34 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     )
 
 
+def test_a_resumed_codex_session_has_its_page_back_at_its_next_prompt(
+    page_dir, monkeypatch, capsys, sessionless, codex_queue
+):
+    """Codex names the session in a hook's payload and never in its environment, so
+    the delivery process the prompt starts can't take it from there."""
+    record_claim(page_dir, "codex", id="codex-thread")
+    fixture_service(page_dir, available_loopback_port(), "session")
+    sessions_model.end_harness_instance("codex-thread")
+    monkeypatch.setattr(
+        codex_harness_model.CodexHarness, "process_pid", lambda _: os.getpid()
+    )
+    for name, value in codex_queue.items():
+        monkeypatch.setenv(name, value)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"}
+    try:
+        hooks_model.cmd_hook("codex", prompt)
+        assert capsys.readouterr().out == ""
+        assert server_model.running_server(page_dir) is not None
+        assert codex_adapter_model.adapter_is_live("codex-thread")
+    finally:
+        sessions_model.end_session("codex-thread")
+    wait_for(
+        lambda: codex_adapter_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the delivery process outlived the resumed session",
+    )
+
+
 def test_adding_a_page_cannot_race_the_codex_adapter_exit(
     codex_claimed_page, under_codex, codex_env, tmp_path, spawn
 ):
@@ -290,6 +322,7 @@ def test_adding_a_page_cannot_race_the_codex_adapter_exit(
     reading = tmp_path / "adapter-reading"
     marker = tmp_path / "adapter-final-recheck"
     probe = """\
+from leaf.base.harness import session_harness
 from leaf.commands import codex_run as codex_run_model
 
 native_pass = codex_run_model.adapter_pass
@@ -315,7 +348,9 @@ def observed_flocked(path, **kwargs):
 
 codex_run_model.adapter_pass = observed_pass
 codex_run_model.flocked = observed_flocked
-raise SystemExit(codex_run_model.run_adapter(os.environ["CODEX_PATH"]))
+raise SystemExit(
+    codex_run_model.run_adapter(session_harness(), os.environ["CODEX_PATH"])
+)
 """
     adapter = spawn_probe(
         spawn,
@@ -460,9 +495,6 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     class Unforeseen(Exception):
         """A failure of no class the loop could have named."""
 
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
 
     def failing_pass(watch, _offers):
@@ -479,7 +511,7 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert attempts == ["codex-thread", "codex-thread"]
 
 
@@ -492,9 +524,6 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
     failures, as an idle one does, so errors spread over a long session each retry after a second
     (`retry_delay`) rather than climbing toward its half-minute ceiling.
     """
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
     delays = []
 
@@ -516,7 +545,7 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
         lambda failures: delays.append(failures) or 0,
     )
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert delays == [1, 1]
 
 
@@ -535,6 +564,7 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
         """\
 from leaf.commands import codex_run as adapter
 from leaf.base.files import read_json
+from leaf.base.harness import session_harness
 from leaf.base.server import SERVICE
 from leaf.base.state import write_json
 native_read = adapter.adapter_pass
@@ -550,7 +580,7 @@ def completed_read(*args, **kwargs):
     })
     return result
 adapter.adapter_pass = completed_read
-raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
+raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]))
 """,
         **codex_env,
         CLAUDE_CODE_SESSION_ID="",
@@ -796,7 +826,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         program,
         env=codex_env
         | {
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
             "FAKE_CODEX_QUEUE_FAILURE_ONCE": str(tmp_path / "failed-queue"),
         },
@@ -853,10 +882,12 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
             "run",
             "--codex-path",
             str(program),
+            "--harness",
+            harness_model.harness_argument(CODEX_TASK),
             "--handshake",
             str(end.fileno()),
         ],
-        env=codex_env | {"CODEX_THREAD_ID": "codex-thread", "FAKE_CODEX_LOG": str(log)},
+        env=codex_env | {"FAKE_CODEX_LOG": str(log)},
         pass_fds=(end.fileno(),),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

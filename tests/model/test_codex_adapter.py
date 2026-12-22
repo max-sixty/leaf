@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND
+from conftest import HOOKED_SESSIONS, LEAF_COMMAND
 from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PAGE,
@@ -73,6 +73,9 @@ from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+
+# The task whose adapter a test runs in its own process.
+CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
 
 
 def codex_start_announcement(process) -> str:
@@ -736,16 +739,13 @@ def test_a_codex_adapter_with_no_page_left_leaves_only_unheld_coordination_files
         sessions_model.SESSION_RUNTIME.remove(
             cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
         )
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     codex_adapter_model.adapter_log_path("codex-thread").parent.mkdir(
         parents=True, exist_ok=True
     )
     codex_adapter_model.adapter_log_path("codex-thread").write_text("started\n")
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert not codex_adapter_model.adapter_log_path("codex-thread").exists()
     coordination = list(cleanup_model.sessions_home().iterdir())
     assert leases_model.adapter_lease_path("codex-thread") in coordination
@@ -756,17 +756,15 @@ def test_a_codex_adapter_with_no_page_left_leaves_only_unheld_coordination_files
 
 def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch):
     """A failed start keeps the original error and releases both listening proofs."""
-    harness = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
-    monkeypatch.setattr(codex_run_model, "session_harness", lambda: harness)
 
     def unsupported(_path):
         raise Refused("queue unsupported")
 
     monkeypatch.setattr(codex_run_model, "check_queue_command", unsupported)
     with pytest.raises(Refused, match="queue unsupported"):
-        codex_run_model.run_adapter("codex")
-    assert not leases_model.adapter_is_live(harness.session)
-    assert not leases_model.wait_is_live(None, harness.session)
+        codex_run_model.run_adapter(CODEX_TASK, "codex")
+    assert not leases_model.adapter_is_live(CODEX_TASK.session)
+    assert not leases_model.wait_is_live(None, CODEX_TASK.session)
 
 
 class _NextPass(BaseException):
@@ -783,9 +781,6 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     successor through the new copy's launcher once its own leases are gone, while it
     holds the start lock that keeps a claim from starting another adapter meanwhile,
     and tries again when the successor refuses. An unreplaced copy goes on."""
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
     for directory in (".git", ".venv"):
         (root / directory).mkdir(parents=True)
@@ -825,12 +820,14 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
     if not replaced:
         with pytest.raises(_NextPass):
-            codex_run_model.run_adapter("codex")
+            codex_run_model.run_adapter(CODEX_TASK, "codex")
         assert started == []
         return
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     launcher = (root / "bin" / "leaf").resolve()
-    assert started == [(["codex", "run", "--codex-path", "codex"], launcher)] * 2
+    task = harness_model.harness_argument(CODEX_TASK)
+    arguments = ["codex", "run", "--codex-path", "codex", "--harness", task]
+    assert started == [(arguments, launcher)] * 2
 
 
 @pytest.mark.parametrize("answered", [True, False])
@@ -2359,7 +2356,6 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
         env=codex_env
         | {
             "CODEX_HOME": str(socket_dir),
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
         },
     )
@@ -2413,6 +2409,8 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             "run",
             "--codex-path",
             str(program),
+            "--harness",
+            harness_model.harness_argument(CODEX_TASK),
             "--handshake",
             str(end.fileno()),
         ],

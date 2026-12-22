@@ -58,6 +58,7 @@ import {
   Context,
   Effect,
   Exit,
+  FiberHandle,
   HtmlHead,
   Layer,
   Scheduler,
@@ -156,6 +157,11 @@ const versionedHeadNode = (node         ) =>
     (node.localName === "meta" &&
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
+
+// The page's own sheets a revision waits for. A link with `disabled` or another `type`
+// never settles, and an `onload` could apply its sheet early.
+const PAGE_SHEET =
+  ':scope > link[rel~="stylesheet" i][href^="/"]:not([href^="//"], [data-lf-runtime], [disabled], [onload], [type]:not([type="text/css" i]))';
 
 
 
@@ -298,16 +304,20 @@ function reviseAttributes(
 /** Bring the head's authored nodes to the revision's, in its order. A node equal to one
  *  the revision writes stays, so an unchanged sheet doesn't load again and leave the page
  *  unstyled until it has. One a page script changed is not equal, so the author's own
- *  goes back in its place. */
+ *  goes back in its place. One loaded ahead (`ahead`) takes its author's `media`. */
 function activateHead(
   doc          ,
   revision                ,
   authoredHeadNodes              ,
+  ahead                               ,
 ) {
   const leaving = [...authoredHeadNodes];
   const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
     const at = leaving.findIndex((held) => held.isEqualNode(node));
-    return at < 0 ? document.importNode(node, true) : leaving.splice(at, 1)[0] ;
+    if (at >= 0) return leaving.splice(at, 1)[0] ;
+    const sheet = ahead.get(node);
+    keeps(sheet, "media", node.getAttribute("media"));
+    return sheet ?? document.importNode(node, true);
   });
   for (const node of leaving) node.remove();
   orderChildren(document.head, next);
@@ -798,15 +808,40 @@ export class Versions extends Context.Service                           ()(
         // The newest revision's document, loading or loaded (`RevisionSource`).
         let arriving                                                               =
           null;
+        const runArrival = yield* FiberHandle.makeRuntimePromise();
+        // Its sheets, in the head but applying to nothing until it draws, each by its link
+        // in the document.
+        const ahead = new Map                          ();
+        const loadSheet = (link                 ) =>
+          Effect.callback      ((resume) => {
+            const sheet = document.importNode(link, true);
+            sheet.media = "not all";
+            for (const ended of ["load", "error"])
+              sheet.addEventListener(ended, () => resume(Effect.void), { once: true });
+            ahead.set(link, sheet);
+            document.head.append(sheet);
+          });
+        const loadRevision = Effect.fn(function* (url        ) {
+          for (const sheet of ahead.values()) sheet.remove();
+          ahead.clear();
+          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const source = pageDocument(doc);
+          warmWidgetModules(source);
+          const nodes = buildPageSource(source);
+          const held = [...shown.headNodes];
+          const links = [...doc.head.querySelectorAll                 (PAGE_SHEET)];
+          yield* Effect.forEach(
+            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+            loadSheet,
+            { concurrency: "unbounded", discard: true },
+          );
+          return { doc, nodes };
+        });
         const revisionSource = (revision                ) => {
           if (arriving?.revision === revision.revision) return arriving.source;
           const loading = {
             revision: revision.revision,
-            source: authoredDocument(revision.url).then((doc) => {
-              const source = pageDocument(doc);
-              warmWidgetModules(source);
-              return { doc, nodes: buildPageSource(source) };
-            }),
+            source: runArrival(loadRevision(revision.url)),
           };
           arriving = loading;
           loading.source.catch(() => {
@@ -899,8 +934,9 @@ export class Versions extends Context.Service                           ()(
               );
               shown = {
                 ...outgoing,
-                headNodes: activateHead(doc, target, outgoing.headNodes),
+                headNodes: activateHead(doc, target, outgoing.headNodes, ahead),
               };
+              ahead.clear();
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
               // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
@@ -1022,10 +1058,14 @@ export class Versions extends Context.Service                           ()(
               (get) => host.midComposition(get) || typing(get),
               () => reloadInto(target),
             );
+          // A newer revision arriving installs in this one's place.
+          const superseded = () => (arriving?.revision ?? 0) > target.revision;
+          if (superseded()) return null;
           let loaded                ;
           try {
             loaded = await revisionSource(target);
           } catch (error) {
+            if (superseded()) return null;
             serverClient.reportPageError(
               error,
               `revision ${target.revision} failed to load`,
@@ -1050,6 +1090,7 @@ export class Versions extends Context.Service                           ()(
           // `runSerialized`), so the plan made as admission is asked is the one the
           // install draws.
           return () => {
+            if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
               held: shown.root,
               arriving: layerRoot(doc),

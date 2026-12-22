@@ -44,7 +44,7 @@ from leaf.base.leases import page_locked, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
 from leaf.base.machine import user_instructions
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
@@ -68,7 +68,7 @@ from leaf.pages.hosting import (
     restarting_server,
     serving_incarnation,
 )
-from leaf.records.transaction import PageTransaction
+from leaf.records.transaction import PageTransaction, reading_page
 from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
     checked_layer_inputs,
@@ -220,10 +220,10 @@ def renew_layer(
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
-    `refusals.PageUnreadable` instead: the page is refused rather than the
-    renewal, so a command naming the page stops, and a reader of all the
-    session's pages skips it. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read, or an
+    earlier version whose package broke, raises `refusals.PageUnreadable` instead:
+    the page is refused rather than the renewal, so a command naming the page stops,
+    and a reader of all the session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is
     taken again under the page lock and transaction the renewal holds, since another
     Leaf, newer or older, may re-initialize the page or another session take it in
@@ -248,8 +248,10 @@ def renew_layer(
     return _unready(page_dir, errors)
 
 
-def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
-    """`renew_layer` before `server start` or `server run` serves the page, refusing
+def renew_for_serve(
+    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+) -> Finding | None:
+    """`renew_layer` before a server start, a prompt's included, serves the page, refusing
     a page at an older page protocol that a session other than `harness`'s holds
     (`service.refuse_held`). Only the holding session renews such a page, so
     another takes it over first with `leaf page claim`, which renews it, and the
@@ -260,7 +262,7 @@ def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
     refusal = write_refusal(page_dir)
     if refusal is not None and refusal.code == "foreign-layer":
         refuse_held(page_dir, harness)
-    return renew_layer(page_dir, harness)
+    return renew_layer(page_dir, harness, deadline=deadline)
 
 
 def renew_held(

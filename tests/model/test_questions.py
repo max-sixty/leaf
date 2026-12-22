@@ -11,6 +11,7 @@ from interact_support import (
     served_questions,
 )
 
+from leaf.base import schema as schema_model
 from leaf.base import standing as standing_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
@@ -1454,6 +1455,21 @@ def test_a_widget_that_submits_asks_while_its_own_form_can_be_sent(markup, asks)
     }
     document = SourceDocument(
         f"<button form=f>Outside</button><lf-playground id=p>{markup}</lf-playground>"
+    )
+    asked = question_sources.asking_ids(
+        question_sources.question_sources(document, registry), registry
+    )
+    assert ("p" in asked) is asks
+
+
+@pytest.mark.parametrize(("attrs", "asks"), [("", True), (" settled", False)])
+def test_settled_ends_a_forms_question(attrs, asks):
+    """As it does an `lf-options`', where the user answered in chat."""
+    registry = json.loads(
+        (schema_model.BUNDLED_PACKAGES / "playground/registry.json").read_text()
+    )
+    document = SourceDocument(
+        f"<lf-playground id=p{attrs}><form><button>Send</button></form></lf-playground>"
     )
     asked = question_sources.asking_ids(
         question_sources.question_sources(document, registry), registry

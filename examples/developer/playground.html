@@ -751,6 +751,38 @@
           </div>
         </lf-playground>
       </section>
+
+      <section id="settled-section">
+        <h2>Keep a question that was answered elsewhere</h2>
+        <p>
+          The reader chose a delay for the hint in chat, so the author marked the
+          playground <code>settled</code>. On Me no longer asks, the form starts on the
+          choice, and the page says what was done. The reader can still send another.
+        </p>
+        <lf-playground
+          id="hint-delay"
+          label="How long should the shortcut hint wait?"
+          settled
+        >
+          <p id="hint-outcome">
+            <strong>Done:</strong> the shortcut hint now waits 600 ms, as you asked in
+            chat. It waited 300 ms before.
+          </p>
+          <form>
+            <label id="hint-wait"
+              >Wait before the hint, in ms
+              <input
+                type="number"
+                name="wait"
+                min="0"
+                max="2000"
+                step="100"
+                value="600"
+            /></label>
+            <button>Change the delay</button>
+          </form>
+        </lf-playground>
+      </section>
     </main>
   </body>
 </html>

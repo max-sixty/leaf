@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 from interact_support import (
+    COMMAND_HUB_PACKAGE,
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
@@ -33,13 +34,16 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    fresh_process,
     handed_over,
     heard_next,
     held_by_pi,
     hooks_ran_another_leaf,
     inlined,
     last_deliverable_seq,
+    leaf,
     owed_answers,
+    package_path,
     page_state,
     receive_through,
     record_claim,
@@ -52,8 +56,10 @@ from interact_support import (
     yaml_document,
 )
 from interact_support import declare as declare_status
+from model_folds import leaf_page
 
 from leaf.agents import agent_queue as agent_queue_model
+from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
@@ -80,9 +86,11 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_state as work_state_model
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -3144,26 +3152,161 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     assert str(claimed) not in capsys.readouterr().out
 
 
+VERDICT = COMMAND_HUB_PACKAGE.parent / "verdict"
+
+
+def verdict_asks_by_no_verb_it_has(copy: Path) -> None:
+    """Leave a registry that merges, and fails whatever reads the widget's question."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["lf-verdict"]["awaits"] = {"value": "nope"}
+    path.write_text(json.dumps(declared))
+
+
+def verdict_clause_malformed(copy: Path) -> None:
+    """Leave a registry that merges, and fails only the reading of a comment's
+    handling."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["$events"] = {"handling": {"comment": 3}}
+    path.write_text(json.dumps(declared))
+
+
+def ask_verdict(page_dir: Path, verdict: str) -> dict:
+    """A held page that asks the `verdict` package's question, and what the user said
+    there."""
+    vendoring_model.cmd_init(page_dir, ("reading", verdict))
+    asks = (
+        '<lf-group id="g" label="Ship?"><lf-verdict id="call"></lf-verdict></lf-group>'
+    )
+    (page_dir / "index.html").write_text(leaf_page("Release", asks))
+    stamp_version(page_dir)
+    claim_page(page_dir)
+    comment = {"author": "user", "revision": 1, "kind": "comment", "text": "Why?"}
+    return append_command(page_dir, comment)
+
+
+def prompted(capsys) -> str:
+    """What the prompt hook, in a process of its own, adds to the turn it opens."""
+    with fresh_process():
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        )
+    output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    return output["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    ("damage", "installed", "named"),
+    [
+        (shutil.rmtree, False, "verdict' is not a directory"),
+        (verdict_asks_by_no_verb_it_has, False, "<lf-verdict>"),
+        (verdict_clause_malformed, False, "handling"),
+        (shutil.rmtree, True, "installed package 'verdict' has lost"),
+    ],
+)
+def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
+    claimed, tmp_path, capsys, damage, installed, named
+):
+    """A package a page selects can go missing or break after `page init` checked it.
+    The prompt then says which page it broke and how to repair it, and hands over what
+    the user said on the session's other pages. Repaired as that says, the page's own
+    messages arrive at the next prompt."""
+    broken = tmp_path / "broken"
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+        copy = (machine_model.package_store() / "names" / "verdict").resolve()
+        sent = ask_verdict(broken, "verdict")
+    else:
+        copy = broken / schema_model.PACKAGES_DIR / "verdict"
+        sent = ask_verdict(broken, package_path(VERDICT))
+    elsewhere = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+    damage(copy)
+
+    context = prompted(capsys)
+    [line] = [line for line in context.splitlines() if f"- {broken}: " in line]
+    assert "Leaf can't read the page" in line
+    assert named in line
+    assert "leaf page init --package" in line and "leaf package install" in line
+    assert handed(claimed, elsewhere["id"])
+    assert not handed(broken, sent["id"])
+
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+    else:
+        with fresh_process():
+            vendoring_model.cmd_init(broken, ("reading", package_path(VERDICT)))
+    assert "Leaf can't read the page" not in prompted(capsys)
+    assert handed(broken, sent["id"])
+
+
+def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
+    claimed, tmp_path, capsys, monkeypatch
+):
+    """A reading that fails for a reason of Leaf's own is named as that, rather than
+    sending the agent to repair a package. A broken sheet there fails no reading."""
+    page = tmp_path / "sound"
+    ask_verdict(page, package_path(VERDICT))
+    (page / schema_model.PACKAGES_DIR / "verdict" / "theme.css").write_text("p }")
+
+    def faulty(*_args):
+        raise ValueError("a fault of Leaf's")
+
+    monkeypatch.setattr(work_state_model, "work_state", faulty)
+    context = prompted(capsys)
+    assert f"{page}: Leaf can't read the page: ValueError: a fault of Leaf's" in context
+    assert "leaf page init --package" not in context
+
+
+def renewed_over_an_older_log(page_dir: Path) -> None:
+    logged_under_an_older_protocol(page_dir)
+    vendoring_model.renew_layer(page_dir, harness_model.session_harness())
+
+
+def left_without_its_package(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    shutil.rmtree(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
+def left_with_a_malformed_clause(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    verdict_clause_malformed(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [renewed_over_an_older_log, left_without_its_package, left_with_a_malformed_clause],
+)
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
-    claimed, tmp_path, monkeypatch, capsys
+    claimed, tmp_path, monkeypatch, capsys, broken
 ):
     """The watch between turns and the pages follower read every page the session
     holds too, so a page this Leaf can't read leaves them running for the rest: the
     watch delivers the other page's input."""
-    logged_under_an_older_protocol(claimed)
-    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    broken(claimed)
+    with fresh_process():
+        assert codex_model.waiting_delivery("s1") is None
     sibling, waiting = holding_a_readable_sibling(tmp_path)
 
     delivered = []
     watch = session_model.Watch(harness_model.session_harness())
     try:
         assert watch.acquire()
-        ticks = list(watch.tick())
-        session_model.read_watch_pass(watch, None, delivered.append)
+        with fresh_process():
+            session_model.read_watch_pass(
+                watch,
+                None,
+                lambda tick: delivered.append(
+                    session_model.delivery_record(tick, watch.harness)
+                ),
+            )
     finally:
         watch.release()
-    assert [tick.page_dir for tick in ticks] == [sibling]
-    assert [event["id"] for event in ticks[0].batch] == [waiting["id"]]
+    [batch] = delivered[0]["batches"]
+    assert batch["page"] == str(sibling)
+    assert [event["id"] for event in batch["events"]] == [waiting["id"]]
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")
@@ -3171,6 +3314,33 @@ def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
     capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    "broken", [left_without_its_package, left_with_a_malformed_clause]
+)
+def test_a_wait_says_what_repairs_the_page_it_was_to_watch(claimed, tmp_path, broken):
+    """A wait refuses a page it is given and can't read, whatever waits on the session's
+    other pages. One given no page refuses once it has no other left to watch."""
+    page = tmp_path / "waited"
+    broken(page)
+    serving(page, 1)
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+
+    def refusal(*named) -> str:
+        with fresh_process():
+            refused = leaf("wait", *named)
+        assert refused.exit_code == 1, refused.output
+        return json.loads(refused.stdout)["error"]
+
+    assert "leaf page init --package" in refusal(page)
+    waited = leaf("wait")
+    [batch] = json.loads(waited.stdout)["batches"]
+    assert [event["id"] for event in batch["events"]] == [comment["id"]]
+    drop_claim(claimed)
+    assert "leaf page init --package" in refusal()
 
 
 @pytest.mark.parametrize(

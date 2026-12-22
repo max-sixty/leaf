@@ -73,6 +73,15 @@ lf-playground {
 ) {
   background: color-mix(in srgb, var(--lf-ok) 14%, var(--lf-card));
 }
+/* A text box grows with its words, so a condition is sent and read whole. `rows` is the
+ * least it shows and `cols` how wide it is, as the browser would have them. No rule can
+ * read a box's sizing or its padding, so a line more leaves room for the padding of a
+ * `border-box`. */
+:where(lf-playground textarea) {
+  field-sizing: content;
+  inline-size: calc(attr(cols type(<number>), 20) * 1ch);
+  min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
+}
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
@@ -81,31 +90,80 @@ lf-playground {
 /* Where the choice stands, on a line of its own after the playground's child that holds the
  * form, so it covers nothing and moves none of the buttons. */
 .lf-playground-note {
-  position: relative;
-  display: flex;
-  gap: 0.6em;
+  display: block;
   box-sizing: border-box;
   inline-size: fit-content;
   max-inline-size: 100%;
   grid-column: 1 / -1;
   margin-block-start: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--lf-accent);
-  border-radius: var(--lf-r);
-  background: var(--lf-card);
-  color: var(--lf-ink);
-  font: var(--lf-font-small);
 
-  & > span {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  & > .lf-chrome {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    box-sizing: border-box;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    block-size: 100%;
+    padding: 1px 8px;
+    border: 1px solid var(--lf-accent);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    color: var(--lf-ink);
+    font: var(--lf-font-small);
+
+    & > span {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
-  /* The sentence's own line says it, so Undo stands alone. */
-  &[data-lf-playground-note="said"] > span,
+  /* The sentence's own line says it, so Undo stands alone, except in a row that says it
+   * for the sentence. */
+  &[data-lf-playground-note="said"] > .lf-chrome > span {
+    display: var(--lf-playground-row-says, none);
+  }
   &[data-lf-playground-note="said"]:not(:has(button)) {
-    display: none;
+    display: var(--lf-playground-row-says, none);
+  }
+}
+/* A form sent whole has nothing for its button to do, so the note stands in the button's
+ * box, which holds its place in the page's layout and the room for the note. */
+lf-playground {
+  anchor-scope: --lf-playground-sent;
+}
+/* Named from the start: Leaf's margin adds its own name to those the button has when it
+ * first stands against it. */
+[data-lf-playground-submit]:not([aria-pressed]) {
+  anchor-name: --lf-playground-sent;
+}
+[data-lf-playground-submit="chosen"]:not([aria-pressed]) {
+  visibility: hidden;
+}
+[data-lf-playground-submit]:is(
+    [data-lf-playground-submit="chosen"],
+    [data-lf-playground-submit="edited"]
+  ):not([aria-pressed]) {
+  min-inline-size: var(--lf-playground-note-width);
+}
+:not(.lf-playground-sends) > .lf-playground-note[data-lf-playground-placed] {
+  position: absolute;
+  position-anchor: --lf-playground-sent;
+  /* The browser hides a box whose anchor is hidden. */
+  position-visibility: always;
+  inset: anchor(top) auto auto anchor(left);
+  z-index: 1;
+  inline-size: max-content;
+  max-inline-size: none;
+  block-size: anchor-size(height);
+  margin: 0;
+
+  & > .lf-chrome {
+    padding-inline: 0;
+    border-color: transparent;
+    background: none;
   }
 }
 .lf-playground-undo {
@@ -204,19 +262,24 @@ lf-playground[controls] {
   }
 }
 
+/* Any width: a query matches only where a container holds the playground. Where none does,
+ * no rule can tell a phone, whose settings would be cut off above the preview, so the form
+ * stands whole there and scrolls with the page. */
 @media screen and (height >= 30rem) {
-  lf-playground[controls] > form:first-of-type {
-    position: sticky;
-    top: var(--lf-playground-top);
-    z-index: 2;
-    max-block-size: 50dvh;
-    overflow-y: auto;
-    --lf-top: 0px;
-    --lf-holds-height: 1;
+  @container (width > 0) {
+    lf-playground[controls] > form:first-of-type {
+      position: sticky;
+      top: var(--lf-playground-top);
+      z-index: 2;
+      max-block-size: 50dvh;
+      overflow-y: auto;
+      --lf-top: 0px;
+      --lf-holds-height: 1;
 
-    /* The buttons stand at its lower edge, which a fade would thin. */
-    &:has(> footer) {
-      --lf-more-fade: 0px;
+      /* The buttons stand at its lower edge, which a fade would thin. */
+      &:has(> footer) {
+        --lf-more-fade: 0px;
+      }
     }
   }
 }
@@ -369,10 +432,13 @@ lf-playground[controls] {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :where(.lf-playground-sends) {
+    /* At the footer's start, so the sentence beside it grows without moving the buttons. */
+    align-self: start;
     display: flex;
     flex-wrap: wrap;
     gap: var(--lf-sp-2);
     min-inline-size: 0;
+    --lf-playground-note-width: 0px;
   }
   :where(footer > .lf-playground-sends) {
     flex: 1 1 auto;
@@ -385,26 +451,53 @@ lf-playground[controls] {
   }
   .lf-playground-sends > .lf-playground-note {
     order: 2;
-    margin-block: calc(-1 * var(--lf-sp-2)) 0;
+    /* As wide as the buttons make the row, which so stays put as the words change. */
+    inline-size: 0;
+    min-inline-size: 100%;
+    block-size: calc(1lh + 4px);
+    margin-block-start: calc(-1 * var(--lf-sp-2));
+    margin-block-end: 0;
+    font: var(--lf-font-small);
 
-    &[data-lf-playground-note="none"],
-    &[data-lf-playground-note="said"]:not(:has(button)) {
-      display: flex;
+    &[data-lf-playground-note="none"] {
       visibility: hidden;
+    }
+    &[data-lf-playground-note="said"]:not(:has(button)) {
+      display: block;
+      visibility: var(--lf-playground-row-shows, hidden);
+    }
+    /* The line says where the choice stands, so Undo alone takes the button's place, and
+     * neither the button nor the reset beside it moves. */
+    &[data-lf-playground-placed] {
+      & > .lf-chrome {
+        position: static;
+      }
+      &[data-lf-playground-note="said"] > .lf-chrome {
+        visibility: var(--lf-playground-row-shows, hidden);
+      }
+      & .lf-playground-undo {
+        position: absolute;
+        position-anchor: --lf-playground-sent;
+        position-visibility: always;
+        inset: anchor(top) auto auto anchor(left);
+        block-size: anchor-size(height);
+        visibility: visible;
 
-      & > span {
-        display: block;
+        &::after {
+          inset: 0;
+          inline-size: auto;
+        }
       }
     }
   }
   :where(.lf-playground-part) {
     display: contents;
   }
-  /* The buttons fill a line of their own, and keep to their words beside the sentence. */
+  /* The buttons stand side by side at the width of their words. */
   :where(footer > button),
   :where(.lf-playground-part > button),
   :where(.lf-playground-sends > button) {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-inline-size: 0;
     white-space: normal;
     justify-content: center;
@@ -494,7 +587,7 @@ lf-playground[controls] {
       }
     }
     /* The buttons that send stay in reach on a strip of the deck, with the line that says
-     * where the choice stands. The sentence and the reset scroll with the settings. */
+     * where the choice stands. The sentence scrolls with the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
       :where(footer) {
         display: contents;
@@ -509,17 +602,18 @@ lf-playground[controls] {
         margin-inline: calc(-1 * var(--lf-sp-3));
         padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
+        border-block-start: 1px solid var(--lf-border);
+        --lf-playground-row-says: block;
+        --lf-playground-row-shows: visible;
       }
-      :where(.lf-playground-sends > button) {
-        flex-basis: 6.5rem;
+      /* Answers of many words stand two to a line, so the strip shows them all. */
+      :where(.lf-playground-sends > [aria-pressed]) {
+        max-inline-size: calc(50% - var(--lf-sp-2) / 2);
       }
-      /* The sentence scrolls away from the button just pressed. */
-      .lf-playground-sends > .lf-playground-note[data-lf-playground-note="said"] {
-        visibility: visible;
-
-        & > span {
-          display: block;
-        }
+      /* The sentence scrolls away from the button just pressed, so the strip says where the
+       * choice stands, and the sentence doesn't. */
+      :where(lf-playground-output[data-lf-playground-lead])::before {
+        display: none;
       }
       :where(lf-playground-output[data-lf-playground-lead]) {
         flex-basis: 100%;

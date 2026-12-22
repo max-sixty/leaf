@@ -215,8 +215,7 @@ composition and the layer record.
 ## Declarations and elements
 
 The registry's `$keys` defines what a declaration can say. For a playground's controls
-and previews, use the names in `packages/playground/instructions/author.md` ("What the
-reader is deciding").
+and previews, use the names in `packages/playground/instructions/author.md`.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|

@@ -98,7 +98,6 @@ def run_agent(
     harness: str = ClaudeCodeHarness.name,
     model: str | None = None,
     limit: float = TURN_LIMIT,
-    sandbox: bool = True,
 ) -> list[dict]:
     """Run an isolated harness turn, optionally resuming its preceding session.
 
@@ -107,9 +106,9 @@ def run_agent(
     suffixes. Every harness shares the same `limit`, TURN_LIMIT unless the caller
     bounds its turn more tightly; a timeout retains partial native evidence and
     marks `out.with_suffix(".timed-out")` without fabricating completion. `model`
-    overrides the harness's author default; `sandbox` controls macOS Seatbelt
-    isolation for Claude Code and Antigravity children, and `linux_sandbox` for Claude
-    Code's where Bubblewrap is installed.
+    overrides the harness's author default. On macOS, Seatbelt isolates Claude Code
+    and Antigravity children, and `linux_sandbox` isolates Claude Code's where
+    Bubblewrap is installed.
     """
     if harness == CodexHarness.name:
         with (
@@ -138,9 +137,8 @@ def run_agent(
             dirs=dirs,
             env=env,
             model=model or MODELS[harness],
-            sandbox=sandbox,
         )
-        if sandbox and shutil.which("bwrap"):
+        if shutil.which("bwrap"):
             owned = (cwd, child_home(cwd), *dirs)
             child["args"] = [*linux_sandbox(*owned), *child["args"]]
         with out.open("w") as stdout, err.open("w") as stderr:
@@ -166,7 +164,6 @@ def run_agent(
             env=env,
             model=model,
             limit=limit,
-            sandbox=sandbox,
         )
     else:
         raise ValueError(f"unknown eval harness: {harness}")

@@ -17,7 +17,8 @@
  * - A submit button sends the form, and pressed again with nothing changed it does nothing.
  *   Undo takes a choice back, as it does any gesture. The button keeps its words, which On
  *   Me, the undo notice and the record call an answer by, and one with a `name` reads
- *   pressed while its value is the choice in force.
+ *   pressed while its value is the choice in force. One without gives its place to the
+ *   note that says the form is sent, until something changes.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset straight after it cleared the form. Otherwise it resets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
@@ -93,6 +94,8 @@ type Configuration = Readonly<Record<string, Json>>;
 
 const CSS_NAME = /^[\w-]+$/;
 const PAUSE_MS = 1000;
+// The time two presses may be apart and count as one double press, as systems set it.
+const DOUBLE_MS = 500;
 const ONE_PRESS = [
   ".lf-playground-preset",
   'button[type="reset"]',
@@ -108,6 +111,8 @@ const UNDO_RESET = "Undo reset";
 const STANDING = "data-lf-playground-submit";
 // On a reset button that would undo rather than reset.
 const BACK = "data-lf-playground-back";
+// On the note while it stands in the place of the button that sent the form.
+const PLACED = "data-lf-playground-placed";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -179,7 +184,7 @@ type Field = typeof Field.Type;
 type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Attributes = Readonly<Record<string, string>>;
 
-const isControl = (node: Node): node is FieldControl =>
+const isControl = (node: Node | string): node is FieldControl =>
   node instanceof HTMLInputElement ||
   node instanceof HTMLSelectElement ||
   node instanceof HTMLTextAreaElement;
@@ -391,14 +396,25 @@ function parseSetting(field: Field, raw: string): Json {
   }
 }
 
-/** The control a Source element would be, for what it starts on. */
-const made = (node: SourceNode): Node => {
-  if (typeof node === "string") return document.createTextNode(node);
-  const element = document.createElement(node.tag);
+const MAKES: Readonly<Record<string, () => HTMLElement>> = {
+  input: () => document.createElement("input"),
+  select: () => document.createElement("select"),
+  textarea: () => document.createElement("textarea"),
+  optgroup: () => document.createElement("optgroup"),
+  option: () => document.createElement("option"),
+};
+
+/** The control a Source element would be, for what it starts on: of anything else inside
+ *  one, such as an option's icon, only the words and options count. */
+const made = (node: SourceNode): (Node | string)[] => {
+  if (typeof node === "string") return [node];
+  const children = node.children.flatMap(made);
+  const element = MAKES[node.tag]?.();
+  if (!element) return children;
   for (const [name, value] of Object.entries(node.attrs))
     element.setAttribute(name, value);
-  element.append(...node.children.map(made));
-  return element;
+  element.append(...children);
+  return [element];
 };
 
 // ---------- reading the forms from Source ----------
@@ -564,7 +580,7 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
     controls.set(name, [...(controls.get(name) ?? []), node]);
   }
   const fields = [...controls].map(([name, each]) => {
-    const field = fieldOf(name, each.map(made).filter(isControl), names.has(name));
+    const field = fieldOf(name, each.flatMap(made).filter(isControl), names.has(name));
     if (
       field.kind === "texts" &&
       each.some((node) => /^(radio|checkbox)$/.test(attrOf(node, "type")))
@@ -706,6 +722,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
   ReadPage: {
     showsOutput: Schema.Boolean,
+    noteWidth: Schema.Number,
     labels: Schema.Array(Schema.String),
   },
   MeasuredControls: { height: Schema.Number },
@@ -748,6 +765,7 @@ const Model = Schema.Struct({
   keptKey: Schema.String,
   // What the page last showed (`ReadPage`).
   showsOutput: Schema.Boolean,
+  noteWidth: Schema.Number,
   labels: Schema.Array(Schema.String),
   controlsHeight: Schema.NullOr(Schema.Number),
   focusedSample: Schema.Boolean,
@@ -779,16 +797,6 @@ export const ActOnForm = Command.make(
       else submit?.form?.requestSubmit(submit);
       return Component.noop;
     }),
-);
-
-const FocusStanding = Command.make("PlaygroundFocusStanding", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
-    const button = host && submitsOf(host).find((each) => each.getAttribute(STANDING));
-    if (button) focusDestination(button, "return");
-    return Component.noop;
-  }),
 );
 
 const keptUnsent = (kept: Props["kept"]): Configuration =>
@@ -842,6 +850,10 @@ const keepUnsent = (props: Props, model: Model) => {
   const next = Object.keys(entries).length ? entries : undefined;
   return [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
 };
+
+/** Whether the author has ended the question, after which nothing is owed: a press still
+ *  sends, and Leaf no longer says what has changed since the last one. */
+const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 
 // What the undo notice calls the choice.
 const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "your choice");
@@ -958,16 +970,31 @@ const sending = (props: Props, model: Model): Configuration =>
   );
 
 // The recorded choice, whether the form as it stands is all in it, and the button that
-// sent it. A field added since isn't in it, and one that has gone no longer counts.
+// sent it. A field added since isn't in it, and one that has gone no longer counts. Where a
+// field can't hold what was sent any longer, as once its option has gone, the page's own
+// value stands for that.
 function standingChoice(props: Props, model: Model) {
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
   const { submits } = parseForms(props);
   const { values } = recorded;
+  const against: Configuration = Object.fromEntries(
+    fieldsOf(props, model).flatMap((field) =>
+      Object.hasOwn(values, field.name)
+        ? [
+            [
+              field.name,
+              holds(field, values[field.name]) ? values[field.name]! : field.initial,
+            ],
+          ]
+        : [],
+    ),
+  );
   return {
     ...recorded,
+    against,
     chosen: Object.entries(sending(props, model)).every(
-      ([name, value]) => Object.hasOwn(values, name) && same(values[name], value),
+      ([name, value]) => Object.hasOwn(against, name) && same(against[name], value),
     ),
     button:
       submits.find(
@@ -988,7 +1015,7 @@ function wayBack(props: Props, model: Model, names: readonly string[]) {
   )
     return { says: UNDO_RESET, to: cleared };
   const recorded = recordedChoice(props.state);
-  if (!recorded) return null;
+  if (!recorded || settled(props)) return null;
   const { values: sent } = recorded;
   const held = fields.filter(
     (field) =>
@@ -1148,6 +1175,7 @@ const ShowArgs = Schema.Struct({
   aimed: Schema.NullOr(Configuration),
   // The values last sent, which each one changed since is shown beside.
   sent: Schema.NullOr(Configuration),
+  settled: Schema.Boolean,
   focusedSample: Schema.Boolean,
   // Fields the form leaves out, which the author hears of.
   nameless: Schema.Array(Schema.String),
@@ -1234,6 +1262,24 @@ const hearing = (
       standing.form?.requestSubmit(standing);
     },
     { signal },
+  );
+  // The second press of a double click or tap on the button lands on what took its place,
+  // and WebKit counts the taps apart.
+  let pressedAt = -Infinity;
+  window.addEventListener(
+    "click",
+    (event) => {
+      const { target, timeStamp, detail } = event;
+      // A key's press has no click count.
+      if (!detail || !(target instanceof Element) || !ours(event)) return;
+      if (target.closest(`[${STANDING}]`)) pressedAt = timeStamp;
+      else if (
+        target.closest(`[${PLACED}] button`) &&
+        timeStamp - pressedAt < DOUBLE_MS
+      )
+        event.stopPropagation();
+    },
+    { capture: true, signal },
   );
   host.addEventListener(
     "submit",
@@ -1383,7 +1429,8 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           const sentence = slot.closest("lf-playground-output");
           if (sentence && said && said !== slot.textContent) showIn(sentence, slot);
           const was = latest.sent?.[name];
-          const moved = was !== undefined && !same(was, values[name]);
+          const moved =
+            !latest.settled && was !== undefined && !same(was, values[name]);
           keeps(slot, "data-lf-playground-was", moved ? shown(was) || "nothing" : null);
         }
       };
@@ -1421,7 +1468,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       };
 
       const syncDom = () => {
-        const { fields, values, aimed, sent, interactive } = latest;
+        const { fields, values, aimed, sent, settled, interactive } = latest;
         const controls = fieldControls(host);
         let news: { field: Field; from: Json; to: Json }[] = [];
         for (const field of fields) {
@@ -1441,7 +1488,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
               "data-lf-playground-aimed",
               differs && turns(field, control, value, aim),
             );
-            control.toggleAttribute("data-lf-playground-changed", moved);
+            control.toggleAttribute("data-lf-playground-changed", moved && !settled);
             const part =
               held.length > 1 ? `${field.name}=${control.value}` : field.name;
             keeps(control, "data-lf-carry", spent ? part : null);
@@ -1452,9 +1499,8 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           const isNews = !same(from, value);
           if ((isNews || anew) && !same(read(field.kind, held), value))
             write(field, held, value);
-          if (!isNews) continue;
           told.set(field.name, value);
-          news.push({ field, from, to: value });
+          if (isNews) news.push({ field, from, to: value });
         }
         if (!interactive)
           for (const form of formsOf(host))
@@ -1486,6 +1532,27 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         telling = false;
         look(heard);
         readPage();
+        keepFocus();
+      };
+      // The note takes focus from the button it stands in for, rather than Undo, which a
+      // second Enter would press. The button takes it back as the note or its Undo goes.
+      let at: Element | null = null;
+      let sender: HTMLElement | null = null;
+      let wasPlaced = false;
+      const keepFocus = () => {
+        const note = host.querySelector<HTMLElement>(".lf-playground-note");
+        const placed = !!note?.hasAttribute(PLACED);
+        sender = submitsOf(host).find((each) => each.getAttribute(STANDING)) ?? sender;
+        const on = document.activeElement;
+        if (placed && note && on === sender) focusDestination(note, "return");
+        else if (wasPlaced && !placed && sender && on === note)
+          focusDestination(sender, "return");
+        wasPlaced = placed;
+      };
+      const follow = (now: Element | null, cause: string) => {
+        if (cause !== "drop") at = now;
+        else if (sender && at?.matches(".lf-playground-note, .lf-playground-undo"))
+          focusDestination(sender, "return");
       };
       // What the page shows of the words and the buttons, read again as either changes.
       const readPage = () => {
@@ -1509,6 +1576,9 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         send(
           Message.ReadPage({
             showsOutput: output?.checkVisibility() ?? false,
+            noteWidth:
+              host.querySelector<HTMLElement>(`.lf-playground-note[${PLACED}]`)
+                ?.offsetWidth ?? 0,
             labels: submits.map(labelOn),
           }),
         );
@@ -1538,6 +1608,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             () => queueMicrotask(() => signal.aborted || syncDom()),
             { signal },
           );
+          const stopFollowing = onCurrentLocation(follow);
           const stop = args.interactive
             ? hearing(host, {
                 signal,
@@ -1553,6 +1624,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             : () => {};
           return () => {
             controller.abort();
+            stopFollowing();
             stop();
           };
         }),
@@ -1753,6 +1825,7 @@ export const Playground = Html.component({
       retained: {},
       keptKey: "",
       showsOutput: true,
+      noteWidth: 0,
       labels: [],
       controlsHeight: null,
       focusedSample: false,
@@ -1849,20 +1922,18 @@ export const Playground = Html.component({
       );
     },
     PressedSubmit: ($, { button }) => $.run(ActOnForm.make({ button })),
-    PressedUndo: ($) =>
-      $.run(
-        FocusStanding.make(),
-        TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
-      ),
+    PressedUndo: ($) => $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop)),
     PressedReset: ($) => $.run(ActOnForm.make({ button: null })),
     CollectedSampleFocus: ($, { reports }) =>
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    ReadPage: ($, { showsOutput, labels }) =>
-      showsOutput === $.model.showsOutput && same(labels, $.model.labels)
+    ReadPage: ($, { showsOutput, noteWidth, labels }) =>
+      showsOutput === $.model.showsOutput &&
+      noteWidth === $.model.noteWidth &&
+      same(labels, $.model.labels)
         ? $
-        : $.evolve({ showsOutput, labels }),
+        : $.evolve({ showsOutput, noteWidth, labels }),
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
   },
@@ -1892,9 +1963,11 @@ export const Playground = Html.component({
     const chosen = standing?.chosen ?? false;
     const stands = chosen
       ? `✓ Sent to ${agent}`
-      : standing
-        ? `Changes not sent to ${agent} yet`
-        : `Not sent to ${agent} yet`;
+      : settled(props)
+        ? null
+        : standing
+          ? `Changes not sent to ${agent} yet`
+          : `Not sent to ${agent} yet`;
     // What a press on this button does with the choice in force, or null with none.
     const standsOn = (node: SourceElement | undefined) =>
       !standing || node !== standing.button ? null : chosen ? "chosen" : "edited";
@@ -1969,7 +2042,8 @@ export const Playground = Html.component({
       children,
       values: model.values,
       aimed: model.aimed,
-      sent: standing?.values ?? null,
+      sent: standing?.against ?? null,
+      settled: settled(props),
       focusedSample: model.focusedSample,
       nameless: forms.nameless,
     });
@@ -1991,7 +2065,7 @@ export const Playground = Html.component({
       if (deck) marks.set(deck, { "data-lf-scroll": "controls" });
       if (preview && !more.length) marks.set(preview, { "data-lf-scroll": "preview" });
     }
-    if (interactive && first && output)
+    if (interactive && first && output && stands)
       marks.set(output, {
         "data-lf-playground-lead": chosen ? stands : `${stands}:`,
       });
@@ -1999,25 +2073,33 @@ export const Playground = Html.component({
     // stand on it. Every node there stands in a box of Leaf's, so none has a box beside it
     // that the page's own `:first-child` would count.
     const boxed = laidOut && forms.finish?.tag === "footer";
+    const placed = chosen && !!standing?.button && !answer;
     const line =
       interactive && first && (note || boxed)
         ? h.span
-            .class("lf-chrome", "lf-playground-note")
+            .class("lf-playground-note")
             .attrs({
               "data-lf-gen": "1",
               "data-lf-playground-note":
                 note === null ? "none" : saidAbove ? "said" : "",
+              [PLACED]: placed ? "" : undefined,
+              tabindex: placed ? "-1" : undefined,
             })
             .children(
-              h.span.children(note ?? stands),
-              undoable &&
-                actionPress(
-                  h,
-                  "inline",
-                  "lf-playground-undo",
-                  undefined,
-                  { key: "undo" },
-                  (press) => press.on("click", Message.PressedUndo()).children("Undo"),
+              h.span
+                .class("lf-chrome")
+                .children(
+                  h.span.children(note ?? stands),
+                  undoable &&
+                    actionPress(
+                      h,
+                      "inline",
+                      "lf-playground-undo",
+                      undefined,
+                      { key: "undo" },
+                      (press) =>
+                        press.on("click", Message.PressedUndo()).children("Undo"),
+                    ),
                 ),
             )
         : null;
@@ -2029,18 +2111,18 @@ export const Playground = Html.component({
     ): (Drawn | null)[] => {
       if (!interactive || !first) return drawn;
       if (boxed && nodes === forms.finish?.children) {
-        const at = nodes.indexOf(first);
-        const sending = (index: number) =>
-          submits.some((node) => node === nodes[index]);
+        const inRow = (index: number) =>
+          [...submits, ...resets.keys()].some((node) => node === nodes[index]);
+        const at = nodes.findIndex((_, index) => inRow(index));
         return [
           box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
           box("lf-playground-sends", [
-            ...drawn.filter((_, index) => sending(index)),
+            ...drawn.filter((_, index) => inRow(index)),
             line,
           ]),
           box(
             "lf-playground-part",
-            drawn.filter((_, index) => index > at && !sending(index)),
+            drawn.filter((_, index) => index > at && !inRow(index)),
           ),
         ];
       }
@@ -2064,6 +2146,9 @@ export const Playground = Html.component({
           ...properties,
           ...(model.controlsHeight !== null && {
             "--lf-playground-controls-height": `${model.controlsHeight}px`,
+          }),
+          ...(standing && {
+            "--lf-playground-note-width": `${model.noteWidth}px`,
           }),
         })
         .onMount(show)

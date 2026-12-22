@@ -1,132 +1,54 @@
-Use `lf-playground` for a form, an interactive comparison or a live preview. Write the
-fields as ordinary HTML (text boxes, numbers, dates, ticks) in a `<form>` and put
-`<lf-playground>` round it. Leaf keeps what the reader enters, sends it to you when they
-press the form's submit button, and lets them take it back. A form without a submit button
-is for exploring, and sends nothing. You can use `lf-options` when still pictures and words
-let the reader judge each option.
+Use `lf-playground` for a form, an interactive comparison or a live preview. Put it
+round an ordinary `<form>` and whatever follows its values, in the page's own layout and
+with its own script. `lf-options` suits a choice the reader can judge from still
+pictures and words.
 
-## Make a form a playground
+## What reaches you
 
-Start from the page you would write without Leaf, with its own form, layout and script.
-Then put one element round the form and whatever should follow its values:
+A press on a submit button sends you the form, so take out any `fetch` of your own. Hold
+a form back with the browser's validation, such as `required` or `setCustomValidity`; a
+handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 
-```html
-<lf-playground id="studio-plan" label="Which plan suits the studio?">
-  <main>… the page, with its <form> …</main>
-</lf-playground>
+```json
+{
+  "values": { "surface": "plain", "radius": 12 },
+  "changed": ["surface"],
+  "instruction": "Use plain talks with 12 px corners."
+}
 ```
 
-Remove your script's own sending on submit, such as a `fetch`, and keep everything else.
-The browser's own validation holds a form back (`required`, `pattern`, or
-`setCustomValidity` for a check of your own); `preventDefault()` on `submit` doesn't. The page looks as
-it did. `label` is the question On Me lists; leave it out inside an `lf-group`
-whose heading asks it. Then write what the agent should do with the answer as one sentence
-beside the submit button, with each setting in it:
+`values` holds every named field, an empty one as `""`, or as `null` for a number or a
+radio group with none picked. A lone checkbox is `true` or `false`, and several with one
+name are a list. `changed` lists the fields that differ from your markup. Go ahead with
+the others and name them in your reply, since the reader may not have looked at them.
+Where you need a decision on each row, write radio buttons with none picked.
 
-```html
-<lf-playground-output>Set up <output for="plan"></output>.</lf-playground-output>
-<button>Choose this plan</button>
-<button type="reset">Start again</button>
-```
+One button with no `name` sends the settings together, and gives its place to “✓ Sent to
+Claude” and Undo until something changes. Where one press decides, make each answer a
+button with a `name` and a `value`: those stay, and that line comes below the form.
 
-The reader watches the sentence change as they turn a setting. Without it, the names and
-values are sent alone.
-With no layout of your own, add `controls="rail"` or
-`controls="top"` (`lf-playground` in the page reference).
+A form with no submit button sends nothing. Use one for a page that only explores, and a
+second one for settings that change just how a preview is seen, such as its theme.
 
-## What the reader is deciding
+In `lf-playground-output`, beside the button, say in one sentence what you will do with
+the answer. `<output for="radius">` shows the field with that `name` or `id`, there or
+anywhere in the playground. Once you have applied the answer, make its values the ones
+the fields start on.
 
-A control that starts on your proposal, such as each dinner in a week you have planned, is
-a setting: put all the settings in one form, whose button accepts them together, and ask a
-separate question only where there is no answer yet.
+## Previews
 
-Let the reader see the result while their hand is still on the control.
-Someone tuning a line of type for a book cover needs to see the whole
-cover. Which word wraps first on the smaller paperback? A single
-control for scale can help them explore quickly if they can also see
-the type sizes in points that will go to the printer.
+CSS can draw a preview from `--lf-playground-field-NAME` and
+`data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
+listens for the form's `input` event instead, which Leaf also sends when it fills a
+field in.
 
-The **preview** shows the result. **Choices** change the design.
-**Presets** set several choices at once. **Scene** controls change the
-conditions you see it under, such as the theme or which row has focus.
-Show every design in the same scene, at the same scale and with the same
-content. Use the real component with its own assets and behaviour where possible.
-When a preview shows sample words, make them a field, so the reader can try their own.
+Show each alternative with the same real content at the same scale, and keep the
+controls and previews in place as values change. Show a change to an existing design
+beside that design, labelled “Existing” and “Proposed”. Give each whole design to pick
+its own radio button, in its card.
 
-When changing an existing design, put it beside the alternatives. Label
-the current version **Existing** or use its branch name, such as `main`.
-Label the version that follows the choices **Proposed**. Call a preset
-that reproduces the current design **Match existing**. With several
-alternatives, give each a descriptive name. A single preview needs no
-comparison labels.
+Where the page has no layout, `controls="rail"` stands the form beside the preview and
+`controls="top"` above it. In a narrow window either stands below the preview.
 
-Keep the controls and the parts being compared still as settings change.
-Whole pages can run in `<lf-sample window>` (`references/live-samples.md`), and
-`lf-motion` can play several animations in sync.
-
-## Arrange the comparison
-
-Put controls beside what they change. For a single-screen tool in Leaf's layout, use
-`<main class="layout-workspace">` and one stage element, so
-the preview and controls fill the window. A preview that adapts to its width with
-`@container` gives itself a container.
-
-Let the reader compare alternatives together and inspect one closely.
-For tall alternatives, let them switch between a scaled overview and
-actual size. Give each alternative its own radio in its card, so the
-reader picks it where they see it, and show the selection on the design
-itself with `:has(:checked)`. A `<label>` round the card, or one whose `::after` covers
-it, lets the reader press anywhere on it.
-Keep a setting separate when the reader might want it with any design.
-Give each `<fieldset>`, option `<label>` or card, and
-`<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
-reader can comment directly on each control or option.
-Name each option in a few words, and say what it means and costs in a
-`<small>` after the name. To explain a setting, write its name in its legend as an
-`lf-gloss`: the reader points at the name to read the explanation, or presses it to keep
-it open.
-
-## What reaches the agent
-
-Where the answers are a few buttons, such as Approve and Hold, give each a `name` and
-`value`. Where the question is the settings themselves, one button with no `name` sends
-them. Put settings that change only the conditions the preview is seen in, such as a
-sample journey while the reader sets fares, in a second form with no submit button.
-
-A field's `name` is what sends it. Range and number inputs send
-numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects
-send arrays, and other fields send strings. An empty number and a radio group with no
-selection send `null`. The browser holds back a form with a number outside its `min` and
-`max`, or an empty `required` field, and tells the reader why.
-
-A submission also lists in `changed` the fields whose value differs from the page's markup.
-The others stand as the markup set them: the reader may have agreed with one or never
-looked at it, so go ahead with those and name them in your reply. Where each row needs a
-decision, write radio buttons with none picked, since an unticked box looks the same
-whether the reader decided or not.
-
-Say in `lf-playground-output` where the result belongs and how to check it. Lead with the
-settings and keep it short. After applying the recorded choice, make its
-settings the fields' authored values so the design stays visible.
-
-## Stateful previews
-
-Stage CSS can transition smoothly between field values using `var(--lf-motion-mark)`
-and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
-
-A preview that computes results from the fields needs only a page script that listens for
-the form's `input` event and reads the form.
-
-Where the user edits something no control holds, such as filter rows or a graph, hold it as
-JSON in a hidden field, `<input type="hidden" name="filters" value='[…]'>`. The page script
-draws an editor from the field's value and writes each edit back into it.
-
-Presets, reset, undo, reload and submission then treat it as any other field. Give
-the editor's own controls `form=""`, so they aren't part of the form. Store the data
-independently of how it is drawn, with stable item keys. Convert canvas or SVG pointer input
-to model coordinates with a matching keyboard route, and dispatch `lf-layout` after geometry
-changes. Write the part of the instruction the data decides into an element of its own inside
-`lf-playground-output`.
-
-Before handoff, verify that previews and measurements match values, the standalone
-instruction reads on its own, fixtures are local, and decisions survive Reset and reload.
+Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
+dispatch a bubbling `input` event from that field on each change.

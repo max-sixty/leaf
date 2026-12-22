@@ -293,7 +293,7 @@ export const pageStartup = ({
         refuseBareText();
         markPageUpgraded();
         // The box takes the user in once it stands, which the page never waits for: a
-        // window with no room for it would keep the feed from starting.
+        // window with no room for it would keep the page from presenting.
         draftOpened = Boolean(
           arrival.opensSavedAnchoredCommentBox && recovery() && savedAnchoredCommentBox,
         );

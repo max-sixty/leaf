@@ -19,6 +19,7 @@ from leaf.source.registry.contract import (
 )
 from leaf.source.registry.kernel import kernel_passages
 from leaf.source.structure import (
+    HEADINGS,
     SECTION_TAGS,
     VOID_TAGS,
     SourceDocument,
@@ -737,9 +738,6 @@ class Spoken(NamedTuple):
 # that is here and silent is not this: it has a chain, which is what lets a fold
 # reach a card holding one diagram.
 EMPTY = Spoken("", ())
-
-
-HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 
 
 def _is_element(node) -> bool:

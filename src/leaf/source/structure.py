@@ -112,6 +112,7 @@ GLOBAL_ATTRIBUTES = "|".join(
 # anchors". Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
@@ -702,6 +703,23 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
+NAMING_TAGS = HEADINGS | {"hgroup", "figcaption"}
+UNDRAWN_TAGS = {"script", "source", "style", "template"}
+
+
+def _holds_only(parent, child) -> bool:
+    return all(
+        node is child
+        or (
+            node.tag in NAMING_TAGS | UNDRAWN_TAGS
+            or (node.tag == "header" and _holds_only(node, None))
+            if isinstance(node, turbohtml.Element)
+            else not (isinstance(node, turbohtml.Text) and node.data.strip())
+        )
+        for node in parent.children
+    )
+
+
 class Authoring:
     """A `SourceDocument`'s indexes beyond its element index, read in one walk of
     its tree (`SourceDocument.authoring`): its assets, metadata, styles, references,
@@ -949,7 +967,9 @@ class Authoring:
         to the id its aim lands on, each whole block around it learns that it holds
         another, as it does from an element inside it that has an id. A whole block
         whose own attributes mark it as decoration, `aria-hidden` as an icon carries
-        or an image's empty `alt`, is nothing a reader points at."""
+        or an image's empty `alt`, is nothing a reader points at. A block alone with its
+        heading or caption in the element with that id (`_holds_only`) needs none of its
+        own, except a section that opens with a heading, whose link then needs one."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
         if not (named or whole or element.tag in SECTION_TAGS):
@@ -957,10 +977,21 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under = None
+        opens = next(
+            (node for node in element.children if isinstance(node, turbohtml.Element)),
+            None,
+        )
+        unlinked = (
+            element.tag in SECTION_TAGS
+            and opens is not None
+            and opens.tag in HEADINGS | {"hgroup"}
+            and not element_attrs(opens).get("id")
+        )
+        under, lone, inside = None, not unlinked, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
+            lone, inside = lone and _holds_only(ancestor, inside), ancestor
             ancestor_id = element_attrs(ancestor).get("id")
             if ancestor_id:
                 under = (ancestor.tag, ancestor_id)
@@ -969,7 +1000,7 @@ class Authoring:
                 holder = self._bare_wholes.get(_start(ancestor))
                 if holder:
                     holder["holds"] = True
-        if named:
+        if named or (under and lone):
             return
         block = {"tag": element.tag, "line": line, "under": under, "holds": False}
         self.bare_blocks.append(block)

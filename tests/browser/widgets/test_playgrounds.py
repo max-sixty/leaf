@@ -17,12 +17,14 @@ from render_harness import (
     consume_browser_errors,
     delivered,
     displayed,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
     open_page,
     panel_field,
     post_event,
+    refuse,
     rendered,
     reported_browser_errors,
     resized,
@@ -1228,6 +1230,90 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
             page.get_by_role("button", name="Reset").click()
         shows(*filled)
         assert actions(serve.page_dir)[-1]["detail"]["values"] == {}
+
+
+def test_a_new_scripts_value_fills_only_what_the_user_left_alone(browser, serve):
+    """The author's next version has the page's script fill the form with other values. One
+    the user sent stands, and one they changed since, and a field they never touched takes
+    the script's new value."""
+
+    def source(packers, boxes):
+        return leaf_page(
+            "Van",
+            f"""<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
+<label>Packers <input type="number" name="packers"></label>
+<label>Boxes <input type="number" name="boxes"></label>
+<label><input type="checkbox" name="lift"> Tail lift</label>
+<button>Book it</button></form></lf-playground><script>
+  const {{ packers, boxes, lift }} = document.getElementById("van-form").elements;
+  packers.value = {packers};
+  boxes.value = {boxes};
+  lift.checked = true;
+</script>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(5, 20))))
+    packers, boxes = page.get_by_label("Packers"), page.get_by_label("Boxes")
+    lift = page.get_by_label("Tail lift")
+    packers.fill("3")
+    with sending(page, "the form"):
+        page.get_by_role("button", name="Book it").click()
+    sent = {"packers": 3, "boxes": 20, "lift": True}
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == sent
+    with sending(page, "no lift"):
+        lift.uncheck()
+    stamp_page(serve.page_dir, source(8, 30), "More to move")
+    wait_for_revision(page, 2)
+    for _ in range(2):
+        wait_until_ready(page)
+        expect(packers).to_have_value("3")
+        expect(lift).not_to_be_checked()
+        expect(boxes).to_have_value("30")
+        page.reload()
+    wait_until_ready(page)
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "packers": 3,
+        "lift": False,
+    }
+
+
+def test_words_typed_while_a_page_script_loads_outlast_those_a_reload_kept(
+    browser, serve
+):
+    """The user reloads before their words are saved, and writes others while the page's
+    script is still loading. The later words stand once the script has run."""
+    source = leaf_page(
+        "Van",
+        """<h1>Van</h1><lf-playground id="van" label="Which van?"><form>
+<label>Note <input name="note"></label>
+<label><input type="checkbox" name="lift"> Tail lift</label>
+<button>Book it</button></form></lf-playground><script src="page/held.js"></script>""",
+    )
+    page = open_page(browser, live_url(serve(source, page_files={"held.js": ""})))
+    note = page.get_by_label("Note")
+
+    def saved():
+        return [each["detail"]["values"] for each in actions(serve.page_dir)][-1:]
+
+    page.route("**/api/event", refuse)
+    note.fill("Side door")
+    with hold_routes(page, "**/held.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        expect(note).to_have_value("Side door")
+        page.unroute("**/api/event", refuse)
+        note.fill("Back gate")
+        note.press("Tab")
+        wait_for(
+            saved,
+            lambda last: last == [{"note": "Back gate"}],
+            failure="the later words were never saved",
+        )
+    wait_until_ready(page)
+    expect(note).to_have_value("Back gate")
+    with sending(page, "the lift"):
+        page.get_by_label("Tail lift").check()
+    assert saved() == [{"note": "Back gate", "lift": True}]
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):

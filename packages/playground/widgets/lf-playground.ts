@@ -2022,7 +2022,14 @@ export const Playground = Html.component({
         filled,
         live: { children: props.children ?? [], fields },
       };
-      const unsent = { ...model.arrived, ...unrecorded(props, $.model) };
+      // One the user has gone on from since is no longer what they set.
+      const arrived = Object.keys(model.arrived).filter((name) =>
+        same(model.values[name], model.arrived[name]),
+      );
+      const unsent = {
+        ...picked(model.arrived, arrived),
+        ...unrecorded(props, $.model),
+      };
       const { next } = restore(
         { ...model, defaults: fieldDefaults(fieldsOf(props, model)), keptKey: "" },
         { ...props, kept: { unsent } },

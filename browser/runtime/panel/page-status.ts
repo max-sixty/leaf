@@ -163,8 +163,7 @@ class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
  *  reading the page could not apply, is an error the user should see wherever they are
  *  (transport/errors.js), held while the status says it, since it asks the user to act.
  *  An unreachable server is not: the page reconnects on its own, so the status reports
- *  it in its own face, and a change the user sends meanwhile holds its own error
- *  (host/delivery.js). The status announces a change of kind in its own words already. */
+ *  it in its own face, and a change the user sends meanwhile says when it goes. The status announces a change of kind in its own words already. */
 export const tellStatusLayer = TellStatus.toLayer(
   Effect.gen(function* () {
     const hold = (yield* Errors).holdingError({ announce: false });

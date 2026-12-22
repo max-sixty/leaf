@@ -256,22 +256,23 @@ something goes in an `AGENTS.md`: this file where it holds for the whole reposit
 an area's where most changes there must weigh it, since every session in the area reads
 that file whole. A task's procedure, whose loss only slows the task, goes in
 `/developing-leaf`. An instruction that only some changes need goes where those changes
-will meet it. The comment of the check that refuses a trap, or the header of the module
-that avoids it, explains the trap. A module's header holds its contract and product
-decisions, with what the maintainer approved and what alternatives cost, and
-`src/leaf/*.md` holds the boundaries between modules. No other file repeats the rules of
-this `AGENTS.md` or sends its reader back to them, though one may point to a detail
-here.
+will meet it. A trap, such as an engine behavior that makes a style rule costly, is
+explained in the comment of the check that refuses it or the header of the module that
+avoids it; the area's `AGENTS.md` names only the goal it breaks and that check. A
+module's header holds its contract and product decisions, with what the maintainer
+approved and what alternatives cost, and `src/leaf/*.md` holds the boundaries between
+modules. No other file repeats the rules of this `AGENTS.md` or sends its reader back to
+them, though one may point to a detail here.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to
 be, and measurements, go in the commit message. Point to a list the code holds rather
 than copying it.
 
-When the maintainer makes a correction that will come up again, the change that carries
-it out also puts it in the guidance or code that its next case will meet; a note in one
-agent's memory reaches no other agent. Their preferences for their own pages ship as
-defaults, except those that suit only them
+When the maintainer makes a call that will come up again, the change that carries it out
+also puts it in the guidance or code that its next case will meet; a note in one agent's
+memory reaches no other agent. Their preferences for their own pages ship as defaults,
+except those that suit only them
 (`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell a fault, a
 default and one user's preference apart").
 
@@ -306,10 +307,10 @@ names the withdrawn update and deletes nothing.
 
 ### Validate once and share readings
 
-Validate each input once, at entry (`src/leaf/validation.md`): admission writes on the
-event what the widget's declaration says it means, and later readers use those fields.
-Derive each page fact once and share the reading. Events name dependencies by declared
-ids rather than words.
+Validate each input once, at entry (`src/leaf/validation.md`). Admission writes what a
+widget's declaration says an event means into fields of that event, and later readers
+use those fields. Derive each page fact once and share the reading. Events name
+dependencies by declared ids rather than words.
 
 ### Read what the page states
 
@@ -382,15 +383,17 @@ adds another branch or flag, ask first whether the approach is wrong.
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
   kind or identifier, read `.claude/skills/developing-leaf/references/glossary.md`.
-- When you add or change a core feature, update the feature gallery
+- When you add a core feature or materially change one, update the feature gallery
   (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
   update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change
   that an agent could read two ways (`/developing-leaf`, "Score an instruction change").
   After changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
   that harness.
-- Run focused tests for what the change touches. CI runs the broad suite and whole
-  browser tiers, so never run them by hand on a shared host (`tests/AGENTS.md`,
-  "Selecting checks", which also covers `pnpm run check`).
+- Run focused tests for what the change touches, including the browser tests of whatever
+  uses it, since a pull request's CI runs only the browser tests the change edits and
+  the rest run after the merge. Never run the broad suite or whole browser tiers by hand
+  on a shared host (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run
+  check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
   hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
   seconds. `npx prettier` or a bare `ruff format` rewraps lines the hooks won't restore.

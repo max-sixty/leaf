@@ -397,4 +397,4 @@ allows twenty task starts and twenty prewarms a minute per source address, and
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
 out, Codex waits as long as the `retry-after` asks and tries again, and each comment
-the turn holds says that it is in line (`HostedTurn.observe`).
+the turn holds says that its answer will take longer (`HostedTurn.observe`).

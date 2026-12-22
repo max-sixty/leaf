@@ -119,7 +119,7 @@ def container(page_dir, tmp_path, spawn, model):
         yield containers
 
 
-def test_a_visitor_reads_that_their_comment_is_in_line_while_the_rate_limit_holds_it_up(
+def test_a_visitor_reads_that_the_demo_is_crowded_while_the_rate_limit_holds_them_up(
     container, model
 ):
     """The model refuses the agent twice before it answers. The visitor's comment says so

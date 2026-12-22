@@ -934,6 +934,13 @@ _TEXT = {
         " content), which this check doesn't read"
     ),
     # What the author decides.
+    "bar-over-words": lambda at, v: (
+        f"{at} stays in view as the page scrolls and hides {v['lines']}"
+        f" line{'' if v['lines'] == 1 else 's'} of the page, from"
+        f" {json_value(v['words'])}, leaving as little as {v['room']}px of"
+        f" {v['height']}px to read them in; make it shorter, or let it scroll with the"
+        " page"
+    ),
     "unreduced-motion": lambda at, v: (
         f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
         " under @media (prefers-reduced-motion: reduce)"

@@ -400,7 +400,8 @@ def _swept(readings, faults) -> list[Finding]:
     code. A fault that clears at some width and returns at a narrower one is two runs,
     each reported on its own. A window that narrows leaves less room for what the page
     holds, so a run's narrowest width is where its fault usually stands at its
-    worst."""
+    worst. A finding that measures the `room` it leaves says itself which is worst: the
+    least of them."""
     runs = []
     latest = {}
     for step, (width, reading) in enumerate(readings):
@@ -409,7 +410,8 @@ def _swept(readings, faults) -> list[Finding]:
             if last is not None and last[0] == step - 1:
                 run = last[1]
                 run.widths.append(width)
-                run.finding = finding
+                worst = (finding, run.finding)
+                run.finding = min(worst, key=lambda each: each.values.get("room", 0))
             else:
                 run = _SweepFault([width], finding)
                 runs.append(run)

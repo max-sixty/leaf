@@ -482,10 +482,9 @@ packages/signoff/
               <dd>
                 A JSON Schema of the attributes the tag takes. An attribute’s value is
                 text, even where it looks like a number, except that
-                <code>{"type": "boolean"}</code> means present or absent. Every tag also
-                takes HTML’s global attributes, such as <code>id</code> and
-                <code>class</code>, and <code>page check</code> refuses any other that
-                the schema doesn’t name.
+                <code>{"type": "boolean"}</code> means present or absent. Every tag also takes HTML’s global attributes, such as <code>id</code> and
+                <code>class</code>. <code>page check</code> refuses an attribute that is
+                neither global nor in the schema.
               </dd>
               <dt><code>content</code></dt>
               <dd>
@@ -496,14 +495,14 @@ packages/signoff/
               <dd>
                 What the user can do, each under a name you choose.
                 <code>decide</code> records its answer as the
-                <code>verdict</code> attribute, so that attribute’s schema decides which
-                answers Leaf accepts.
+                <code>verdict</code> attribute, whose schema sets which answers Leaf
+                accepts.
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
                 Puts the question on the user’s On Me list until <code>decide</code> has
-                a value. The question’s words are the label or heading of the
-                <code>lf-group</code> the page’s author puts around the widget. Leave it
+                a value. The page’s author puts an <code>lf-group</code> around the widget, and its
+                label or heading is the question. Leave it
                 out for a widget that records without asking.
               </dd>
               <dt><code>visual</code></dt>
@@ -513,9 +512,9 @@ packages/signoff/
               </dd>
             </dl>
             <p>
-              <a href="#keys">Registry keys</a> has the rest. This prints the fields that <code>verbs</code> and <code>awaits</code> take,
-              and the attributes that every widget shares, from
-              <a href="#check">a page that selects the package</a>:
+              <a href="#keys">Registry keys</a> has the rest. For <a href="#check">a page that selects the package</a>, this command prints
+              the fields that <code>verbs</code> and <code>awaits</code> take and the
+              attributes that every widget shares:
             </p>
             <pre
               id="page-reference-command"
@@ -552,8 +551,9 @@ packages/signoff/
                 <tr>
                   <td>Read whether the user can act now</td>
                   <td>
-                    <code>h.props.state?.decide?.available</code>, drawn as
-                    <code>aria-disabled</code>; Leaf records nothing while it is false
+                    <code>h.props.state?.decide?.available</code>. While it is false, Leaf
+                    records nothing, so set <code>aria-disabled</code> to
+                    <code>"true"</code>
                   </td>
                 </tr>
                 <tr>
@@ -595,8 +595,8 @@ packages/signoff/
             </p>
             <p>
               Draw the answer from <code>state</code> rather than keeping your own copy.
-              Leaf updates it before the next frame after a press, and again when the
-              user undoes the press, acts in another tab, or gets a new version of the
+              Leaf updates <code>state</code> before the next frame after a press, and
+              again when the user undoes the press, acts in another tab, or gets a new version of the
               page. What only this tab needs, such as an open menu, goes in the
               component’s <code>model</code>. The
               <a
@@ -662,10 +662,11 @@ packages/signoff/
               </tbody>
             </table>
             <p id="record-members">
-              Declare a tag for the elements inside a widget too, with
-              <code>"owners": ["lf-list"]</code> naming the widget’s tag. The module gets
-              them in <code>h.props.children</code>, each with its <code>attrs</code>, and
-              skips the strings there, which are the author’s line breaks.
+              Elements inside a widget have a tag too. Declare it with
+              <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no module.
+              The widget’s module gets the elements in <code>h.props.children</code>, each
+              with its <code>attrs</code>. The strings there are the author’s line breaks,
+              which your code has to skip.
             </p>
             <p id="record-order">
               For a list the user puts in order, start from
@@ -680,9 +681,9 @@ packages/signoff/
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              A question stays open while the user has picked nothing or moved nothing.
-              Where that can be the answer, draw a button that records it. For an empty
-              list, also say in the module that any pick recorded is an answer:
+              The first pick or move answers the question. Where picking or moving nothing
+              is a valid answer, draw a button that records it. A recorded list with no
+              ids in it answers only if the module says so:
             </p>
             <pre
               id="record-answered"
@@ -691,8 +692,8 @@ packages/signoff/
 });</code></pre>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. Leaf declares the attribute for a widget that keeps one answer. Declare it
-              yourself, as <code>{"type": "boolean"}</code>, for the elements inside, and
+              adds the attribute <code>restated</code> to the element it changed. Leaf declares <code>restated</code> for a widget that records a single
+              answer. Declare it yourself, as <code>{"type": "boolean"}</code>, for the elements inside, and
               for a list the user puts in order.
             </p>
           </section>
@@ -780,9 +781,9 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             <h3 id="layer">Several packages on one page</h3>
             <p>
               List them in order, the theme first. If two packages declare the same tag,
-              the page uses the later one, so give your tags distinctive names. The
-              later package’s stylesheets also come after the earlier one’s of the same
-              kind. Where an installed package has the same name as one that Leaf ships, Leaf
+              the page uses the later one, so give your tags distinctive names. Each of its stylesheets also comes after
+              the earlier package’s, as in <code>defaults.css</code> after
+              <code>defaults.css</code>. Where an installed package has the same name as one that Leaf ships, Leaf
               uses the installed one.
             </p>
             <h3 id="sharing">Sharing</h3>
@@ -880,8 +881,8 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
                   <td><code>records</code></td>
                   <td>
                     For a value holding a list of records: <code>items</code> names the
-                    field with the list, and <code>key</code> the field that identifies
-                    each record, a different string in each.
+                    field with the list, and <code>key</code> the field that identifies a
+                    record, whose value is a string unique to that record.
                   </td>
                 </tr>
                 <tr>
@@ -894,7 +895,7 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
                 <tr>
                   <td><code>instructions</code></td>
                   <td>
-                    Notes by reader, such as <code>{"producer": "…"}</code> for whoever
+                    Notes for each kind of reader, such as <code>{"producer": "…"}</code> for whoever
                     writes the value.
                   </td>
                 </tr>
@@ -927,8 +928,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="package-shared-contract">
               A widget publishes a value under <code>outputs</code>, and another reads
               it through an input that names the same contract. The page connects them
-              by id. Leaf’s file tree reads the list of files its diff publishes, and
-              neither package names the other:
+              by id. Here <code>lf-file-tree</code> reads the list of files that
+              <code>lf-diff</code> publishes, and neither package names the other:
             </p>
             <pre
               id="data-between-markup"
@@ -1255,8 +1256,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </div>
               <figcaption>
                 <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, after the
-                page's rules.
+                tinted. Leaf's panel and thread cards are unlayered too, and come
+                after the page's rules, so they win a tie.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1845,8 +1846,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <p id="column-widths-declared">
                 Each element’s <a href="#keys">registry</a> declaration sets its default
                 width; adding <code>data-width="wide"</code> or
-                <code>data-width="available"</code> overrides it on any block. A table
-                takes its columns’ natural width, up to that limit. In a workspace,
+                <code>data-width="available"</code> overrides it on any block. A table is as wide as its columns need, up to that width. In a workspace,
                 every block fills its pane.
               </p>
               <p id="column-bound">
@@ -1865,9 +1865,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 pins.
               </li>
               <li id="margin-sidenotes">
-                <strong>Sidenotes</strong>: page-floated right-margin notes; add
-                <code>data-rail="none"</code> on <code>body</code> so rail markers do
-                not collide with them.
+                <strong>Sidenotes</strong>: notes that the page’s CSS floats into the
+                right margin. Add <code>data-rail="none"</code> to <code>body</code> so
+                the rail’s markers don’t collide with them.
               </li>
             </ul>
           </section>
@@ -1986,9 +1986,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </figcaption>
             </figure>
             <p id="region-in-view-order">
-              An aside written before the body in the HTML stands on its left, and one
-              written after it stands on its right; list the grid’s track widths in the
-              same order. Below the sample’s 50rem, they stack in one column (<a
+              An <code>aside</code> written before the <code>article</code> stands on its
+              left, and one written after it on its right. List the grid’s track widths in
+              the same order. Below the sample’s 50rem, they stack in one column (<a
                 href="#narrow"
                 >Narrow windows</a
               >).
@@ -2014,8 +2014,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               full width of its grid track unless the page sets
               <code>--lf-measure</code>, as the sample does. Under a page tab strip,
               such as this page’s, <code>--lf-top</code> is the height of the headers
-              stuck at the window’s top: add it to the aside’s <code>top</code> and take
-              it off its <code>max-block-size</code>.
+              stuck at the window’s top: add it to the aside’s <code>top</code> and
+              subtract it from the <code>max-block-size</code>.
             </p>
             <p id="region-in-view-examples">
               Examples:
@@ -2026,9 +2026,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="workspace">
             <h2>Workspace</h2>
             <p id="workspace-what">
-              <code>layout-workspace</code> fills the window above Leaf’s panel with a
-              single-row <code>header</code> and <code>lf-pane</code> regions that scroll
-              independently and keep their footers in view.
+              <code>layout-workspace</code> fills the part of the window above Leaf’s
+              panel. It has a one-row <code>header</code> and <code>lf-pane</code> regions,
+              which scroll independently and keep their footers in view.
             </p>
 
             <div class="panels two" id="workspace-figure">

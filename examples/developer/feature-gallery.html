@@ -1396,9 +1396,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 to the panel's comment field.
               </li>
               <li>
-                On a touch screen, select words and tap the panel's field, which quotes
-                them: the comment field opens on them and the native selection menu
-                closes.
+                On a touch screen, select words and tap the panel's field, which says
+                Comment on them: the comment field opens there and the native selection
+                menu closes.
               </li>
             </ul>
             <p id="bg-revised-quotes-guide">
@@ -3490,12 +3490,6 @@ switch --readers checkout-api,orders-api</code></pre>
               allowance; the result is not saved.
             </p>
             <lf-connection-read id="bg-http-read"></lf-connection-read>
-            <p>
-              The
-              <a href="/examples/github-discoveries/">GitHub discoveries page</a>
-              composes this capability with LLM generation. Its queries and editorial
-              logic belong to the page; its saved stories work without a connection.
-            </p>
           </section>
           <section id="bg-llm">
             <h2>LLM generation</h2>
@@ -3510,7 +3504,7 @@ switch --readers checkout-api,orders-api</code></pre>
           </section>
           <section id="bg-external-data">
             <hgroup>
-              <p class="bg-feature-elements">lf-text-document · lf-num</p>
+              <p class="bg-feature-elements">lf-text-document</p>
               <h2>
                 <strong>External data</strong
                 ><span class="bg-feature-detail">: live values and provenance</span>
@@ -3607,28 +3601,6 @@ flag or command it touches, such as `--config`.
                 before="gallery-first-note"
                 for="bg-document-producer"
               ></lf-diff>
-            </section>
-
-            <section id="bg-measurement-lag">
-              <hgroup>
-                <p class="bg-feature-elements">lf-num</p>
-                <h3>
-                  <strong>Num</strong
-                  ><span class="bg-feature-detail">: provenance and stale data</span>
-                </h3>
-              </hgroup>
-              <p id="bg-measurement-guide">
-                This Num stores
-                <lf-num
-                  id="bg-latency"
-                  source="gallery-latency"
-                  run="a41f103e236c985b"
-                  via="uv run bench-gallery"
-                  >184 ms</lf-num
-                >, its run receipt, and the command that produced it. Because the source
-                has a newer value, <code>page check</code> reports that the measurement
-                is behind its source.
-              </p>
             </section>
           </section>
 

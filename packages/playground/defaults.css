@@ -1,12 +1,13 @@
 /* A playground draws no box, so the page keeps its own layout. Leaf's rules reach the
- * author's nodes in two places: the submit button whose choice stands, and, where the
- * author asks for it with `controls`, Leaf's own layout below. */
+ * author's nodes where they say how the choice stands, on the form's buttons, its changed
+ * fields and the words the agent gets, and, where the author asks for it with `controls`,
+ * in Leaf's own layout below. */
 lf-playground {
   display: contents;
   anchor-scope: --lf-playground-submit;
 }
 
-/* The words a submit button shows in place of its own, which keep their room under them. */
+/* The words a button shows in place of its own, over the room of those it may show. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: center;
@@ -15,19 +16,88 @@ lf-playground {
   & > * {
     grid-area: 1 / 1;
   }
-  & > :first-child {
+  & > [data-lf-unsaid] {
     visibility: hidden;
   }
 }
-
-/* Where the choice can't be recorded, its `title` says why. */
-[data-lf-playground-submit][aria-disabled][title] {
-  opacity: 0.5;
+/* A page that draws its own pressed face for an answer keeps it. */
+:where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible) {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: var(--lf-focus-ring-gap);
+}
+[data-lf-playground-submit="refused"] {
+  opacity: 0.6;
   cursor: not-allowed;
+
+  & > .lf-playground-says {
+    white-space: normal;
+  }
 }
 
-/* The digit that submits stands on the corner of the form's default button. */
-lf-playground [data-lf-playground-default] {
+:where(lf-playground[controls] lf-playground-output) {
+  background-color: var(--lf-card);
+  color: var(--lf-ink-2);
+  font: var(--lf-font-widget);
+}
+
+/* The words the agent gets, under a line that says whether it has them. The box is there
+ * before the choice is sent, so sending colours it and moves nothing. */
+:where(lf-playground-output[data-lf-playground-lead]) {
+  box-sizing: border-box;
+  padding: 0.5em 0.75em;
+  border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+  border-radius: var(--lf-r);
+
+  &::before {
+    content: attr(data-lf-playground-lead);
+    display: block;
+    font: var(--lf-font-small);
+    opacity: 0.75;
+  }
+  :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
+    border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
+    background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
+  }
+  & output {
+    font-weight: 600;
+  }
+  /* A value changed since it was sent stands after the one that was. */
+  & output[data-lf-playground-was]::before {
+    content: attr(data-lf-playground-was) / "was " attr(data-lf-playground-was) ", now ";
+    margin-inline-end: 0.35em;
+    font-weight: 400;
+    text-decoration: line-through;
+    opacity: 0.75;
+  }
+}
+/* A field the user has changed since they sent the choice. */
+[data-lf-playground-changed]:not([type="hidden"]) {
+  anchor-name: --lf-playground-changed;
+}
+[data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
+  outline: 2px dotted var(--lf-accent);
+  outline-offset: var(--lf-focus-ring-gap);
+}
+/* What an answer's own words leave unsaid, on the lower edge of what it is about, so it
+ * moves nothing on the page. */
+.lf-playground-note {
+  position: absolute;
+  inset: anchor(bottom) anchor(right) auto auto;
+  translate: 0 -50%;
+  position-visibility: anchors-valid;
+  z-index: 1;
+  max-inline-size: 22rem;
+  padding: 1px 8px;
+  border: 1px solid var(--lf-accent);
+  border-radius: var(--lf-r);
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: var(--lf-font-small);
+  pointer-events: none;
+}
+
+/* The digit that submits stands on the corner of the form's one submit button. */
+lf-playground [data-lf-playground-submit] {
   anchor-name: --lf-playground-submit;
 }
 lf-playground > .lf-key-badge {
@@ -52,9 +122,8 @@ lf-playground-output {
 }
 
 /* What the preset under the pointer or the keys would change. */
-[data-lf-playground-aimed]:is([type="radio"], [type="checkbox"]),
-label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
-[data-lf-playground-aimed]:not([type="radio"], [type="checkbox"]) {
+[data-lf-playground-aimed],
+label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   box-shadow: 0 0 0 2px var(--lf-accent);
 }
 
@@ -62,7 +131,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
  *
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem a rail stands above. */
+ * the preview is seen in, and stands just above it. Below 44rem both stand below it. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;
@@ -87,19 +156,13 @@ lf-playground[controls] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
-  & > :not(form, .lf-key-badge) {
+  & > :not(form, .lf-key-badge, .lf-playground-note) {
     margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
     );
   }
-  & > lf-playground-output {
-    order: 1;
-    color: var(--lf-ink-2);
-    font: var(--lf-font-widget);
-  }
-
   & > form {
     --lf-ground: var(--lf-card);
     --lf-holds-edge: 1;
@@ -136,6 +199,11 @@ lf-playground[controls] {
     overflow-y: auto;
     --lf-top: 0px;
     --lf-holds-height: 1;
+
+    /* The buttons stand at its lower edge, which a fade would thin. */
+    &:has(> footer) {
+      --lf-more-fade: 0px;
+    }
   }
 }
 
@@ -153,7 +221,9 @@ lf-playground[controls] {
       flex-direction: column;
       flex-wrap: nowrap;
       top: calc(var(--lf-playground-top) + var(--lf-sp-4));
-      max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
+      max-block-size: calc(
+        100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
+      );
       border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
     }
@@ -219,8 +289,6 @@ lf-playground[controls] {
     border: 0;
   }
   :where(output) {
-    color: var(--lf-muted);
-    font: var(--lf-font-code);
     font-variant-numeric: tabular-nums;
   }
   :where(
@@ -266,14 +334,55 @@ lf-playground[controls] {
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
   }
-  /* The submit button stays in reach where the form scrolls. */
-  :where([data-lf-playground-submit]) {
+  /* The finish: the words the agent gets beside the buttons, or over them where the form
+   * is too narrow for both. It stays in reach where the form scrolls. */
+  :where(footer) {
     position: sticky;
-    inset-block-end: 0;
+    inset-block-end: calc(-1 * var(--lf-sp-3));
     z-index: 1;
-    background-color: var(--lf-ground);
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    margin: 0 calc(-1 * var(--lf-sp-3)) calc(-1 * var(--lf-sp-3));
+    padding: var(--lf-sp-3);
+    border-block-start: 1px solid var(--lf-border);
+    background: var(--lf-ground);
+  }
+  :where(lf-playground-output[data-lf-playground-lead]) {
+    flex: 999 1 22rem;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  /* Both buttons fill a line of their own, and keep to their words beside the sentence. */
+  :where(footer > button) {
+    flex: 1 0 auto;
     justify-content: center;
-    margin-inline-start: auto;
+    text-align: center;
+    background-color: var(--lf-ground);
+    /* The band's green would be lost on the filled face. */
+    --lf-ring-at: var(--lf-focus-ring-gap);
+  }
+  /* The one press that sends is filled while there is something to send. */
+  :where(
+    [data-lf-playground-submit]:not(
+      [data-lf-playground-submit="chosen"],
+      [aria-pressed],
+      [aria-disabled]
+    )
+  ) {
+    border-color: var(--lf-accent);
+    background-color: var(--lf-accent);
+    color: var(--lf-card);
+  }
+  /* A long sentence leaves the settings their room, and scrolls to the words that one
+   * just changed (`showIn`, lf-playground.ts). */
+  @media screen {
+    :where(lf-playground-output[data-lf-playground-lead]) {
+      max-block-size: calc(4lh + 1em);
+      overflow-y: auto;
+      --lf-holds-height: 1;
+    }
   }
 }
 @container (width >= 44rem) {
@@ -282,9 +391,82 @@ lf-playground[controls] {
       flex: none;
       max-inline-size: none;
     }
-    :where([data-lf-playground-submit]) {
-      margin-inline-start: 0;
-      inline-size: 100%;
+    @media screen {
+      :where(lf-playground-output[data-lf-playground-lead]) {
+        max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
+      }
+    }
+  }
+}
+
+/* Too narrow for the two side by side, as on a phone, the preview stands first and the
+ * settings hold the window's lower half, so a finger on one never covers what it changes.
+ * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
+@media screen and (height >= 30rem) {
+  @container (width < 44rem) {
+    lf-playground[controls] {
+      --lf-playground-deck: max(50dvh, 22rem);
+      reading-flow: grid-rows;
+
+      & > form:first-of-type {
+        grid-row: auto;
+        order: 1;
+        inset-block: auto 0;
+        max-block-size: var(--lf-playground-deck);
+        margin-block-end: calc(-1 * var(--lf-sp-3));
+        border: 0 solid var(--lf-ground);
+        border-block-end-width: var(--lf-foot-room);
+        --lf-more-fade: 0px;
+        border-radius: var(--lf-r) var(--lf-r) 0 0;
+        box-shadow: var(--lf-raise-2);
+      }
+      & > :not(form, .lf-key-badge, .lf-playground-note) {
+        --lf-top: var(--lf-playground-top);
+
+        &,
+        & * {
+          scroll-margin-block-end: var(--lf-playground-deck);
+        }
+      }
+    }
+    /* The buttons alone stay in reach, on a strip of the deck, and the sentence is the
+     * last thing read before them. */
+    @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
+      :where(footer) {
+        display: contents;
+      }
+      :where(footer > button) {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 2;
+      }
+      :where(form:has(> footer):scope)::after {
+        --lf-playground-strip: calc(
+          max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2)
+        );
+        content: "";
+        position: sticky;
+        inset-block-end: calc(-1 * var(--lf-sp-3));
+        z-index: 1;
+        flex: 1 0 100%;
+        block-size: var(--lf-playground-strip);
+        margin-block: calc(-1 * var(--lf-playground-strip) - var(--lf-sp-4))
+          calc(-1 * var(--lf-sp-2));
+        background: var(--lf-ground);
+      }
+      :where(lf-playground-output[data-lf-playground-lead]) {
+        flex-basis: 100%;
+        max-block-size: none;
+      }
+    }
+    @container style(--lf-full-height: 1) {
+      lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
+        grid-template-rows: minmax(max(12rem, 50dvh), 1fr) auto;
+
+        &:has(> form ~ form) {
+          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;
+        }
+      }
     }
   }
 }

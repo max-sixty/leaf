@@ -19,6 +19,7 @@ from render_harness import (
     open_page,
     panel_field,
     post_event,
+    rendered,
     reported_browser_errors,
     resized,
     round_trip,
@@ -37,7 +38,7 @@ from browser.widgets import (
 )
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import open_on_me, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -58,41 +59,36 @@ FILTERS_PAGE = leaf_page(
 
   <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
   <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
-  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text"></div>
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
   <button type="reset">Reset</button><button>Use these settings</button></form>
   <p>Preview</p>
   <lf-playground-output><span id="task"></span></lf-playground-output>
 </lf-playground></lf-group>
 <script type="module">
-  const playground = () => document.getElementById("query-config");
-  const field = (name) => playground().getAttribute(`data-lf-playground-field-${name}`);
+  const form = document.querySelector("#query-config form");
+  const editor = document.getElementById("region-filter");
   const say = (node, words) => {
     if (node.textContent !== words) node.textContent = words;
   };
   function draw() {
-    if (!playground()) return;
-    const { region } = JSON.parse(field("filters"));
-    const editor = document.getElementById("region-filter");
+    const { region } = JSON.parse(form.elements.filters.value);
     if (editor.value !== region) editor.value = region;
-    const task = document.getElementById("task");
-    if (task)
-      say(task, `Implement ${field("stream") ?? "every"} alerts for region ${region}.`);
+    const stream = form.elements.stream?.value ?? "every";
+    say(
+      document.getElementById("task"),
+      `Implement ${stream} alerts for region ${region}.`,
+    );
     if (region === "broken-region")
       throw new Error("The query preview cannot draw broken-region");
   }
-  document.body.addEventListener("input", ({ target }) => {
-    if (target.id !== "region-filter") return;
-    const filters = playground().querySelector("[name=filters]");
-    filters.value = JSON.stringify({ region: target.value });
+  editor.addEventListener("input", () => {
+    const { filters } = form.elements;
+    filters.value = JSON.stringify({ region: editor.value });
     filters.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const observer = new MutationObserver(draw);
-  document.addEventListener("lf-page-interface", () => {
-    observer.disconnect();
-    if (!playground()) return;
-    observer.observe(playground(), { attributes: true });
-    draw();
-  });
+  // The editor's own event bubbles through the form ahead of the field's.
+  form.addEventListener("input", ({ target }) => target !== editor && draw());
+  draw();
 </script>
 """,
 )
@@ -169,7 +165,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
         "values": {"filters": '{"region":"ap-south-1"}'},
         "instruction": instruction,
     }
-    playground.get_by_role("button", name="Undo choice").click()
+    playground.get_by_role("button", name="Withdraw choice").click()
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(field).to_have_value("ap-south-1")
 
@@ -187,11 +183,11 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
         """</div>
   <button type="reset">Reset</button><button>Use these settings</button></form>""",
         """
-    <label>Native range<input id="native-range" type="range"></label>
-    <label>Region choice<select id="native-select"><option>Europe</option><option>Asia</option></select></label>
-    <label>Include archived<input id="native-checkbox" type="checkbox"></label>
-    <label>All regions<input id="native-radio" type="radio"></label>
-    <label>Notes<textarea id="native-textarea">Keep the stable release.</textarea></label>
+    <label>Native range<input form="" id="native-range" type="range"></label>
+    <label>Region choice<select form="" id="native-select"><option>Europe</option><option>Asia</option></select></label>
+    <label>Include archived<input form="" id="native-checkbox" type="checkbox"></label>
+    <label>All regions<input form="" id="native-radio" type="radio"></label>
+    <label>Notes<textarea form="" id="native-textarea">Keep the stable release.</textarea></label>
     <div id="native-editable" contenteditable="true" aria-label="Description"><span>Release report</span></div>
     <button id="editor-button" type="button">Add filter</button>
     </div>
@@ -427,7 +423,7 @@ def test_a_playground_sends_its_instruction_with_its_blocks(browser, serve):
         <p>Record these settings.<br>Show me the config diff.</p>
         <pre>mode: stable
   </pre>""",
-    )
+    ).replace("<p>Preview</p>", '<p id="task">Preview</p>')
     page = open_page(browser, serve(source))
     playground = page.locator("#query-config")
     instruction = (
@@ -625,7 +621,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         == '"Ridge note; alert"'
     )
     expect(page.locator("#card-instruction")).to_have_text(
-        "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
+        "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
         "and the title Ridge note; alert."
     )
     # Chromium quotes a family name with a space in it, Firefox serializes it bare.
@@ -648,13 +644,16 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             "tone": "bold",
         },
         "instruction": (
-            "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
+            "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
             "and the title Ridge note; alert."
         ),
     }
 
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    sent = action["detail"]["values"]
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
 
     page.reload()
     wait_until_ready(page)
@@ -662,15 +661,19 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     assert _field_values(playground)["title"] == "Ridge note; alert"
     # The playground keeps the words typed in its fields, so none join the page's draft.
     expect(panel_field(page)).to_have_js_property("value", "")
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    sent = action["detail"]["values"]
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
-    expect(playground.get_by_role("button", name="Update choice")).to_be_visible()
-    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
+    expect(playground.get_by_role("button", name="Send changes")).to_be_visible()
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     title.fill("Ridge note; alert")
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
     expect(playground).not_to_have_attribute("data-lf-playground-edited")
     page.route(
         "**/api/event",
@@ -680,13 +683,14 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     with sending(page, "the refused withdrawal"):
-        playground.get_by_role("button", name="Undo choice").click()
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+        playground.get_by_role("button", name="Withdraw choice").click()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     with sending(page, "withdraw the playground choice"):
-        playground.get_by_role("button", name="Undo choice").click()
-    assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
+        playground.get_by_role("button", name="Withdraw choice").click()
+    withdrawal = events_model.read_events(serve.page_dir)[-1]
+    assert (withdrawal["verb"], withdrawal["detail"]) == ("choose", {})
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
@@ -869,7 +873,7 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     expect(choose).to_be_enabled()
     expect(choose).not_to_have_attribute("aria-busy", "true")
     expect(choose).to_be_focused()
@@ -883,13 +887,7 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     round_trip(page)
     expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_focused()
-    chosen = actions(serve.page_dir)
-    assert len(chosen) == 1
-    assert [
-        e["undoes"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "undo"
-    ] == [chosen[0]["id"]]
+    assert [event["detail"] == {} for event in actions(serve.page_dir)] == [False, True]
 
 
 def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
@@ -1273,9 +1271,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     # workspace; a pointer press at the button's visible middle reaches it all the
     # same.
     choose.click()
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     round_trip(page)
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
 
 
@@ -1427,8 +1425,9 @@ PLAIN_PAGE = """<!doctype html><html lang="en"><head><title>Studio plan</title>
 
 def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     """A plain page wrapped in a playground keeps its layout and script. Its form is sent
-    by any of its own submit buttons as the browser decides, and the button that sent it
-    takes the choice back."""
+    by any of its own submit buttons as the browser decides. Each has a name, so it is an
+    answer: it keeps its words and its box, reads pressed while it stands, and pressed
+    again leaves no answer, whichever stood before."""
     url = serve(PLAIN_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#plan")
@@ -1467,33 +1466,359 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
             "plan": "team",
         }
     }
-    expect(team).to_have_accessible_name("Undo choice")
-    expect(solo).to_have_accessible_name("Choose Solo")
+    expect(team).to_have_attribute("aria-pressed", "true")
+    expect(solo).to_have_attribute("aria-pressed", "false")
+    expect(team).to_have_accessible_name("Choose Team")
     after = team.bounding_box()
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # A second Enter in the field is not a press on Undo choice.
+    # A second Enter in the field is not a press on the answer that stands.
     email.press("Enter")
-    expect(team).to_have_accessible_name("Undo choice")
+    expect(team).to_have_attribute("aria-pressed", "true")
 
     # The reader's settings, and what the page's script draws from them, outlast a reload.
     page.reload()
     wait_until_ready(page)
     expect(total).to_have_text("£32")
     expect(form.locator("output")).to_have_text("4 seats")
-    expect(team).to_have_accessible_name("Undo choice")
+    expect(team).to_have_attribute("aria-pressed", "true")
+
+    # Words typed after the answer aren't sent with it. The answer stands, the box they
+    # are in says so and what sends them, and nothing moves.
+    note, where = page.locator(".lf-playground-note"), solo.bounding_box()
+    email.fill("grace@example.com")
+    expect(note).to_have_text("Not sent yet. Press “Choose Team” again to send.")
+    assert solo.bounding_box() == where
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", re.compile("ada@example.com")
+    )
+    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    with sending(page, "the newer words"):
+        team.click()
+    expect(note).to_have_count(0)
+    detail = actions(serve.page_dir)[-1]["detail"]
+    assert detail["values"]["email"] == "grace@example.com"
+
     with sending(page, "the other plan"):
         solo.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"]["plan"] == "solo"
-    expect(solo).to_have_accessible_name("Undo choice")
-    expect(team).to_have_accessible_name("Choose Team")
-    with sending(page, "the withdrawal"):
+    expect(solo).to_have_attribute("aria-pressed", "true")
+    expect(team).to_have_attribute("aria-pressed", "false")
+    assert not on_lists.on_lists(page)["onUser"]
+    with sending(page, "no answer"):
         solo.click()
-    expect(solo).to_have_accessible_name("Choose Solo")
+    expect(solo).to_have_attribute("aria-pressed", "false")
+    expect(team).to_have_attribute("aria-pressed", "false")
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
+    assert len(on_lists.on_lists(page)["onUser"]) == 1
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
+
+
+TICKET_PAGE = leaf_page(
+    "One ticket",
+    """<h1>One ticket</h1><lf-playground id="ticket" label="What about the ferry times?">
+<form id="ticket-form">
+  <label>This week <input type="radio" name="when" value="now"></label>
+  <label>Never <input type="radio" name="when" value="never"></label>
+  <label>Pounds <input type="number" name="pounds" min="500" max="5000"></label>
+  <label>Note <textarea name="note"></textarea></label>
+  <lf-playground-output>Do it <output for="when"></output> for
+    <output for="pounds"></output>: <output for="note"></output></lf-playground-output>
+  <button>Send it</button>
+  <button type="reset">Start again</button>
+</form></lf-playground>""",
+)
+# What stands above the words the agent gets, and each value struck beside them.
+SENTENCE = """output => ({
+  lead: getComputedStyle(output, '::before').content.replaceAll('"', ''),
+  struck: [...output.querySelectorAll('[data-lf-playground-was]')].map(node =>
+    [getComputedStyle(node, '::before').textDecorationLine,
+     node.getAttribute('data-lf-playground-was'), node.textContent]),
+})"""
+
+
+def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
+    """Beside the form's own buttons, the words follow each setting, turn to the sent look
+    once the agent has them, and strike what was sent beside what has changed since. The
+    one reset button undoes the changes, then resets, then undoes that."""
+    page = open_page(browser, serve(TICKET_PAGE))
+    words = page.locator("#ticket lf-playground-output")
+    note = page.get_by_label("Note")
+
+    def says(lead, *struck):
+        wait_for(
+            lambda: words.evaluate(SENTENCE),
+            lambda read: (
+                (read["lead"].split(" to ")[0], read["struck"]) == (lead, list(struck))
+            ),
+            failure=f"the sentence never read {lead}, with {struck} struck",
+        )
+
+    says("Not sent")
+    page.get_by_label("This week").check()
+    note.fill("Before the clocks change")
+    expect(words).to_contain_text("Do it now for : Before the clocks change")
+    with sending(page, "the first answer"):
+        page.get_by_role("button", name="Send it").click()
+    says("✓ Sent")
+    expect(page.get_by_role("button", name="Start again")).to_be_visible()
+
+    # A changed setting: both buttons say so, and one press goes back to what was sent.
+    page.get_by_label("Never").check()
+    says("Changes not sent", ["line-through", "now", "never"])
+    page.get_by_role("button", name="Undo changes").click()
+    says("✓ Sent")
+    expect(page.get_by_label("This week")).to_be_checked()
+
+    # A reset clears what the user typed, so its own button gives the words back.
+    page.get_by_role("button", name="Start again").click()
+    expect(note).to_have_value("")
+    says(
+        "Changes not sent",
+        ["line-through", "now", ""],
+        ["line-through", "Before the clocks change", ""],
+    )
+    page.get_by_role("button", name="Undo reset").click()
+    expect(note).to_have_value("Before the clocks change")
+    says("✓ Sent")
+
+    # A second answer steps back to the first by the undo key, with the newer words still
+    # in their box, marked as not what the agent has.
+    note.fill("Before the ferry changes over")
+    with sending(page, "the second answer"):
+        page.get_by_role("button", name="Send changes").click()
+    undo(page)
+    expect(note).to_have_value("Before the ferry changes over")
+    expect(note).to_have_attribute("data-lf-playground-changed", "")
+    says(
+        "Changes not sent",
+        [
+            "line-through",
+            "Before the clocks change",
+            "Before the ferry changes over",
+        ],
+    )
+    with sending(page, "the second answer again"):
+        page.get_by_role("button", name="Send changes").click()
+
+    # Its button withdraws the choice outright, and the words stay to be sent again.
+    with sending(page, "the withdrawal"):
+        page.get_by_role("button", name="Withdraw choice").click()
+    says("Not sent")
+    expect(note).to_have_value("Before the ferry changes over")
+    expect(page.get_by_role("button", name="Send it")).to_be_visible()
+    assert len(on_lists.on_lists(page)["onUser"]) == 1
+
+
+def test_a_number_box_records_what_it_shows(browser, serve):
+    """The digits on the way to a number stay in its box while they are below its
+    minimum, and a box the user empties records that it is empty, whether or not the
+    author gave it a number."""
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace(
+                "<label>Note",
+                '<label>Beds <input type="number" name="beds" value="4"></label><label>Note',
+            )
+        ),
+    )
+
+    def recorded():
+        values = actions(serve.page_dir)[-1]["detail"]["values"]
+        return values["pounds"], values["beds"]
+
+    pounds, beds = page.get_by_label("Pounds"), page.get_by_label("Beds")
+    pounds.focus()
+    for typed in ("3", "35", "359", "3590"):
+        page.keyboard.press(typed[-1])
+        rendered(page)
+        expect(pounds).to_have_value(typed)
+    with sending(page, "the number"):
+        page.keyboard.press("Tab")
+    assert recorded() == (3590, 4)
+    for box in (pounds, beds):
+        box.focus()
+        page.keyboard.press("ControlOrMeta+a")
+        with sending(page, "the emptied box"):
+            page.keyboard.press("Delete")
+            page.keyboard.press("Tab")
+    assert recorded() == (None, None)
+    page.reload()
+    wait_until_ready(page)
+    expect(pounds).to_have_value("")
+    expect(beds).to_have_value("")
+
+
+@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
+def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
+    """However the user sends the form, the browser stops a number outside its range at
+    its box, whose own message says why, and nothing is sent."""
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace("<button>", '<button name="act" value="send">'),
+        ),
+    )
+    pounds = page.get_by_label("Pounds")
+    pounds.fill("35")
+    button = page.locator('#ticket [name="act"]')
+
+    def send():
+        if route == "mouse":
+            button.click()
+        elif route == "Enter":
+            pounds.press("Enter")
+        else:
+            open_on_me(page).get_by_role("button", name="Send it").focus()
+            page.keyboard.press("1")
+
+    with sending(page, "the digits so far"):
+        send()
+    expect(pounds).to_be_focused()
+    assert pounds.evaluate(
+        "box => box.validity.rangeUnderflow && !!box.validationMessage"
+    )
+    assert {event["verb"] for event in actions(serve.page_dir)} == {"tune"}
+    pounds.fill("3500")
+    with sending(page, "the answer"):
+        send()
+    expect(button).to_have_attribute("aria-pressed", "true")
+    assert actions(serve.page_dir)[-1]["detail"]["values"]["pounds"] == 3500
+
+
+def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
+    """`requestSubmit()` on `change` sends a note typed after an answer with that answer.
+    With none pressed yet it sends nothing, and one the user withdrew stays withdrawn."""
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace(
+                "<button>Send it</button>",
+                '<button name="act" value="fix">Fix</button>'
+                '<button name="act" value="close">Close</button>',
+            ).replace(
+                "</body>",
+                """<script>
+  const form = document.getElementById("ticket-form");
+  form.addEventListener("change", (event) => {
+    if (event.isTrusted) form.requestSubmit();
+  });
+</script></body>""",
+            )
+        ),
+    )
+    note, fix = page.get_by_label("Note"), page.get_by_role("button", name="Fix")
+
+    def chosen():
+        return [
+            (values.get("act"), values.get("note"))
+            for event in actions(serve.page_dir)
+            if event["verb"] == "choose"
+            for values in [event["detail"].get("values", {})]
+        ]
+
+    note.fill("Ask first")
+    with sending(page, "the words alone"):
+        page.keyboard.press("Tab")
+    assert chosen() == []
+    with sending(page, "the answer"):
+        fix.click()
+    note.fill("Ask them first")
+    with sending(page, "the newer note"):
+        page.keyboard.press("Tab")
+    assert chosen() == [("fix", "Ask first"), ("fix", "Ask them first")]
+    page.reload()
+    wait_until_ready(page)
+    expect(fix).to_have_attribute("aria-pressed", "true")
+    with sending(page, "the withdrawal"):
+        fix.click()
+    page.reload()
+    wait_until_ready(page)
+    expect(note).to_have_value("Ask them first")
+    expect(fix).to_have_attribute("aria-pressed", "false")
+    round_trip(page)
+    assert chosen()[2:] == [(None, None)]
+
+
+def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
+    """On Me lists each answer of a form in its order, and a digit there gives that one.
+    A form whose fields start with values the reader can't see there, and an action that
+    sends what its fields hold, give no answer from On Me, which leads to the page."""
+    answers = "".join(
+        f'<button name="act" value="{word}">{word.title()}</button>'
+        for word in ("refund", "fix", "escalate", "close")
+    )
+    note = '<label>Note <textarea name="note"></textarea></label>'
+    slider = '<label>Pounds <input type="range" name="pounds" value="5"></label>'
+    asks = {
+        "ticket": note + answers,
+        "budget": slider + answers,
+        "survey": note + "<button>Send my answers</button>",
+        "approve": "<button>Approve</button>",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Four questions",
+                "<h1>Four questions</h1>"
+                + "".join(
+                    f'<lf-playground id="{name}" label="The {name}?"><form>{form}</form>'
+                    "</lf-playground>"
+                    for name, form in asks.items()
+                ),
+            )
+        ),
+    )
+    card = open_on_me(page).locator(".lf-fp-on-item")
+
+    def offered(name):
+        return card.filter(has_text=f"The {name}?").get_by_role(
+            "button", name=re.compile("Refund|Fix|Escalate|Close|Send my|Approve")
+        )
+
+    expect(offered("ticket")).to_have_text(
+        [re.compile(word) for word in ("Refund", "Fix", "Escalate", "Close")]
+    )
+    expect(offered("approve")).to_have_text([re.compile("Approve")])
+    expect(card).to_have_count(4)
+    assert (offered("budget").count(), offered("survey").count()) == (0, 0)
+
+    # A digit gives the answer the page's own button gives, and takes it back. A press on
+    # an answer gives it too, and the card then takes it back with its Undo.
+    third = page.locator('#ticket [value="escalate"]')
+
+    def give(press, detail):
+        with sending(page, "the third answer" if detail else "its withdrawal"):
+            press()
+        assert actions(serve.page_dir)[-1]["detail"] == detail
+        expect(third).to_have_attribute("aria-pressed", str(bool(detail)).lower())
+        assert len(on_lists.on_lists(page)["onUser"]) == (3 if detail else 4)
+
+    answer = {"values": {"note": "", "act": "escalate"}}
+    offered("ticket").nth(0).focus()
+    give(lambda: page.keyboard.press("3"), answer)
+    expect(card.filter(has_text="The ticket?")).to_contain_text("act: escalate")
+    give(lambda: page.keyboard.press("3"), {})
+    give(lambda: offered("ticket").nth(2).click(), answer)
+    with sending(page, "the undo"):
+        card.filter(has_text="The ticket?").get_by_role("button", name="Undo").click()
+    expect(third).to_have_attribute("aria-pressed", "false")
+    expect(offered("ticket")).to_have_count(4)
+
+    # On the page the digit gives the answer beside the settings it goes with.
+    page.keyboard.press("Escape")
+    page.get_by_label("Pounds").focus()
+    with sending(page, "the budget's second answer"):
+        page.keyboard.press("2")
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "pounds": 5,
+        "act": "fix",
+    }
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
@@ -1512,6 +1837,10 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert on_lists.on_lists(page)["onUser"] == []
     page.get_by_role("button", name="Big team").click()
     expect(page.locator("#total")).to_have_text("£72")
+    # Its settings outlast a reload, though the log holds none.
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#total")).to_have_text("£72")
     page.get_by_role("button", name="Start again").click()
     expect(page.locator("#total")).to_have_text("£24")
     page.get_by_label("Email", exact=True).fill("ada@example.com")
@@ -1520,13 +1849,95 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
+def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
+    """Enter in a field sends the answer the user gave, with the newer note, rather than
+    the form's first button's. An answer the agent has stays sent as it rewords the
+    sentence around it."""
+    source = TICKET_PAGE.replace("textarea", "input").replace(
+        "<button>Send it</button>",
+        '<button name="act" value="approve">Approve</button>'
+        '<button name="act" value="hold">Hold</button>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    playground, note = page.locator("#ticket"), page.get_by_label("Note")
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Hold").click()
+    note.fill("Ask first")
+    with sending(page, "the newer note"):
+        note.press("Enter")
+    values = actions(serve.page_dir)[-1]["detail"]["values"]
+    assert (values["act"], values["note"]) == ("hold", "Ask first")
+
+    page.get_by_role("button", name="Hold").focus()
+    stamp_page(serve.page_dir, source.replace("Do it", "Now do it"), "reworded")
+    wait_for_revision(page, 2)
+    expect(playground.locator("lf-playground-output")).to_contain_text("Now do it")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", re.compile("hold")
+    )
+    expect(playground).not_to_have_attribute("data-lf-playground-edited")
+
+
+def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, serve):
+    """The settings of a form that sends nothing stand after the page's script changes and
+    after the reload that follows, whether or not a field has an id."""
+
+    def source(unit):
+        return leaf_page(
+            "Fares",
+            f"""<h1>Fares</h1><lf-playground id="fares" label="Fares"><form>
+<label>Riders <input type="range" name="riders" id="riders" min="0" max="9" value="2"></label>
+<label>Stops <input type="number" name="stops" value="3"></label>
+<label>Night <input type="checkbox" name="night"></label>
+<label>Line <input name="line" value="Harbour"></label></form>
+<p id="total"></p></lf-playground>
+<script type="module">
+  const form = document.querySelector("#fares form");
+  const draw = () => {{
+    const total = document.getElementById("total");
+    const words = `${{form.elements.riders.value * form.elements.stops.value}} {unit}`;
+    if (total.textContent !== words) total.textContent = words;
+  }};
+  form.addEventListener("input", draw);
+  draw();
+</script>""",
+        )
+
+    page = open_page(browser, live_url(serve(source("tickets"))))
+    riders, total = page.get_by_label("Riders"), page.locator("#total")
+    expect(total).to_have_text("6 tickets")
+    riders.press("ArrowRight")
+    page.get_by_label("Stops").fill("5")
+    page.get_by_label("Night").check()
+    page.get_by_label("Line").fill("Hill")
+    expect(total).to_have_text("15 tickets")
+
+    def kept():
+        wait_until_ready(page)
+        expect(total).to_have_text("15 fares")
+        expect(riders).to_have_value("3")
+        expect(page.get_by_label("Stops")).to_have_value("5")
+        expect(page.get_by_label("Night")).to_be_checked()
+        expect(page.get_by_label("Line")).to_have_value("Hill")
+
+    # The document reloads for a changed script once no words are being typed.
+    page.get_by_label("Night").focus()
+    stamp_page(serve.page_dir, source("fares"), "two")
+    wait_for_revision(page, 2)
+    kept()
+    page.reload()
+    kept()
+    assert not actions(serve.page_dir)
+
+
 @pytest.mark.parametrize("controls", ["top", "rail"])
 def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     browser, serve, controls
 ):
     """Beside or above a preview taller than the window, the form stays in view as the
-    page scrolls, with its submit button in reach where its fields run past it, and a
-    phone stacks the two without a sideways scroll."""
+    page scrolls. Its sentence and buttons stay in reach where its fields run past it,
+    clear of Leaf's panel. A phone stands the preview above them, with no sideways
+    scroll."""
     source = leaf_page(
         "Tall preview",
         f"""<h1>Tall preview</h1><lf-group id="tall-q" label="Which settings?">
@@ -1535,12 +1946,16 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
             f'<label>Setting {n} <input type="range" name="s{n}" value="5" max="9"></label>'
             for n in range(24)
         )
-        + "<button>Use these settings</button></form><div>"
+        + "<footer><lf-playground-output>Set <output for='s0'></output> then "
+        + ", ".join(f"<output for='s{n}'></output>" for n in range(1, 24))
+        + ".</lf-playground-output><button>Use these settings</button>"
+        + "<button type='reset'>Reset</button></footer></form><div>"
         + "<p>The preview runs past the window.</p>" * 60
         + """</div></lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))
     form = page.locator("#tall > form")
+    sentence = page.locator("#tall lf-playground-output")
     send = page.get_by_role("button", name="Use these settings")
     for width, height in ((1280, 800), (390, 844)):
         resized(page, width, height)
@@ -1549,6 +1964,16 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
         scroll_settled(page)
         box = form.bounding_box()
         assert 0 <= box["y"] and box["y"] + box["height"] <= height
-        assert send.evaluate(IN_WINDOW)
-        assert send.evaluate(UNCOVERED)
+        # On a phone the sentence scrolls with the settings, and the send alone stays.
+        wide = width > 390
+        for part in (send, sentence) if wide else (send,):
+            assert part.evaluate(IN_WINDOW)
+            assert part.evaluate(UNCOVERED)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # A setting the sentence holds past its fold is brought into view as it turns.
+        page.get_by_label("Setting 23", exact=True).press("ArrowRight")
+        if wide:
+            assert sentence.locator("output").last.evaluate(UNCOVERED)
+    # The preview stands above the settings there, which take half the window at most.
+    preview = page.locator("#tall > div").bounding_box()
+    assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1

@@ -54,6 +54,7 @@ from interact_support import (
     entered_wait,
     fetch,
     fresh_process,
+    leaf,
     live_versions,
     neighbour_page,
     news,
@@ -248,6 +249,27 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert ("GET", "/api/news", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404
+
+
+def test_the_full_trace_setting_applies_from_a_running_servers_next_batch(
+    server, page_dir
+):
+    """Settings that can't be read keep no more of a batch than unset ones."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True)
+    trace = page_dir / observation_model.OBSERVATIONS_FILE
+    held = []
+    for sequence, stated in enumerate(
+        ("", "full_trace = true", "full_trace = [", 'full_trace = "yes"'), 1
+    ):
+        config.write_text(stated)
+        entry = browser_observation("input", sequence, value="draft", checked=True)
+        batch = json.dumps({"tab": "1" * 32, "entries": [entry]}).encode()
+        assert fetch(f"{server}/api/interaction", data=batch) == (204, b"")
+        row = json.loads(trace.read_text().splitlines()[-1])
+        assert (row["sequence"], row["checked"]) == (sequence, True)
+        held.append(row.get("value"))
+    assert held == [None, "draft", None, None]
 
 
 def test_a_tab_following_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
@@ -832,6 +854,34 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     assert status == 200, body
     assert json.loads(body) == {"layer": current}
     assert event_model.read_events(page_dir) == before
+
+
+def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
+    """A page's document names it, and the tab's requests bring the name back, so a
+    server whose port another page's server held before refuses that page's open tabs:
+    neither a comment nor a draft typed there lands on this page."""
+    stamp_version(page_dir)
+    before = event_model.read_events(page_dir)
+    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
+    for path, posted in (
+        ("/api/event", comment),
+        ("/api/draft", b"{}"),
+        ("/api/state", None),
+        ("/api/news", None),
+    ):
+        status, body = fetch(
+            f"{server}{path}", data=posted, headers={"Leaf-Page": "another-page"}
+        )
+        assert status == 409, (path, body)
+        assert json.loads(body) == {"error": schema_model.ANOTHER_PAGE}
+    assert event_model.read_events(page_dir) == before
+
+    _, document = fetch(f"{server}/")
+    (named,) = re.findall(rb'data-lf-page-scope="([^"]+)"', document)
+    own = {"Leaf-Page": named.decode()}
+    assert fetch(f"{server}/api/state", headers=own)[0] == 200
+    assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 
 def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
@@ -4869,7 +4919,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     and `X-Forwarded-Prefix` so one page server answers both direct `:port` traffic
     and proxied HTTPS path-mounted URLs; HTTPS issues a distinct `__Secure-` cookie
     so direct `http://host:port` pages on the same host keep working, and
-    non-loopback peers are ignored."""
+    non-loopback peers are ignored. The page's data arrives as its author wrote it,
+    beneath the prefix too, though a field holds what reads as an address of Leaf's."""
+    declare_data_input(page_dir, "links", {"type": "array"})
+    links = [{"name": "First version", "url": "/versions/v1.html"}]
+    written = leaf("data", "set", page_dir, "links", input=json.dumps(links))
+    assert written.exit_code == 0, written.output
     stamp_version(page_dir, PAGE)
 
     bind = "::" if socket.has_dualstack_ipv6() else "127.0.0.1"
@@ -4909,17 +4964,14 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
         assert "SameSite=None" not in https_cookie
 
-        # The `__Secure-` cookie authorizes proxied requests without `?t=`, and
-        # state responses scope version URLs under the forwarded prefix.
+        # The `__Secure-` cookie authorizes proxied requests without `?t=`.
         status, _, state_body = request(
             "GET",
             "/api/state",
             headers={**proxied, "Cookie": f"{secure_name}={TOKEN}"},
         )
         assert status == 200
-        assert (
-            json.loads(state_body)["versions"][0]["url"] == "/triage/versions/v1.html"
-        )
+        assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.

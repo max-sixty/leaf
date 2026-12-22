@@ -67,12 +67,6 @@
           "key": "path"
         }
       },
-      "measured-scalar": {
-        "description": "The latest scalar emitted by a repeatable measurement source. Authored lf-num text freezes the value a revision states; the source snapshot records whether that measurement ran again.",
-        "schema": {
-          "type": ["number", "string"]
-        }
-      },
       "text-document": {
         "description": "UTF-8 text from a file, a selected line range or an editor: the text, or the text with the file's `name` where one document shows several files in turn, such as the one an editor has open, a `key` that names the file however its name changes, and an opaque `revision` naming the version of the file the text is, such as the one a save to a file the page binds names.",
         "instructions": {
@@ -108,32 +102,6 @@
     "verbatim": true,
     "instructions": "Write the phrase, then its explanation in a <span popover> after it, the last thing in the gloss: the reader opens it as a card beside the phrase, and print sets it after the phrase as a parenthetical note. Write a self-contained explanation at the first useful occurrence rather than on every repetition, and keep the phrase out of authored parentheses.",
     "example": "Deploy through a <lf-gloss>walking skeleton<span popover>A thin, end-to-end path through the real system.</span></lf-gloss> before parallelizing."
-  },
-  "lf-num": {
-    "description": "A measured number in prose, tied to the run that produced it, so `page check` says when a newer run has left it behind.",
-    "attributes": {
-      "properties": {
-        "run": {
-          "type": "string",
-          "minLength": 1
-        },
-        "via": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["source", "run"]
-    },
-    "inputs": {
-      "measurement": {
-        "contract": "measured-scalar",
-        "source": "source",
-        "measured": "run"
-      }
-    },
-    "inline": true,
-    "instructions": "Publish the measurement first with `leaf data set <page> <source> --contract measured-scalar --text 184`, then write the element with that `source`, the returned `run` receipt, and the value with its unit as the element's text. Add `via` when the source id doesn't say which command or query produced it.\n\nThe value stays as you wrote it. Any later write to the source, even of the same value, makes `page check` advise that the number needs another look. Use one source id per measurement.",
-    "example": "The import now takes <lf-num source=\"import-latency\" run=\"a41f103e236c985b\" via=\"uv run bench-import\">184 ms</lf-num> at p95."
   },
   "lf-text-document": {
     "description": "A quoted passage, a prompt or a file: Markdown or HTML drawn with its source a tab away, or line-numbered, coloured text. With `source`, it follows a file on this machine that you and the user are working on, once `leaf file bind <page> <source> <path>` binds it.",

@@ -556,8 +556,16 @@
                 <option value="plum">Plum</option>
               </select></label
             >
-            <button type="reset">Reset</button>
-            <button>Use this focus style</button>
+            <footer>
+              <lf-playground-output
+                >Apply the <output for="model"></output> focus indicator with
+                <output for="offset"></output> offset and
+                <output for="accent"></output> accent across interactive
+                controls.</lf-playground-output
+              >
+              <button>Use this focus style</button>
+              <button type="reset">Reset</button>
+            </footer>
           </form>
 
           <form id="focus-scene">
@@ -671,16 +679,6 @@
               </div>
             </div>
           </div>
-
-          <details>
-            <summary>Instruction to agent</summary>
-            <lf-playground-output
-              >Apply the <output for="model"></output> focus indicator with
-              <output for="offset"></output> offset and
-              <output for="accent"></output> accent across interactive
-              controls.</lf-playground-output
-            >
-          </details>
         </lf-playground>
       </lf-group>
 

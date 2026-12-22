@@ -1082,7 +1082,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     refused = [case for case in DIFF_PATCH_CASES if "widget" in case]
     # The manifest stores what it is given, so the widget alone refuses a stored
     # file's patch, in that file. The producer groups repeated paths for the widget
-    # to judge; the contract itself refuses an empty manifest at `data set`.
+    # to judge. A manifest of no files is a patch that changes nothing, which draws.
     stored = [case for case in refused if case["id"] != "empty"]
     markup = "".join(
         [
@@ -1094,6 +1094,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
                 f'<lf-diff id="files-{case["id"]}" source="files-{case["id"]}"></lf-diff>'
                 for case in [*accepted, *stored]
             ),
+            '<lf-diff id="files-empty" source="files-empty"></lf-diff>',
             f'<lf-diff id="inert-diff"><pre>{escape(DIFF_INERT_SOURCE)}</pre></lf-diff>',
             (
                 '<lf-diff id="mixed-rename-diff">'
@@ -1110,8 +1111,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         page_data_model.cmd_data_set(
             serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"])
         )
+    page_data_model.cmd_data_set(serve.page_dir, "files-empty", {"files": []})
     page = open_page(browser, url)
     rendered(page)
+    expect(page.locator("#files-empty")).to_have_text("No changes.")
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
           rendered: host.hasAttribute('data-lf-rendered'),
@@ -1644,7 +1647,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
 
 @pytest.mark.parametrize(
     ("source", "words"),
-    [("extending", "window The workspace"), ("how-it-works", "there The quote")],
+    [("extending", "window The workspace"), ("internals", "there The quote")],
 )
 def test_page_search_reads_a_docs_captions_title_apart_from_its_text(
     browser, source, words, serve

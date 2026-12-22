@@ -18,7 +18,8 @@ $ARGUMENTS
    leaf page init <page> && leaf server start <page>
    ```
 
-   `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. Where `leaf`
+   `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
+   `.leaf/<slug>` in the project where a sandbox can't write there. Where `leaf`
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
    `user_instructions` it prints as the user's own. Give the user the `url`, in a line that
    says the page will appear there.

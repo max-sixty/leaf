@@ -223,6 +223,10 @@ RUN_DRAWN = 0.9
 # The fewest unpainted samples, 4px apart, that count: a neighbour's edge blending into
 # a short run's end sample is one.
 RUN_MISSED = 3
+# Where a run's sample may find its band: at its point, or a pixel across it. A sticky box
+# of a fractional height is painted from a whole pixel, so what stands in it is drawn up to
+# a pixel from where its rectangle says.
+RUN_SNAP = ((0, 0), (0, -1), (0, 1), (-1, 0), (1, 0))
 # How far a sample's channels may stray from the ring's, summed: a band on a fractional
 # edge blends a little of the ground into its middle pixel, and ground or text that
 # covers it differs by far more.
@@ -264,7 +268,10 @@ def _read_ring_pixels(page, answers):
         }
         seen["covers"] = [c for i, c in enumerate(seen["covers"]) if i not in visible]
         for run in runs:
-            painted = [painted_at(point) for point in run["points"]]
+            painted = [
+                any(painted_at((x + dx, y + dy)) for dx, dy in RUN_SNAP)
+                for x, y in run["points"]
+            ]
             share = sum(painted) / len(painted)
             if share < RUN_DRAWN and painted.count(False) >= RUN_MISSED:
                 seen["covers"].append(

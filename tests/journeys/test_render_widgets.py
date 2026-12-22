@@ -1238,7 +1238,7 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
     playground.get_by_role("button", name="Dense").click()
     instruction = playground.locator("lf-playground-output")
     expect(instruction).to_have_text(
-        "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
+        "Use a 4px radius, compact spacing set to on, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
 
@@ -1249,7 +1249,7 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
     assert page.evaluate("document.documentElement.scrollWidth") == 420
     form_box = playground.locator("form").bounding_box()
     card_box = playground.locator("#playground-card").bounding_box()
-    assert form_box["y"] + form_box["height"] <= card_box["y"] + 1
+    assert card_box["y"] + card_box["height"] <= form_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(
@@ -1284,7 +1284,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
     # The control says the configuration is sent, and offers to withdraw it.
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
@@ -1302,8 +1302,8 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     }
     assert action["detail"]["instruction"] == (
         "Build the status strip deployment notification as deployment-notification.html. "
-        "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to true, "
-        "owner visibility set to true, and title it Checkout needs attention. Test it in "
+        "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to on, "
+        "owner visibility set to on, and title it Checkout needs attention. Test it in "
         "a browser with 4 releases at once, then show me the source here."
     )
 

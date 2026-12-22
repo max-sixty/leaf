@@ -7,7 +7,7 @@ doesn't hold back the rest. A patch the user is reviewing should hold still, so 
 later one a source of its own.
 
 ```bash
-git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> review-patch
+leaf package run diff patch_manifest.py <base>...<head> | leaf data set <page> review-patch
 ```
 
 ```html

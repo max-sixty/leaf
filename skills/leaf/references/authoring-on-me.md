@@ -16,6 +16,11 @@ question gives. Find out what an option does before asking. Beside each pull req
 issue, or commit the question mentions, describe what it does in words the user uses:
 title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
 
+Say above the options what you will do once the user answers, so they can tell before
+pressing whether a pick starts work, and how far that work goes: “Once you pick, I'll make
+the change with its tests and leave it uncommitted”, or “Your pick settles the design; the
+code stays as it is until you ask for the change”.
+
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep
 handwritten types”, rather than “Accept” and “Not now”. Write titles in your own voice

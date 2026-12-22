@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "A batch of browser interaction observations as both doors admit it: the local server's `/api/interaction` (`observation_log.admit_batch`) and leaf.page's Worker, whose schema (`interactionBatch` in `worker/src/interactions.ts`) `worker/test/interactions.test.ts` holds to this one. A batch that fails is refused whole. An entry's other fields stay open: the local server keeps them as the browser sent them (`runtime/transport/interaction-log.js`), and the Worker keeps only the structural fields its projection declares.",
+  "description": "A batch of browser interaction observations as both doors admit it: the local server's `/api/interaction` (`observation_log.admit_batch`) and leaf.page's Worker, whose schema (`interactionBatch` in `worker/src/interactions.ts`) `worker/test/interactions.test.ts` holds to this one. A batch that fails is refused whole. An entry's other fields stay open, and `kept` says which of them a record holds.",
   "type": "object",
   "properties": {
     "tab": {
@@ -49,5 +49,198 @@
     }
   },
   "required": ["tab", "entries"],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "kept": {
+      "description": "What a record holds of an entry's open fields: `observation_log.kept` applies it unless the user sets `full_trace`, and the Worker applies it to every batch. A record holds a field only where this names it and the value has the shape given here, and a string only as far as its `pattern` matches. So a field added to the browser's log stays out of every record until it is listed here. List none that can hold what a person typed, pasted or selected, or words from the page.",
+      "properties": {
+        "trusted": {
+          "type": "boolean"
+        },
+        "target": {
+          "items": {
+            "description": "The element's tag, which starts the browser's locator; the id and name after it are left out.",
+            "pattern": "^[a-z][a-z0-9-]*"
+          }
+        },
+        "nodes": {
+          "items": {
+            "type": "number"
+          }
+        },
+        "control": {
+          "description": "The element's tag, which starts the browser's locator; the id and name after it are left out.",
+          "pattern": "^[a-z][a-z0-9-]*"
+        },
+        "controlNode": {
+          "type": "number"
+        },
+        "textBox": {
+          "type": "boolean"
+        },
+        "id": {
+          "description": "A command's id.",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "binding": {
+          "description": "The keys that ran a command.",
+          "pattern": "^(?:(?:Mod|Alt|Shift|Control|Meta)\\+){0,3}(?:[A-Za-z0-9]|Enter|Escape|Tab|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|[?/.,])$"
+        },
+        "key": {
+          "description": "A key that types nothing.",
+          "pattern": "^(?:Alt|Backspace|Control|Delete|End|Enter|Escape|Home|Meta|PageDown|PageUp|Shift|Tab|Arrow(?:Down|Left|Right|Up))$"
+        },
+        "repeat": {
+          "type": "boolean"
+        },
+        "modifiers": {
+          "items": {
+            "pattern": "^(?:Alt|Control|Meta|Shift)$"
+          }
+        },
+        "pointer": {
+          "properties": {
+            "id": {
+              "type": "number"
+            },
+            "button": {
+              "type": "number"
+            },
+            "buttons": {
+              "type": "number"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "type": {
+              "pattern": "^(?:mouse|pen|touch)$"
+            }
+          }
+        },
+        "scroll": {
+          "items": {
+            "type": "number"
+          }
+        },
+        "viewport": {
+          "items": {
+            "type": "number"
+          }
+        },
+        "delta": {
+          "items": {
+            "type": "number"
+          }
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "fullscreen": {
+          "properties": {
+            "target": {
+              "description": "The element's tag, which starts the browser's locator; the id and name after it are left out.",
+              "pattern": "^[a-z][a-z0-9-]*"
+            },
+            "node": {
+              "type": "number"
+            }
+          }
+        },
+        "userAgent": {
+          "description": "The browser, which also tells an agent's headless tab from a person's.",
+          "pattern": "^[ -~]{1,400}$"
+        },
+        "originalType": {
+          "pattern": "^[a-z][a-z0-9_-]{0,99}$"
+        },
+        "bytes": {
+          "type": "number"
+        },
+        "reason": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "kind": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "status": {
+          "type": "number"
+        },
+        "attempt": {
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "input_id": {
+          "pattern": "^[a-f0-9]{8}$"
+        },
+        "reply_id": {
+          "pattern": "^[a-f0-9]{8}$"
+        },
+        "presentation_kind": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "reply_kind": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "surface": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "responseStatus": {
+          "type": "number"
+        },
+        "transferSize": {
+          "type": "number"
+        },
+        "phase": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "operation": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "host": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "allocation": {
+          "type": "number"
+        },
+        "elapsed": {
+          "type": "number"
+        },
+        "sample": {
+          "description": "A sample's address, which the Worker logs only as a reference.",
+          "pattern": "^(?:/api/samples/[a-f0-9]{32}(?:~[a-f0-9]{64})?)+$"
+        },
+        "document": {
+          "description": "A sample's document, which the Worker logs only as a reference.",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
+        },
+        "leafDocument": {
+          "pattern": "^[1-9][0-9]{0,15}$"
+        },
+        "reloading": {
+          "type": "boolean"
+        },
+        "error": {
+          "properties": {
+            "name": {
+              "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+            },
+            "status": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  }
 }

@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3248
-      handling_bytes: 1746
+      total_bytes: 3364
+      handling_bytes: 1862
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 3996
-      handling_bytes: 1865
+      total_bytes: 4112
+      handling_bytes: 1981
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11426
+  delivery_clauses_distinct_total_chars: 11581
   typical_event_clause_chars:
-    comment_untitled: 1697
-    reply_titled: 1805
-    reaction_on_reply: 2408
+    comment_untitled: 1813
+    reply_titled: 1921
+    reaction_on_reply: 2524
     action_page_question: 864
-    action_in_thread: 1856
+    action_in_thread: 1972
     resolve: 476
-    edit_rewrite: 2102
+    edit_rewrite: 2218
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -113,7 +113,7 @@ delivery_clauses_index:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
     opening: A suggestion proposes exact replacement text. Apply it
   c06:
-    chars: 666
+    chars: 705
     applies_to: [handling.comment]
     when:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
@@ -237,7 +237,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 1299
+    chars: 1415
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -548,7 +548,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 8270
+    writer_system: 8652
     total_static_chars: 7405
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work

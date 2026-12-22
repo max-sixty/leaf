@@ -183,8 +183,16 @@
               </div>
               <div class="query-rows" id="query-rows"></div>
             </div>
-            <button type="reset">Reset</button>
-            <button>Build query</button>
+            <footer>
+              <lf-playground-output id="release-query-instruction">
+                Implement the release query in <code>release-report.sql</code>.
+                <span id="query-task"></span>. Return at most
+                <output for="limit"></output> matching releases in source order, and
+                show the query plus its result-table test.
+              </lf-playground-output>
+              <button>Build query</button>
+              <button type="reset">Reset</button>
+            </footer>
           </form>
           <div id="query-preview">
             <p
@@ -206,15 +214,6 @@
               </table>
             </div>
           </div>
-          <details>
-            <summary>Instruction to agent</summary>
-            <lf-playground-output id="release-query-instruction">
-              Implement the release query in <code>release-report.sql</code>.
-              <span id="query-task"></span>. Return at most
-              <output for="limit"></output> matching releases in source order, and show
-              the query plus its result-table test.
-            </lf-playground-output>
-          </details>
         </lf-playground>
       </lf-group>
     </main>

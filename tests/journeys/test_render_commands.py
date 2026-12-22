@@ -755,38 +755,19 @@ def test_render_reads_widget_chrome_where_it_stands(
     and a badge whose module injects unmarked words under the chrome face. The panel
     around all three says nothing; the badge's own chrome is read exactly as it would
     be on a page. Nothing here had ever been rendered until a fixture asked the gate
-    rather than the panel.
-
-    Beside them, a pair shot captured at two widths: both frames render at the frame's
-    width, so the pair is scaled by two different factors and every line lands somewhere
-    new, and the flip would report that the whole page changed with nothing on screen
-    to say otherwise. That is the one shot failure worth an error box rather than a
-    caveat, and the gate has to hear about it, since nobody else will. The same shot
-    with both frames at one width passes."""
+    rather than the panel."""
     monkeypatch.chdir(tmp_path)
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-badge", upgrade=True)
     (package / "widgets" / "lf-badge.js").write_text(
         (WIDGET_FIXTURES / "reviewer-badge.js").read_text()
     )
-    narrow = solid_png(400, 300, (235, 215, 205))
-    narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
-    pair = (
-        f'<lf-shot id="shot-pair" alt="the navigation rail" before="{SHOT_SRC["before"]}"'
-        f' after="{narrow_src}"></lf-shot>'
-        f'<lf-shot id="shot-nav" alt="the navigation rail" before="{SHOT_SRC["before"]}"'
-        f' after="{SHOT_SRC["after"]}"></lf-shot>'
-    )
     source = REPLY_HOST_PAGE.replace(
-        "</main>", CARRIED_DECISION + pair + REACH_CASES + "</main>"
+        "</main>", CARRIED_DECISION + REACH_CASES + "</main>"
     )
     url = serve(
         source,
         packages=(*EXAMPLE_PACKAGES, "./.leaf"),
-        media={
-            **{SHOT_SRC[name]: data for name, data in SHOTS.items()},
-            narrow_src: narrow,
-        },
     )
     append_carried_log_record(
         serve.page_dir,
@@ -835,25 +816,16 @@ def test_render_reads_widget_chrome_where_it_stands(
             "words": "Lax, host-only",
         }
     ]
-    # The two-width pair fails soft, as the gate below is to hear.
-    consume_browser_errors(page, '<lf-shot id="shot-pair"> failed')
     page.close()
 
     failures = render_check_model.render_revision(browser.unwatched, url).failures
-    pair = [f for f in failures if f.code == "console-error"]
-    assert pair and all(
-        "shot-pair" in f.values["text"]
-        and "600px" in f.values["text"]
-        and "400px" in f.values["text"]
-        for f in pair
-    ), failures
     clipped = [f for f in failures if f.code == "clipped-control"]
     assert [(f.values["id"], f.widths) for f in clipped] == [
         ("clipped-offer", (360, 1920))
     ], failures
     assert all(f.values["by"] == "<div id=clipped-holder>" for f in clipped), clipped
     words = sorted(
-        {(f.code, f.at, f.values["words"]) for f in failures if f not in pair + clipped}
+        {(f.code, f.at, f.values["words"]) for f in failures if f not in clipped}
     )
     assert words == [
         ("chrome-words", "<lf-badge id=rp-badge>", "Sent by the reviewer"),

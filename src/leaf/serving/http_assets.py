@@ -47,35 +47,6 @@ from leaf.source.runtime_selection import (
 IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 
 
-def scope_page_urls(value, page_root: str):
-    """Address a state response's documents at a page root.
-
-    A response carries revision and version addresses in their canonical,
-    root-relative form; beneath a prefix they answer at the page root, as the live
-    page's media does. A
-    message's media is the browser's to address as it renders the message
-    (`scopedMediaUrl` in records/page-markdown.js and records/thread/messages.js), since only its
-    rendering tells a reference from words that spell one.
-    """
-    if not page_root:
-        return value
-    if isinstance(value, list):
-        return [scope_page_urls(item, page_root) for item in value]
-    if not isinstance(value, dict):
-        return value
-    scoped = {}
-    for key, item in value.items():
-        if (
-            key == "url"
-            and isinstance(item, str)
-            and item.startswith(("/versions/", "/revisions/"))
-        ):
-            scoped[key] = page_root.rstrip("/") + item
-        else:
-            scoped[key] = scope_page_urls(item, page_root)
-    return scoped
-
-
 def assets_path(identity: str) -> str:
     """The path, below the page root, under which a page server answers the resources
     a revision's documents run. It is named by the identity of every byte served
@@ -198,6 +169,19 @@ def page_delivery(
     )
 
 
+def page_scope(page_dir: Path, page_root: str) -> str:
+    """Which page a document of a server without a release is. The local server serves
+    its one page at the root of a port that another page's server takes once this one
+    stops, so the page directory names it. What the browser keeps for the page is kept
+    under this name (prepaint.js): by the address alone, Threads listed a draft typed on
+    another page a month before. The tab's requests bring it back (`Leaf-Page`), so a
+    server refuses a tab of the page its port served before
+    (`http.PageEndpoint._answer`).
+
+    A page made again in a deleted page's directory takes its name."""
+    return f"{page_key(page_dir)[:16]}{page_root}/"
+
+
 def document_delivery(
     artifact: RevisionArtifact,
     *,
@@ -232,12 +216,8 @@ def document_delivery(
     )
     if release is not None:
         return delivery
-    # Which page the document is, as the prefix of what the browser keeps for it
-    # (prepaint.js). A release's path names its page under its host. The local
-    # server serves its one page at the root of a port that another page's server
-    # takes once this one stops, so the page directory names it: by the address
-    # alone, Threads listed a draft typed on another page a month before.
-    scope = f"{page_key(page_dir)[:16]}{page_root}/"
+    # A release's path names its page under its host (prepaint.js).
+    scope = page_scope(page_dir, page_root)
     # The drafts the user is writing arrive with the document, so a box opens on
     # its words before any look (`runtime/records/drafts.js`). A release's document may be
     # the edge's, which its visitors share, so there they arrive with the first look.

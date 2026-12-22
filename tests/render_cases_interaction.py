@@ -1095,6 +1095,18 @@ ACTIONS_IN_FORCE = [
         },
         {},
     ),
+    (
+        "ab-fleet",
+        "ask",
+        {
+            "request": "ab-ask",
+            "asked": "2026-06-01T09:10:00Z",
+            "harness": "codex",
+            "session": "ab-session",
+            "name": "Fit the baffles",
+        },
+        {},
+    ),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",

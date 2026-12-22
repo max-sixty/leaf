@@ -64,7 +64,9 @@ const runtimePrimitives = [
 // import must fail the hook rather than bind to `window.*` on the first page that
 // reaches it. Only names in use are listed — `open`, `top`, `parent`, `origin`, `escape`
 // are locals here, and declaring the browser's copies would hide exactly the lost import
-// this rule is for. A new global is added when the hook refuses it.
+// this rule is for. A new global is added when the hook refuses it, except `fetch`: the
+// runtime asks the page's server through `pageFetch` (browser/runtime/transport/http.ts),
+// which names the page.
 const browserGlobals = Object.fromEntries(
   [
     "AbortController",
@@ -91,7 +93,6 @@ const browserGlobals = Object.fromEntries(
     "Element",
     "ErrorEvent",
     "Event",
-    "EventSource",
     "File",
     "FileReader",
     "FocusEvent",
@@ -160,7 +161,6 @@ const browserGlobals = Object.fromEntries(
     "crypto",
     "customElements",
     "document",
-    "fetch",
     "getComputedStyle",
     "getSelection",
     "history",
@@ -215,7 +215,10 @@ const browserGlobalsRule = {
           )
             context.report({
               node: identifier,
-              message: `\`${identifier.name}\` is not in \`browserGlobals\` (eslint.config.mjs): import it or read \`window.${identifier.name}\`.`,
+              message:
+                identifier.name === "fetch"
+                  ? "Ask the page's server through `pageFetch` (browser/runtime/transport/http.ts), which names the page."
+                  : `\`${identifier.name}\` is not in \`browserGlobals\` (eslint.config.mjs): import it or read \`window.${identifier.name}\`.`,
             });
         }
       },
@@ -1963,6 +1966,10 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
+            // Marks on the author's own controls, whose box shadow may be in use: the answer
+            // that stands and a field changed since it was sent (playground/defaults.css).
+            ':where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible)',
+            '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
           ],
         },
       ],

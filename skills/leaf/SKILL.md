@@ -116,14 +116,14 @@ no copy, check or reading first. Look at the page again where it could upset the
 **Once they answer in chat or a comment,** an approval included, first say what they
 decided, in your reply and on the page, so that it no longer reads as waiting for them.
 Write `settled` on the widget that asked, such as its `lf-playground`: the question leaves
-their list, and its button still sends you a change. Take the form out only where no other
-answer is left to give.
+their list, and its button still sends you a change. Keep every choice they didn't mention,
+and take the form out only where none is left.
 
 A save that leaves the script as it was doesn't run it again, so what a script draws from
 the page it draws again on the document's `lf-page-interface` event, looking each element up
 anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
-you hand page work to a subagent; `references/serving-pages.md` when someone who will read
-the page can't reach its address, such as a colleague, or the user on their phone; and
+you hand page work to a subagent; `references/serving-pages.md` when the user wants the page
+on another device, such as their phone, or wants to send it to someone; and
 `references/conversation-loop.md` for work that goes on after your turn.

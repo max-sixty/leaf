@@ -4,13 +4,21 @@ Give the user the exact keyed URL
 `leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
 the flags; this reference says when to use them and what the user should know.
 
-## A copy for where the address doesn't reach
+## A reader the address doesn't reach
 
-When someone who will read the page can't reach its URL, make them a copy at the first
-handoff, without waiting to be asked. That may be the user on their phone, a person they
-send it to, or whoever gets a scheduled report. A URL on `127.0.0.1` opens only in a
-browser on this machine, which a user sitting at it needn't be told, and one on another
-address opens only where the network reaches it:
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
+When the user wants the page on another of their devices, such as their phone, ask once, as
+you give them the URL, whether to open it to their network. Say that anyone on that network
+who gets the link can then open every Leaf page on this computer and act on them as the
+user. On a yes, run `leaf server start <page> --host <name>`, where `<name>` is this
+computer's name on that network, and give them the new URL: they can comment and choose
+there. On a no, or with no answer by the time the page is ready, make them a copy.
+
+Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report, make
+it at the first handoff. Otherwise say that you can make one, and make it from the page as
+it stands when the user sends it on:
 
 ```bash
 leaf page export <page> --draft -o <file>
@@ -24,9 +32,7 @@ a change that matters to them, once you have saved and answered. Send the user t
 if your harness can. Otherwise write it where they can get it from the device they're
 on, and tell them to pass it on.
 
-When the page asks something of a user who isn't at this machine, ask it in the chat
-instead, or serve the page at an address their browser reaches ("Unreachable URLs and
-`--host`").
+When the page asks something of a user who has only the copy, ask it in the chat instead.
 
 ## Exported files
 
@@ -66,9 +72,8 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-To put the live page on another of the user's devices, ask for a hostname its browser can
-reach and restart on it. A name on their home network works only at home, and any name only
-while this machine and the server run.
+A name on the user's home network works only at home, and any name only while this machine
+and the server run.
 
 Only the user can report a URL that doesn't load. Where it is on the address an SSH
 session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
@@ -97,8 +102,7 @@ After a page protocol change, Leaf upgrades the page for the holding session at 
 turn or write command, keeping its log and source; a read-only command such as `leaf
 page state` doesn't. Leaf won't upgrade a page that another live session holds, that a
 newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
-recovery command. Run `leaf page check` after an update (with `--render` for page
-widgets) to catch schema or API changes. `page init` also restarts a running server at
+recovery command. `page init` also restarts a running server at
 the same URL, when it changes the page's packages or protocol.
 
 ## Page lifetime

@@ -218,21 +218,23 @@ def launch(engine: str, scheme: str = "light"):
 
 
 @cache
-def shell_executable() -> str:
-    """Ask the installed Playwright registry for its pinned headless shell.
+def shell_executable(*, installed: bool = True) -> str:
+    """Ask the installed Playwright registry for its pinned headless shell, refusing a
+    shell that isn't there unless `installed` is false.
 
     A subprocess works even while the caller already holds sync_playwright open.
     """
     from playwright._impl._driver import compute_driver_executable
 
     node, cli = compute_driver_executable()
+    path = "executablePathOrDie('python')" if installed else "executablePath()"
     return subprocess.run(
         [
             node,
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
+                f".findExecutable('chromium-headless-shell').{path})"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
         ],

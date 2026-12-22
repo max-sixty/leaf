@@ -50,9 +50,15 @@ When a server binds only loopback, `server start` notes that it does (`loopback-
 the default for non-SSH or background sessions without `host` configured). If you see it and
 the user is not at this machine, ask for a reachable hostname or export the page.
 
-Otherwise only the user can report an unreachable URL. Restart in place on a hostname
-their browser can reach (binds every interface; overlay-network hostnames work without
-local resolution), or export if no route works:
+Otherwise only the user can report an unreachable URL. Where it is on the address an SSH
+session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
+their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and
+address and the HOST they connect to. While it runs, the URL opens there with
+`127.0.0.1` in place of its address. Or restart in place on a hostname their browser can
+reach (binds every interface; overlay-network hostnames work without local resolution;
+in a container with a published port, the name of the machine running the container),
+or export if no route works. `--host localhost` or a loopback address keeps the page on
+this machine, or in this container, open to no network:
 
 ```bash
 leaf server start <page> --host <reachable-name>

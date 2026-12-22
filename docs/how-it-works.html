@@ -446,6 +446,38 @@
         </ul>
       </section>
 
+      <section id="before">
+        <h2>Before you install</h2>
+        <ul id="before-list">
+          <li id="before-sessions">
+            <strong>Claude Code sometimes opens a page unasked.</strong> In
+            <a href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
+              >test sessions</a
+            >
+            with nobody at the terminal, it did for 5 of 8 code reviews, and answered
+            every question, fix and plan in the chat. Codex opened none in 8 sessions.
+            To have pages only when you ask, add “Only open a Leaf page when I ask for
+            one.” to your
+            <code>CLAUDE.md</code> or <code>AGENTS.md</code>. With that line, none of 28
+            sessions opened one.
+          </li>
+          <li id="before-cost">
+            <strong>A page takes longer and costs more than a plain one.</strong> Over
+            <a
+              href="https://github.com/max-sixty/leaf/blob/main/notes/whole-sessions.md"
+              >six test sessions</a
+            >, an agent with Leaf worked 1.2 to 2.3 times as long as the same agent
+            asked for a plain HTML page, and cost 1.5 to 2.6 times as much.
+            <a href="#tokens">Where the tokens go</a>.
+          </li>
+          <li id="before-share">
+            <strong>A page is for you, on your computer.</strong> By default its link
+            works only there, and comments carry no names, so a team can’t share one. To
+            show a page to someone, ask your agent to export it as one HTML file.
+          </li>
+        </ul>
+      </section>
+
       <section id="machine">
         <h2>What Leaf runs, stores and sends</h2>
         <ul id="machine-parts">
@@ -550,8 +582,7 @@
           <li id="tokens-html">
             <strong>The page itself.</strong> HTML is longer than Markdown, so a page
             takes more tokens and more time to write than a chat reply. A later change
-            is an edit to part of the file. The agent may write a page without being
-            asked, so tell it when you would rather have the answer in chat.
+            is an edit to part of the file.
           </li>
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> A Claude Code session without a page

@@ -153,9 +153,11 @@ result on the page only once you have seen it. Then serve the page and give them
 before you try its controls or do anything else to it: each later save reaches their open
 tab, and `leaf server start` prints an error in the saved source as `source_error`.
 
-For a message, on the page or in chat, work out what you'd tell them and say it where they
-wrote, before you write the edit. Then change what they asked for. That change needs a look
-only where it rebuilt something they look at, such as a chart or a table.
+For a message, on the page or in chat, give them what they asked for before you do anything
+more. Say an answer where they wrote, as soon as you know it, and save a change as soon as
+you have written it. Tests and further digging come after that, and only where they could
+change what you gave them. Look at the page only where the change rebuilt something they
+look at, such as a chart or a table.
 
 A page used beyond this conversation is a record. Review it (`references/page-checkpoints.md`,
 "Review a record") once the user has it, and at later checkpoints such as an approved plan

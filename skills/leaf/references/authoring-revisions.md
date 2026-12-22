@@ -41,11 +41,11 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 The event log is the only store of the user's choices, added options, edits, moves and
 suggestion outcomes, so leave them out of the markup.
 
-An answered question stops asking at once and shows the answer, and what came of it joins
-when the work lands. The user's own press on a widget does the first part. Where they
-answered in words, as in chat or another thread, the question asks until a revision
-settles it, so save that revision before you start the work: settle the widget as its
-instructions describe, and say beside it that the work is still to come.
+Show an answer as soon as the user gives it, and add what came of it when the work lands.
+Their own press on a widget shows it at once. Where they answered in words, as in chat or
+another thread, the page goes on asking until a revision settles the widget as its
+instructions describe. If work follows, save that revision by itself before you start,
+and say beside the answer that the work is still to come.
 
 Once you have acted on an answer, say beside it what you did, and settle a widget the user
 pressed, or fold a decided suggestion into prose. Keep the ids of the content you retain,
@@ -90,12 +90,11 @@ rather than adding the latest change to it, and remove what no longer holds. The
 learns what changed from your reply and the marks beside the change ("Make changes
 easy to find"), so a summary need not carry the news.
 
-An answered decision is a record ("Honor user state"). Anything it sets in motion that
-hasn't happened yet reads as decided, not under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them (`page-authoring.md`,
-"Reading cost"); retire the superseded interaction as finished work. Pose anything
-still worth asking as a new decision with new ids. Use `$restated` to ask about the
-decision again.
+Anything a decision sets in motion that hasn't happened yet reads as decided, not under
+way. Keep the decision's result and its evidence in the current reading flow while the
+reader still needs them (`page-authoring.md`, "Reading cost"); retire the superseded
+interaction as finished work. Pose anything still worth asking as a new decision with
+new ids. Use `$restated` to ask about the decision again.
 Keep a section open while the user is still commenting there.
 
 The user reads threads to find out how their input was addressed. When a revision

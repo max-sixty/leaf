@@ -106,7 +106,7 @@ from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
-from leaf.serving.http_assets import execution_for_revision, scope_page_urls
+from leaf.serving.http_assets import execution_for_revision
 from leaf.serving.http_routes import PostRoute, body_gate
 from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageSource, PageStateService
@@ -1657,7 +1657,6 @@ def site_endpoint(
 
 def initial_state(
     page_dir: Path,
-    page_root: str,
     release: str,
     view_revision: int | None = None,
 ) -> dict:
@@ -1684,7 +1683,7 @@ def initial_state(
     # A capture binds no files, but a first visit shows this state until the visitor's
     # container answers, so it names the page's files as a live page's state does.
     state["files"] = bound_files(page_dir)
-    return scope_page_urls(state, page_root)
+    return state
 
 
 def close_on_signal(

@@ -353,7 +353,7 @@ def publish_live_shells(
         # The active revision comes last, so its initial state supplies the manifest.
         for revision in revisions:
             state_path = f"/_leaf/state/{key}--r{revision}.json"
-            state = initial_state(page_dir, page_root, release, revision)
+            state = initial_state(page_dir, release, revision)
             state_file = assets / state_path.lstrip("/")
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(

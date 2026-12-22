@@ -58,7 +58,7 @@
                 "type": "integer"
               },
               "url": {
-                "description": "The version's address.",
+                "description": "The version's address below the page's root, as `/versions/v2.html`.",
                 "type": "string"
               }
             },
@@ -341,7 +341,10 @@
           "description": "The version that stamped it, or null for a draft.",
           "type": ["integer", "null"]
         },
-        "url": { "description": "The revision's address.", "type": "string" },
+        "url": {
+          "description": "The revision's address below the page's root, as `/revisions/r2-<digest>.html`.",
+          "type": "string"
+        },
         "label": {
           "description": "Its name, `vN` or a draft's (`files.revision_labels`).",
           "type": "string"

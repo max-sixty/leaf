@@ -54,6 +54,7 @@ from interact_support import (
     entered_wait,
     fetch,
     fresh_process,
+    leaf,
     live_versions,
     neighbour_page,
     news,
@@ -4788,7 +4789,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     and `X-Forwarded-Prefix` so one page server answers both direct `:port` traffic
     and proxied HTTPS path-mounted URLs; HTTPS issues a distinct `__Secure-` cookie
     so direct `http://host:port` pages on the same host keep working, and
-    non-loopback peers are ignored."""
+    non-loopback peers are ignored. The page's data arrives as its author wrote it,
+    beneath the prefix too, though a field holds what reads as an address of Leaf's."""
+    declare_data_input(page_dir, "links", {"type": "array"})
+    links = [{"name": "First version", "url": "/versions/v1.html"}]
+    written = leaf("data", "set", page_dir, "links", input=json.dumps(links))
+    assert written.exit_code == 0, written.output
     stamp_version(page_dir, PAGE)
 
     bind = "::" if socket.has_dualstack_ipv6() else "127.0.0.1"
@@ -4828,17 +4834,14 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
         assert "SameSite=None" not in https_cookie
 
-        # The `__Secure-` cookie authorizes proxied requests without `?t=`, and
-        # state responses scope version URLs under the forwarded prefix.
+        # The `__Secure-` cookie authorizes proxied requests without `?t=`.
         status, _, state_body = request(
             "GET",
             "/api/state",
             headers={**proxied, "Cookie": f"{secure_name}={TOKEN}"},
         )
         assert status == 200
-        assert (
-            json.loads(state_body)["versions"][0]["url"] == "/triage/versions/v1.html"
-        )
+        assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.

@@ -958,7 +958,8 @@ export default {
       const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
-      if (route.inside.endsWith("/api/release")) response.headers.delete("Leaf-Session");
+      if (route.inside.endsWith("/api/release"))
+        response.headers.delete("Leaf-Session");
       // Every answer reaches the opaque frame readable, including one the session
       // object gives for its stopped or lost container rather than Python.
       for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))

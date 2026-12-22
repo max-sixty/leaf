@@ -304,7 +304,8 @@ describe("product-site delivery", () => {
         // The container names no release, and the edge adds none of its own.
         expect(response.headers.get("Leaf-Release")).toBeNull();
         // The sample's own page is private; its release says nothing of the page round it.
-        if (method === "GET") expect(response.headers.get("Leaf-Session")).toBe("active");
+        if (method === "GET")
+          expect(response.headers.get("Leaf-Session")).toBe("active");
         if (path.endsWith("/api/release"))
           expect(response.headers.get("Leaf-Session")).toBeNull();
         if (method === "POST" && path.endsWith("/api/samples"))

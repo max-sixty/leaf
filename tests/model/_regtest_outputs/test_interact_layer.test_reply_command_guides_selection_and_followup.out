@@ -12,7 +12,7 @@ exit: 1
 
 $ leaf thread reply /page user-1 --text Answer --done
 exit: 1
-{"error": "thread 'user-1' still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; `leaf thread reply response-ref` answers it and takes --done or --no-reply, and leaving them out here posts beside it (refused so that an answer settles only the input the agent was shown)", "findings": [{"code": "done-while-owed", "severity": "error", "values": {"thread": "user-1", "answer": "`leaf thread reply response-ref`"}}]}
+{"error": "thread 'user-1' still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: `leaf thread reply response-ref` (refused so that an answer settles only the input the agent was shown)", "findings": [{"code": "done-while-owed", "severity": "error", "values": {"thread": "user-1", "answer": "`leaf thread reply response-ref`"}}]}
 
 $ leaf thread reply /page user-1 --text Answer
 exit: 0

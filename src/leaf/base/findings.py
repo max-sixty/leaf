@@ -2710,8 +2710,8 @@ _TEXT = {
         _SHOWN,
         lambda at, v: (
             f"thread {v['thread']!r} still owes the user an answer, which a reply at PAGE"
-            f" MESSAGE doesn't give; {v['answer']} answers it and takes --done or"
-            " --no-reply, and leaving them out here posts beside it"
+            " MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or"
+            f" answer it with them: {v['answer']}"
         ),
     ),
     "no-reply-nothing-owed": _refuses(

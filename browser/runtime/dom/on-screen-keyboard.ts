@@ -30,7 +30,9 @@ export function watchOnScreenKeyboard() {
   const visual = window.visualViewport;
   if (!visual) return;
   // Safari can move the window behind the keyboard after the last event it sends, so while
-  // one is up each frame reads where it stands.
+  // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
+  // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
+  // `scroll` on the visible viewport can take this loop's place.
   let following = false;
   const follow = () => {
     stateKeyboard(visual);

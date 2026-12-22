@@ -8,15 +8,17 @@ fact is ignored (`merge_layer_declarations`), and `kernel_fact_advice` names it 
 the package's author."""
 
 import json
-from pathlib import Path
+from collections.abc import Sequence
+from copy import deepcopy
 
 from leaf.base.findings import Finding
-from leaf.base.state import KERNEL_REGISTRY, kernel_registry
+from leaf.base.state import kernel_registry
+from leaf.source.package import Package
 from leaf.source.registry.contract import (
     MODULES,
     complete_declarations,
     module_paths,
-    read_registry_declarations,
+    package_declarations,
     registry_finding,
     stamp_decisions,
     stamp_grammars,
@@ -93,7 +95,7 @@ def kernel_fact_advice(declarations: dict, path) -> list[Finding]:
     return found
 
 
-def merged_registry(packages: list[Path]) -> tuple[dict, str]:
+def merged_registry(packages: Sequence[Package]) -> tuple[dict, str]:
     """The kernel registry's facts with each package's registry declarations merged
     over them, the module each declared element has among the packages' `widgets/`
     (`contract.MODULES`), each declaration's defaults written in
@@ -102,21 +104,18 @@ def merged_registry(packages: list[Path]) -> tuple[dict, str]:
     Packages are additive at the top level; `merge_layer_declarations` holds the
     grain."""
     merged = {}
-    merge_layer_declarations(merged, read_registry_declarations(KERNEL_REGISTRY))
-    paths = []
-    widgets = set()
+    merge_layer_declarations(merged, deepcopy(kernel_registry()))
     for package in packages:
-        widgets.update(
-            f"widgets/{module.name}" for module in (package / "widgets").glob("*.js")
-        )
-        path = package / "registry.json"
-        if not path.is_file():
-            continue
-        paths.append(path)
-        merge_layer_declarations(merged, read_registry_declarations(path))
+        merge_layer_declarations(merged, package_declarations(package))
+    widgets = {path for package in packages for path in package.under("widgets")}
     merged[MODULES] = module_paths(merged, widgets, "widgets")
     complete_declarations(merged)
-    return merged, "merged registry (" + ", ".join(str(path) for path in paths) + ")"
+    paths = [
+        str(package.root / "registry.json")
+        for package in packages
+        if "registry.json" in package.files
+    ]
+    return merged, "merged registry (" + ", ".join(paths) + ")"
 
 
 def stamp_composition(registry: dict) -> dict:

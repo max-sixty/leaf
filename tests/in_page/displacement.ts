@@ -30,8 +30,9 @@ const watch = (controls: Element[]): Watch => {
 /** Watch the controls a press on `el` is aimed *past*, of those `sel` matches: the ones
  *  sharing its row, standing on the same line, and rendered at both ends of the
  *  gesture. A target margin entry's row is its cluster; contribution and options
- *  wrappers do not split the visible row. Other controls use their parent. Identity holds across the press and the measure is on the screen: moving
- *  the containing row carries every neighbour out from under the user's aim too. */
+ *  wrappers do not split the visible row. Other controls use their parent. Identity
+ *  holds across the press and the measure is on the screen: moving the containing row
+ *  carries every neighbour out from under the user's aim too. */
 export function watchNeighbours(el: Element, sel: string): Watch {
   const band = el.getBoundingClientRect();
   const sameLine = (n: Element) => {

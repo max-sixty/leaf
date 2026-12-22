@@ -901,10 +901,11 @@ lf-option > [part~="mark"]:focus-visible {
     & > lf-option {
       position: relative;
       display: flow-root;
-      padding-block: var(--lf-option-pad-block);
       --lf-block-frame: 1;
       --lf-row-gap: var(--lf-sp-2);
-      padding-inline: calc(var(--lf-option-mark) + var(--lf-row-gap)) var(--lf-row-gap);
+      /* In a message, Safari 26 drops a logical shorthand holding a `var()`. */
+      padding: var(--lf-option-pad-block) var(--lf-row-gap);
+      padding-inline-start: calc(var(--lf-option-mark) + var(--lf-row-gap));
     }
     &:not(:where([data-lf-exhibit]) *) {
       & > lf-option {
@@ -1008,7 +1009,8 @@ lf-option > [part~="ref"] {
     & > lf-option > [part~="ref"] {
       float: inline-end;
       margin-inline-start: var(--lf-row-gap);
-      padding-block: calc((var(--lf-option-line) - 1lh) / 2);
+      padding-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+      padding-block-end: calc((var(--lf-option-line) - 1lh) / 2);
     }
   }
 }

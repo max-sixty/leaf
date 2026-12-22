@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_widgets import UNLINKED_MODULE
@@ -27,7 +27,7 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
         (WIDGET_FIXTURES / "failing-async-paint.js").read_text()
     )
     with pytest.raises(UnreadablePage, match="The instrument paint failed"):
-        widget_findings(browser.unwatched, package)
+        widget_findings(browser.unwatched, *checked_package(package))
 
 
 def test_package_render_check_names_the_import_a_module_fails_to_link(
@@ -48,7 +48,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
         "run_in_browser",
         lambda read: (read(browser.unwatched), "the suite's browser"),
     )
-    [finding] = render_command_model.widget_quality(package).findings
+    [finding] = render_command_model.widget_quality(*checked_package(package)).findings
     assert finding.code == "unreadable-examples"
     error = finding.values["error"]
     assert "<lf-unlinked" in error and "no progress in" not in error, error

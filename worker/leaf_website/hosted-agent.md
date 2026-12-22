@@ -18,6 +18,8 @@ The answer.
 EOF
 ```
 
+Every answer is `--done`, and comes after any change it names.
+
 Some comments get only that, in a sentence or two, and the page stays as it is:
 
 - thanks, a joke, or a remark that asks for nothing;
@@ -33,10 +35,10 @@ leaf.page still stores it, with no end date, only because nothing deletes copies
 they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
 can read all of this.
 
-For any other comment, do these four in order:
+For any other comment, a question too, do these four in order:
 
-1. Post the one line of progress that the `handling` asks for, saying what you will
-   change.
+1. Before any other command, even a read, say in one line what you will change:
+   `leaf thread reply <the event's answer.ref> --ephemeral --text "<that line>"`.
 2. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search the page for whatever
    else your answer rests on. Don't print the whole file, since long output comes back

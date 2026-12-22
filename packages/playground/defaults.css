@@ -120,6 +120,9 @@ lf-playground {
       white-space: nowrap;
     }
   }
+  &[data-lf-playground-note="refused"] > .lf-chrome > span {
+    white-space: normal;
+  }
   /* The sentence's own line says it, so Undo stands alone, except in a row that says it
    * for the sentence. */
   &[data-lf-playground-note="said"] > .lf-chrome > span {
@@ -154,7 +157,8 @@ lf-playground {
   /* The browser hides a box whose anchor is hidden. */
   position-visibility: always;
   inset: anchor(top) auto auto anchor(left);
-  z-index: 1;
+  /* Over the page's own bar, such as one that sticks, where the button stands in one. */
+  z-index: 5;
   inline-size: max-content;
   max-inline-size: none;
   block-size: anchor-size(height);
@@ -459,6 +463,9 @@ lf-playground[controls] {
     margin-block-end: 0;
     font: var(--lf-font-small);
 
+    &[data-lf-playground-note="refused"] {
+      block-size: auto;
+    }
     &[data-lf-playground-note="none"] {
       visibility: hidden;
     }
@@ -475,18 +482,19 @@ lf-playground[controls] {
       &[data-lf-playground-note="said"] > .lf-chrome {
         visibility: var(--lf-playground-row-shows, hidden);
       }
-      & .lf-playground-undo {
+      & .lf-playground-rest {
+        display: flex;
+        align-items: center;
         position: absolute;
         position-anchor: --lf-playground-sent;
         position-visibility: always;
         inset: anchor(top) auto auto anchor(left);
         block-size: anchor-size(height);
         visibility: visible;
-
-        &::after {
-          inset: 0;
-          inline-size: auto;
-        }
+      }
+      & .lf-playground-undo::after {
+        inset: 0;
+        inline-size: auto;
       }
     }
   }

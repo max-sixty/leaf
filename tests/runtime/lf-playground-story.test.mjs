@@ -142,6 +142,29 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
 
+test("Reset while no tune can be recorded holds only what the record has to let go of", () => {
+  const tune = { title: "Ridge note" };
+  return story(verbs({ tune, available: false }), (s) => {
+    s.send(edited({ tone: "bold" }));
+    settleKept(s);
+    s.send(Message.WasReset({ names: ["title", "tone"] }));
+    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { title: "Field note" });
+    settleKept(s);
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune }),
+      children: parseChildren(`
+        <form><input name="title" value="Scree note"><input name="tone" value="calm"><button>Use it</button></form>
+        <lf-playground-output>Build it.</lf-playground-output>`),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "calm" });
+    settleKept(s);
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, { values: {} });
+  });
+});
+
 test("a preset pressed while no tune can be recorded is recorded once one can", () =>
   Effect.gen(function* () {
     const presetChildren = parseChildren(`
@@ -172,7 +195,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     assert.equal(s.model.values.tone, "bold");
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: { tone: "bold" },
+      values: { title: "Field note", tone: "bold" },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -471,6 +494,57 @@ test("revising authored field defaults refreshes untouched values while keeping 
     });
   });
 });
+
+test("the record holds what the user set, so the other fields follow the author", () =>
+  story(verbs({ tune: { title: "Ridge note" } }), (s) => {
+    const author = (title, tone) => {
+      s.props((current) => ({
+        ...current,
+        children: parseChildren(`
+          <form><input name="title" value="${title}"><input name="tone" value="${tone}"><button>Use it</button></form>
+          <lf-playground-output>Build it.</lf-playground-output>`),
+      }));
+      s.send(Message.ReadTune());
+    };
+    const edit = (...edits) => {
+      for (const [name, value] of edits) {
+        s.send(edited({ [name]: value }));
+        settleKept(s);
+      }
+      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      return recorded();
+    };
+    const recorded = () => {
+      const tune = command(s, "leaf/RecordAction");
+      const { values } = tune.args.detail;
+      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
+      s.resolve(tune, "admitted");
+      settleKept(s);
+      return values;
+    };
+    author("Ridge note", "loud");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "loud" });
+    // The title stays the user's though the author now writes the same words.
+    assert.deepEqual(edit(["tone", "bold"]), {
+      title: "Ridge note",
+      tone: "bold",
+    });
+    author("Scree note", "calm");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "bold" });
+    // Put back to the author's values, they are the author's again.
+    assert.deepEqual(edit(["title", "Scree note"], ["tone", "calm"]), {});
+    assert.deepEqual(s.model.retained, {});
+    author("Fell note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Fell note", tone: "quiet" });
+    // Reset gives back every field, one whose value the author has since taken included.
+    assert.deepEqual(edit(["title", "Ridge note"]), { title: "Ridge note" });
+    author("Ridge note", "quiet");
+    s.send(Message.WasReset({ names: ["title", "tone"] }));
+    assert.deepEqual(recorded(), {});
+    assert.deepEqual(s.model.retained, {});
+    author("Scree note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
+  }));
 
 test("a form that sends nothing refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {

@@ -260,3 +260,7 @@ main :is(h1, h2, h3) {
   background: var(--lf-accent);
   color: var(--lf-card);
 }
+#quiz form > button[data-lf-playground-submit="chosen"] {
+  background: transparent;
+  color: var(--lf-accent);
+}

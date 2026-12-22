@@ -85,20 +85,10 @@
         align-items: center;
         gap: 1rem;
       }
-      .ws-level::before {
-        content: "";
-        position: absolute;
-        left: -1.1rem;
-        top: 12%;
-        bottom: 12%;
-        width: 2px;
-        border-radius: 1px;
-        background: var(--ws-focus);
-        opacity: 0;
-        transition: opacity 120ms ease-out;
-      }
-      .ws-level[aria-pressed="true"]::before {
-        opacity: 1;
+      .ws-level[aria-pressed="true"] {
+        outline: 1.5px solid var(--ws-ink-2);
+        outline-offset: 8px;
+        border-radius: 6px;
       }
       .ws-levels .ws-level:focus-visible {
         outline-offset: 6px;
@@ -169,8 +159,9 @@
         transition: box-shadow 160ms ease-out;
       }
       .ws-layer[aria-pressed="true"] .ws-layer-tile {
-        outline: 1.5px solid var(--ws-focus);
-        color: var(--ws-focus);
+        outline: 1.5px solid var(--ws-ink-2);
+        outline-offset: 2px;
+        color: #1d1c19;
       }
       .ws-layer-text {
         display: flex;
@@ -179,8 +170,6 @@
         font-size: 11px;
         color: var(--ws-quiet);
         white-space: nowrap;
-        border-left: 2px solid transparent;
-        padding-left: 0.6rem;
       }
       .ws-layer-text > :first-child {
         flex: none;
@@ -192,7 +181,6 @@
       }
       .ws-layer[aria-pressed="true"] .ws-layer-text {
         color: var(--ws-ink);
-        border-left-color: var(--ws-focus);
       }
       .ws-sliders {
         display: grid;
@@ -200,6 +188,7 @@
         margin-top: 0.3rem;
       }
       .ws-slider {
+        --fill: calc(var(--part) * 100%);
         position: relative;
         display: block;
         height: 30px;
@@ -212,7 +201,7 @@
         content: "";
         position: absolute;
         inset: 0 auto 0 0;
-        width: var(--fill, 0%);
+        width: var(--fill);
         background: var(--ws-fill);
         pointer-events: none;
       }
@@ -221,7 +210,7 @@
         position: absolute;
         top: 8px;
         bottom: 8px;
-        left: calc(var(--fill, 0%) - 5px);
+        left: calc(var(--fill) - 5px);
         width: 2px;
         border-radius: 1px;
         background: var(--ws-ink);
@@ -329,12 +318,91 @@
       .decision-card__meta span:last-child {
         width: 70%;
       }
+      /* A finger moves a slider only from its handle, on an iPhone at least, so here each
+         shows one, 28px across in a reach of 44. Its name and number stand over the bar,
+         clear of the handle at either end. */
+      @media (any-pointer: coarse) {
+        .ws-slider {
+          --reach: 44px;
+          --bar: linear-gradient(
+            90deg,
+            var(--ws-ink-2) calc(var(--reach) / 2 + (100% - var(--reach)) * var(--part)),
+            var(--ws-fill) 0
+          );
+          --handle: radial-gradient(
+            circle,
+            var(--ws-card) 12.5px,
+            var(--ws-ink-2) 13px 14px,
+            transparent 14.5px
+          );
+          height: auto;
+          padding-top: 14px;
+          border-radius: 0;
+          background: none;
+          overflow: visible;
+        }
+        .ws-slider::before,
+        .ws-slider::after {
+          content: none;
+        }
+        .ws-slider-name,
+        .ws-slider-value {
+          line-height: 18px;
+        }
+        .ws-slider-name {
+          left: 0;
+        }
+        .ws-slider-value {
+          right: 0;
+        }
+        .ws-slider input {
+          position: static;
+          display: block;
+          height: var(--reach);
+          appearance: none;
+          background: none;
+          opacity: 1;
+        }
+        .ws-slider input::-webkit-slider-runnable-track {
+          height: 6px;
+          border-radius: 3px;
+          background: var(--bar);
+        }
+        .ws-slider input::-moz-range-track {
+          height: 6px;
+          border-radius: 3px;
+          background: var(--bar);
+        }
+        .ws-slider input::-webkit-slider-thumb {
+          appearance: none;
+          width: var(--reach);
+          height: var(--reach);
+          margin-top: calc(3px - var(--reach) / 2);
+          background: var(--handle);
+        }
+        .ws-slider input::-moz-range-thumb {
+          width: var(--reach);
+          height: var(--reach);
+          border: 0;
+          background: var(--handle);
+        }
+        .ws-colour {
+          height: 44px;
+        }
+      }
       @media (width < 47.5rem) {
         .ws-stage {
           padding: 1.5rem 1rem;
         }
         .ws-level {
           grid-template-columns: minmax(0, 196px) minmax(0, 7rem);
+        }
+        /* The card being changed stays in view above its sliders. */
+        .ws-level[aria-pressed="true"] {
+          position: sticky;
+          top: var(--lf-top);
+          z-index: 1;
+          background: var(--ws-canvas);
         }
         .ws-level .decision-card {
           width: auto;
@@ -350,7 +418,7 @@
         <lf-playground id="shadow-playground" controls="rail" data-width="available">
           <form>
             <fieldset>
-              <legend>Presets</legend>
+              <legend>Start from</legend>
               <lf-playground-preset id="scale-flat" label="Flat">
                 <lf-playground-setting
                   for="scale"
@@ -439,47 +507,41 @@
           </form>
           <div class="ws-stage" id="shadow-stage">
             <div>
-              <div class="ws-eyebrow">Elevation</div>
-              <h3 class="ws-title">Shadow scale</h3>
+              <div class="ws-eyebrow">Preview</div>
+              <h3 class="ws-title">Three heights</h3>
             </div>
             <div class="ws-levels" id="levels">
               <button type="button" class="ws-level" data-level="resting">
                 <article class="decision-card">
-                  <span class="decision-card__eyebrow">Decision</span>
-                  <p class="decision-card__title">
-                    A shared decision stays close to the work.
-                  </p>
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
                   <div class="decision-card__meta"><span></span><span></span></div>
                 </article>
                 <span>
                   <span class="ws-level-name">Resting</span>
-                  <span class="ws-level-role">Stationary surfaces</span>
+                  <span class="ws-level-role">Cards on the page</span>
                 </span>
               </button>
               <button type="button" class="ws-level" data-level="raised">
                 <article class="decision-card">
-                  <span class="decision-card__eyebrow">Decision</span>
-                  <p class="decision-card__title">
-                    A shared decision stays close to the work.
-                  </p>
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
                   <div class="decision-card__meta"><span></span><span></span></div>
                 </article>
                 <span>
                   <span class="ws-level-name">Raised</span>
-                  <span class="ws-level-role">Interactive planes</span>
+                  <span class="ws-level-role">Cards under the pointer</span>
                 </span>
               </button>
               <button type="button" class="ws-level" data-level="overlay">
                 <article class="decision-card">
-                  <span class="decision-card__eyebrow">Decision</span>
-                  <p class="decision-card__title">
-                    A shared decision stays close to the work.
-                  </p>
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
                   <div class="decision-card__meta"><span></span><span></span></div>
                 </article>
                 <span>
                   <span class="ws-level-name">Overlay</span>
-                  <span class="ws-level-role">Transient surfaces</span>
+                  <span class="ws-level-role">Menus and dialogs</span>
                 </span>
               </button>
             </div>
@@ -570,7 +632,7 @@
           input.value = value;
           input
             .closest("label")
-            .style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
+            .style.setProperty("--part", (value - min) / (max - min));
           say(input.closest("label").querySelector(".ws-slider-value"), value);
         });
         byId("colour").value = scale.colour;

@@ -196,7 +196,9 @@
  * mode after its placeholder is gone. Search never borrows an editor or its send,
  * attachments or dictation. Every mode keeps its field on the bottom row, with
  * mode-specific controls beside it. Content opens in a view; response choices
- * use a picker. Features contribute to those surfaces rather than adding strips.
+ * use a picker. Features contribute to those surfaces rather than adding strips;
+ * a newer page alone takes a line over the row, while the user's words or another box
+ * cover the field that would say it (field.ts, `covered`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
@@ -1086,6 +1088,7 @@ export function createPanel(options: PanelOptions) {
         ? el.children(
             h.span
               .class("lf-chrome lf-fp-seat")
+              .attr("data-lf-cleared", panel.badges.cleared ? "" : undefined)
               .onMount(KeepChromeKeys())
               .children(
                 panelLeafView(h, {

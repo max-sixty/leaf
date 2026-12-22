@@ -10,11 +10,11 @@ const classesIn = (selector: string) =>
     name ? [name] : [],
   );
 
-// The classes `rules` name, those inside an `@scope` block apart into `scoped` where
+// The classes `rules` name, those in the chrome's private block apart into `scoped` where
 // given, and every other into `into`.
 function collect(rules: CSSRuleList, into: Set<string>, scoped?: Set<string>): void {
   for (const rule of rules) {
-    if (rule instanceof CSSScopeRule) {
+    if (rule instanceof CSSStyleRule && rule.selectorText === ":where(.lf-chrome)") {
       if (scoped) collect(rule.cssRules, scoped, scoped);
     } else if (rule instanceof CSSStyleRule)
       for (const name of classesIn(rule.selectorText)) into.add(name);
@@ -30,7 +30,7 @@ const computed = (element: Element) => {
 };
 
 /** What the chrome sheet's rules reach of an element in the page `#s` holds
- *  (base/stylesheets.ts, `chromeSheet`): the classes its rules outside its `@scope`
+ *  (base/stylesheets.ts, `chromeSheet`): the classes its rules outside its private
  *  block name (`unscoped`, less `lf-chrome`) and those it declares shared, the private
  *  classes a probe beside an unclassed twin wears where no other sheet names them, each
  *  computed property in which the two differ, and the `user-select` of a message body's

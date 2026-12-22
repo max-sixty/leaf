@@ -164,8 +164,8 @@ When the revision replaces another, the same event carries:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision (`replaced_revisions.py`).
-- **`restated`**, the ids the new revision marks `restated`, which take back the user's
-  decisions resting on them ("Widget answers").
+- **`restated`**, the ids the new revision marks `restated` and the old one didn't, which
+  take back the user's decisions resting on them ("Widget answers").
 
 A revision that drops the words or part an open thread stands on is followed by a
 `reanchor`, which moves the thread to its element where that survives, and otherwise
@@ -292,8 +292,8 @@ the user's decisions:
    undo of one. The latest value in force decides (`questions.action_answers`).
    Admission requires the field where the widget asks, refuses it elsewhere, and never
    recomputes it.
-2. **A rewrite retracts only what it restates.** A revision that marks an element
-   `restated` removes it from the decisions resting on it that were made on earlier
+2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
+   element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
    and keeps the rest, and restating the whole widget leaves the pick whole. Any other
    decision resting on it stops applying. No decision the user had already replaced

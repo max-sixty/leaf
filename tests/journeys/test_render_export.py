@@ -283,6 +283,9 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
         # The settings have moved on from the choice sent, which this copy can't send.
+        expect(offline.locator("[data-lf-playground-submit]")).to_have_css(
+            "opacity", "0.6"
+        )
         expect(offline.locator(".lf-playground-note")).to_have_text(
             "Can’t send: no agent or server is available"
         )

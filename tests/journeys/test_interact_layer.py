@@ -124,7 +124,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     assert "## `lf-test-plan`" in reference.stdout
     # The page holds its copy of the project package, so it reads the same anywhere.
     assert json.loads(init_result.stdout)["packages"] == [
-        "./packages/work",
+        "./package-copies/work",
         *selected[1:],
     ]
     (page / "index.html").write_text(PAGE)
@@ -230,7 +230,10 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     assert repeated.exit_code == 0, repeated.output
     registry = load_registry(page)
     # The record names the page's copies of the packages selected by path.
-    assert registry["$layer"]["packages"] == ["./packages/leaf", "./packages/.leaf"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/leaf",
+        "./package-copies/.leaf",
+    ]
     assert composed(page).files["/theme.css"].decode() == theme
     cleared = runner.invoke(cli_model.cli, ["page", "init", "--no-packages", str(page)])
     assert cleared.exit_code == 0, cleared.output
@@ -792,9 +795,7 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     assert layer_model.named_package("callout") == stored
     assert sorted(path.name for path in stored.iterdir()) == [
         "defaults.css",
-        "instructions",
         "registry.json",
-        "vendor",
         "widgets",
     ]
 

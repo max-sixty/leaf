@@ -55,7 +55,6 @@ from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.base.page_listings import PAGE_LISTING, page_listing_path
 from leaf.base.refusals import Refused
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations

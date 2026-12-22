@@ -213,13 +213,16 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
-    tmp_path, monkeypatch, fails
+    socket_dir, monkeypatch, fails
 ):
     """Chrome asked to close can take seconds to go, which every check waited out. The
     check kills the browser it launched instead, whether its reading finished or
-    raised, and neither a process of that browser nor its profile folder outlasts
-    it."""
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    raised, and neither a process of that browser nor a file or folder of it outlasts
+    the check."""
+    # The Chrome a user has keeps files the suite's headless shell doesn't.
+    for name in browser_model.VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("TMPDIR", str(socket_dir))
     killed = []
     kill = os.kill
     monkeypatch.setattr(
@@ -235,12 +238,12 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
         return [
             int(line.split(None, 1)[0])
             for line in named.splitlines()
-            if str(tmp_path) in line
+            if str(socket_dir) in line
         ]
 
     def read(browser):
         browser.new_page().goto("about:blank")
-        assert running() and list(tmp_path.glob("playwright*"))
+        assert running() and list(socket_dir.glob("playwright*"))
         if fails:
             raise ValueError("the reading failed")
         return "read"
@@ -253,7 +256,7 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
     assert len(killed) == 1
     # Each helper goes once it finds its browser gone.
     wait_for(running, lambda left: not left, failure="a browser process stayed")
-    assert list(tmp_path.glob("playwright*")) == []
+    assert list(socket_dir.iterdir()) == []
 
 
 TOUCH_ONLY = UNLINKED | {

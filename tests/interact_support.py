@@ -160,7 +160,7 @@ from leaf.commands import cli as cli_model
 def composed_sheet(path: Path, root: Path) -> str:
     """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
     name = path.relative_to(root).as_posix()
-    return read_package(root, (name,), ()).sheet(name)
+    return read_package(root, (name,), ()).sheet(name).text
 
 
 def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
@@ -1819,6 +1819,31 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     lease.write(service["server_id"].encode())
     lease.flush()
     HELD_LEASES.append(lease)
+
+
+def clock_moves_on() -> None:
+    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
+    next is later."""
+    now = cleanup_model.now_iso()
+    while cleanup_model.now_iso() == now:
+        time.sleep(0.001)
+
+
+def harness_says(status, *, pid=None, ago=0):
+    """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
+    when its status moves to `status`, `ago` seconds before now."""
+    pid = pid or os.getpid()
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        registry / f"{pid}.json",
+        {
+            "pid": pid,
+            "sessionId": "s1",
+            "status": status,
+            "statusUpdatedAt": int((time.time() - ago) * 1000),
+        },
+    )
 
 
 def available_loopback_port() -> int:

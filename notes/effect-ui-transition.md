@@ -354,9 +354,9 @@ The landings, in order:
   (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that
   choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
   the thread the user is in, painted from the margin's chrome Layer
-  (`margin-projection.ts`, `trace`); the opener the card last hung from and the card's
-  asks of its placement are state Atoms. Gone: `decideCardTransition`, the opening's
-  `advance`, `refreshHighlight` and its closure state. The Send growth keeps its
+  (`margin-projection.ts`, `trace`); the opener the card last hung from is a state
+  Atom. Gone: `decideCardTransition`, the opening's `advance`, `refreshHighlight` and its
+  closure state. The Send growth keeps its
   `SendFrame` route and frame reservation, since a step view transition snapshots the
   box after Send has emptied its field; the maintainer has the options.
 - **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).

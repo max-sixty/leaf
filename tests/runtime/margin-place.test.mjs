@@ -170,7 +170,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => true,
     controlFor: readyControl(true),
   });
-  assert.equal(stayedMoved.kind, "stay");
+  assert.equal(stayedMoved.kind, "place");
   assert.equal(stayedMoved.moved, true);
   assert.equal(stayedMoved.intent.entryKey, "id:p1");
   assert.equal(stayedMoved.intent.accompanies, true);
@@ -187,7 +187,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.equal(advancedFromCard.kind, "advance");
+  assert.equal(advancedFromCard.kind, "place");
   assert.equal(advancedFromCard.intent.threadKey, "t2");
   assert.equal(advancedFromCard.landing, "card");
 
@@ -202,7 +202,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.equal(advancedElsewhere.kind, "advance");
+  assert.equal(advancedElsewhere.kind, "place");
   assert.equal(advancedElsewhere.landing, "none");
 
   const seatedInOutlet = decide({
@@ -303,16 +303,20 @@ test("the opening keeps a thread whose next step a fold hides, and closes where 
   });
   const resolved = { resolved: true, seated: false };
   assert.equal(
-    cardChoice(entries({ key: "t2", stands: "unfold", moved: false }), resolved, false),
+    cardChoice(
+      entries({ key: "t2", state: "needs-unfold", moved: false }),
+      resolved,
+      false,
+    ),
     "keep",
   );
   assert.equal(
-    cardChoice(entries({ key: "t2", stands: "ready", moved: true }), resolved, false),
+    cardChoice(entries({ key: "t2", state: "ready", moved: true }), resolved, false),
     "advance",
   );
   assert.equal(
     cardChoice(
-      entries({ key: "t2", stands: "ready", moved: true }, { room: false }),
+      entries({ key: "t2", state: "ready", moved: true }, { room: false }),
       resolved,
       false,
     ),
@@ -320,7 +324,7 @@ test("the opening keeps a thread whose next step a fold hides, and closes where 
   );
   assert.equal(
     cardChoice(
-      entries({ key: "t2", stands: "unavailable", moved: false }),
+      entries({ key: "t2", state: "unavailable", moved: false }),
       resolved,
       false,
     ),

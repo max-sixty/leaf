@@ -47,6 +47,7 @@ import type {
 import type {
   CardChoice,
   CardEntries,
+  ControlState,
   SendFrame,
 } from "../../records/thread/destination.js";
 
@@ -82,20 +83,11 @@ export type ResolvedCard = {
 /** Where focus stood before a margin pass (`in-card`, on its `opener`, or elsewhere). */
 export type FocusPosture = "in-card" | "on-opener" | "elsewhere";
 
-/** Availability of the margin control an entry's card hangs from. */
-export type ControlState = "ready" | "needs-unfold" | "unavailable";
-
 /** Where the card stands, and where the user lands, after a change of the inventory
  *  (`placeCard`). */
 export type CardTransition =
   | {
-      readonly kind: "stay";
-      readonly intent: CardIntent;
-      readonly moved: boolean;
-      readonly landing: "none" | "opener";
-    }
-  | {
-      readonly kind: "advance";
+      readonly kind: "place";
       readonly intent: CardIntent;
       readonly moved: boolean;
       readonly landing: "none" | "card" | "opener";
@@ -222,7 +214,7 @@ export function advanceCardIntent(
   };
 }
 
-/** What the card would stand at for one thread of the new inventory: its entry, the
+/** Where the card would stand for one thread of the new inventory: its entry, the
  *  place it moves to there, whether that is another entry than the card stood at, and
  *  the control it would hang from (`controlFor`). */
 type CardAt = {
@@ -233,20 +225,14 @@ type CardAt = {
 };
 /** How the margin's new inventory stands for the card's thread (`readCard`): what the
  *  opening reads of it to choose what becomes of the thread (records/thread/destination.js,
- *  `entriesChanged`), and where the card would stand for each choice: at the thread's
- *  own entry (`here`, none once the inventory no longer holds it, as once it is resolved,
- *  withdrawn or seated in a widget), or at the next thread at its place (`next`). */
-export type CardReading = {
-  readonly entries: CardEntries;
-  readonly here: CardAt | null;
-  readonly next: CardAt | null;
-};
-const stands = (state: ControlState) => (state === "needs-unfold" ? "unfold" : state);
+ *  `entriesChanged`), and where the card would stand (`at`): at the thread's own entry,
+ *  else, once the inventory no longer holds the thread, as once it is resolved, withdrawn
+ *  or seated in a widget, at the next thread at its place. */
+export type CardReading = { readonly entries: CardEntries; readonly at: CardAt | null };
 
 /** Reads how the margin's new inventory stands for the card's place `prev`: where its
- *  thread stands now, else the next thread at the same place (`advanceCardIntent`), each
- *  with the control the card would hang from, read before the rail draws it
- *  (`controlFor`). */
+ *  thread stands now, else the next thread at the same place (`advanceCardIntent`), with
+ *  the control the card would hang from, read before the rail draws it (`controlFor`). */
 export function readCard({
   prev,
   posture,
@@ -288,69 +274,50 @@ export function readCard({
         : prev;
     const control = controlFor(resolved.entry, intent);
     return {
-      entries: { here: stands(control.state), room, inCard, next: null },
-      here: { entry: resolved.entry, intent, moved: resolved.moved, control },
-      next: null,
+      entries: { here: control.state, room, inCard, next: null },
+      at: { entry: resolved.entry, intent, moved: resolved.moved, control },
     };
   }
   const advanced = advanceCardIntent(prev, inventory, targetThreadIds, seated);
   const found = advanced ? resolveCard(advanced, inventory, seated) : null;
-  const next: CardAt | null =
-    advanced && found
-      ? {
-          entry: found.entry,
-          intent: advanced,
-          moved: advanced.entryKey !== prev.entryKey,
-          control: controlFor(found.entry, advanced),
-        }
-      : null;
+  if (!advanced || !found)
+    return { entries: { here: "gone", room, inCard, next: null }, at: null };
+  const moved = advanced.entryKey !== prev.entryKey;
+  const control = controlFor(found.entry, advanced);
   return {
     entries: {
       here: "gone",
       room,
       inCard,
-      next: next && {
-        key: next.intent.threadKey,
-        stands: stands(next.control.state),
-        moved: next.moved,
-      },
+      next: { key: advanced.threadKey, state: control.state, moved },
     },
-    here: null,
-    next,
+    at: { entry: found.entry, intent: advanced, moved, control },
   };
 }
 
 /** Where the card stands, and where the user lands, for what the opening chose
- *  (`CardChoice`): a thread kept stays at its entry, unfolding a fold that hides its
- *  control, and carrying a user who stood on the card's opener to the control it hangs
- *  from now where that changed; a thread let go leaves the card; a closed one lets a user
- *  who was in the card go beside its target; and a step on puts the card at the next
- *  thread, with a user who was in the card in it, or unfolds the fold that hides it. */
+ *  (`CardChoice`): a thread kept, or one stepped on to, stands at its entry, unfolding a
+ *  fold that hides its control; a user who stood on the card's opener goes to the
+ *  control it hangs from now where that changed, and one who was in the card goes with
+ *  a step into the card. A thread let go leaves the card, and a closed one lets a user
+ *  who was in the card go beside its target. */
 export function placeCard(
   choice: CardChoice,
-  { here, next }: CardReading,
+  { at }: CardReading,
   posture: FocusPosture,
 ): CardTransition {
-  const onOpener = posture === "on-opener";
   if (choice === "yield") return { kind: "yield" };
-  if (choice === "close")
+  if (choice === "close" || !at)
     return { kind: "close", landing: posture === "in-card" ? "target" : "none" };
-  const at = (choice === "keep" ? (here ?? next) : next)!;
+  const onOpener = posture === "on-opener";
   if (at.control.state === "needs-unfold")
     return { kind: "unfold", entry: at.entry, transferOpenerFocus: onOpener };
-  if (choice === "keep")
-    return {
-      kind: "stay",
-      intent: at.intent,
-      moved: at.moved,
-      landing: onOpener && at.control.changed ? "opener" : "none",
-    };
   return {
-    kind: "advance",
+    kind: "place",
     intent: at.intent,
     moved: at.moved,
     landing:
-      posture === "in-card"
+      choice === "advance" && posture === "in-card"
         ? "card"
         : onOpener && at.control.changed
           ? "opener"

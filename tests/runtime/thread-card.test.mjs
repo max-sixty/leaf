@@ -286,13 +286,6 @@ const cardOpening = async () => {
     },
     opening: {
       record: (key) => opened.set(key),
-      // The opening's choice as the margin's entries change (destination.js,
-      // `entriesChanged`), here only its step on to the next thread.
-      entriesChanged: (key, { next }) => {
-        if (!next || opened.peek() !== key) return "keep";
-        opened.set(next.key);
-        return "advance";
-      },
       release: (key) => {
         if (opened.peek() === key) opened.set(null);
       },
@@ -459,18 +452,13 @@ test("the card's selection tracks open, switch without transient null, canonical
   preview.show({ entry: entryB, choice: entryB.choices[0], reader: "card" });
   inventoryAtom.set([entryA, entryBCanonical]);
   // Resolve moves the card on in the batch that commits the inventory without the
-  // thread it showed (margin-projection.js, `followCard`): the opening steps on from the
-  // thread the card's place stood for, which that inventory no longer holds, and the
-  // card's place follows it.
+  // thread it showed (margin-projection.js, `followCard`): the opening steps on to the
+  // next thread at the place (destination.js, `entriesChanged`), and the card's place
+  // follows it.
   const shown = preview.intent();
   Atom.batch(() => {
     inventoryAtom.set([entryA, makeEntry("e2", [itemC])]);
-    reading.opening.entriesChanged(shown.threadKey, {
-      here: "gone",
-      room: true,
-      inCard: false,
-      next: { key: "k-c", stands: "ready", moved: false },
-    });
+    reading.opening.record("k-c");
     preview.setIntent({ ...shown, threadKey: "k-c", index: 0 }, false);
   });
   preview.close();

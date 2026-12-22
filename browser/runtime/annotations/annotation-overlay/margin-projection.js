@@ -75,7 +75,6 @@ import {
   pickThreadEntryForTarget,
 
 
-
 } from "./margin-place.js";
 import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import {
@@ -158,7 +157,7 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
-import { entriesChanged } from "../../records/thread/destination.js";
+import { entriesChanged,                   } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
 import { questionNodeHere } from "../../records/questions/view.js";
 import {
@@ -900,15 +899,18 @@ export function createMarginProjection({
   }
 
   // A generated reading control has one exact meaning even when its target holds other
-  // readings behind More: its marker's primary reading, or its option's own.
-  // Contributed action controls stand for no reading.
+  // readings behind More: its marker's primary reading, or its option's own, in its
+  // entry as the inventory holds it now, which the row registers again only once the
+  // rail draws it. Contributed action controls stand for no reading.
   function marginEntryReading(control                ) {
     const row = rowOf(control);
     if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
     if (!key.startsWith("reading:")) return null;
     return (
-      row.entry.choices.find((candidate) => `reading:${candidate.key}` === key) ?? null
+      (entryNamed(row.key) ?? row.entry).choices.find(
+        (candidate) => `reading:${candidate.key}` === key,
+      ) ?? null
     );
   }
   const marginEntryKind = (control         ) =>
@@ -1064,8 +1066,8 @@ export function createMarginProjection({
       ? (choice?.items ?? entry?.items ?? []).find((item) => item.act.kind === "change")
       : null;
     const change =
-      changeItem?.act.kind === "change" && !disclosedChange(changeItem)
-        ? (get(inventory.atom).changes[changeItem.act.index] ?? null)
+      changeItem && !disclosedChange(changeItem)
+        ? inventory.changeFor(changeItem)
         : null;
     const marked = !(changeItem || drawingOnly || currentLocationShown || pointedShown);
     // The trace of a thread's or a draft's control, or of the card a thread shows,
@@ -1095,9 +1097,6 @@ export function createMarginProjection({
   // Whether a Change reading's item discloses its card, open (features/version.js).
   const disclosedChange = (item                         ) =>
     item?.act.kind === "change" && item.cardOpen === true;
-
-  // The card opened, closed or moved: the opener it hangs from follows it.
-  const previewChanged = syncOpener;
 
   // A route to the card itself (`card`, records/thread/destination.js) opens it under either
   // choice of where threads open, as Back to the entry the user read it in does.
@@ -1156,7 +1155,7 @@ export function createMarginProjection({
         return accompanies ? control : threadMarginEntry(entry);
       },
     });
-    previewChanged();
+    syncOpener();
     return positioned;
   }
 
@@ -1245,7 +1244,7 @@ export function createMarginProjection({
   }
   function closedPreview(closed                   ) {
     retirePreviewDisclosure(closed);
-    previewChanged();
+    syncOpener();
   }
 
   // The thread view, for the owners that open and close it from outside. What
@@ -2004,8 +2003,7 @@ export function createMarginProjection({
               postBatch = () =>
                 unfoldOpenThreadOwner(decision.entry, decision.transferOpenerFocus);
               return;
-            case "stay":
-            case "advance":
+            case "place":
               card.setIntent(decision.intent, decision.landing === "card");
               postBatch = () => {
                 if (decision.moved)
@@ -2019,7 +2017,6 @@ export function createMarginProjection({
                     postLanding(decision.intent.entryKey, "thread");
                   }
                 }
-                previewChanged();
               };
               return;
           }

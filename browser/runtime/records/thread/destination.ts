@@ -351,22 +351,25 @@ export const leave = (key: string) => {
   if (now?.key === key && now.at !== "primary") handOn();
   else release(key);
 };
+/** How a margin entry stands for the card hanging from it: from its control
+ *  ("ready"), from a control a fold hides ("needs-unfold"), or with no control showing
+ *  ("unavailable"). */
+export type ControlState = "ready" | "needs-unfold" | "unavailable";
 /** How the margin's entries stand for the thread its card holds, as they change
  *  (`entriesChanged`), read off the new entries by the margin
  *  (annotations/annotation-overlay/margin-place.js, `readCard`): the thread's own entry
- *  (`here`), from whose control the card hangs ("ready"), from a control a fold hides
- *  ("unfold"), with no control showing ("unavailable"), or gone from the entries, as
- *  once the thread is resolved, withdrawn or seated in a widget ("gone"); whether the
- *  window holds a card (`room`); whether the user stood in the card (`inCard`); and the
- *  thread the card would step on to at the thread's place, with how its entry stands
- *  and whether it stands on another entry than the thread's (`next`). */
+ *  (`here`), or "gone" once the entries no longer hold the thread, as once it is
+ *  resolved, withdrawn or seated in a widget; whether the window holds a card (`room`);
+ *  whether the user stood in the card (`inCard`); and the thread the card would step on
+ *  to at the gone thread's place, with how its entry stands and whether it is another
+ *  entry than the thread's (`next`). */
 export type CardEntries = {
-  readonly here: "ready" | "unfold" | "unavailable" | "gone";
+  readonly here: ControlState | "gone";
   readonly room: boolean;
   readonly inCard: boolean;
   readonly next: {
     readonly key: string;
-    readonly stands: "ready" | "unfold" | "unavailable";
+    readonly state: ControlState;
     readonly moved: boolean;
   } | null;
 };
@@ -398,9 +401,9 @@ export const cardChoice = (
   if (thread && (!thread.resolved || editing))
     return entries.inCard || editing ? "yield" : "close";
   const { next } = entries;
-  if (!next || next.stands === "unavailable" || (!entries.room && next.moved))
+  if (!next || next.state === "unavailable" || (!entries.room && next.moved))
     return "close";
-  return next.stands === "unfold" ? "keep" : "advance";
+  return next.state === "needs-unfold" ? "keep" : "advance";
 };
 /** The margin's entries changed under the thread `key` its card holds: the opening
  *  makes its choice (`cardChoice`), closing the thread or stepping on to the next one

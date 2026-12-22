@@ -3154,8 +3154,9 @@ describe("website page agent", () => {
     getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
 
-    // A dropped request ends whatever `waitUntil` doesn't hold by then, and the browser
-    // drops this one before the container's answer has reached it.
+    // The browser drops this request once a state reading shows it the event
+    // (`browser/runtime/host/delivery.ts`, `deliver`), which can come before the answer,
+    // and the runtime then cancels whatever `waitUntil` doesn't hold.
     void worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/event", {
         method: "POST",

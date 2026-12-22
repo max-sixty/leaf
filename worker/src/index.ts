@@ -1059,9 +1059,6 @@ export default {
       }
     };
     if (request.method === "POST" && route.inside === "api/event") {
-      // The browser drops this request as soon as its news stream shows the event in the
-      // log (`browser/runtime/host/delivery.ts`, `deliver`), and the runtime cancels what
-      // `waitUntil` doesn't hold, so the agent would never hear of the event.
       const copy = answered.then((response) => response.clone());
       ctx.waitUntil(copy.then(handOver));
       await copy;

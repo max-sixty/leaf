@@ -5,15 +5,11 @@ import json
 
 import pytest
 from browser.widgets.test_playgrounds import (
-    CONTRIBUTOR_PAGE,
-    PAGE_ACTIONS_PAGE,
-    QUERY_EDITOR_REGISTRY,
-    TILE_TOOL_REGISTRY,
-    TILE_TOOL_WIDGET,
+    FILTERS_PAGE,
     _field_values,
     playground_values,
 )
-from interact_support import WIDGET_FIXTURES, wait_for
+from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
@@ -38,7 +34,7 @@ from render_harness import (
 
 from browser.widgets import PLAYGROUND_PAGE
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -117,40 +113,22 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     assert len(titles()) == recorded + 1, "leaving recorded more than its edit"
 
 
-# The query editor as a contributor whose slices can join the playground late.
-DELAYABLE_QUERY_EDITOR_WIDGET = (
-    WIDGET_FIXTURES / "playground-delayable-query-editor.js"
-).read_text()
+def _values(playground):
+    """The playground's values as it reflects them, the hidden field's read as JSON."""
+    field = "data-lf-playground-field-"
+    return {
+        "stream": playground.get_attribute(f"{field}stream"),
+        "filters": json.loads(playground.get_attribute(f"{field}filters")),
+    }
 
 
-def _read_contributor_values(page):
-    return json.loads(
-        page.locator("#query-editor [data-test-values]").get_attribute(
-            "data-test-values"
-        )
-    )
-
-
-def _join_slice(page, name, spec):
-    page.locator("#query-editor").evaluate(
-        """(host, detail) => {
-          host.dispatchEvent(new CustomEvent("lf-test-join-slice", { detail }));
-        }""",
-        {"name": name, "spec": spec},
-    )
-
-
-def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
+def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     browser, serve
 ):
     """An input edit updates the shared configuration immediately, and reading or
     acknowledging it never replaces the draft. A new choice does; undoing or refusing
     one withdraws only the decision."""
-    url = serve(
-        CONTRIBUTOR_PAGE,
-        layer_registry=QUERY_EDITOR_REGISTRY,
-        layer_widgets={"lf-query-editor.js": DELAYABLE_QUERY_EDITOR_WIDGET},
-    )
+    url = serve(FILTERS_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#query-config")
     field = page.get_by_role("textbox", name="Region filter")
@@ -162,23 +140,15 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     playground.get_by_role("radio", name="Billing", exact=True).click()
     expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_focused()
     expect(field).to_have_value("us-east-1")
-    assert _read_contributor_values(page)["filters"]["region"] == "us-east-1"
-
-    field.fill("ap-south-1")
-    # A later component registers while another component owns an unfinished edit.
-    _join_slice(page, "grouped", {"default": False, "editor": "query-editor"})
-    rendered(page)
-    expect(field).to_have_value("ap-south-1")
-    assert _read_contributor_values(page)["filters"]["region"] == "ap-south-1"
+    assert _values(playground)["filters"]["region"] == "us-east-1"
 
     field.fill("eu-north-1")
     playground.get_by_role("button", name="Checkout stream").click()
     expect(playground.get_by_role("button", name="Checkout stream")).to_be_focused()
     expect(field).to_have_value("eu-north-1")
-    assert _read_contributor_values(page) == {
+    assert _values(playground) == {
         "stream": "checkout",
         "filters": {"region": "eu-north-1"},
-        "grouped": False,
     }
 
     playground.get_by_role("button", name="Reset", exact=True).click()
@@ -220,8 +190,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     )
     assert choice["detail"]["values"] == {
         "stream": "checkout",
-        "filters": {"region": "chosen-region"},
-        "grouped": False,
+        "filters": '{"region":"chosen-region"}',
     }
     expect(field).to_have_value("unsent-region")
     expect(playground.get_by_role("button", name="Update choice")).to_be_enabled()
@@ -298,27 +267,6 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
 
-    # An admitted aggregate can precede every page-module contributor. Each joining
-    # contributor gets its slice, and an undo keeps the slices still waiting for one.
-    page.evaluate("sessionStorage.setItem('delay-query-contributors', 'true')")
-    page.reload()
-    wait_until_ready(page)
-    assert _read_contributor_values(page) == {"stream": "checkout"}
-    _join_slice(page, "grouped", {"default": True, "editor": "query-editor"})
-    rendered(page)
-    assert _read_contributor_values(page)["grouped"] is False
-    undo(page)
-    _join_slice(
-        page, "filters", {"default": {"region": "eu-west-1"}, "editor": "query-editor"}
-    )
-    rendered(page)
-    expect(field).to_have_value("chosen-region")
-    assert _read_contributor_values(page) == {
-        "stream": "checkout",
-        "filters": {"region": "chosen-region"},
-        "grouped": False,
-    }
-
 
 def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serve):
     """In a workspace too short for them, the preview and the controls scroll, and each
@@ -343,7 +291,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
 
     page = open_page(browser, serve(named_source("code-comparison")))
     resized(page, 1280, 540)
-    preview = page.locator("#code-comparison-playground > lf-code-reader-comparison")
+    preview = page.locator("#code-reader-comparison")
     assert preview.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(preview).to_have_attribute("data-lf-more-below", "")
     assert cue(page, preview) > 100
@@ -507,63 +455,6 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     page.keyboard.press("Enter")
     expect(card).to_have_count(0)
     expect(legend).to_be_focused()
-
-
-def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
-    """A custom child widget can own Submit/Undo and Reset through `PlaygroundShare`
-    (`actions: true`, `chosen`/`choosable`, `Choose`/`Reset`). Leaf omits its rail and
-    footer bar while keeping keyboard shortcuts (`1` and `Alt+0`) and inline
-    `<lf-playground-output>`."""
-    page = open_page(
-        browser,
-        serve(
-            PAGE_ACTIONS_PAGE,
-            layer_registry=TILE_TOOL_REGISTRY,
-            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
-        ),
-    )
-    playground = page.locator("#tile-config")
-    tools = playground.locator("#tile-tools")
-    save = playground.locator(".tile-save")
-    expect(save).to_have_text("Keep this size")
-    expect(save).to_have_attribute("data-lf-room", "Keep this size\nUndo choice")
-    expect(
-        playground.locator(".lf-playground-controls, .lf-playground-actions")
-    ).to_have_count(0)
-    # The widget owns the whole surface. It can draw up to either edge without knowing
-    # what elements Leaf generated around its controls.
-    assert tools.bounding_box()["width"] == pytest.approx(
-        playground.bounding_box()["width"], abs=0.5
-    )
-    assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
-    save_width = save.bounding_box()["width"]
-
-    playground.get_by_role("button", name="Grow").click()
-    with sending(page, "the tile size"):
-        save.click()
-    choice = events_model.read_events(serve.page_dir)[-1]
-    assert choice["detail"] == {
-        "values": {"tile": {"size": 3}},
-        "instruction": "Make tiles 3 units.",
-    }
-    expect(save).to_have_text("Undo choice")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-
-    # The playground's digit still presses Choose: here it withdraws the choice.
-    save.focus()
-    with sending(page, "the withdrawal"):
-        page.keyboard.press("1")
-    assert events_model.read_events(serve.page_dir)[-1]["undoes"] == choice["id"]
-    expect(save).to_have_text("Keep this size")
-    assert save.bounding_box()["width"] == pytest.approx(save_width, abs=0.5)
-    expect(tools).to_have_attribute("data-size", "3")
-
-    reset = playground.get_by_role("button", name="Reset", exact=True)
-    reset.click()
-    expect(tools).to_have_attribute("data-size", "2")
-    playground.get_by_role("button", name="Grow").click()
-    page.keyboard.press("Alt+0")
-    expect(tools).to_have_attribute("data-size", "2")
 
 
 def test_playground_candidates_keep_previews_operable_and_submit_one_choice(

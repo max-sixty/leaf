@@ -20,10 +20,12 @@
  * - Renders stage children and `<form method="dialog">` directly inside `<lf-playground>`
  *   via `contents` + `drawSource`, and groups presets, `<aside>`, and actions in one
  *   shared `.lf-playground-controls` container for both top-bar and `controls="rail"`.
- * - Exposes `{ values, instruction, chosen, choosable }` to descendant widgets through
- *   `PlaygroundShare` (`shares` with `receives: ["SetValues", "SetInstruction", "Choose",
- *   "Reset"]` and `collects` for slice and custom-action registration).
- * - Unsent field and slice edits live in `Kept` (`kept: ["unsent"]`), shared across
+ * - A value no control holds, such as a list of filters, is JSON in an `<input
+ *   type="hidden">` that a page script draws an editor for and writes, so it is recorded,
+ *   reset, undone and set by a preset as any field is.
+ * - The instruction is what `<lf-playground-output>` reads as, whoever wrote its words: the
+ *   author, the output slots Leaf fills, or a page script (`Show`).
+ * - Unsent field edits live in `Kept` (`kept: ["unsent"]`), shared across
  *   mounted copies, surviving remounts, and pruned once the log's `tune` holds them.
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
@@ -61,7 +63,6 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
-  afterPresentation,
   aimedAt,
   focusDestination,
   onCurrentLocation,
@@ -71,7 +72,6 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
@@ -100,30 +100,6 @@ const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
 const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
 const UNDO_WORDS = "Undo choice";
 const UPDATE_WORDS = "Update choice";
-
-function jsonSnapshot(value         , path = "configuration")       {
-  if (value === null || typeof value === "string" || typeof value === "boolean")
-    return value;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new TypeError(`${path} needs finite numbers`);
-    return value;
-  }
-  if (Array.isArray(value))
-    return Object.freeze(
-      Array.from(value, (item         , index) =>
-        jsonSnapshot(item, `${path}[${index}]`),
-      ),
-    );
-  if (!isRecord(value)) throw new TypeError(`${path} must be JSON-safe`);
-  return Object.freeze(
-    Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        jsonSnapshot(item, `${path}.${key}`),
-      ]),
-    ),
-  );
-}
 
 function isRecord(value         )                                   {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -203,13 +179,14 @@ function probe(attributes            , value        ) {
 }
 
 // What to write in place of an authored value a field can't hold: its options, or the
-// number its min, max and step turn that one into. A slider given words takes its middle
-// value, which says nothing of them, so only a number is answered with one.
-function holdsInstead({ options, input }       , value      ) {
+// value its min, max and step turn that one into.
+function holdsInstead(
+  { options, input }                                  ,
+  raw        ,
+) {
   if (options.length) return `; it holds ${options.join(", ")}`;
-  if (!input || typeof value !== "number" || !Number.isFinite(value)) return "";
-  const held = number(probe(input, String(value)));
-  return held === null || held === value
+  const held = input && number(probe(input, raw));
+  return held === null || held === Number(raw)
     ? ""
     : `; its min, max and step make that ${held}`;
 }
@@ -368,12 +345,16 @@ function fieldFromSource(name        , controls                          )      
     control.tag === "input" &&
     (inputType(control) === "range" || inputType(control) === "number")
   ) {
-    return {
-      ...base,
-      kind: "number",
-      input: control.attrs,
-      initial: number(probe(control.attrs, control.attrs.value ?? "")),
-    };
+    const input = control.attrs;
+    const authored = (input.value ?? "").trim();
+    const initial = number(probe(input, authored));
+    // The browser moves a slider's value to the nearest its step allows and says nothing,
+    // so Reset and a recorded choice would hold a number the author never wrote.
+    if (authored && initial !== Number(authored))
+      throw new Error(
+        `field ${name} starts at ${authored}, which it can't hold${holdsInstead({ options: [], input }, authored)}`,
+      );
+    return { ...base, kind: "number", input, initial };
   }
   if (control.tag === "select") {
     const options = collectSelectOptions(control.children);
@@ -447,17 +428,6 @@ const requiredSourceAttr = (node               , name        )         => {
   return node.attrs[name] ;
 };
 
-function parseSliceSetting(raw        , label        )       {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("{") || trimmed.startsWith("["))
-    return jsonSnapshot(JSON.parse(trimmed), label);
-  try {
-    return jsonSnapshot(JSON.parse(raw), label);
-  } catch {
-    return raw;
-  }
-}
-
 function parseFormFromSource(props       )             {
   const attrs = props.attrs ?? {};
   const id = props.id ?? attrs.id ?? "";
@@ -481,6 +451,8 @@ function parseFormFromSource(props       )             {
 
   const [output, extraOutput] = outputs;
   if (extraOutput) throw new Error("playground takes at most one lf-playground-output");
+  const explore = Object.hasOwn(attrs, "explore");
+  if (!explore && !output) throw new Error("playground needs an lf-playground-output");
 
   const controls = new Map                         ();
   const slotNames           = [];
@@ -555,19 +527,15 @@ function parseFormFromSource(props       )             {
       settings: Object.fromEntries(
         settingNodes.map((setting) => {
           const name = requiredSourceAttr(setting, "for");
-          if (!NAME.test(name))
-            throw new Error(`preset ${label} names invalid setting ${name}`);
           const raw = requiredSourceAttr(setting, "value");
           const target = fields.find((field) => field.name === name);
-          if (target) {
-            const value = parseSetting(target, raw);
-            if (!holds(target, value))
-              throw new Error(
-                `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, value)}`,
-              );
-            return [name, value];
-          }
-          return [name, parseSliceSetting(raw, `preset ${label} setting ${name}`)];
+          if (!target) throw new Error(`preset ${label} names no field ${name}`);
+          const value = parseSetting(target, raw);
+          if (!holds(target, value))
+            throw new Error(
+              `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, raw)}`,
+            );
+          return [name, value];
         }),
       ),
     };
@@ -580,13 +548,15 @@ function parseFormFromSource(props       )             {
     )
       throw new Error(`<output for="${name}"> names no field`);
 
-  const visibleStage = stageElements.filter((el) => !Object.hasOwn(el.attrs, "hidden"));
+  const visibleStage = stageElements.filter(
+    (el) => !Object.hasOwn(el.attrs, "hidden") && el.attrs.type !== "hidden",
+  );
   const singleStageNode =
     !hasStageText && visibleStage.length === 1 ? (visibleStage[0] ?? null) : null;
   return {
     id,
     interactive: !props.exhibit,
-    explore: Object.hasOwn(attrs, "explore"),
+    explore,
     rail: attrs.controls === "rail",
     fields,
     dialogFields,
@@ -620,7 +590,7 @@ function tuneValues(state                         ) {
   return tune?.action && isRecord(tune.detail.values) ? tune.detail.values : null;
 }
 
-// ---------- shared key & messages ----------
+// ---------- messages ----------
 
 const Props = Schema.Struct({
   ...widgetProps,
@@ -628,19 +598,8 @@ const Props = Schema.Struct({
 
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
-const Slice = Schema.Struct({
-  default: Schema.Json,
-  editor: Schema.optional(Schema.NullOr(Schema.String)),
-});
 
-
-const PlaygroundReport = Schema.Struct({
-  slices: Schema.optional(Schema.Record(Schema.String, Slice)),
-  actions: Schema.optional(Schema.Boolean),
-});
-
-
-export const PlaygroundMessage = UiSchema.TaggedEnum({
+export const Message = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   EditedLocal: { name: Schema.String, value: Schema.Json },
   Blanked: { name: Schema.String },
@@ -652,59 +611,14 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Choose: {},
   Reset: {},
   Revert: {},
-  CollectedReports: { reports: Schema.Array(PlaygroundReport) },
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
-  SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
-  SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
   TipOpened: { name: Schema.String, value: Schema.String, words: InlineSchema },
   TipLeft: {},
   RestoreSampleFocus: {},
-  SettledSetup: {},
-});
-const Message = PlaygroundMessage;
-
-
-const SharedPlaygroundState = Schema.Struct({
-  values: Configuration,
-  instruction: Schema.NullOr(Schema.String),
-  chosen: Schema.Boolean,
-  choosable: Schema.Boolean,
 });
 
-
-/** Child widgets report their slices and custom actions, and send value, instruction,
- *  choose, and reset updates. */
-export const PlaygroundShare = Component.sharedKey({
-  name: "Playground",
-  schema: SharedPlaygroundState,
-  message: PlaygroundMessage,
-  receives: ["SetValues", "SetInstruction", "Choose", "Reset"],
-  reports: PlaygroundReport,
-});
-
-const PlaygroundScope = Html.component({
-  name: "Playground",
-  props: SharedPlaygroundState,
-  model: Schema.Null,
-  message: Message,
-  events: Message,
-  shares: {
-    key: PlaygroundShare,
-    schema: SharedPlaygroundState,
-    value: ({ props }) => props,
-    receives: ["SetValues", "SetInstruction", "Choose", "Reset"],
-    collects: {
-      schema: PlaygroundReport,
-      onChange: (reports) => Message.CollectedReports({ reports }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: ($, message) => $.emit(message),
-  parts: () => ({}),
-});
 
 const SampleHostScope = Html.component({
   name: "SampleHost",
@@ -738,20 +652,16 @@ const Model = Schema.Struct({
   values: Configuration,
   localValues: Configuration,
   defaults: Configuration,
-  pending: Configuration,
-  editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-  // Locally edited fields/slices retained until the server admits them: `true` means
+  // Locally edited fields retained until the server admits them: `true` means
   // unsent (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
   blank: Schema.Array(Schema.String),
-  authoredInstruction: Schema.String,
+  // What `<lf-playground-output>` last read as.
+  instruction: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
-  customActions: Schema.Boolean,
-  instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
-  settled: Schema.Boolean,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Schema.Number),
   // The `<aside>` or `<form method="dialog">` option whose `<small>` note is shown as a tip.
@@ -763,7 +673,6 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Ended()),
 );
 
-const PlaygroundRoot = Renderer.ref             ("Playground.root");
 const SubmitButton = Renderer.ref                   ("Playground.submit");
 
 const FocusSubmit = Command.make("PlaygroundFocusSubmit", {}, () =>
@@ -781,20 +690,6 @@ const FocusSubmit = Command.make("PlaygroundFocusSubmit", {}, () =>
     return Component.noop;
   }),
 );
-
-export const Refuse = Command.make(
-  "PlaygroundRefusal",
-  { args: { words: Schema.String } },
-  ({ words }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
-      if (host) reportFailure(host, new TypeError(words));
-      return Component.noop;
-    }),
-);
-
-const instructionOf = (model       ) => model.instruction ?? model.authoredInstruction;
 
 const valueOf = (values               , field       ) =>
   Object.hasOwn(values, field.name) ? values[field.name] : field.initial;
@@ -818,26 +713,12 @@ const missingRequired = (
 
 const canSubmit = (
   choose                           ,
-  instruction        ,
   fields                  ,
-  model                                 ,
-) => Boolean(choose?.available && instruction && !missingRequired(fields, model));
-
-function typed(fields                  , name        , value         )       {
-  const field = fields.find((each) => each.name === name);
-  if (field && !holds(field, value))
-    throw new TypeError(`field ${name} can't hold ${String(value)}`);
-  return jsonSnapshot(value, `${field ? "field" : "slice"} ${name}`);
-}
+  model                                                 ,
+) => Boolean(choose?.available && model.instruction && !missingRequired(fields, model));
 
 const keptUnsent = (kept               )                =>
   isRecord(kept?.unsent) ? (kept.unsent                 ) : {};
-
-const retainedValue = (
-  model                                   ,
-  name        ,
-)                   =>
-  Object.hasOwn(model.values, name) ? model.values[name] : model.pending[name];
 
 const hasUnsent = (model                         ) =>
   Object.values(model.retained).some(Boolean);
@@ -850,21 +731,19 @@ const retainedForTarget = (
   isExplore(props)
     ? {}
     : Object.fromEntries(
-        Object.keys({ ...model.retained, ...model.values, ...model.pending, ...target })
+        Object.keys({ ...model.retained, ...model.values, ...target })
           .filter(
             (name) =>
               Object.hasOwn(model.retained, name) ||
-              !same(retainedValue(model, name), target[name]),
+              !same(model.values[name], target[name]),
           )
           .map((name) => [name, true]         ),
       );
 
-const keptMap = (
-  model                                                ,
-)                =>
+const keptMap = (model                                    )                =>
   Object.fromEntries(
     Object.keys(model.retained).flatMap((name) => {
-      const value = retainedValue(model, name);
+      const value = model.values[name];
       return value === undefined ? [] : [[name, value]];
     }),
   );
@@ -882,46 +761,23 @@ const keepUnsent = (props       , model       ) => {
 const scheduleTune = (props       , model       ) =>
   isExplore(props) ? [] : [Pause.make(), ...keepUnsent(props, model)];
 
-function sanitizeValues(
-  defaults               ,
+// Each field's value in `candidate`, or its default where that holds none the field can.
+const heldValues = (
   fields                  ,
   candidate                                   ,
-) {
-  const values                       = {};
-  for (const [name, authored] of Object.entries(defaults)) {
-    if (!Object.hasOwn(candidate, name)) values[name] = authored;
-    else
-      try {
-        values[name] = typed(fields, name, candidate[name]);
-      } catch {
-        values[name] = authored;
-      }
-  }
-  const pending                       = {};
-  for (const [name, value] of Object.entries(candidate))
-    if (!Object.hasOwn(defaults, name))
-      try {
-        pending[name] = jsonSnapshot(value, `slice ${name}`);
-      } catch {
-        // A value no slice could hold waits for none.
-      }
-  return { values, pending };
-}
+)                =>
+  Object.fromEntries(
+    fields.map((field) => {
+      const value = candidate[field.name];
+      return [field.name, holds(field, value) ? (value        ) : field.initial];
+    }),
+  );
 
 const fieldDefaults = (fields                  )                =>
   Object.fromEntries(fields.map(({ name, initial }) => [name, initial]));
 
-const withFieldDefaults = (model       , fields                  )                => ({
-  ...Object.fromEntries(
-    Object.entries(model.defaults).filter(([name]) =>
-      Object.hasOwn(model.editors, name),
-    ),
-  ),
-  ...fieldDefaults(fields),
-});
-
 function restore(model       , fields                  , props       ) {
-  const defaults = withFieldDefaults(model, fields);
+  const defaults = fieldDefaults(fields);
   const recorded = tuneValues(props.state) ?? defaults;
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
@@ -937,12 +793,11 @@ function restore(model       , fields                  , props       ) {
     candidate[name] = value;
     retained[name] = needsSend;
   }
-  const { values, pending } = sanitizeValues(defaults, fields, candidate);
+  const values = heldValues(fields, candidate);
   const next = {
     ...model,
     defaults,
     values,
-    pending,
     retained,
     keptKey,
     blank: model.blank.filter((name) => same(values[name], model.values[name])),
@@ -958,7 +813,7 @@ function commit(props       , model       ) {
       retained: model.retained,
       commands: [stop, ...keepUnsent(props, model)],
     };
-  const values = { ...model.pending, ...model.values };
+  const { values } = model;
   const recorded = tuneValues(props.state) ?? model.defaults;
   if (same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
@@ -1000,23 +855,10 @@ function commit(props       , model       ) {
   };
 }
 
-function valuesMatchChoice(
+const matchesChoice = (
   recorded                                                ,
   model       ,
-) {
-  const waiting = Object.entries(model.pending).filter(([name]) =>
-    Object.hasOwn(recorded.values, name),
-  );
-  return same(recorded.values, { ...Object.fromEntries(waiting), ...model.values });
-}
-
-function matchesChoice(
-  recorded                                                ,
-  model       ,
-  instruction        ,
-) {
-  return recorded.instruction === instruction && valuesMatchChoice(recorded, model);
-}
+) => recorded.instruction === model.instruction && same(recorded.values, model.values);
 
 const without = (names                   , dropped                  ) => {
   const drop = new Set(dropped);
@@ -1024,61 +866,6 @@ const without = (names                   , dropped                  ) => {
 };
 const adding = (names                   , name        ) =>
   names.includes(name) ? names : [...names, name];
-
-function reconcileSlices(
-  model       ,
-  fields                  ,
-  reports                             ,
-) {
-  const slices                        = {};
-  for (const report of reports) Object.assign(slices, report.slices);
-  const values = { ...model.values };
-  const defaults = { ...model.defaults };
-  const pending = { ...model.pending };
-  const editors                                = {};
-  const refused           = [];
-
-  for (const name of Object.keys(model.editors))
-    if (!Object.hasOwn(slices, name)) {
-      const value = values[name];
-      if (value !== undefined) pending[name] = value;
-      delete values[name];
-      delete defaults[name];
-    }
-
-  for (const [name, { default: authored, editor }] of Object.entries(slices)) {
-    if (!NAME.test(name)) {
-      refused.push(`invalid slice name ${name}`);
-      continue;
-    }
-    if (editor !== undefined && editor !== null && !editor) {
-      refused.push(`slice ${name} editor must be a non-empty element id`);
-      continue;
-    }
-    if (fields.some((field) => field.name === name)) {
-      refused.push(`slice ${name} collides with a field`);
-      continue;
-    }
-    const snapshot = jsonSnapshot(authored, `slice ${name}`);
-    if (!Object.hasOwn(model.editors, name)) {
-      values[name] = pending[name] !== undefined ? pending[name] : snapshot;
-      delete pending[name];
-    }
-    defaults[name] = snapshot;
-    editors[name] = editor ?? null;
-  }
-
-  return {
-    next: {
-      ...model,
-      values,
-      defaults,
-      pending,
-      editors,
-    },
-    refused,
-  };
-}
 
 // ---------- DOM helpers for Mounts ----------
 
@@ -1193,28 +980,14 @@ const outputElementOf = (host             )                     =>
     belongsTo(host, el),
   ) ?? null;
 
-const inEditors = (focused         , host             , editors                   ) => {
-  if (!editors.length) return false;
-  const ids = new Set(editors);
-  for (let at                 = focused; at && at !== host; at = upFrom(at))
-    if (at.id && ids.has(at.id)) return true;
-  return false;
-};
-
 function previewLocation(
   host             ,
   fields                  ,
-  editors                   ,
   focusedSample         ,
 ) {
   let at                 = document.activeElement;
   const focused = at;
-  if (
-    !focused ||
-    !inStage(host, focused) ||
-    fieldOfControl(host, fields, focused) ||
-    inEditors(focused, host, editors)
-  )
+  if (!focused || !inStage(host, focused) || fieldOfControl(host, fields, focused))
     return null;
   while (at instanceof HTMLIFrameElement) {
     const sample = at.closest("lf-sample");
@@ -1242,8 +1015,8 @@ const tipOf = (label         )      => {
 const radioSelector = ({ name, value }     ) =>
   `input[name="${CSS.escape(name)}"]${value === "on" ? ':is([value="on"], :not([value]))' : `[value="${CSS.escape(value)}"]`}`;
 
-// What `Show` shows and hears by: the model's working configuration and decision, and
-// the editors and sample whose focus a press in the controls keeps.
+// What `Show` shows and hears by: the model's working configuration, and the sample
+// whose focus a press in the controls keeps.
 const ShowArgs = Schema.Struct({
   interactive: Schema.Boolean,
   tipShown: Schema.Boolean,
@@ -1254,10 +1027,6 @@ const ShowArgs = Schema.Struct({
   values: Configuration,
   localValues: Configuration,
   blank: Schema.Array(Schema.String),
-  instruction: Schema.NullOr(Schema.String),
-  authoredInstruction: Schema.String,
-  settled: Schema.Boolean,
-  editors: Schema.Array(Schema.String),
   focusedSample: Schema.Boolean,
   // The id of the playground's own form, which its fields join (`form=`), or null where
   // the view draws none, as in a quoted playground.
@@ -1271,7 +1040,7 @@ const hearing = (
   args          ,
   changes                         ,
 ) => {
-  let { fields, dialogFields, editors, focusedSample, tipShown } = args;
+  let { fields, dialogFields, focusedSample, tipShown } = args;
   const domEvents = Stream.callback     ((queue) =>
     Effect.gen(function* () {
       const send = (message     ) => Queue.offerUnsafe(queue, message);
@@ -1335,7 +1104,7 @@ const hearing = (
                 !inControls(host, pressed)
               )
                 return;
-              if (!previewLocation(host, fields, editors, focusedSample)) return;
+              if (!previewLocation(host, fields, focusedSample)) return;
               const selection = getSelection();
               const focusNode = selection?.focusNode;
               const focusEl =
@@ -1354,7 +1123,6 @@ const hearing = (
               signal,
               host,
               fields,
-              () => editors,
               () => focusedSample,
               () => send(Message.RestoreSampleFocus()),
             ),
@@ -1368,7 +1136,7 @@ const hearing = (
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          ({ fields, dialogFields, editors, focusedSample, tipShown } = next);
+          ({ fields, dialogFields, focusedSample, tipShown } = next);
         }),
       );
     }),
@@ -1437,7 +1205,6 @@ function holdRangePreview(
   connected             ,
   host             ,
   fields                  ,
-  editors                         ,
   focusedSample               ,
   requestSampleRestore            ,
 ) {
@@ -1447,7 +1214,7 @@ function holdRangePreview(
   const range = target.closest('input[type="range"]');
   if (!range || range.closest("lf-playground") !== host || !inControls(host, range))
     return;
-  const currentLocation = previewLocation(host, fields, editors(), focusedSample());
+  const currentLocation = previewLocation(host, fields, focusedSample());
   if (!currentLocation) return;
   const hold = new AbortController();
   const signal = AbortSignal.any([connected, hold.signal]);
@@ -1514,15 +1281,30 @@ const showing = (host             , args          , changes                     
           slot.toggleAttribute("data-lf-said", true);
           keepsText(slot, words(allValues[name] ?? null, ", "));
         }
-        if (next.instruction === null) {
-          const output = outputElementOf(host);
-          if (output) {
-            const text = says(get, output, { format: "lines" }).trim();
-            if (text !== next.authoredInstruction)
-              Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
-          }
-        }
+        readInstruction();
       };
+      // What the output reads as now. A page script writes its words after the field they
+      // follow has drawn, so the output's own changes read it again.
+      const readInstruction = () => {
+        const output = outputElementOf(host);
+        if (!output) return;
+        if (output !== watched) {
+          watched = output;
+          rewritten.disconnect();
+          rewritten.observe(output, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+        }
+        const text = says(get, output, { format: "lines" }).trim();
+        Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
+      };
+      let watched                     = null;
+      const rewritten = yield* Effect.acquireRelease(
+        Effect.sync(() => new MutationObserver(readInstruction)),
+        (observer) => Effect.sync(() => observer.disconnect()),
+      );
 
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -1542,26 +1324,10 @@ const showing = (host             , args          , changes                     
         }),
         (release) => Effect.sync(release),
       );
-      const settled = Promise.withResolvers      ();
-      let alive = true;
-      if (args.interactive) {
-        void afterPresentation(() => {
-          if (!alive) return;
-          Queue.offerUnsafe(queue, Message.SettledSetup());
-          return settled.promise;
-        });
-      }
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          alive = false;
-          settled.resolve();
-        }),
-      );
 
       let said                = null;
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          if (next.settled) settled.resolve();
           latest = next;
           syncDom(next);
           const key = configurationJSON(next.values);
@@ -1751,33 +1517,15 @@ const drawPreset = (
     ],
   });
 
-const drawOutput = (
+const wrapSampleHost =    (
   h             ,
-  output               ,
-  instruction               ,
-) =>
-  instruction !== null
-    ? drawSource(h, output, {
-        attrs: { "data-lf-gen": "1", "data-lf-said": "" },
-        children: instruction,
-      })
-    : drawSource(h, output);
-
-const wrapPlaygroundScope =    (
-  h             ,
-  shared                       ,
   sampleHost                             ,
   content                            ,
 ) =>
-  PlaygroundScope(h, {
-    props: shared,
+  SampleHostScope(h, {
+    props: sampleHost,
     onEmit: (message) => message,
-    view: () =>
-      SampleHostScope(h, {
-        props: sampleHost,
-        onEmit: (message) => message,
-        view: () => content(),
-      }),
+    view: () => content(),
   });
 
 // ---------- Playground component ----------
@@ -1795,18 +1543,13 @@ export const Playground = Html.component({
       values: defaults,
       localValues: fieldDefaults(parsed.dialogFields),
       defaults,
-      pending: {},
-      editors: {},
       retained: {},
       keptKey: "",
       blank: [],
-      authoredInstruction: parsed.initialInstruction,
+      instruction: parsed.initialInstruction,
       controlsHeight: null,
-      customActions: false,
-      instruction: null,
       focusedSample: false,
       restoreSampleFocus: 0,
-      settled: false,
       aimed: null,
       tip: null,
     };
@@ -1833,15 +1576,14 @@ export const Playground = Html.component({
     ReadTune: ($) => {
       const parsed = parseFormFromSource($.props);
       if (isExplore($.props)) {
-        const defaults = withFieldDefaults($.model, parsed.fields);
-        const candidate = Object.fromEntries(
+        const edited = Object.fromEntries(
           Object.entries($.model.values).filter(
             ([name, value]) => !same(value, $.model.defaults[name]),
           ),
         );
         return $.evolve({
-          defaults,
-          values: sanitizeValues(defaults, parsed.fields, candidate).values,
+          defaults: fieldDefaults(parsed.fields),
+          values: heldValues(parsed.fields, edited),
         });
       }
       const { next, adopted } = restore($.model, parsed.fields, $.props);
@@ -1858,29 +1600,18 @@ export const Playground = Html.component({
       if (!entries.length) return $;
       const retained = Object.fromEntries(
         entries.filter(
-          ([name, needsSend]) =>
-            needsSend || !same(retainedValue($.model, name), values[name]),
+          ([name, needsSend]) => needsSend || !same($.model.values[name], values[name]),
         ),
       );
       if (Object.keys(retained).length === entries.length) return $;
       const next = { ...$.model, retained };
       return $.set(next).run(...keepUnsent($.props, next));
     },
-    // A preset's values are edits (fields and declared slices together), recorded as
-    // the press ends (Ended) or, where the page can't record yet, once it can (ReadTune).
+    // A preset's values are edits, recorded as the press ends (Ended) or, where the page
+    // can't record yet, once it can (ReadTune).
     PressedPreset: ($, { index }) => {
-      const parsed = parseFormFromSource($.props);
-      const preset = parsed.presets[index];
+      const preset = parseFormFromSource($.props).presets[index];
       if (!preset) return $;
-      const missing = Object.keys(preset.settings).find(
-        (name) => !Object.hasOwn($.model.defaults, name),
-      );
-      if (missing)
-        return $.run(
-          Refuse.make({
-            words: `preset ${preset.label} names no field or slice ${missing}`,
-          }),
-        );
       const names = Object.keys(preset.settings);
       const next = {
         ...$.model,
@@ -1900,7 +1631,6 @@ export const Playground = Html.component({
       const next        = {
         ...$.model,
         values: $.model.defaults,
-        pending: {},
         retained: retainedForTarget($.props, $.model, $.model.defaults),
         blank: [],
       };
@@ -1910,32 +1640,16 @@ export const Playground = Html.component({
     Revert: ($) => {
       const choice = recordedChoice($.props.state);
       if (!choice) return $;
-      const parsed = parseFormFromSource($.props);
-      const { values, pending } = sanitizeValues(
-        $.model.defaults,
-        parsed.fields,
-        choice.values,
-      );
-      const valuesChanged =
-        !same(values, $.model.values) || !same(pending, $.model.pending);
-      const restoredInstruction =
-        choice.instruction !== null &&
-        same(choice.values, { ...pending, ...values }) &&
-        (valuesChanged || $.model.instruction !== null)
-          ? choice.instruction
-          : null;
-      if (!valuesChanged && restoredInstruction === null) return $;
+      const values = heldValues(parseFormFromSource($.props).fields, choice.values);
+      if (same(values, $.model.values)) return $;
       const next        = {
         ...$.model,
         values,
-        pending,
-        retained: retainedForTarget($.props, $.model, { ...pending, ...values }),
+        retained: retainedForTarget($.props, $.model, values),
         blank: [],
-        ...(restoredInstruction === null
-          ? {}
-          : $.model.instruction === null
-            ? { authoredInstruction: restoredInstruction }
-            : { instruction: restoredInstruction }),
+        // The output reads as it did when these values were chosen, before it draws.
+        ...(choice.instruction !== null &&
+          same(choice.values, values) && { instruction: choice.instruction }),
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands, FocusSubmit.make());
@@ -1943,15 +1657,14 @@ export const Playground = Html.component({
     Choose: ($) => {
       const { props, model } = $;
       if (isExplore(props)) return $;
-      const instruction = instructionOf(model);
+      const { instruction } = model;
       const choose = verbOf(props.state, "choose");
       const recorded = recordedChoice(props.state);
-      if (recorded && matchesChoice(recorded, model, instruction))
+      if (recorded && matchesChoice(recorded, model))
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!canSubmit(choose, instruction, parseFormFromSource(props).fields, model))
-        return $;
+      if (!canSubmit(choose, parseFormFromSource(props).fields, model)) return $;
       const { retained, commands } = commit(props, model);
       return $.evolve({ retained }).run(
         ...commands,
@@ -1962,71 +1675,16 @@ export const Playground = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    CollectedReports: ($, { reports }) => {
-      const { fields } = parseFormFromSource($.props);
-      const { next, refused } = reconcileSlices($.model, fields, reports);
-      return $.set({
-        ...next,
-        customActions: reports.some((report) => Boolean(report.actions)),
-      }).run(...refused.map((words) => Refuse.make({ words })));
-    },
     CollectedSampleFocus: ($, { reports }) =>
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    SetValues: ($, { values: set }) => {
-      const parsed = parseFormFromSource($.props);
-      const { model } = $;
-      const values = { ...model.values };
-      const retained = { ...model.retained };
-      let changed = false;
-      const refused           = [];
-      for (const [name, value] of Object.entries(set)) {
-        if (!Object.hasOwn(model.defaults, name)) {
-          refused.push(`values sets ${name}, which no field or slice declares`);
-          continue;
-        }
-        if (same(values[name], value)) continue;
-        try {
-          values[name] = typed(parsed.fields, name, value);
-        } catch (error) {
-          refused.push(String(error instanceof Error ? error.message : error));
-          continue;
-        }
-        if (!isExplore($.props)) retained[name] = true;
-        changed = true;
-      }
-      const refusals = refused.map((words) => Refuse.make({ words }));
-      if (!changed) return $.run(...refusals);
-      const next = { ...model, values, retained };
-      return $.set(next).run(...scheduleTune($.props, next), ...refusals);
-    },
-    ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
-    SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
+    ReadInstruction: ($, { text }) =>
+      $.model.instruction === text ? $ : $.evolve({ instruction: text }),
     TipOpened: ($, { name, value, words }) => $.evolve({ tip: { name, value, words } }),
     TipLeft: ($) => ($.model.tip ? $.evolve({ tip: null }) : $),
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
-    // Child widgets can supply slices and an instruction during setup.
-    SettledSetup: ($) => {
-      const { props, model } = $;
-      if (model.settled) return $;
-      const parsed = parseFormFromSource(props);
-      const refused           = [];
-      // A preset can name a slice reported by the last editor to mount.
-      for (const preset of parsed.presets)
-        for (const name of Object.keys(preset.settings))
-          if (!Object.hasOwn(model.defaults, name))
-            refused.push(`preset ${preset.label} names no field or slice ${name}`);
-      if (!parsed.explore && parsed.output === null && !instructionOf(model))
-        refused.push(
-          "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
-        );
-      const step = $.evolve({ settled: true });
-      return refused.length
-        ? step.run(...refused.map((words) => Refuse.make({ words })))
-        : step;
-    },
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2056,27 +1714,24 @@ export const Playground = Html.component({
       submitLabel,
       singleStageNode,
     } = parsed;
-    const { instruction, customActions } = model;
-    const text = instruction ?? model.authoredInstruction;
+    const { instruction } = model;
     const choose = verbOf(props.state, "choose");
     const recorded = explore ? null : recordedChoice(props.state);
-    const valuesMatch = recorded !== null && valuesMatchChoice(recorded, model);
-    const chosen = recorded !== null && valuesMatch && recorded.instruction === text;
+    const chosen = recorded !== null && matchesChoice(recorded, model);
     const edited = recorded !== null && !chosen;
     const revertible =
       edited &&
       Object.keys(model.defaults).every((name) =>
         Object.hasOwn(recorded.values, name),
       ) &&
-      (!valuesMatch || model.instruction !== null);
+      !same(recorded.values, model.values);
     const submitWords = chosen ? UNDO_WORDS : edited ? UPDATE_WORDS : submitLabel;
     const choosable =
       !explore &&
-      (chosen ? Boolean(choose?.undoable) : canSubmit(choose, text, fields, model));
+      (chosen ? Boolean(choose?.undoable) : canSubmit(choose, fields, model));
     const submitRoom = `${submitLabel}\n${UNDO_WORDS}\n${UPDATE_WORDS}`;
     // Submitting answers the playground's question, by its digit wherever the user is in
-    // it and on On Me; child widgets that own actions send `PlaygroundMessage.Choose()`.
-    // Explore playgrounds carry no decision or reset shortcut.
+    // it and on On Me. Explore playgrounds carry no decision or reset shortcut.
     const rows                  = explore
       ? []
       : [
@@ -2124,12 +1779,6 @@ export const Playground = Html.component({
       values: model.values,
       localValues: model.localValues,
       blank: model.blank,
-      instruction,
-      authoredInstruction: model.authoredInstruction,
-      settled: model.settled,
-      editors: Object.values(model.editors).filter(
-        (item)                 => item !== null,
-      ),
       focusedSample: model.focusedSample,
       form: interactive ? form : null,
     });
@@ -2142,7 +1791,6 @@ export const Playground = Html.component({
         : properties;
     return drawRoot(h, (root) =>
       root
-        .ref(PlaygroundRoot)
         .attrs({
           ...attributes,
           "data-lf-playground-chosen": interactive && chosen ? "" : undefined,
@@ -2153,16 +1801,8 @@ export const Playground = Html.component({
         .children(
           withKeys(h, { title: "In a playground", rows, at: "host" }, (keys) => {
             if (!interactive) {
-              return wrapPlaygroundScope(
-                h,
-                {
-                  values: model.values,
-                  instruction: model.instruction,
-                  chosen: false,
-                  choosable: false,
-                },
-                sampleHost,
-                () => contents(h, drawSource(h, props.children ?? [])),
+              return wrapSampleHost(h, sampleHost, () =>
+                contents(h, drawSource(h, props.children ?? [])),
               );
             }
 
@@ -2200,10 +1840,8 @@ export const Playground = Html.component({
                             h,
                             preset,
                             index,
-                            Object.entries(preset.settings).every(
-                              ([name, value]) =>
-                                Object.hasOwn(model.defaults, name) &&
-                                same(model.values[name], value),
+                            Object.entries(preset.settings).every(([name, value]) =>
+                              same(model.values[name], value),
                             ),
                           ),
                         ),
@@ -2211,138 +1849,121 @@ export const Playground = Html.component({
                   );
 
             const instructionId = `${id}-instruction`;
-            const unavailable =
-              choose?.unavailable ??
-              (model.settled && !text ? "no instruction text" : null);
-            const actionsFooter =
-              explore || customActions
-                ? null
-                : h.footer
-                    .class("lf-playground-actions")
-                    .attrs({
-                      "data-lf-gen": "1",
-                      role: "region",
-                      "aria-label": "Instruction to agent",
-                    })
-                    .pipe(asReadingRegion({ name: "instruction" }))
-                    .children(
-                      actionPress(
-                        h,
-                        "symbol",
-                        "lf-playground-reset",
-                        undefined,
-                        { key: "reset", action: "reset" },
-                        (press) => press.on("click", Message.Reset()),
-                      ),
-                      actionPress(
-                        h,
-                        "symbol",
-                        "lf-playground-reveal",
-                        "Show instruction",
-                        { key: "reveal", action: "more" },
-                        (press) =>
-                          press.attrs({
-                            popovertarget: instructionId,
-                            "aria-controls": instructionId,
-                            "aria-expanded": "false",
-                          }),
-                      ),
-                      revertible
-                        ? actionPress(
-                            h,
-                            "word",
-                            "lf-playground-revert",
-                            undefined,
-                            { key: "revert", detail: ["Revert to recorded choice"] },
-                            (press) =>
-                              press.on("click", Message.Revert()).children("Revert"),
-                          )
-                        : null,
-                      actionPress(
-                        h,
-                        "commit",
-                        "lf-playground-submit",
-                        undefined,
-                        { key: "lf-playground-submit" },
-                        (press) =>
-                          press
-                            .ref(SubmitButton)
-                            .attr("data-lf-room", submitRoom)
-                            .attr("aria-disabled", choosable ? undefined : "true")
-                            .on("click", () =>
-                              choosable ? Message.Choose() : undefined,
-                            )
-                            .children(
-                              h.span.children(submitWords),
-                              keys.badge(h.span, "playground.choose"),
-                            ),
-                      ),
-                      h.div
-                        .class("lf-playground-instruction lf-popover")
-                        .attrs({
-                          id: instructionId,
-                          popover: "auto",
-                          role: "dialog",
-                          "aria-labelledby": `${instructionId}-title`,
-                        })
-                        .onMount(Popover())
-                        .children(
-                          h.div.class("lf-playground-instruction-head").children(
-                            h.p
-                              .class("lf-playground-instruction-title lf-label")
-                              .attr("id", `${instructionId}-title`)
-                              .children("Instruction to agent"),
-                            actionPress(
-                              h,
-                              "symbol",
-                              undefined,
-                              "Copy instruction",
-                              { key: "copy", action: "copy" },
-                              (press) =>
-                                press.onMount(
-                                  PresentCopy({
-                                    value: text,
-                                    success: "Instruction copied",
-                                    error: "Unable to copy instruction",
-                                  }),
-                                ),
-                            ),
-                            actionPress(
-                              h,
-                              "symbol",
-                              undefined,
-                              "Close instruction",
-                              { key: "close", action: "close" },
-                              (press) =>
-                                press.attrs({
-                                  popovertarget: instructionId,
-                                  popovertargetaction: "hide",
-                                }),
-                            ),
+            const unavailable = choose?.unavailable ?? null;
+            const actionsFooter = explore
+              ? null
+              : h.footer
+                  .class("lf-playground-actions")
+                  .attrs({
+                    "data-lf-gen": "1",
+                    role: "region",
+                    "aria-label": "Instruction to agent",
+                  })
+                  .pipe(asReadingRegion({ name: "instruction" }))
+                  .children(
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-playground-reset",
+                      undefined,
+                      { key: "reset", action: "reset" },
+                      (press) => press.on("click", Message.Reset()),
+                    ),
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-playground-reveal",
+                      "Show instruction",
+                      { key: "reveal", action: "more" },
+                      (press) =>
+                        press.attrs({
+                          popovertarget: instructionId,
+                          "aria-controls": instructionId,
+                          "aria-expanded": "false",
+                        }),
+                    ),
+                    revertible
+                      ? actionPress(
+                          h,
+                          "word",
+                          "lf-playground-revert",
+                          undefined,
+                          { key: "revert", detail: ["Revert to recorded choice"] },
+                          (press) =>
+                            press.on("click", Message.Revert()).children("Revert"),
+                        )
+                      : null,
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-playground-submit",
+                      undefined,
+                      { key: "lf-playground-submit" },
+                      (press) =>
+                        press
+                          .ref(SubmitButton)
+                          .attr("data-lf-room", submitRoom)
+                          .attr("aria-disabled", choosable ? undefined : "true")
+                          .on("click", () => (choosable ? Message.Choose() : undefined))
+                          .children(
+                            h.span.children(submitWords),
+                            keys.badge(h.span, "playground.choose"),
                           ),
-                          output !== null
-                            ? h.div
-                                .class("lf-playground-instruction-body")
-                                .attr("data-lf-authored", "")
-                                .children(drawOutput(h, output, instruction))
-                            : h.div
-                                .class("lf-playground-instruction-body")
-                                .children(
-                                  text
-                                    ? h
-                                        .el("lf-playground-output")
-                                        .attr("data-lf-gen", "1")
-                                        .attr("data-lf-said", "")
-                                        .children(text)
-                                    : null,
-                                ),
+                    ),
+                    h.div
+                      .class("lf-playground-instruction lf-popover")
+                      .attrs({
+                        id: instructionId,
+                        popover: "auto",
+                        role: "dialog",
+                        "aria-labelledby": `${instructionId}-title`,
+                      })
+                      .onMount(Popover())
+                      .children(
+                        h.div.class("lf-playground-instruction-head").children(
+                          h.p
+                            .class("lf-playground-instruction-title lf-label")
+                            .attr("id", `${instructionId}-title`)
+                            .children("Instruction to agent"),
+                          actionPress(
+                            h,
+                            "symbol",
+                            undefined,
+                            "Copy instruction",
+                            { key: "copy", action: "copy" },
+                            (press) =>
+                              press.onMount(
+                                PresentCopy({
+                                  value: instruction,
+                                  success: "Instruction copied",
+                                  error: "Unable to copy instruction",
+                                }),
+                              ),
+                          ),
+                          actionPress(
+                            h,
+                            "symbol",
+                            undefined,
+                            "Close instruction",
+                            { key: "close", action: "close" },
+                            (press) =>
+                              press.attrs({
+                                popovertarget: instructionId,
+                                popovertargetaction: "hide",
+                              }),
+                          ),
                         ),
-                      unavailable
-                        ? h.span
-                            .class("lf-playground-unavailable")
-                            .children(`Submission unavailable: ${unavailable}.`)
-                        : null,
-                    );
+                        h.div
+                          .class("lf-playground-instruction-body")
+                          .attr("data-lf-authored", "")
+                          .children(output && drawSource(h, output)),
+                      ),
+                    unavailable
+                      ? h.span
+                          .class("lf-playground-unavailable")
+                          .children(`Submission unavailable: ${unavailable}.`)
+                      : null,
+                  );
 
             const tipHost = id ? `#${CSS.escape(id)}` : null;
             const tipSel = model.tip ? radioSelector(model.tip) : null;
@@ -2390,7 +2011,6 @@ export const Playground = Html.component({
 
 
 
-
                 = [];
             if (!rail && controlsDeck) renderedChildren.push(controlsDeck);
             for (const child of authoredNodes) {
@@ -2408,36 +2028,22 @@ export const Playground = Html.component({
             }
             if (rail && controlsDeck) renderedChildren.push(controlsDeck);
             if (!actionsInDeck && actionsFooter) renderedChildren.push(actionsFooter);
-            if (!explore && customActions && output)
-              renderedChildren.push(drawOutput(h, output, instruction));
 
-            return wrapPlaygroundScope(
-              h,
-              {
-                values: model.values,
-                instruction: model.instruction,
-                chosen,
-                choosable,
-              },
-              sampleHost,
-              () =>
-                contents(h, [
-                  // Empty hidden sibling form scopes owned radios across playgrounds and
-                  // keeps Enter's implicit submission inside the playground without
-                  // wrapping authored `<form method="dialog">` lenses inside an outer
-                  // `<form>`.
-                  h.form
-                    .class("lf-playground-form")
-                    .attr("id", form)
-                    .attr("hidden", "")
-                    .attr("data-lf-gen", "1")
-                    .on("submit", () => undefined, { preventDefault: "always" }),
-                  ...renderedChildren,
-                  !explore && customActions
-                    ? keys.badge(h.span, "playground.choose")
-                    : null,
-                  optionTip,
-                ]),
+            return wrapSampleHost(h, sampleHost, () =>
+              contents(h, [
+                // Empty hidden sibling form scopes owned radios across playgrounds and
+                // keeps Enter's implicit submission inside the playground without
+                // wrapping authored `<form method="dialog">` lenses inside an outer
+                // `<form>`.
+                h.form
+                  .class("lf-playground-form")
+                  .attr("id", form)
+                  .attr("hidden", "")
+                  .attr("data-lf-gen", "1")
+                  .on("submit", () => undefined, { preventDefault: "always" }),
+                ...renderedChildren,
+                optionTip,
+              ]),
             );
           }),
         ),

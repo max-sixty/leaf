@@ -6,7 +6,7 @@ import re
 
 import pytest
 from in_page import aims, on_lists, reading_regions, widgets_playgrounds
-from interact_support import WIDGET_FIXTURES, element_declaration, wait_for
+from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -50,46 +50,55 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-QUERY_EDITOR_REGISTRY = {
-    "lf-query-editor": {
-        **element_declaration("lf-query-editor", upgrade=True),
-        "attributes": {
-            "properties": {
-                "multiline": {"type": "boolean"},
-                "fail-on": {"type": "string"},
-            },
-            "required": ["id"],
-        },
-    }
-}
-# A contributor that edits the `filters` slice's region in a field of its own and
-# writes the playground's instruction.
-QUERY_EDITOR_WIDGET = (WIDGET_FIXTURES / "playground-query-editor.js").read_text()
-
-CONTRIBUTOR_PAGE = leaf_page(
+# A page that edits the `filters` field's region in a field of its own and writes the
+# playground's instruction, both from a script, as a page does for a value no control
+# holds. Its preview can't draw `broken-region`.
+FILTERS_PAGE = leaf_page(
     "query configuration",
     """
 <lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
 <lf-playground id="query-config">
   <aside>
   <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
+  <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text"></div>
   </aside>
   <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
     <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
   </lf-playground-preset>
-  <lf-query-editor id="query-editor"></lf-query-editor>
-  <lf-playground-output>Implement the selected query.</lf-playground-output>
+  <p>Preview</p>
+  <lf-playground-output><span id="task"></span></lf-playground-output>
 </lf-playground></lf-group>
+<script type="module">
+  const playground = () => document.getElementById("query-config");
+  const field = (name) => playground().getAttribute(`data-lf-playground-field-${name}`);
+  function draw() {
+    if (!playground()) return;
+    const { region } = JSON.parse(field("filters"));
+    const editor = document.getElementById("region-filter");
+    if (editor.value !== region) editor.value = region;
+    const task = document.getElementById("task");
+    if (task)
+      task.textContent = `Implement ${field("stream") ?? "every"} alerts for region ${region}.`;
+    if (region === "broken-region")
+      throw new Error("The query preview cannot draw broken-region");
+  }
+  document.body.addEventListener("input", ({ target }) => {
+    if (target.id !== "region-filter") return;
+    const filters = playground().querySelector("[name=filters]");
+    filters.value = JSON.stringify({ region: target.value });
+    filters.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const observer = new MutationObserver(draw);
+  document.addEventListener("lf-page-interface", () => {
+    observer.disconnect();
+    if (!playground()) return;
+    observer.observe(playground(), { attributes: true });
+    draw();
+  });
+</script>
 """,
 )
-
-
-def _serve_contributor(serve, source=CONTRIBUTOR_PAGE):
-    return serve(
-        source,
-        layer_registry=QUERY_EDITOR_REGISTRY,
-        layer_widgets={"lf-query-editor.js": QUERY_EDITOR_WIDGET},
-    )
 
 
 def _field_values(playground):
@@ -128,17 +137,16 @@ UNCOVERED = """node => {
 }"""
 
 
-def test_playground_contributor_needs_no_field(browser, serve):
-    """Native preview inputs own the configuration; the provider's plain-text task
-    keeps its lines when shown, copied and submitted."""
-    start = CONTRIBUTOR_PAGE.index("  <aside>")
-    end = CONTRIBUTOR_PAGE.index('  <lf-query-editor id="query-editor">')
-    source = (CONTRIBUTOR_PAGE[:start] + CONTRIBUTOR_PAGE[end:]).replace(
-        '<lf-query-editor id="query-editor">',
-        '<lf-query-editor id="query-editor" multiline>',
-    )
-    url = _serve_contributor(serve, source)
-    page = open_page(browser, url)
+def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
+    """A value no control holds is JSON in a hidden field a page script draws and writes.
+    The playground records, resets, copies and submits it with no control of its own,
+    and the instruction it sends is what the script wrote beside the edit."""
+    start = FILTERS_PAGE.index('  <fieldset id="stream">')
+    end = FILTERS_PAGE.index('  <input type="hidden"')
+    source = FILTERS_PAGE[:start] + FILTERS_PAGE[end:]
+    start = source.index("  <lf-playground-preset")
+    end = source.index("  <p>Preview</p>")
+    page = open_page(browser, serve(source[:start] + source[end:]))
     playground = page.locator("#query-config")
     field = page.get_by_role("textbox", name="Region filter")
 
@@ -151,7 +159,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
             for event in events_model.read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ],
-        lambda tunes: tunes[-1:] == [{"filters": {"region": "us-east-1"}}],
+        lambda tunes: tunes[-1:] == [{"filters": '{"region":"us-east-1"}'}],
         failure="the paused edit was never recorded",
     )
     page.reload()
@@ -160,15 +168,16 @@ def test_playground_contributor_needs_no_field(browser, serve):
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(field).to_have_value("eu-west-1")
 
+    # The press follows the edit at once, so it sends the words that edit wrote.
     field.fill("ap-south-1")
-    instruction = (
-        "Implement checkout alerts.\n\nRegion: ap-south-1"
-        "\n  Keep the stable release available."
-    )
+    with sending(page, "the script's configuration"):
+        playground.get_by_role("button", name="Use these settings").click()
+    instruction = "Implement every alerts for region ap-south-1."
+    assert actions(serve.page_dir)[-1]["detail"] == {
+        "values": {"filters": '{"region":"ap-south-1"}'},
+        "instruction": instruction,
+    }
     playground.get_by_role("button", name="Show instruction").click()
-    output = playground.locator("lf-playground-output")
-    expect(output).to_be_visible()
-    assert output.inner_text() == instruction
     allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
@@ -178,12 +187,6 @@ def test_playground_contributor_needs_no_field(browser, serve):
     ).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == instruction
     page.keyboard.press("Escape")
-    with sending(page, "the contributor-only configuration"):
-        playground.get_by_role("button", name="Use these settings").click()
-    assert actions(serve.page_dir)[-1]["detail"] == {
-        "values": {"filters": {"region": "ap-south-1"}},
-        "instruction": instruction,
-    }
     playground.get_by_role("button", name="Undo choice").click()
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(field).to_have_value("ap-south-1")
@@ -192,15 +195,16 @@ def test_playground_contributor_needs_no_field(browser, serve):
 def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     browser, serve, subtests
 ):
-    """Moving from a native preview editor to a slider leaves the next key on that
-    slider, rather than silently changing the contributor the user just left."""
-    source = CONTRIBUTOR_PAGE.replace(
-        "  </aside>",
+    """Moving from an editor among the controls to a slider leaves the next key on that
+    slider, rather than silently changing the editor the user just left."""
+    source = FILTERS_PAGE.replace(
+        '  <input type="hidden"',
         """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="4" /></label>
-  </aside>""",
+  <input type="hidden\"""",
     ).replace(
-        '<lf-query-editor id="query-editor"></lf-query-editor>',
-        """<lf-query-editor id="query-editor">
+        """</div>
+  </aside>""",
+        """
     <label>Native range<input id="native-range" type="range"></label>
     <label>Region choice<select id="native-select"><option>Europe</option><option>Asia</option></select></label>
     <label>Include archived<input id="native-checkbox" type="checkbox"></label>
@@ -208,7 +212,8 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     <label>Notes<textarea id="native-textarea">Keep the stable release.</textarea></label>
     <div id="native-editable" contenteditable="true" aria-label="Description"><span>Release report</span></div>
     <button id="editor-button" type="button">Add filter</button>
-    </lf-query-editor><div>
+    </div>
+  </aside><div>
     <label>Candidate input<input id="candidate-input" value="Compare this focus ring"></label>
     <button id="candidate-button" type="button">Candidate button</button>
     <input id="candidate-input-button" type="button" value="Candidate input button">
@@ -223,7 +228,7 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     context = browser.new_context(
         viewport={"width": 1600, "height": 1000}, has_touch=True
     )
-    page = open_page(browser, _serve_contributor(serve, source), context=context)
+    page = open_page(browser, serve(source), context=context)
     slider = page.get_by_role("slider", name="Maximum results")
     field = page.get_by_role("textbox", name="Region filter")
     for route in ("click", "tap"):
@@ -288,7 +293,7 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
 def test_playground_range_preserves_preview_focus_without_cancelling_native_drag(
     request, browser_fixture, serve, subtests
 ):
-    source = CONTRIBUTOR_PAGE.replace(
+    source = FILTERS_PAGE.replace(
         "  </aside>",
         """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="1" /></label>
   </aside>""",
@@ -302,9 +307,7 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
   </lf-sample>
   <lf-playground-output>""",
     )
-    page = open_page(
-        request.getfixturevalue(browser_fixture), _serve_contributor(serve, source)
-    )
+    page = open_page(request.getfixturevalue(browser_fixture), serve(source))
 
     def expect_focused(target):
         node = target.element_handle()
@@ -435,12 +438,8 @@ def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
 
 
 def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, serve):
-    source = CONTRIBUTOR_PAGE.replace(
-        '<lf-query-editor id="query-editor"></lf-query-editor>',
-        '<div id="query-editor"><label for="region-filter">Region filter</label>'
-        '<input id="region-filter" type="text" value="eu-west-1"></div>',
-    ).replace(
-        "Implement the selected query.",
+    source = FILTERS_PAGE.replace(
+        '<span id="task"></span>',
         """<p>Implement <output for="stream"></output> alerts.</p>
         <ul><li>Region: eu-west-1</li><li>Keep the stable release available.</li></ul>
         <p>Record these settings.<br>Show me the config diff.</p>
@@ -471,17 +470,16 @@ def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, se
 def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     """A select uses the native picker and the playground's one restoration and
     decision path, including withdrawal of a submitted choice."""
-    start = CONTRIBUTOR_PAGE.index('  <fieldset id="stream">')
-    end = CONTRIBUTOR_PAGE.index("  </aside>")
+    start = FILTERS_PAGE.index('  <fieldset id="stream">')
+    end = FILTERS_PAGE.index('  <input type="hidden"')
     source = (
-        CONTRIBUTOR_PAGE[:start]
-        + '<label id="stream">Event stream <select name="stream">'
+        FILTERS_PAGE[:start] + '<label id="stream">Event stream <select name="stream">'
         '<option value="checkout" selected>Checkout</option>'
         '<option value="billing">Billing</option>'
         '<option value="audit; display: none">Audit</option></select></label>\n'
-        + CONTRIBUTOR_PAGE[end:]
+        + FILTERS_PAGE[end:]
     )
-    page = open_page(browser, _serve_contributor(serve, source))
+    page = open_page(browser, serve(source))
     playground = page.locator("#query-config")
     stream = playground.get_by_role("combobox", name="Event stream")
     expect(stream).to_have_value("checkout")
@@ -854,12 +852,7 @@ def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve)
 def test_a_page_reports_a_preview_that_cannot_draw_an_edit(browser, serve):
     """A script's failed draw of an edit reaches the agent as the page's error, and the
     playground goes on holding the edit, which its instruction states."""
-    source = CONTRIBUTOR_PAGE.replace(
-        '<lf-query-editor id="query-editor">',
-        '<lf-query-editor id="query-editor" fail-on="broken-region">',
-    )
-    assert source != CONTRIBUTOR_PAGE
-    page = open_page(browser, _serve_contributor(serve, source))
+    page = open_page(browser, serve(FILTERS_PAGE))
     field = page.get_by_role("textbox", name="Region filter")
     output = page.locator("#query-config lf-playground-output")
     expect(output).to_have_text("Implement checkout alerts for region eu-west-1.")
@@ -1658,38 +1651,17 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     assert action["detail"]["values"]["latency-route"] == "ticket"
 
 
-TILE_TOOL_REGISTRY = {
-    "lf-tile-tool": element_declaration("lf-tile-tool", upgrade=True),
-}
-# A contributor that draws the playground's actions itself.
-TILE_TOOL_WIDGET = (WIDGET_FIXTURES / "playground-tile-tool.js").read_text()
-
-PAGE_ACTIONS_PAGE = leaf_page(
-    "page-drawn playground",
-    """
-<style>lf-tile-tool button { font-size: 19px; }</style>
-<lf-group id="tile-ask" label="Choose the tile size"><h1 id="tile-ask-h">Choose the tile size</h1>
-<lf-playground id="tile-config">
-  <lf-tile-tool id="tile-tool"></lf-tile-tool>
-  <lf-playground-output>Keep the tile size.</lf-playground-output>
-</lf-playground></lf-group>
-""",
-)
-
-
-def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve):
-    """The shadow scale's presets are the page's own buttons over its contributor
-    slice. A press, by pointer or key, sets all three elevations at once and shows
-    pressed; the playground records it as one gesture, so Undo restores the scale the
-    preset replaced."""
+def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
+    """The shadow scale is JSON in a hidden field that the page's inspector draws. A
+    preset, by pointer or key, sets all three elevations at once and shows pressed; the
+    playground records it as one gesture, so Undo restores the scale it replaced."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     playground = page.locator("#shadow-playground")
-    presets = playground.get_by_role("group", name="Start from")
     soft, deep, flat = (
-        presets.get_by_role("button", name=name, exact=True)
+        playground.get_by_role("button", name=name, exact=True)
         for name in ("Soft", "Deep", "Flat")
     )
-    layers = playground.locator(".ws-row span")
+    layers = playground.locator("#layer-count")
     instruction = page.locator("#shadow-instruction")
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
@@ -1697,7 +1669,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
 
     def tunes():
         return [
-            event["detail"]["values"]["scale"]
+            json.loads(event["detail"]["values"]["scale"])
             for event in events_model.read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ]
@@ -1850,10 +1822,10 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a large phone the deck is wider than a right rail's, and still switches to a
-    # vertical column (stacking controls that fit side-by-side in a row) without letting its
-    # `Choices` heading push the controls out of view.
-    resized(page, 430, 932)
+    # On a phone the Choices bar switches to a vertical column (stacking controls that fit
+    # side-by-side in a row) without letting its `Choices` heading push the controls out
+    # of view.
+    resized(page, 390, 844)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
     walk_box = page.locator("#walk").bounding_box()
     compact_box = page.locator("#compact-opt").bounding_box()
@@ -2466,104 +2438,6 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
     expect(tip).to_have_text(soft_words)
     page.keyboard.press("Escape")
     expect(tip).to_have_count(0)
-
-
-def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(
-    browser, serve
-):
-    """A preset targeting both form fields and declared slices (with optional `editor`)
-    applies both in one Undo step, tracks `aria-pressed`, and synthesizes
-    `<lf-playground-output>` when `instruction` is set through `PlaygroundShare`."""
-    stage_decl = element_declaration("lf-lab-stage", upgrade=True)
-    url = serve(
-        leaf_page(
-            "Slice presets",
-            """
-<lf-group id="lab-ask" label="Choose a layout"><h1 id="lab-ask-h">Choose a layout</h1>
-<lf-playground id="lab">
-  <aside>
-    <fieldset id="tone">
-      <legend>Tone</legend>
-      <label><input type="radio" name="tone" value="calm" checked /> Calm</label>
-      <label><input type="radio" name="tone" value="bold" /> Bold</label>
-    </fieldset>
-  </aside>
-  <lf-playground-preset id="preset-calm" label="Calm grid">
-    <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
-    <lf-playground-setting for="layout" value="grid"></lf-playground-setting>
-  </lf-playground-preset>
-  <lf-playground-preset id="preset-bold" label="Bold stack">
-    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
-    <lf-playground-setting for="layout" value="stack"></lf-playground-setting>
-  </lf-playground-preset>
-  <lf-lab-stage id="lab-stage"></lf-lab-stage>
-</lf-playground>
-</lf-group>
-""",
-        ),
-        page_files={
-            "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
-            "widgets/lf-lab-stage.js": (
-                WIDGET_FIXTURES / "playground-lab-stage.js"
-            ).read_text(),
-        },
-    )
-    page = open_page(browser, url)
-    lab = page.locator("#lab")
-
-    calm = lab.get_by_role("button", name="Calm grid", exact=True)
-    bold = lab.get_by_role("button", name="Bold stack", exact=True)
-    expect(calm).to_have_attribute("aria-pressed", "true")
-    expect(bold).to_have_attribute("aria-pressed", "false")
-    expect(lab.locator("lf-playground-output")).to_have_text(
-        "Use calm tone with grid layout."
-    )
-
-    bold.click()
-    expect(page.locator("#stage")).to_have_text("bold / stack")
-    expect(lab.locator("lf-playground-output")).to_have_text(
-        "Use bold tone with stack layout."
-    )
-    expect(bold).to_have_attribute("aria-pressed", "true")
-    expect(calm).to_have_attribute("aria-pressed", "false")
-
-    undo(page)
-    expect(page.locator("#stage")).to_have_text("calm / grid")
-    expect(lab.locator("lf-playground-output")).to_have_text(
-        "Use calm tone with grid layout."
-    )
-    expect(calm).to_have_attribute("aria-pressed", "true")
-    expect(bold).to_have_attribute("aria-pressed", "false")
-
-
-def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
-    browser, serve
-):
-    """The author learns about a misspelled preset and a missing instruction at load."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Broken playground setup",
-                """
-<lf-group id="broken-ask" label="Broken setup"><h1 id="broken-h">Broken setup</h1>
-<lf-playground id="broken-lab">
-  <aside><label>Threshold <input type="number" name="threshold" value="5" /></label></aside>
-  <lf-playground-preset id="preset-strict" label="Strict">
-    <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
-  </lf-playground-preset>
-  <p>Preview</p>
-</lf-playground>
-</lf-group>
-""",
-            )
-        ),
-    )
-    consume_browser_errors(
-        page,
-        "preset Strict names no field or slice cutoff",
-        "lf-playground needs an <lf-playground-output>",
-    )
 
 
 def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):

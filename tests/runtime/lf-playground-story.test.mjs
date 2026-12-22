@@ -10,8 +10,8 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
+  Message,
   Playground,
-  PlaygroundMessage as Message,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -194,42 +194,7 @@ test("an edited configuration submits a replacement choice, recording its settin
   );
 });
 
-test("a slice joins with the value the log already holds for it", () =>
-  story(
-    verbs({ tune: { title: "Field note", tone: "quiet", scale: { size: 3 } } }),
-    (s) => {
-      assert.deepEqual(s.model.pending, { scale: { size: 3 } });
-      s.send(
-        Message.CollectedReports({
-          reports: [
-            { slices: { scale: { default: { size: 1 }, editor: "scale-editor" } } },
-          ],
-        }),
-      );
-      assert.deepEqual(s.model.values.scale, { size: 3 });
-      assert.deepEqual(s.model.defaults.scale, { size: 1 });
-      assert.deepEqual(s.model.pending, {});
-    },
-  ));
-
-test("each edit a child sets holds, and setting the values held changes nothing", () =>
-  story(verbs(), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { filters: { default: "", editor: "editor" } } }],
-      }),
-    );
-    s.send(Message.SetValues({ values: { filters: "n" } }));
-    settleKept(s);
-    s.send(Message.SetValues({ values: { filters: "na" } }));
-    settleKept(s);
-    assert.equal(s.model.values.filters, "na");
-    const before = s.model;
-    s.send(Message.SetValues({ values: s.model.values }));
-    assert.equal(s.model, before);
-  }));
-
-test("a preset applies fields and declared slices in one tune step and refuses undeclared targets", () =>
+test("a preset sets a control and a hidden field's data in one tune step", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(
       Playground,
@@ -237,76 +202,23 @@ test("a preset applies fields and declared slices in one tune step and refuses u
         verbs(),
         parseChildren(`
           <aside>
-            <input name="title" value="Field note">
             <input name="tone" value="quiet">
+            <input type="hidden" name="filters" value='{"level":"info"}'>
           </aside>
           <lf-playground-preset id="p-errors" label="Errors">
             <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
             <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
           </lf-playground-preset>
+          <lf-playground-output>Build it.</lf-playground-output>
         `),
       ),
-    );
-    // Before `filters` declares, pressing the preset refuses without mutating values.
-    s.send(Message.PressedPreset({ index: 0 }));
-    assert.equal(
-      command(s, "PlaygroundRefusal").args.words,
-      "preset Errors names no field or slice filters",
-    );
-    assert.equal(s.model.values.tone, "quiet");
-    settle(s);
-
-    // A second child may still be mounting when the first reports its editor.
-    const first = { slices: { limit: { default: 10 } } };
-    s.send(Message.CollectedReports({ reports: [first] }));
-    assert.ok(!names(s).includes("PlaygroundRefusal"));
-    s.send(
-      Message.CollectedReports({
-        reports: [
-          first,
-          { slices: { filters: { default: { level: "info" }, editor: null } } },
-        ],
-      }),
     );
     s.send(Message.PressedPreset({ index: 0 }));
     settleKept(s);
     s.send(Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: {
-        title: "Field note",
-        tone: "bold",
-        limit: 10,
-        filters: { level: "error" },
-      },
+      values: { tone: "bold", filters: '{"level":"error"}' },
     });
-    settle(s);
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("SettledSetup refuses unknown preset targets on field-only playgrounds and missing instructions", () =>
-  Effect.gen(function* () {
-    const s = yield* Story.make(
-      Playground,
-      props(
-        verbs(),
-        parseChildren(`
-          <aside>
-            <input name="title" value="Field note">
-            <input name="tone" value="quiet">
-          </aside>
-          <lf-playground-preset id="p-typo" label="Typo">
-            <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
-          </lf-playground-preset>
-        `),
-      ),
-    );
-    s.send(Message.SettledSetup());
-    const refusals = s.pending
-      .filter(({ command }) => command.name === "PlaygroundRefusal")
-      .map(({ command }) => command.args.words);
-    assert.deepEqual(refusals, [
-      "preset Typo names no field or slice cutoff",
-      "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
-    ]);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -324,24 +236,6 @@ test("kept unsent edits are pruned once the recorded tune holds them", () =>
     s.send(Message.ReadTune());
     const clear = command(s, "leaf/Kept.set");
     assert.equal(clear.args.value, undefined);
-  }));
-
-test("an unsent null slice value is kept and holds through a tune from elsewhere", () =>
-  story(verbs(), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { note: { default: "initial", editor: null } } }],
-      }),
-    );
-    s.send(Message.SetValues({ values: { note: null } }));
-    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { note: null });
-    settleKept(s);
-    s.props((current) => ({
-      ...current,
-      state: verbs({ tune: { title: "Field note", tone: "bold" } }),
-    }));
-    s.send(Message.ReadTune());
-    assert.equal(s.model.values.note, null);
   }));
 
 test("adopting another copy's kept edit updates values without starting a second pause", () =>
@@ -385,7 +279,7 @@ test("Revert restores the recorded choice without a redundant tune when the edit
       s.send(Message.Revert());
       assert.deepEqual(s.model.values, recorded);
       assert.deepEqual(s.model.blank, []);
-      assert.equal(s.model.authoredInstruction, "Build it.");
+      assert.equal(s.model.instruction, "Build it.");
       assert.deepEqual(command(s, "leaf/RecordAction").args, {
         verb: "tune",
         detail: { values: recorded },
@@ -406,7 +300,7 @@ test("authored output drift and added fields relabel Submit to Update choice wit
   };
 
   // Authored <lf-playground-output> wording changed while values still match:
-  // Submit says "Update choice", no Revert note renders, and Revert leaves authoredInstruction intact.
+  // Submit says "Update choice", no Revert note renders, and Revert leaves the instruction intact.
   const outputDrift = verbs({
     tune: recorded,
     choose: { values: recorded, instruction: "Old wording." },
@@ -419,7 +313,7 @@ test("authored output drift and added fields relabel Submit to Update choice wit
   driftScene.expect(Locator.className("lf-playground-revert")).toHaveCount(0);
   story(outputDrift, (s) => {
     s.send(Message.Revert());
-    assert.equal(s.model.authoredInstruction, "Build it.");
+    assert.equal(s.model.instruction, "Build it.");
     assert.ok(!names(s).includes("PlaygroundFocusSubmit"));
   });
 
@@ -583,7 +477,7 @@ test("required submitted fields disable submission until filled, while dialog fi
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("revising authored field defaults refreshes untouched values while keeping edits, tunes, and slice defaults", () => {
+test("revising authored field defaults refreshes untouched values while keeping edits and tunes", () => {
   const revisedChildren = parseChildren(`
     <aside>
       <input name="title" value="Updated note">
@@ -608,14 +502,9 @@ test("revising authored field defaults refreshes untouched values while keeping 
     assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
     assert.deepEqual(s.model.retained, { title: true });
   });
-  // A recorded tune stays standing while defaults refresh for added fields, removed fields,
-  // slice preservation, and Reset.
+  // A recorded tune stays standing while defaults refresh for added fields, removed fields
+  // and Reset.
   story(verbs({ tune: { title: "Saved", tone: "quiet" } }), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { scale: { default: { size: 1 }, editor: "scale-ed" } } }],
-      }),
-    );
     s.props((current) => ({
       ...current,
       children: parseChildren(`
@@ -628,18 +517,15 @@ test("revising authored field defaults refreshes untouched values while keeping 
     }));
     s.send(Message.ReadTune());
     assert.deepEqual(s.model.defaults, {
-      scale: { size: 1 },
       title: "Updated note",
       radius: "8",
     });
     assert.deepEqual(s.model.values, {
-      scale: { size: 1 },
       title: "Saved",
       radius: "8",
     });
     s.send(Message.Reset());
     assert.deepEqual(s.model.values, {
-      scale: { size: 1 },
       title: "Updated note",
       radius: "8",
     });

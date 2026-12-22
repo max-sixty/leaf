@@ -3,9 +3,6 @@
     "description": "A live preview where the user can explore settings, compare designs or submit a configuration.",
     "attributes": {
       "properties": {
-        "contract": {
-          "type": "string"
-        },
         "controls": {
           "type": "string",
           "enum": ["rail"]
@@ -27,10 +24,6 @@
     },
     "verbs": {
       "choose": {
-        "contract": {
-          "field": "values",
-          "attribute": "contract"
-        },
         "detail": {
           "properties": {
             "values": {
@@ -100,11 +93,11 @@
     },
     "content": "empty",
     "owners": ["lf-playground-preset"],
-    "instructions": "Set `for` to a field or declared slice name in this playground. For fields, match the field's `value` attribute (number, true/false, radio/option value, or space-separated values for `<select multiple>`). For slices, write JSON or a plain string."
+    "instructions": "Set `for` to a field's name in this playground, and write `value` as the field's own `value` attribute holds it (number, true/false, radio/option value, or space-separated values for `<select multiple>`)."
   },
   "lf-playground-output": {
-    "description": "The instruction sent with the chosen settings, shown in the actions bar's “Show instruction” popover. A child widget can supply it instead with `PlaygroundMessage.SetInstruction({ text })`.",
+    "description": "The instruction sent with the chosen settings, shown in the actions bar's “Show instruction” popover.",
     "owners": ["lf-playground"],
-    "instructions": "Authored markup renders as ordinary HTML: use `<p>`, `<ul>`, or `<br>` for separate lines, because bare newlines collapse. When copied or sent, Leaf preserves rendered block boundaries and preformatted whitespace, and trims leading and trailing whitespace. Plain text supplied via `PlaygroundMessage.SetInstruction({ text })` preserves line breaks and indentation without trimming."
+    "instructions": "Authored markup renders as ordinary HTML: use `<p>`, `<ul>`, or `<br>` for separate lines, because bare newlines collapse. When copied or sent, Leaf preserves rendered block boundaries and preformatted whitespace, and trims leading and trailing whitespace. A page script can write words of its own into an element inside it."
   }
 }

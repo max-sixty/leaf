@@ -944,6 +944,18 @@ for (const [what, markup, anchoring, change] of [
     () => document.getElementById("gap")?.replaceChildren(),
   ],
   [
+    "a datum put between a quote's halves",
+    '<lf-w id="w"><p>start alpha</p><p id="gap"></p><p>beta end</p></lf-w>',
+    { element: "w", quote: "alpha beta" },
+    () => {
+      const datum = document.createElement("p");
+      datum.setAttribute("data-lf-projection", "");
+      datum.dataset.lfDatum = "d";
+      datum.append("middle");
+      document.getElementById("gap")?.replaceWith(datum);
+    },
+  ],
+  [
     "words that make a second copy",
     '<div id="a"><p>red green blue</p><div><p>red</p><p id="gap">delta</p>' +
       "<p>blue</p></div></div>",
@@ -1064,12 +1076,20 @@ test("a change away from every quote reads as much of the page whatever its size
 
 // Words a declared shadow tree shows through a slot stand in the reading where the slot
 // does: taken out of the host, or sent to another slot, they leave that place, and a
-// quote whose halves stood either side of them now stands there.
+// quote whose halves stood either side of them now stands there. A slot drawn or taken
+// out moves them with nothing changed in the host.
 for (const [what, change] of [
   ["taken out of the host", (/** @type {Element} */ span) => span.remove()],
   [
     "sent to another slot",
     (/** @type {Element} */ span) => span.setAttribute("slot", "a"),
+  ],
+  [
+    "left without their slot",
+    (/** @type {Element} */ span) => {
+      const stage = /** @type {ShadowRoot} */ (span.parentElement?.shadowRoot);
+      stage.querySelector('slot[name="b"]')?.remove();
+    },
   ],
 ])
   test(`placement follows words a slot showed ${what}`, async () => {

@@ -255,7 +255,7 @@ export function spanOf<S extends RawSegment>(
 
 // The fence a neighbourhood of `at` stops at: the last at or before it, else the reading's
 // start, or the first at or after it, else its end. Fences stand in reading order.
-export function fenceEdge(
+function fenceEdge(
   { fences, raw }: Pick<SearchableReading, "fences" | "raw">,
   at: number,
   before: boolean,

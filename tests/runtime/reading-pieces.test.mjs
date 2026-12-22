@@ -996,8 +996,7 @@ test("a selection across parts reads the frame's words and theirs in order", () 
   assert.equal(quoteFrom(segmentsIn(range)), "of the rows line 2 of the rows Out");
 });
 
-// Hearing a change finds the kept parts it moved from the nodes it changed down, so a
-// paragraph put in the frame costs as much beside a thousand kept parts as beside a
+// A paragraph put in the frame costs as much beside a thousand parts as beside a
 // hundred.
 test("hearing a paragraph put in the frame costs the same however many parts are kept", () => {
   /** @param {number} n */

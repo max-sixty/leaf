@@ -8,9 +8,9 @@
    reads either way. tests/quote_cases.json holds the cases, which passages.py answers
    alike.
 
-   Every question searches the reading it is asked of, and no answer is carried from one
-   reading to the next. What `keptQuotes` keeps only says whether a change can have moved
-   an answer, so a change away from every quote reads the words around it alone. */
+   A search reads the whole reading. `keptQuotes` keeps the copies of the quotes anchor
+   placement names for as long as the reading stands, and says which of those quotes a
+   change can have moved, so only they are searched for again. */
 
 import { under } from "../lib/shadow-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
@@ -103,68 +103,21 @@ function holds(
   return before ? there.endsWith(want) : there.startsWith(want);
 }
 
-// The copies of a quote the reading holds, or holds under `within`, that a stored quote
-// may name: each one past the last, so a quote that repeats itself, as "aa" does in
-// "aaa", is one copy, and none that a fence parts. `found` hears every copy.
+// The copies an anchor chooses among, of a reading's `copies` of its quote: those under
+// `within` that no fence parts. Where copies overlap, as "aa" does in "aaa", only the
+// first counts, since that is the quote repeating itself.
 function candidates<S extends RawSegment>(
   reading: SearchableReading<S>,
-  quote: string,
+  copies: readonly Copy[],
   within?: Element | null,
-  found?: (copy: Copy) => void,
-): Copy[] {
-  const copies: Copy[] = [];
+) {
+  const stands = (at: number) => under(pointAt(reading, at)?.node, within);
   let past = -1;
-  for (const copy of copiesOf(reading, quote)) {
-    const { from, to } = copy;
-    found?.(copy);
-    if (from < past) continue;
-    if (
-      within &&
-      !(
-        under(pointAt(reading, from)?.node, within) &&
-        under(pointAt(reading, to - 1)?.node, within)
-      )
-    )
-      continue;
+  return copies.filter(({ from, to }) => {
+    if (from < past || (within && !(stands(from) && stands(to - 1)))) return false;
     past = to;
-    if (withinCell(reading, from, to)) copies.push(copy);
-  }
-  return copies;
-}
-
-/** How many copies `findQuote` chooses among. */
-export const quoteCopies = <S extends RawSegment>(
-  reading: SearchableReading<S>,
-  quote: string,
-  within?: Element | null,
-  found?: (copy: Copy) => void,
-) => candidates(reading, quote, within, found).length;
-
-/** The segments of the copy an anchor names, or none. A sole copy is the one whatever
- *  stands beside it, and of several, the only one whose stored sides both hold. Where
- *  none or several do, no copy is named: document order is no identity. A side the
- *  anchor doesn't store says nothing. */
-export function findQuote<S extends RawSegment>(
-  reading: SearchableReading<S>,
-  quote: string,
-  { prefix, suffix }: { prefix?: string; suffix?: string },
-  within?: Element | null,
-  found?: (copy: Copy) => void,
-): S[] {
-  const copies = candidates(reading, quote, within, found);
-  const named: Copy[] = [];
-  for (const copy of copies) {
-    if (
-      copies.length > 1 &&
-      ((prefix !== undefined && !holds(reading, copy, prefix, true)) ||
-        (suffix !== undefined && !holds(reading, copy, suffix, false)))
-    )
-      continue;
-    named.push(copy);
-    if (named.length > 1) return [];
-  }
-  const [copy] = named;
-  return copy ? spanOf(reading, copy.from, copy.to) : [];
+    return withinCell(reading, from, to);
+  });
 }
 
 /** The text nodes the page reads where a change landed, and those it reads on each side,
@@ -175,108 +128,145 @@ export type Landing = {
   readonly after: readonly Text[];
 };
 
+/** What is known of a kept quote since a change last moved it. */
 type KeptQuote = {
   readonly letters: string;
-  /** The text nodes under each copy a search for it found. */
+  readonly copies: WeakMap<SearchableReading, readonly Copy[]>;
+  /** The text nodes under each copy. */
   readonly nodes: Set<Node>;
-  /** The most letters of context a search for it read beside a copy. */
-  beside: number;
+  /** The letters of each context stored before and after it, where it had several
+   *  copies to tell apart. */
+  readonly prefixes: Set<string>;
+  readonly suffixes: Set<string>;
 };
+const keptQuote = (quote: string): KeptQuote => ({
+  letters: spellingOf(quote),
+  copies: new WeakMap(),
+  nodes: new Set(),
+  prefixes: new Set(),
+  suffixes: new Set(),
+});
 
-/** The quotes anchor placement keeps, and which of them a change can have moved: those
- *  with a copy whose text it wrote, took out or parted, and those with a copy, or the
- *  context beside one, where it landed. It may name a quote whose place turns out the
- *  same, and never misses one that moved. */
+const spell = (nodes: readonly Text[]) =>
+  spellingOf(nodes.map(({ data }) => data).join(""));
+// Whether a copy of `letters` in `words` holds a letter of words[from..to), or stands
+// across it where it is empty.
+const standsOver = (words: string, from: number, to: number, letters: string) =>
+  words
+    .slice(Math.max(0, from - letters.length + 1), to + letters.length - 1)
+    .includes(letters);
+
+// Asks of a quote whether a landing can have moved it. `landed` holds all the text the
+// change put in or wrote.
+function movedAt({ before, within, after }: Landing, landed: ReadonlySet<Node>) {
+  const [ahead, behind] = [spell(before.toReversed()), spell(after)];
+  const words = ahead + spell(within) + behind;
+  const [from, to] = [ahead.length, words.length - behind.length];
+  const stood = (side: readonly Text[]) => spell(side.filter((n) => !landed.has(n)));
+  const stoodAhead = stood(before.toReversed());
+  const stoodThere = stoodAhead + stood(after);
+  return ({ letters, prefixes, suffixes }: KeptQuote) => {
+    // A copy the change made, or one it parted.
+    if (standsOver(words, from, to, letters)) return true;
+    if (standsOver(stoodThere, stoodAhead.length, stoodAhead.length, letters))
+      return true;
+    // A copy whose context agrees as far as the change.
+    if (prefixes.size)
+      for (const at of eachPlace(words.slice(to), letters)) {
+        const between = words.slice(to, to + at);
+        if ([...prefixes].some((prefix) => prefix.endsWith(between))) return true;
+      }
+    if (suffixes.size)
+      for (const at of eachPlace(ahead, letters)) {
+        const between = ahead.slice(at + letters.length);
+        if ([...suffixes].some((suffix) => suffix.startsWith(between))) return true;
+      }
+    return false;
+  };
+}
+
+/** The quotes anchor placement keeps, and the search for a quote. */
 export function keptQuotes() {
   let kept = new Map<string, KeptQuote>();
-  const holding = (reading: SearchableReading, quote: string) => {
-    const nodes = kept.get(quote)?.nodes;
-    return (
-      nodes &&
-      (({ from, to }: Copy) => {
-        const { segments } = reading;
+  function copiesIn(reading: SearchableReading, quote: string): readonly Copy[] {
+    const entry = kept.get(quote);
+    if (!entry) return [...copiesOf(reading, quote)];
+    let copies = entry.copies.get(reading);
+    if (!copies) {
+      entry.copies.set(reading, (copies = [...copiesOf(reading, quote)]));
+      const { segments } = reading;
+      for (const { from, to } of copies) {
         let k = firstPassing(segments, (segment) => segment.rawStart > from) - 1;
-        for (let at; (at = segments[k]) && at.rawStart < to; k++) nodes.add(at.node);
-      })
-    );
-  };
-  // Asks of each quote whether a landing can have moved it. `landed` holds the text
-  // every landing of the change put in, which stood in no copy before.
-  function landingOn(
-    { before, within, after }: Landing,
-    landed: ReadonlySet<Node>,
-  ): (quote: KeptQuote) => boolean {
-    const spell = (nodes: readonly Text[]) =>
-      spellingOf(nodes.map(({ data }) => data).join(""));
-    const ahead = spell(before.toReversed());
-    const through = ahead + spell(within);
-    const words = through + spell(after);
-    // A side the change filled as far as was read may hide the text it parted.
-    const nearest = [before, after].map(
-      (side) => side.find((node) => !landed.has(node)) ?? side[0],
-    );
-    return ({ letters, nodes, beside }) => {
-      const reach = letters.length + beside - 1;
-      return (
-        nearest.every((node) => node && (nodes.has(node) || landed.has(node))) ||
-        words
-          .slice(Math.max(0, ahead.length - reach), through.length + reach)
-          .includes(letters)
-      );
-    };
-  }
-  const name = (moved: (quote: KeptQuote) => boolean) => {
-    const names = new Set<string>();
-    for (const [quote, entry] of kept)
-      if (moved(entry)) {
-        names.add(quote);
-        entry.nodes.clear();
+        for (let at; (at = segments[k]) && at.rawStart < to; k++)
+          entry.nodes.add(at.node);
       }
+    }
+    return copies;
+  }
+  const name = (moved: (quote: KeptQuote) => boolean): ReadonlySet<string> => {
+    const names = new Set<string>();
+    for (const [quote, entry] of kept) if (moved(entry)) names.add(quote);
+    for (const quote of names) kept.set(quote, keptQuote(quote));
     return names;
   };
   return {
     trackQuotes(quotes: Iterable<string>) {
       kept = new Map(
-        [...quotes].map((quote) => [
-          quote,
-          { letters: spellingOf(quote), nodes: new Set(), beside: 0 },
-        ]),
+        [...quotes].map((quote) => [quote, kept.get(quote) ?? keptQuote(quote)]),
       );
     },
+    /** How many copies `findQuote` chooses among. */
     quoteCopies: <S extends RawSegment>(
       reading: SearchableReading<S>,
       quote: string,
       within?: Element | null,
-    ) => quoteCopies(reading, quote, within, holding(reading, quote)),
+    ) => candidates(reading, copiesIn(reading, quote), within).length,
+    /** The segments of the copy an anchor names, or none. A sole copy is the one
+     *  whatever stands beside it, and of several, the only one whose stored sides both
+     *  hold. Where none or several do, no copy is named: document order is no identity.
+     *  A side the anchor doesn't store says nothing. */
     findQuote<S extends RawSegment>(
       reading: SearchableReading<S>,
       quote: string,
-      anchor: { prefix?: string; suffix?: string },
+      { prefix, suffix }: { prefix?: string; suffix?: string },
       within?: Element | null,
-    ) {
+    ): S[] {
+      const copies = candidates(reading, copiesIn(reading, quote), within);
+      const several = copies.length > 1;
       const entry = kept.get(quote);
-      if (entry)
-        entry.beside = Math.max(
-          entry.beside,
-          ...[anchor.prefix, anchor.suffix].map((side) =>
-            // An empty side is a claim about the next letter.
-            side === undefined ? 0 : side.length || 1,
-          ),
-        );
-      return findQuote(reading, quote, anchor, within, holding(reading, quote));
+      if (several && prefix !== undefined) entry?.prefixes.add(spellingOf(prefix));
+      if (several && suffix !== undefined) entry?.suffixes.add(spellingOf(suffix));
+      const named: Copy[] = [];
+      for (const copy of copies) {
+        if (
+          several &&
+          ((prefix !== undefined && !holds(reading, copy, prefix, true)) ||
+            (suffix !== undefined && !holds(reading, copy, suffix, false)))
+        )
+          continue;
+        named.push(copy);
+        if (named.length > 1) return [];
+      }
+      const [copy] = named;
+      return copy ? spanOf(reading, copy.from, copy.to) : [];
     },
-    /** The kept quotes a change can have moved, which took the text `left` out of its
-     *  place, and landed where `read` says, given how many letters beside it to read. */
+    /** The kept quotes a change can have moved, each to be asked again: it took the text
+     *  `left` out of its place, put in or wrote the text `landed`, and landed where
+     *  `read` says, given how many letters that stood there before to read beside it. It
+     *  may name a quote whose place turns out the same. */
     moved(
       left: ReadonlySet<Node>,
+      landed: ReadonlySet<Node>,
       read: (reach: number) => readonly Landing[],
     ): ReadonlySet<string> {
       if (!kept.size) return new Set();
-      const landings = read(
-        Math.max(...[...kept.values()].map((q) => q.letters.length + q.beside)),
-      );
-      const landed = new Set<Node>(landings.flatMap(({ within }) => within));
-      const tests = landings.map((landing) => landingOn(landing, landed));
+      let reach = 0;
+      for (const { letters, prefixes, suffixes } of kept.values()) {
+        reach = Math.max(reach, letters.length);
+        for (const side of [...prefixes, ...suffixes])
+          reach = Math.max(reach, letters.length + side.length);
+      }
+      const tests = read(reach).map((landing) => movedAt(landing, landed));
       return name(
         (quote) =>
           !quote.nodes.isDisjointFrom(left) ||
@@ -285,6 +275,6 @@ export function keptQuotes() {
       );
     },
     /** Every kept quote, for a change that can have moved any. */
-    all: (): ReadonlySet<string> => name(() => true),
+    all: () => name(() => true),
   };
 }

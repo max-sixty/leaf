@@ -919,8 +919,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
 });
 
 // A repeated quote's copies are told apart by the words beside them, so a change there is
-// a change to the quote even where no copy moved: the words its resolution read are kept
-// with the copy, and a change among them says the quote changed.
+// a change to the quote even where no copy moved.
 test("a change beside a kept quote's copy, where it was told apart, changes the quote", () => {
   document.body.innerHTML =
     '<main><p id="x">one MARK two</p><p id="y">three MARK four</p></main>';

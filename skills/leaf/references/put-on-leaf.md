@@ -70,8 +70,8 @@ document.addEventListener("beforematch", (event) => show(event.target.id));
 
 Leaf's icon floats over the window's bottom-right corner. Where the page keeps controls at
 the window's foot, give the icon a place in the layout, such as a sidebar's foot or a
-header, with `<lf-leaf-icon></lf-leaf-icon>`. Leaf then draws nothing over the page until the
-user opens it.
+header, with `<lf-leaf-icon></lf-leaf-icon>`. Closing the panel then leaves nothing of it over
+the page.
 
 ## Compare the two, then move it over
 

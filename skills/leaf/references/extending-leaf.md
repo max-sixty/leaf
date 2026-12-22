@@ -137,6 +137,7 @@ rest in the tab.
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it     |
 | A question that waits on the user        | `awaits`, without which the widget is never on their On Me list                      |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb)`                                |
+| Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
 | Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |

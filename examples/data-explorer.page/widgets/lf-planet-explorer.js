@@ -498,7 +498,7 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
         : h.p
             .key("hint")
             .class("chips hint")
-            .children("Drag across the sky or any bars, or press a value."),
+            .children("Drag across the chart or any bars, or press a star color."),
       on.length > 1
         ? h.button
             .key("clear")
@@ -1013,7 +1013,7 @@ function nothing(h, filters, reading) {
     .children(
       h.p.children(
         changes.length
-          ? "No known planet fits. The nearest that do:"
+          ? "No known planet fits. Loosen one filter:"
           : "No known planet fits, nor would one with any one of these changed.",
       ),
       h.ul.children(

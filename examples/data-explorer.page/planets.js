@@ -76,12 +76,14 @@ export const RANGES = [
   },
 ];
 
-/** The fields with a few values, each value by its place in a row's column. */
+/** The fields with a few values, each value by its place in a row's column. The values of
+ *  one on a `scale` stand in its order, as star colors run from the coolest. */
 export const FACETS = [
   {
     key: "star",
     column: 7,
     name: "Star color",
+    scale: true,
     values: [
       ["red", "Red"],
       ["orange", "Orange"],
@@ -257,8 +259,9 @@ export function toggled(filters, at, value) {
 }
 
 /** Where no planet is left, the least change to each filter that finds some: a range
- *  reaches its nearest bin that holds any, a facet takes the value that holds most, and a
- *  name goes. A filter no change to which helps is left out. */
+ *  reaches its nearest bin that holds any, a facet takes the value that holds most, or on
+ *  a scale the nearest that holds any, and a name goes. A filter no change to which helps
+ *  is left out. */
 export function nearest(filters, { counts, without }) {
   const changes = [];
   const sum = (some) => some.reduce((a, b) => a + b, 0);
@@ -270,15 +273,19 @@ export function nearest(filters, { counts, without }) {
       filters: drop(filters, "name"),
     });
   filters.facets.forEach((chosen, at) => {
-    const best = Math.max(...counts.facets[at]);
-    if (!chosen.length || !best) return;
-    const value = counts.facets[at].indexOf(best);
+    const { key, name, values, scale } = FACETS[at];
+    const held = counts.facets[at];
+    const off = (value) => Math.min(...chosen.map((v) => Math.abs(v - value)));
+    const [value] = values
+      .map((_, value) => value)
+      .filter((value) => held[value])
+      .sort((a, b) => (scale ? off(a) - off(b) : 0) || held[b] - held[a]);
+    if (!chosen.length || value === undefined) return;
     const next = toggled(filters, at, value);
-    const { key, name, values } = FACETS[at];
     changes.push({
       key,
       words: `${name}: ${next.facets[at].map((v) => values[v][1]).join(" or ")}`,
-      count: best,
+      count: held[value],
       filters: next,
     });
   });

@@ -81,7 +81,7 @@ def main(place: Path, pattern: str) -> None:
             figures[run.name] = row
         for i, name in enumerate(FIGURES):
             a, b = (mean([row[k][i] for row in figures.values()]) for k in (0, 1))
-            print(f"| {name} | {a:.2f} / {b:.2f} | {a / b if b else 0:.2f} |")
+            print(f"| {name} | {a:.2f} / {b:.2f} | {f'{a / b:.2f}' if b else ''} |")
         for step in STEPS:
             got = [
                 [steps(t[kind]).get(step) for _, _, t in sides]

@@ -120,6 +120,27 @@ def kind_of(name: str, given: dict) -> str:
     return "other tools"
 
 
+def walk(records: list[dict]):
+    """Each step of a session's turns as (record, its content, since, now). A step that opens
+    a turn took no time, so its two times are the same."""
+    last, running = None, False
+    for record in records:
+        if "timestamp" not in record:
+            continue
+        now, kind = at(record["timestamp"]), record.get("type")
+        if kind == "system" and record.get("subtype") == "turn_duration":
+            running, last = False, now
+            continue
+        hook = kind == "system" and record.get("subtype") == "stop_hook_summary"
+        if not hook and kind not in ("user", "assistant", "attachment"):
+            continue
+        content = (record.get("message") or {}).get("content") or []
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        yield record, content, last if running and last else now, now
+        running, last = running or not hook, now
+
+
 def went(side: Path, start: float, until: float) -> dict:
     """Seconds between `start` and `until` by what the main session was doing."""
     spent = Counter()
@@ -128,37 +149,19 @@ def went(side: Path, start: float, until: float) -> dict:
         spent[name] += max(0, min(now, until) - max(since, start))
 
     for path in (side / "claude").glob("*.jsonl"):
-        calls, last, running = {}, None, False
-        for record in lines(path):
-            if "timestamp" not in record or record.get("isSidechain"):
-                continue
-            now = at(record["timestamp"])
-            kind = record.get("type")
-            content = (record.get("message") or {}).get("content") or []
-            if kind == "system" and record.get("subtype") == "turn_duration":
-                running, last = False, now
-                continue
-            if kind == "system" and record.get("subtype") == "stop_hook_summary":
-                if running and last:
-                    add("hooks", last, now)
-                last = now
-                continue
-            if kind not in ("user", "assistant", "attachment"):
-                continue
-            if isinstance(content, str):
-                content = [{"type": "text"}]
+        calls = {}
+        own = [r for r in lines(path) if not r.get("isSidechain")]
+        for record, content, since, now in walk(own):
             for block in content:
                 if block["type"] == "tool_use":
                     calls[block["id"]] = kind_of(block["name"], block["input"])
-            if running and last:
-                results = [b for b in content if b["type"] == "tool_result"]
-                if kind == "assistant":
-                    add("the model writing", last, now)
-                elif results:
-                    add(calls.get(results[0]["tool_use_id"], "other tools"), last, now)
-                else:
-                    add("hooks", last, now)
-            running, last = True, now
+            results = [b for b in content if b["type"] == "tool_result"]
+            if record["type"] == "assistant":
+                add("the model writing", since, now)
+            elif results:
+                add(calls.get(results[0]["tool_use_id"], "other tools"), since, now)
+            else:
+                add("hooks", since, now)
     spent["waiting for the turn to start or be seen to end"] = max(
         0, until - start - sum(spent.values())
     )

@@ -1,8 +1,8 @@
 # The same sessions on today's Leaf, `02c4040b26`
 
-**Today's Leaf costs more dollars than page first in all three requests: 2.56, 1.76 and 1.52
-times plain HTML, against 1.94, 1.50 and 1.24.** Two runs a request can't rank the two on
-time. The person preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred
+**On average today's Leaf costs more dollars than page first in all three requests: 2.56, 1.76
+and 1.52 times plain HTML, against 1.94, 1.50 and 1.24.** It is two runs a request against four,
+and single runs of the two overlap in every request. On time they can't be ranked. The person preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred
 in 12 of 12, clearly in 5. Both sides got every decision, condition, change and answer right.
 
 "Page first" is `d54e4ce1f`, four runs a request: `results-4/` for compare-options and
@@ -18,13 +18,13 @@ figure in this table is a ratio to that set's own plain side.
 | patch-review    | today      | 2    | 1.17       | 1.14           | 1.52    | 1.27          | 1.11                |
 | patch-review    | page first | 4    | 1.07       | 0.96           | 1.24    | 0.95          | 0.94                |
 
-**One stray delay on each side moves the first two requests' times.** Taking both out by hand
+**Two stray delays move the first two requests' times, one on each side.** Taking both out by hand
 gives this, for today's Leaf only. Page first's runs weren't searched for such delays, so
 compare these with care.
 
-| request         | agent time | person waiting | first turn finished | what was taken out                                                                                                  |
-| --------------- | ---------- | -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| compare-options | 1.90       | 1.66           | 1.49                | 83 seconds of a Leaf agent's test script waiting for a download of Playwright, which never finished                 |
+| request         | agent time | person waiting | first turn finished | what was taken out                                                                                                     |
+| --------------- | ---------- | -------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| compare-options | 1.90       | 1.66           | 1.49                | 83 seconds of a Leaf agent's test script waiting for a download of Playwright, which never finished                    |
 | plan-meals      | 1.41       | 1.48           | 1.41                | 126 seconds of a plain agent chasing ticks that a browser sometimes lost on reload. Its dollars are still in the table |
 
 ## Each Leaf session
@@ -51,14 +51,14 @@ A run's name is its request and which side the person did first. Minutes are fro
 - **The address came only in the closing message of the first turn, in all six.** The pages were
   ready 0.1 to 2.1 minutes before that.
 
-| run                         | the page was rebuilt around the first answer, with it open in front of them                                                                             | everything unsettled could still be changed                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| compare-options, Leaf first | yes, after 30 seconds: new title and most headings. The number boxes stayed                                                                             | yes: hours, share and budget, and the fallback, which it asked in a thread                        |
-| compare-options, HTML first | yes, after 25 seconds: "Why not the other three" and the $312 split went. "B cut them silently"                                                         | yes: hours and limit. The fallback is words only                                                 |
-| plan-meals, Leaf first      | in part, after 63 seconds: Thursday and Friday became fixed, and Monday's swap became another dish. The form stayed                                     | yes: Monday to Wednesday's swaps, and a two-way question for the pesto                           |
-| plan-meals, HTML first      | yes, after 55 seconds: the whole form went. "The swap options for every night disappeared once I had decided, so later swaps mean asking again"        | **no: Monday to Wednesday's swaps went.** The pesto had a two-way question                       |
-| patch-review, Leaf first    | yes, after 63 seconds: the ship question went, the notes were rewritten, and the patch itself was changed to two attempts                             | yes: a two-way question for the freeze. Rina's test is words to comment on                       |
-| patch-review, HTML first    | yes, after 38 seconds: the ship question and the risks went, for the decision and the edits still to make                                              | yes: the same                                                                                    |
+| run                         | the page was rebuilt around the first answer, with it open in front of them                                                                     | everything unsettled could still be changed                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| compare-options, Leaf first | yes, after 30 seconds: new title and most headings. The number boxes stayed                                                                     | yes: hours, share and budget, and the fallback, which it asked in a thread |
+| compare-options, HTML first | yes, after 25 seconds: "Why not the other three" and the $312 split went. "B cut them silently"                                                 | yes: hours and limit. The fallback is words only                           |
+| plan-meals, Leaf first      | in part, after 63 seconds: Thursday and Friday became fixed, and Monday's swap became another dish. The form stayed                             | yes: Monday to Wednesday's swaps, and a two-way question for the pesto     |
+| plan-meals, HTML first      | yes, after 55 seconds: the whole form went. "The swap options for every night disappeared once I had decided, so later swaps mean asking again" | **no: Monday to Wednesday's swaps went.** The pesto had a two-way question |
+| patch-review, Leaf first    | yes, after 63 seconds: the ship question went, the notes were rewritten, and the patch itself was changed to two attempts                       | yes: a two-way question for the freeze. Rina's test is words to comment on |
+| patch-review, HTML first    | yes, after 38 seconds: the ship question and the risks went, for the decision and the edits still to make                                       | yes: the same                                                              |
 
 So one of two dinners lost its swaps, against two of four on page first. In compare-options what
 Loomvoice replies has nothing to press on either page.
@@ -95,7 +95,9 @@ Each cell reads today's Leaf, plain HTML, tie. Page first is the four runs of ea
 
 ## The runs
 
-Each cell reads Leaf / HTML. The columns are those of `results-4/README.md`.
+Each cell reads Leaf / HTML. The columns are those of `results-4/README.md`,
+except that the dollars here include the hooks'. "Finished" is `waits.json`'s in this table and `costs.json`'s, a few seconds longer, in the
+means and ratios, as in the other sets.
 
 | run             | order      | right | messages | words typed | presses | reloads | readable, min | finished, min | waiting, min | agent working, min | tokens written, thousands | dollars, hooks included | Leaf's hooks, dollars | preferred      |
 | --------------- | ---------- | ----- | -------- | ----------- | ------- | ------- | ------------- | ------------- | ------------ | ------------------ | ------------------------- | ----------------------- | --------------------- | -------------- |
@@ -180,24 +182,25 @@ that stalled.
 
 The Leaf session beyond its plain one, means of two sessions a side in each column.
 
-|                                                               | compare-options | plan-meals      | patch-review    |
-| ------------------------------------------------------------- | --------------- | --------------- | --------------- |
-| sessions, Leaf and plain                                      | 2 and 2         | 2 and 2         | 2 and 2         |
-| (a) reading Leaf's instructions, and carrying them afterwards | 11 s, $0.53     | 8 s, $0.58      | 8 s, $0.68      |
-| (b) thinking, and writing the page or writing it again        | 4 s, -$0.02     | -36 s, -$0.06   | -78 s, -$0.37   |
-| (c) checks, serving and copies                                | 68 s, $0.02     | 41 s, $0.01     | 97 s, $0.12     |
-| (d) the turns after each comment, pick or message             | 55 s, $0.13     | 49 s, $0.17     | 23 s, $0.05     |
-| (e) Leaf's hooks                                              | 3 s, $0.24      | 2 s, $0.34      | 2 s, $0.39      |
+|                                                               | compare-options  | plan-meals      | patch-review    |
+| ------------------------------------------------------------- | ---------------- | --------------- | --------------- |
+| sessions, Leaf and plain                                      | 2 and 2          | 2 and 2         | 2 and 2         |
+| (a) reading Leaf's instructions, and carrying them afterwards | 11 s, $0.53      | 8 s, $0.58      | 8 s, $0.68      |
+| (b) thinking, and writing the page or writing it again        | 4 s, -$0.02      | 0 s, -$0.03     | -74 s, -$0.37   |
+| (c) checks, serving and copies                                | 68 s, $0.02      | 5 s, -$0.01     | 93 s, $0.12     |
+| (d) the turns after each comment, pick or message             | 55 s, $0.13      | 49 s, $0.17     | 23 s, $0.05     |
+| (e) Leaf's hooks                                              | 3 s, $0.24       | 2 s, $0.34      | 2 s, $0.39      |
 | **they add up to**                                            | **141 s, $0.91** | **63 s, $1.05** | **52 s, $0.87** |
 | **measured extra**                                            | **141 s, $0.91** | **66 s, $1.05** | **54 s, $0.87** |
 
-- **Instructions and hooks are 85% to 123% of the extra dollars**, and the extra seconds are in the checks and the later turns. A Leaf session reads 33,000 to 54,000 tokens of
+- **Instructions and hooks are 85% to 123% of the extra dollars**, and the extra seconds
+  are in the later turns and, outside plan-meals, the checks. A Leaf session reads 33,000 to 54,000 tokens of
   instructions and pays to carry them on every later call.
 - **Leaf's first page isn't dearer to write**, and in patch-review it is much cheaper,
   probably because the diff and the file tree are Leaf's.
 - Of (c) in compare-options, 42 of the 68 seconds are the stalled download. In
-  plan-meals, (b) and (c) together would be about 63 seconds higher without the plain agent's
-  chase after lost ticks.
+  plan-meals the plain agent's chase after lost ticks, mostly its own browser tests, hides
+  about 63 seconds of (b) and (c).
 
 `extra.py` counts it, and its header has the rules. Where a turn does two things:
 
@@ -211,7 +214,9 @@ The Leaf session beyond its plain one, means of two sessions a side in each colu
 - The tokens a result adds are how much the context grew, shared among what came between two
   calls by its characters. A delivery's `handling` counts as instructions.
 
-The same commands count on the plain side, so its own browser tests come off (c).
+The same names count on the plain side, so its own browser tests come off (c), those it ran from a
+script file included. `waits.py` puts the latter under "other", which is most of the -33 in the
+dinners' first page above. It is left as it was, so that the step tables match the older sets'.
 
 ## How this set matches the others
 
@@ -231,8 +236,9 @@ The same commands count on the plain side, so its own browser tests come off (c)
 ## What to distrust
 
 1. **Two runs of a request, against four.** One run moves every mean by half. Single runs' agent
-   time spans 0.87 to 2.79 times plain, and page first's 0.70 to 1.82. Only the dinners' Leaf
-   dollars don't overlap: $2.41 and $2.46, against $1.51 to $2.04.
+   time spans 0.87 to 2.79 times plain, and page first's 0.70 to 1.82. Dollars span
+   1.35 to 2.98 times, and page first's 0.89 to 2.36. Only the dinners' own Leaf dollars don't
+   overlap: $2.41 and $2.46, against $1.51 to $2.04.
 2. **The sets ran on different days**, and perhaps on another version of Claude Code. This was
    2.1.355, and the older sets don't name theirs. This one tells an agent whose command was slow to make
    its commands quicker, on both sides. The ratios take out only what hits both sides alike.

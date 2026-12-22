@@ -22,7 +22,7 @@
     },
     "plain": {
       "seconds": {
-        "instructions": 0,
+        "instructions": 0.0,
         "writing": 73.0,
         "checks": 1.6,
         "later": 40.0,
@@ -31,7 +31,7 @@
       "dollars": {
         "instructions": 0.0,
         "writing": 0.364,
-        "checks": 0,
+        "checks": 0.0,
         "later": 0.226,
         "hooks": 0.0
       },
@@ -64,7 +64,7 @@
   "compare-options-plain-leaf-1": {
     "plain": {
       "seconds": {
-        "instructions": 0,
+        "instructions": 0.0,
         "writing": 66.6,
         "checks": 0.9,
         "later": 37.7,
@@ -73,7 +73,7 @@
       "dollars": {
         "instructions": 0.0,
         "writing": 0.291,
-        "checks": 0,
+        "checks": 0.0,
         "later": 0.289,
         "hooks": 0.0
       },
@@ -147,8 +147,8 @@
     "plain": {
       "seconds": {
         "instructions": 0.0,
-        "writing": 223.0,
-        "checks": 6.6,
+        "writing": 219.9,
+        "checks": 9.7,
         "later": 85.3,
         "hooks": 0.1
       },
@@ -167,8 +167,8 @@
     "extra": {
       "seconds": {
         "instructions": 9.1,
-        "writing": -58.4,
-        "checks": 141.4,
+        "writing": -55.3,
+        "checks": 138.3,
         "later": 56.1,
         "hooks": 1.8
       },
@@ -189,8 +189,8 @@
     "plain": {
       "seconds": {
         "instructions": 0.0,
-        "writing": 231.4,
-        "checks": 9.2,
+        "writing": 227.1,
+        "checks": 13.6,
         "later": 84.2,
         "hooks": 0.0
       },
@@ -229,8 +229,8 @@
     "extra": {
       "seconds": {
         "instructions": 7.8,
-        "writing": -96.7,
-        "checks": 51.6,
+        "writing": -92.4,
+        "checks": 47.2,
         "later": -9.6,
         "hooks": 1.5
       },
@@ -259,7 +259,7 @@
       "dollars": {
         "instructions": 0.656,
         "writing": 0.663,
-        "checks": 0,
+        "checks": 0.0,
         "later": 0.773,
         "hooks": 0.32
       },
@@ -270,7 +270,7 @@
     },
     "plain": {
       "seconds": {
-        "instructions": 0,
+        "instructions": 0.0,
         "writing": 153.4,
         "checks": 3.4,
         "later": 96.9,
@@ -279,7 +279,7 @@
       "dollars": {
         "instructions": 0.0,
         "writing": 0.649,
-        "checks": 0,
+        "checks": 0.0,
         "later": 0.406,
         "hooks": 0.0
       },
@@ -299,7 +299,7 @@
       "dollars": {
         "instructions": 0.656,
         "writing": 0.014,
-        "checks": 0,
+        "checks": 0.0,
         "later": 0.367,
         "hooks": 0.32
       }
@@ -312,16 +312,16 @@
   "plan-meals-plain-leaf-1": {
     "plain": {
       "seconds": {
-        "instructions": 0,
-        "writing": 298.1,
-        "checks": 34.0,
+        "instructions": 0.0,
+        "writing": 224.5,
+        "checks": 107.5,
         "later": 166.9,
         "hooks": 0.0
       },
       "dollars": {
         "instructions": 0.0,
-        "writing": 0.998,
-        "checks": 0,
+        "writing": 0.947,
+        "checks": 0.05,
         "later": 0.716,
         "hooks": 0.0
       },
@@ -353,15 +353,15 @@
     "extra": {
       "seconds": {
         "instructions": 4.2,
-        "writing": -102.3,
-        "checks": 45.0,
+        "writing": -28.7,
+        "checks": -28.5,
         "later": 11.4,
         "hooks": 2.1
       },
       "dollars": {
         "instructions": 0.513,
-        "writing": -0.134,
-        "checks": 0.028,
+        "writing": -0.083,
+        "checks": -0.022,
         "later": -0.022,
         "hooks": 0.36
       }

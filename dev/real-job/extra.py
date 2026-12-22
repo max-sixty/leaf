@@ -29,7 +29,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from score import at, leaf_calls, lines, spent
-from waits import kind_of
+from waits import kind_of, walk
 
 from leaf_dev.arms import model_prices
 
@@ -38,6 +38,7 @@ READS = re.compile(
     r"plugin/(skills|packages)|references/|SKILL\.md|SOUL\.md|leaf page reference|"
     r"leaf package list|leaf guide|--help"
 )
+BROWSER = re.compile(r"playwright|chrom|puppeteer|remote-debugging", re.I)
 LONG = 500  # tokens
 PICTURE = 6000
 
@@ -71,13 +72,23 @@ def handling(value) -> int:
     return total
 
 
-def name_of_call(name: str, given: dict) -> str:
+def name_of_call(name: str, given: dict, drivers: set[str]) -> str:
+    """`drivers` gathers the scripts written so far that start a browser, since running
+    one later names no browser."""
     kind = kind_of(name, given)
+    said = given.get("command", "") + given.get("content", "")
+    ran = set(re.findall(r"(?:node|python3?) (?:\S*/)?([\w.-]+\.(?:m?js|py))", said))
+    # A copy of one, edited on the way, is another.
+    if BROWSER.search(said) or any(script in said for script in drivers if script):
+        wrote = re.findall(r">\s*(?:\S*/)?([\w.-]+\.(?:m?js|py))", said)
+        drivers.update(wrote, [Path(given.get("file_path", "")).name])
     if kind == "reading instructions":
         return "instructions"
     if kind == "browser scripts it wrote" or re.match(
         r"`leaf (page (check|export|init)|server)", kind
     ):
+        return "checks"
+    if ran & drivers:
         return "checks"
     if re.search(r"screenshot|\.png|127\.0\.0\.1|localhost", json.dumps(given)):
         return "checks" if name in ("Bash", "Read") else "writing"
@@ -89,25 +100,12 @@ def session(path: Path, ready: float, until: float) -> list[dict[str, float]]:
     seconds, dollars, tokens = (defaultdict(float) for _ in range(3))
     calls: dict[str, dict] = {}
     order, results, between = [], {}, []
-    last, running = None, False
-    for record in lines(path):
-        if "timestamp" not in record or (now := at(record["timestamp"])) > until:
-            continue
-        kind = record.get("type")
-        if kind == "system":
-            if record.get("subtype") == "stop_hook_summary" and running and last:
-                seconds["hooks"] += now - last
-            if record.get("subtype") == "turn_duration":
-                running = False
-            last = now
-            continue
-        if kind not in ("user", "assistant", "attachment"):
-            continue
-        message = record.get("message") or {}
-        content: list[dict] = message.get("content") or []
-        if isinstance(content, str):
-            content = [{"type": "text", "text": content}]
-        spell = max(0, now - last) if running and last else 0
+    drivers: set[str] = set()
+    for record, content, since, now in walk(lines(path)):
+        if now > until:
+            break
+        spell = now - since
+        kind, message = record["type"], record.get("message") or {}
         if kind == "assistant":
             if message["id"] not in calls:
                 calls[message["id"]] = {
@@ -120,7 +118,7 @@ def session(path: Path, ready: float, until: float) -> list[dict[str, float]]:
             one["usage"], one["model"] = message["usage"], message["model"]
             for block in content:
                 if block["type"] == "tool_use":
-                    name = name_of_call(block["name"], block["input"])
+                    name = name_of_call(block["name"], block["input"], drivers)
                     reads = name == "instructions" or bool(
                         READS.search(json.dumps(block["input"]))
                     )
@@ -147,7 +145,6 @@ def session(path: Path, ready: float, until: float) -> list[dict[str, float]]:
                 share = handling(record["attachment"])
                 whole = sum(map(len, strings(record["attachment"])))
                 between += [(share, True), (max(0, whole - share), False)]
-        running, last = True, now
     carried = size = came_out = 0
     for one in order:
         usage, rates = one["usage"], model_prices(one["model"])

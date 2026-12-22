@@ -27,8 +27,8 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 
-The request is the one in `evals/launch/` on `hc/form-first`, word for word, with one
-sentence after it: "Make it a Leaf page." or "Make it an HTML page I can open in my
+The request is the one in `evals/launch/` on `hc/form-first`, or patch-review's in
+`evals/patch-review/request.md`, word for word, with one sentence after it: "Make it a Leaf page." or "Make it an HTML page I can open in my
 browser."
 
 ## Run it

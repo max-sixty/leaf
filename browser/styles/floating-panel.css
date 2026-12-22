@@ -15,7 +15,7 @@
    so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
    report of trouble that the page retries on its own reads red, dimmer than an error
    (`data-lf-tone="blocked"`, below). Every row is one line. */
-@scope (.lf-chrome) {
+:where(.lf-chrome) {
   .lf-floating-panel {
     --lf-fp-surface: light-dark(
       var(--lf-paper),
@@ -1868,13 +1868,11 @@
     color: var(--lf-muted);
   }
   /* A line of answers is a button's height even where it holds only words, so the Undo
-     a reading brings an answer later moves nothing beside it. Its minimum sizes the
-     content, leaving any card spacing outside the line a button fills. Wrapped lines
-     stand two reaches apart, since each answer's reach stands `--lf-reach-room` past
-     its face under a finger (surfaces.css). */
+     a reading brings an answer later moves nothing beside it. Wrapped lines stand two
+     reaches apart, since each answer's reach stands `--lf-reach-room` past its face
+     under a finger (surfaces.css). */
   .lf-fp-answers {
     --lf-line: var(--lf-fp-press);
-    box-sizing: content-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2276,10 +2274,10 @@
   /* The active `<lf-leaf-icon>` owns the seat's outer box (`idioms.css`,
      `panel/leaf-icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
      the real `.lf-fp-leaf` button (`panel/panel.js`, `LeafIcon`), so the button
-     sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
+     sits as a descendant of `.lf-chrome` (matching this block, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
-  :scope.lf-fp-seat {
+  &.lf-chrome.lf-fp-seat {
     display: flex;
     inline-size: 100%;
     block-size: 100%;
@@ -2288,9 +2286,6 @@
     border-radius: inherit;
     color-scheme: inherit;
     transition: background-color var(--lf-motion-disclosure);
-  }
-  :scope.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
-    background: var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated] {
     position: relative;
@@ -2455,4 +2450,9 @@
       border: 1px solid CanvasText;
     }
   }
+}
+/* Outside the block, whose `:where(.lf-chrome)` would put this `:has()` on every root of
+   Leaf's controls (`css-has-typed-subject`). */
+.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
+  background: var(--lf-ok-wash);
 }

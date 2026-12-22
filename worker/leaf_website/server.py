@@ -34,7 +34,7 @@ answer (`_continue_page`), because no other code looks for it.
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
 `turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
-codes and the records an operator reads.
+records an operator reads.
 """
 
 from __future__ import annotations

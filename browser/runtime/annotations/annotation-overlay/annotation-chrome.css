@@ -238,6 +238,7 @@
     grid-column: 1;
     grid-row: 1;
     align-self: stretch;
+    min-height: var(--lf-comment-box-h);
     justify-content: flex-start;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame));
     font: var(--lf-font-message);

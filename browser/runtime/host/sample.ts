@@ -5,8 +5,9 @@
  * named template or a supplied full HTML source. Both become ordinary validated
  * child pages; supplied source starts with an empty history. Reset replaces the
  * allocation, admitting its initial document with a credentialless HEAD before
- * native navigation. A later authored navigation keeps the frame and disables its
- * private port; an ordinary reload reconnects.
+ * native navigation. A server that restarts holds its samples no longer, so a document
+ * whose input finds none says so, and the host resets it. A later authored navigation
+ * keeps the frame and disables its private port; an ordinary reload reconnects.
  * An opaque parent cannot classify a later document which has no Leaf bootstrap.
  * Departed ports cannot settle the replacement's calls.
  * `ready` is the usable, upgraded interface of the sample's next document,
@@ -762,6 +763,10 @@ export class SampleRuntime extends Context.Service<
             else if (data.type === "current-location")
               notify("current-location", data.detail);
             else if (data.type === "arrived") moveOn(alloc, "drawing", null);
+            else if (data.type === "gone") {
+              void reset();
+              notify("loading", undefined);
+            }
           };
           frame.contentWindow?.postMessage(
             {
@@ -817,6 +822,7 @@ export class SampleRuntime extends Context.Service<
           record("retired", { reason, document: retiringDocument }, alloc);
           const release = request(new URL("api/release", previousUrl), {}).catch(
             (error) => {
+              if (error instanceof RequestError && error.status === 404) return;
               recordFailure(
                 error,
                 { operation: "release", document: retiringDocument },

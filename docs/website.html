@@ -84,7 +84,9 @@ sequenceDiagram
             The first mutation on a page routes it to the visitor’s private session
             Durable Object and starts their Python container. While the container
             sleeps, the Durable Object serves the saved private document, revisions, and
-            state directly without waking Python.
+            state directly without waking Python. A container sleeps once its visitor
+            has done nothing for ten minutes and its agent isn’t working, even with the
+            page open in front of them.
           </p>
           <p id="sessions-scope">
             Each private session belongs to one browser identity, page protocol, and
@@ -332,7 +334,12 @@ sequenceDiagram
               <tr>
                 <th scope="row">Running agent turn</th>
                 <td>
-                  <span class="m-no"><span class="site-sr-only">Ends</span></span>
+                  <lf-gloss
+                    ><span class="m-yes"><span class="site-sr-only">Kept</span></span
+                    ><span popover
+                      >A container doesn’t sleep while its agent is working.</span
+                    ></lf-gloss
+                  >
                 </td>
                 <td>
                   <lf-gloss

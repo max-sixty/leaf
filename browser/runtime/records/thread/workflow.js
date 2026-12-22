@@ -70,16 +70,7 @@ const REASON_WORDS                                                  = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-// On a closed page, a send this tab still holds goes once the page reopens, and one the
-// log has waits there for a session.
-const unheldReceipt = ({ closed, local }          ) =>
-  leafSays(
-    !closed
-      ? "No session holding page"
-      : local
-        ? "Sends when the page reopens"
-        : "Waiting for the page to reopen",
-  );
+const UNHELD_RECEIPT = leafSays("No session holding page");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
@@ -87,7 +78,7 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says no session holds the page, or what it waits for once the page is closed.
+// page says no session holds the page.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
@@ -95,7 +86,7 @@ export const workflowWord = (workflow                             , agent       
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
-        ? unheldReceipt(workflow)
+        ? UNHELD_RECEIPT
         : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
   if (state === "running") return agentSays("On it");
@@ -105,7 +96,7 @@ export const workflowWord = (workflow                             , agent       
     : workflow.launching
       ? leafSays("Starting the agent")
       : workflow.unheld
-        ? unheldReceipt(workflow)
+        ? UNHELD_RECEIPT
         : leafSays(`Queued for ${agent}`);
 };
 

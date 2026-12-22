@@ -4,7 +4,7 @@ import { readApplication } from "/runtime/check-api.js";
 
 /** Whether the page reads its server as unreachable. */
 export function unreachable()          {
-  return ["unreachable", "closed"].includes(readApplication().reach.reach);
+  return readApplication().reach.reach === "unreachable";
 }
 
 /** Whether the page reads its server as reached. */

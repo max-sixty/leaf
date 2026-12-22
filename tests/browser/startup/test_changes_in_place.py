@@ -23,6 +23,7 @@ from render_harness import (
     open_page,
     panel_field,
     resized,
+    scroll_settled,
     select_words,
     show_changes,
     stamp_page,
@@ -109,7 +110,10 @@ def wait_for_seen(page_dir, revisions, failure):
 
 
 def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
-    source = PAGE.replace('id="c"', 'id="c" style="min-height: 150vh"')
+    # The change stands far past where PageDown stops, and short of the page's end.
+    source = PAGE.replace('id="c"', 'id="c" style="min-height: 300vh"').replace(
+        'id="d"', 'id="d" style="min-height: 300vh"'
+    )
     url = live_url(serve(source))
     revise(serve.page_dir, DELTA)
     page = open_page(browser, url)
@@ -120,6 +124,18 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     page.keyboard.press("h")
     expect(delta).to_be_focused()
     expect(delta).to_be_in_viewport()
+    rendered(page)
+    landing = page.evaluate("scrollY")
+
+    # Pressed while PageDown scrolls the page, `h` lands where it lands alone.
+    page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
+    rendered(page)
+    page.keyboard.press("PageDown")
+    page.wait_for_function("scrollY > 0")
+    page.keyboard.press("h")
+    expect(delta).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
 
 
 def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, serve):
@@ -625,6 +641,94 @@ RING = """() => {
 }"""
 
 
+WORDS_ANYWHERE = leaf_page(
+    "Words anywhere",
+    """
+<h1 id="t">Results</h1>
+<p id="a">Checkout climbs above 150 ms at triple.</p>
+<div id="b"><b>2× to 3×</b><span>No result reported</span></div>
+<p id="c">Nothing was reported at 2×.</p>
+<h2 id="kept-1">Owners</h2>
+<div id="wrap">Owner: <b>Ana</b>
+<p id="inner">Ana reads the results on Monday.</p>
+<p id="inner-kept">Bo reads them on Friday.</p>
+<p id="inner-last">Di files them on Sunday.</p>
+<p id="live">-</p></div>
+<h2 id="kept-2">Steps</h2>
+<ul><li id="step">Measure the baseline
+<ul><li id="part">At double load.</li></ul></li></ul>
+<h2 id="kept-3">Plan</h2>
+<section id="holder"><style>#holder { color: inherit }</style>
+<p id="only">The plan holds.</p>
+<p id="field"><textarea aria-label="Note">Old note</textarea></p>
+<div id="sizes"><select id="size" aria-label="Size"><option>Small</option></select></div>
+</section>
+<h2 id="kept-4">Risks</h2>
+<div id="risks">Known risks
+<p id="risk">A slow disk.</p></div>
+<p id="last">That is all.</p>
+<script>document.getElementById("live").textContent = "Read now";</script>
+""",
+)
+
+
+def test_words_change_wherever_they_stand(browser, serve):
+    """An element that holds words itself is a block of the comparison whatever its tag:
+    a `div` of a bold label and a span, and a wrapper or list item with words beside the
+    blocks inside it. Each block answers for its own words, so a wrapper and a paragraph
+    in it that both change are one change, with a bar beside the words of each and each
+    word on its card once; a change past an unchanged paragraph of the wrapper is another; and a paragraph's
+    change leaves the wrapper round it unmarked."""
+    url = live_url(serve(WORDS_ANYWHERE))
+    revise(
+        serve.page_dir,
+        ("above 150 ms", "above 180 ms"),
+        ("No result reported", "Climbs to 210 ms"),
+        ("reported at 2×", "missing at 2×"),
+        ("<b>Ana</b>", "<b>Cy</b>"),
+        ("results on Monday", "results on Tuesday"),
+        ("files them on Sunday", "files them on Saturday"),
+        ("Measure the baseline", "Measure the floor"),
+        ("color: inherit", "color: currentcolor"),
+        ("The plan holds.", "The plan changes."),
+        ("Old note", "New note"),
+        ("<option>Small</option>", "<option>Small</option><option>Large</option>"),
+        ('<p id="risk">A slow disk.</p>', ""),
+    )
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    blocks = ["a", "b", "c", "wrap", "inner", "inner-last", "step", "only", "field"]
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(10)
+    assert marked_ids(page) == [*blocks, "sizes"]
+    bars = page.locator(".lf-change-bar:not([data-lf-gap])")
+    expect(bars).to_have_count(10)
+    beside = bars.evaluate_all("""(bars) => Object.fromEntries(bars.map((bar) => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      const lines = [...document.querySelectorAll("main p, main li, main div, main b")]
+        .filter((line) => {
+          const box = line.getBoundingClientRect();
+          return box.top < bottom - 1 && box.bottom > top + 1;
+        });
+      return [bar.dataset.lfFor, lines.map((line) => line.id || line.localName)];
+    }))""")
+    assert set(beside) == {*blocks, "sizes"}
+    assert beside["wrap"] == ["wrap", "b"]
+    assert beside["inner"] == ["wrap", "inner"]
+    assert beside["step"] == ["step"]
+    # A paragraph taken out of the end of a wrapper leaves its gap at that end.
+    expect(
+        page.locator('.lf-change-bar[data-lf-gap="after"][data-lf-for="risks"]')
+    ).to_have_count(1)
+    for stop in ("#a", "#wrap", "#inner-last", "#step"):
+        page.keyboard.press("h")
+        expect(page.locator(stop)).to_be_focused()
+    # The card reads the wrapper's own words, whatever a script wrote inside it.
+    page.locator('[data-lf-margin-for="wrap"] [data-lf-kinds~="change"]').click()
+    card = page.locator("#lf-change-card")
+    expect(card.locator("ins")).to_have_text(["Cy", "Tuesday"])
+    expect(card.locator("del")).to_have_text(["Ana", "Monday"])
+
+
 def test_a_change_s_card_reads_it_in_order(browser, serve):
     """A change's card reads it in the order the reader met it: a paragraph the revision
     took out between two it edited stands struck between their word diffs, and a new
@@ -740,7 +844,7 @@ def _start(d, item, text, ts=None):
 def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    record_claim(d)
+    record_claim(d, ts=(datetime.now(UTC) - timedelta(hours=2)).isoformat())
     comment = _comment_on(d, "b", "Beta reads one way.")
     quiet = _comment_on(d, "d", "Delta reads one way.")
     page = open_page(browser, url)

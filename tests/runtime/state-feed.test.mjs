@@ -35,6 +35,7 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 const startFeed = (t, options, initialRead) => {
   const core = coreServicesLayer;
   const appLayer = StateApplication.layer({
@@ -55,8 +56,7 @@ applicationState.captureDocument({
 });
 
 let taken = 0;
-const state = (reading, changes = { activity: { presence: "here" } }) =>
-  servedState({ taken: ++taken, reading, ...changes });
+const state = (reading) => servedState({ taken: ++taken, reading });
 // The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
 
@@ -440,61 +440,58 @@ test("the page asks for no reading it already has in hand", async (t) => {
   await setImmediate();
 });
 
-// A server that goes away has closed the page where the last reading said that no
-// session holds it, except on a hosted copy, whose host starts one by itself.
-const GONE = { activity: { presence: "gone" } };
-for (const [page, changes, publication, reach] of [
-  ["held", undefined, null, "unreachable"],
-  ["unheld", GONE, null, "closed"],
-  ["hosted", GONE, { agent: "Agent" }, "unreachable"],
-])
-  test(`a read waits while the news stream stands and ends when the stream fails, on a page ${page}`, async (t) => {
-    t.after(() => window.happyDOM.cancelAsync());
-    const listeners = [];
-    const add = document.addEventListener.bind(document);
-    t.mock.method(document, "addEventListener", (name, listener, options) => {
-      listeners.push([name, listener, options]);
-      add(name, listener, options);
-    });
-    t.after(() => {
-      for (const args of listeners) document.removeEventListener(...args);
-    });
-    // Only the stream ends a read here: no bound comes due on its own.
-    t.mock.method(
-      globalThis.AbortSignal,
-      "timeout",
-      () => new AbortController().signal,
-    );
-    heldTimers(t);
-    const server = newsServer(() => "initial");
-    t.mock.method(globalThis, "fetch", async (url, init) => {
-      const path = new URL(url).pathname;
-      if (path === "/api/news") return server.open(url, init);
-      assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
-      // A server still working on the answer, which only the page can end.
-      return new Promise((_, reject) =>
-        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
-      );
-    });
-    startFeed(
-      t,
-      {
-        stateInHand: () => runtime.state,
-        receiveState: async (answer) => applicationState.adopt(answer),
-        prepareActivation: async () => null,
-      },
-      Promise.resolve({ state: { ...state("initial", changes), publication } }),
-    );
-    await setImmediate();
-    server.say("moved");
-    await setImmediate();
-    await setImmediate();
-    assert.equal(applicationState.peek().reach.reach, "reached");
-    server.drop();
-    await setImmediate();
-    await setImmediate();
-    assert.equal(applicationState.peek().reach.reach, reach);
+test("a read and a send wait while the news stream stands and end when the stream fails", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
   });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  heldTimers(t);
+  const server = newsServer(() => "initial");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
+    // A server still working on the answer, which only the page can end.
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
+  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+      prepareActivation: async () => null,
+    },
+    Promise.resolve({ state: state("initial") }),
+  );
+  await setImmediate();
+  const serverClient = getService(ServerClient);
+  serverClient.revealLayer();
+  let ended = false;
+  const sent = serverClient
+    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
+    .catch(() => {
+      ended = true;
+    });
+  server.say("moved");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(applicationState.peek().reach.reach, "reached");
+  assert.equal(ended, false);
+  server.drop();
+  await sent;
+  await setImmediate();
+  assert.equal(applicationState.peek().reach.reach, "unreachable");
+  assert.equal(ended, true);
+});
 
 test("a matching response completes from its held data after a newer admission", async (t) => {
   const held = {
@@ -507,7 +504,6 @@ test("a matching response completes from its held data after a newer admission",
   };
   const { acceptData } = await import("/runtime/host/data.js");
   applicationState.acceptData(held, ++taken);
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   const response = Promise.withResolvers();
   const earlier = state("initial-response");
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -529,8 +525,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     sources: { builds: { contract: "c", value: "green" } },
   };
   applicationState.acceptData(held, ++taken);
-  // The read's bound would otherwise hold the test open for two minutes.
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/state");
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
@@ -541,7 +535,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
 });
 
 test("a live server's error is its fault, while a gateway with nothing behind it is no answer", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer;
   t.mock.method(globalThis, "fetch", async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
@@ -565,7 +558,6 @@ test("a live server's error is its fault, while a gateway with nothing behind it
 });
 
 test("a state body lost in transit is no answer, while malformed JSON remains a fault", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer = new Response(
     new globalThis.ReadableStream({
       start(controller) {
@@ -718,13 +710,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  /** @type {AbortController[]} */
-  const timeouts = [];
-  t.mock.method(globalThis.AbortSignal, "timeout", () => {
-    const controller = new AbortController();
-    timeouts.push(controller);
-    return controller.signal;
-  });
   const run = heldTimers(t);
 
   const stalledBody = () =>
@@ -764,8 +749,8 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   assert.equal(stateSignals.length, 1);
   assert.equal(stateSignals[0].aborted, false);
 
-  // Aborting its timeout after headers arrived must abort the wire request signal and free the slot.
-  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  // Its bound coming due after headers arrived must abort the wire request signal and free the slot.
+  run(120_000);
   await setImmediate();
   await setImmediate();
   assert.equal(

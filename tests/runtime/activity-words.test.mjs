@@ -37,6 +37,7 @@ const STRANDED = {
 };
 const GONE = { presence: "gone" };
 const RECLAIM = { ...GONE, state: "waiting", intervention: "reclaim" };
+const RELAY = { ...AWAY, intervention: "relay" };
 const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
@@ -209,6 +210,17 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   ]);
 });
 
+test("nothing the user did is called saved while any of it is still being sent", () => {
+  const words = (activity) => {
+    const { explanation, adds } = pageStatus(readAtom, state(activity), {}, true);
+    return `${explanation} ${adds}`;
+  };
+  for (const activity of [QUIET, STRANDED, AWAY, GONE]) {
+    assert.doesNotMatch(words(activity), /saved/u);
+    assert.match(words(activity), /Updates are still being sent\./u);
+  }
+});
+
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
@@ -376,28 +388,39 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 });
 
 test("an unreachable unheld local page reports closure calmly without On lists", () => {
-  const adds =
-    "Start or resume a session in the same project to ask. Keep this tab open: it reconnects by itself and sends what you did here.";
-  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "closed" }), {
+  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
     kind: "closed",
     tone: "",
-    summary: "Page closed — ask Claude to reopen it",
-    explanation: `Page closed — ask Claude to reopen it. ${adds}`,
-    adds,
+    summary: "Page closed — the agent left",
+    explanation:
+      "Page closed — the agent left. Reopening it in a session reconnects this tab.",
+    adds: "Reopening it in a session reconnects this tab.",
   });
+  assert.equal(
+    pageStatus(
+      readAtom,
+      { ...state(GONE), agent: "Agent", publication: { agent: "Agent" } },
+      { reach: "unreachable" },
+    ).kind,
+    "unreachable",
+  );
+  assert.equal(
+    pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
+    "unreachable",
+  );
   const reading = servedReading("on lists on both sides");
   const closed = statusModel(
     pageStatus(
       readAtom,
       { ...reading, activity: servedActivity(GONE) },
-      { reach: "closed" },
+      { reach: "unreachable" },
     ),
     publishedOnLists(reading),
     reading.agent,
   );
   assert.equal(
     closed.explanation,
-    `Page closed — ask ${reading.agent} to reopen it. ${adds}`,
+    "Page closed — the agent left. Reopening it in a session reconnects this tab.",
   );
 });
 
@@ -568,4 +591,13 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
+});
+
+test("the status says that comments don't reach the agent, and what to do", () => {
+  const { asks, tone } = pageStatus(readAtom, state(RELAY));
+  assert.deepEqual([asks, tone], [true, "away"]);
+  assert.deepEqual(said(RELAY), [
+    "Comments aren't reaching Claude",
+    "Comments aren't reaching Claude. Updates are saved. In the terminal, ask Claude to read them.",
+  ]);
 });

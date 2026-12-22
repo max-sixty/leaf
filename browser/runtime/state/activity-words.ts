@@ -110,8 +110,8 @@ const after = (head: string, words: string, step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS =
-  "Start or resume a session in the same project to ask. Keep this tab open: it reconnects by itself and sends what you did here.";
+const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
+const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -157,6 +157,7 @@ function statusWords({
   presence,
   blocked,
   nudge,
+  relay,
   saved,
   working,
   waits,
@@ -169,6 +170,7 @@ function statusWords({
   presence: Activity["presence"];
   blocked: boolean;
   nudge: boolean;
+  relay: string;
   saved: string;
   working: boolean;
   waits: boolean;
@@ -221,6 +223,12 @@ function statusWords({
         saved,
       ],
     ];
+  // Nothing hands the session what the user sends here, so waiting won't help.
+  if (relay) {
+    const ask = `${saved} In the terminal, ask ${relay} to read them.`;
+    const missed = `Comments aren't reaching ${relay}`;
+    return [missed, `${missed}. ${ask}`, ask, true];
+  }
   // Away is only worth a nudge once an update's task is stranded, which makes the
   // page's next move the user's (`activity.py`): the session's next turn picks up
   // whatever it finds, and Leaf messages a harness it can reach once it has seen the
@@ -241,7 +249,7 @@ function statusWords({
 
 // The page's status from the server's latest answer: `state` is the reading the page
 // adopted, and `reach` how the latest read was answered (the publication's `reach`):
-// with that reading, with nothing (`unreachable`, `closed`, or `refused` where the server refused
+// with that reading, with nothing (`unreachable`, or `refused` where the server refused
 // this tab's key rather than going away), with an error of its own (`faulted`, whose
 // words are `fault`), or with a reading the page could not apply (`broken`). The
 // answer is the status's reading before the On lists join it (`statusModel`): its
@@ -254,11 +262,13 @@ function statusWords({
 // Leaf (`summaryParts`, `explanationParts`, `addsParts`). Each reading the user acts on differently
 // has its own `kind`, since a change of kind is what the status announces
 // (panel/page-status.js): a server that went away and then starts refusing this tab's key
-// asks something new of the user.
+// asks something new of the user. `sending` says that something the user did still waits
+// for the log to take it, so no wording calls it saved.
 export function pageStatus(
   get: AtomRead,
   state: ActivityReading | null,
   options: Exclude<Reach, { reach: "waiting" }> | { reach?: never } = {},
+  sending = false,
 ) {
   const { reach = "reached" } = options;
   if (reach === "broken")
@@ -294,23 +304,21 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting (host/delivery.js). The Leaf icon turns red and the words
-  // stay a report (floating-panel.css). When the last reading was an unheld local page
-  // (`closed`, as after a session-lifetime server's `ORPHAN_GRACE_SECS` or when an unheld
-  // persistent server stops), report a calm closure instead of an alarmed reconnect
-  // loop; hosted copies (`publication`) stay on call while idle and still report a lost
-  // connection.
-  if (reach === "closed") {
-    const summary = `Page closed — ask ${state?.agent ?? "the agent"} to reopen it`;
-    return {
-      kind: "closed",
-      tone: "",
-      summary,
-      explanation: `${summary}. ${CLOSED_ADDS}`,
-      adds: CLOSED_ADDS,
-    };
-  }
-  if (reach === "unreachable")
+  // itself that it is waiting (host/delivery.js). When the last reading was an unheld
+  // local page (`presence: "gone"` and no `publication`, as after a session-lifetime
+  // server's `ORPHAN_GRACE_SECS` or when an unheld persistent server stops), report a
+  // calm closure instead of an alarmed reconnect loop; hosted copies (`publication`) stay
+  // on call while idle and still report a lost connection. Otherwise the Leaf icon turns red
+  // and the words stay a report (floating-panel.css).
+  if (reach !== "reached") {
+    if (state && !state.publication && state.activity.presence === "gone")
+      return {
+        kind: "closed",
+        tone: "",
+        summary: "Page closed — the agent left",
+        explanation: CLOSED_LINE,
+        adds: CLOSED_ADDS,
+      };
     return {
       kind: "unreachable",
       tone: "blocked",
@@ -318,6 +326,7 @@ export function pageStatus(
       explanation: OFFLINE_LINE,
       adds: "",
     };
+  }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
   const facts = activityFacts(get, state);
@@ -334,7 +343,7 @@ export function pageStatus(
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
-  const saved = "Updates are saved.";
+  const saved = sending ? "Updates are still being sent." : "Updates are saved.";
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";
@@ -352,6 +361,7 @@ export function pageStatus(
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
+    relay: activity.intervention === "relay" ? agent : "",
     saved,
     working: facts.working,
     waits: facts.waits,

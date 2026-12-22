@@ -461,7 +461,7 @@ def diff_file_comment(page: Page) -> None:
     file.locator(".lf-diff-file-comment").click()
     expect(
         page.locator(
-            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"
         )
     ).to_be_focused()
     settle(page)
@@ -554,7 +554,7 @@ def panel_errors(page: Page) -> None:
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering, a
     report that the page is reconnecting on its own. An unheld page reports instead that
-    it is closed (activity-words.js, `pageStatus`), so the page first reads its agent
+    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
     as here."""
 
     def held(route):
@@ -892,9 +892,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -2380,8 +2380,10 @@ def screenshot_view_hover(page: Page) -> None:
 
 
 def dial_press(page: Page) -> None:
-    """An unchosen depth held down under the pointer, before it is chosen."""
+    """An unchosen depth held down under the pointer, before it is chosen, with the
+    depths' pages hanging."""
     dial_depth(page, "Skim").hover()
+    page.locator(".lf-dial-hang-panel[data-lf-open]").wait_for(state="attached")
     page.mouse.down()
 
 
@@ -3130,7 +3132,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `admits`).
+    # under it (annotations/composing/box-acts.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )

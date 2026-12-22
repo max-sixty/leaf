@@ -9,7 +9,6 @@ import subprocess
 from interact_support import (
     ROOT,
     STATED_TIMEOUT,
-    append_carried_log_record,
     record_claim,
     spawn_probe,
 )
@@ -17,37 +16,6 @@ from interact_support import (
 from leaf.base import sessions as sessions_model
 
 LAUNCHER = str(ROOT / "bin" / "leaf")
-
-
-def test_worker_batch_is_ignored_even_when_parent_holds_a_page(claimed):
-    """A Claude Code worker PostToolBatch carries nothing even while the parent
-    session holds a claimed page with pending input, whereas the parent's own
-    PostToolBatch receives it."""
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "from user"}
-    )
-
-    def run(worker, *, harness="claude-code", event="PostToolBatch"):
-        return subprocess.run(
-            [LAUNCHER, "hook", "--harness", harness, "--if-claimed"],
-            input=json.dumps(
-                {
-                    "hook_event_name": event,
-                    "session_id": "s1",
-                    **({"agent_id": "worker"} if worker else {}),
-                }
-            ),
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-
-    worker = run(True)
-    assert (worker.returncode, worker.stdout, worker.stderr) == (0, "", "")
-    parent = run(False)
-    assert parent.returncode == 0, parent.stderr
-    assert "from user" in parent.stdout
 
 
 def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
@@ -67,7 +35,7 @@ def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
     follower.stdin.close()
     # The claimed page has no server, so the follower lists nothing and goes on
     # following it.
-    assert json.loads(follower.stdout.readline()) == {"pages": [], "do": []}
+    assert json.loads(follower.stdout.readline())["pages"] == []
     assert follower.poll() is None
     follower.send_signal(signal.SIGTERM)
     assert follower.wait(timeout=STATED_TIMEOUT) == 128 + signal.SIGTERM, (

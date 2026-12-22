@@ -34,7 +34,7 @@ import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
   glideGoal,
-  glideStep,
+  glideTo,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -399,7 +399,7 @@ export function stepTo(box         , top        , { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (glides && motionPlays()) glideStep(box, goal);
+  if (glides && motionPlays()) glideTo(box, goal, null);
   else if (!setScroll(box, { top: goal })) return;
   startScroll(box);
 }

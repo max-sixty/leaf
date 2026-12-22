@@ -13,15 +13,13 @@
 
    A failed fetch is an offline answer: the authored page and local comments remain
    useful, while Decisions await the complete reading their actions need. Fixed status
-   chrome reports the loss; a request still in flight remains loading. A read in flight
-   waits for its answer, however slow, until the news stream fails, the page's sign that
-   the server no longer stands behind its reads: every read still out then ends as a lost
-   request (`abandonReads`). A hang bound covers what the stream doesn't
-   (`STATE_READ_TIMEOUT_MS`). A successful response with malformed state is not an
-   offline answer. A live server's error is no state either, but the status names it as
-   the server's fault. Parsing or rendering errors pass to the recovery boundary and
-   leave the candidate sequence unresolved; authored content stays readable while
-   state-dependent controls remain unavailable. */
+   chrome reports the loss; a request still in flight remains loading. A request in
+   flight waits for its answer, however slow, until the news stream fails
+   (transport/server-client.js, `whileAnswering`). A successful response with
+   malformed state is not an offline answer. A live server's error is no state either,
+   but the status names it as the server's fault. Parsing or rendering errors pass to the
+   recovery boundary and leave the candidate sequence unresolved; authored content stays
+   readable while state-dependent controls remain unavailable. */
 
 import {
   Atom,
@@ -44,7 +42,11 @@ import { Traffic,                     } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
 import { DocumentConfig,                           runtime } from "../state/context.js";
 import { readAtom } from "../base/state-atom.js";
-import { applicationState, stateApplying } from "../state/semantic-state.js";
+import {
+  applicationState,
+  sendingAtom,
+  stateApplying,
+} from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp, streamHttp } from "../transport/http.js";
 import { Drafts } from "../records/drafts.js";
@@ -52,6 +54,7 @@ import {
   completeState,
   heldHeaders,
   heldReading,
+  LayerRefused,
   ServerClient,
 
 } from "../transport/server-client.js";
@@ -103,9 +106,7 @@ function readStateEffectWith({
   httpClient,
   serverClient,
   traffic,
-  signal,
 }
-
 
 
 
@@ -127,13 +128,7 @@ function readStateEffectWith({
         // state decoding escapes so the caller retains the recovery boundary.
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
-          {
-            headers: serverClient.layerHeaders(heldHeaders(held)),
-            signal: globalThis.AbortSignal.any([
-              globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
-              ...(signal !== undefined ? [signal] : []),
-            ]),
-          },
+          { headers: serverClient.layerHeaders(heldHeaders(held)) },
           (res) =>
             Effect.gen(function* () {
               if (!serverClient.admitResponse(res))
@@ -163,6 +158,7 @@ function readStateEffectWith({
               return { kind: "text", text }         ;
             }),
         ).pipe(
+          serverClient.whileAnswering,
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING })         ),
         );
@@ -332,28 +328,23 @@ export class StateFeed extends Context.Service                             ()(
         const cleanups                    = [];
         let disposed = false;
         let readAnswered = false;
-        // What every state read started by this feed listens to besides its own bound.
-        let abandonment = new AbortController();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             disposed = true;
-            abandonment.abort();
             for (const stop of cleanups.splice(0)) stop();
           }),
         );
 
-        const readStateNow = (signal                          ) =>
-          readStateEffectWith({
-            config,
-            httpClient,
-            serverClient,
-            traffic,
-            signal,
-          });
+        const readState = readStateEffectWith({
+          config,
+          httpClient,
+          serverClient,
+          traffic,
+        });
 
-        const buffer = (abandonSignal              )                        =>
+        const buffer = ()                        =>
           runHttpPromise(
-            readStateNow(abandonSignal).pipe(
+            readState.pipe(
               Effect.map((answer)               => answer),
               Effect.catch((error)                              =>
                 Effect.succeed({ error }),
@@ -361,12 +352,6 @@ export class StateFeed extends Context.Service                             ()(
             ),
           );
 
-        // End every state read in flight as a lost request, and give later reads a fresh
-        // signal so status reflects unreachable and the read slot releases immediately.
-        const abandonReads = () => {
-          abandonment.abort();
-          abandonment = new AbortController();
-        };
         // What the page has adopted or has in hand, and so needs no read for.
         const readingInHand = () => stateInHand()?.reading ?? null;
 
@@ -396,11 +381,7 @@ export class StateFeed extends Context.Service                             ()(
           if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
           else
             applicationState.setReach({
-              reach: runtime.keyRefused
-                ? "refused"
-                : applicationState.peek().effective.unheld
-                  ? "closed"
-                  : "unreachable",
+              reach: runtime.keyRefused ? "refused" : "unreachable",
             });
           await tick();
         }
@@ -408,9 +389,7 @@ export class StateFeed extends Context.Service                             ()(
         // A read and its application together, for the callers that want to be told when the
         // page has taken the answer in: the buffered first read, and a revision
         // activation, which asks for the state it is about to show.
-        async function readAndApply(
-          read                        = buffer(abandonment.signal),
-        ) {
+        async function readAndApply(read                        = buffer()) {
           const answer = await read;
           if ("error" in answer) throw answer.error;
           const { state, fault } = answer;
@@ -469,7 +448,7 @@ export class StateFeed extends Context.Service                             ()(
               Effect.gen(function* () {
                 for (;;) {
                   const returned = readingReturn();
-                  const outcome = yield* readStateNow(abandonment.signal).pipe(
+                  const outcome = yield* readState.pipe(
                     Effect.map((answer) => ({ ok: true         , answer })),
                     Effect.catch((error) =>
                       Effect.succeed({ ok: false         , error }),
@@ -543,7 +522,7 @@ export class StateFeed extends Context.Service                             ()(
                 serverClient.admitResponse(response),
               );
               if (!admitted)
-                return yield* new NewsError({
+                return yield* new LayerRefused({
                   message: "news belongs to another delivery",
                 });
               if (!response.ok)
@@ -557,9 +536,8 @@ export class StateFeed extends Context.Service                             ()(
           // it: once every send has answered, the page asks for that reading only if
           // the answers didn't bring it.
           let heardWhileSending                = null;
-          const sending = applicationState.select((root) => root.effective.sending);
           cleanups.push(
-            sending.subscribe((attempts) => {
+            registry.subscribe(sendingAtom, (attempts) => {
               if (attempts.length || heardWhileSending === null) return;
               const observed = heardWhileSending;
               heardWhileSending = null;
@@ -586,8 +564,7 @@ export class StateFeed extends Context.Service                             ()(
                 const next = observeNews(state.freshness, observed, held);
                 state.freshness = next.freshness;
                 if (next.shouldRead) {
-                  if (applicationState.peek().effective.sending.length)
-                    heardWhileSending = observed;
+                  if (readAtom(sendingAtom).length) heardWhileSending = observed;
                   else item(observed);
                 }
                 // There is no newer state to ask for: what this tab held before the
@@ -611,10 +588,10 @@ export class StateFeed extends Context.Service                             ()(
             const path = followsPages(registry) ? "api/news?pages=1" : "api/news";
             // A stream that ends, as a capture's does after its one reading, is asked for
             // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
-            // page's sign that the server no longer stands behind its reads: every read
-            // still out ends as a lost request, and the page asks for state at once.
-            // Interrupting the fiber aborts the stream and skips the failure handler, so
-            // hiding the tab never mutates session state, abandons reads, or reschedules.
+            // page's sign that the server no longer answers: every request still out ends
+            // as a lost one, and the page asks for state at once. Interrupting the fiber
+            // aborts the stream and skips the failure handlers, so hiding the tab never
+            // mutates session state, abandons a request, or reschedules.
             const follow                       = streamHttp(
               config.pageUrl(path),
               { headers: serverClient.layerHeaders() },
@@ -629,12 +606,14 @@ export class StateFeed extends Context.Service                             ()(
               Stream.pipeThroughChannel(Sse.decode()),
               Stream.runForEach((event) => hear(state, event)),
               Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.catch(() =>
-                Effect.sync(() => {
-                  abandonReads();
-                  item();
-                }),
+              // A server that answered in another delivery's name still answers, and may
+              // be taking the gestures a reload onto it waits for.
+              Effect.tapError((error) =>
+                error instanceof LayerRefused
+                  ? Effect.void
+                  : serverClient.abandonRequests,
               ),
+              Effect.catch(() => Effect.sync(() => item())),
               Effect.andThen(Effect.sleep(TICK_MS)),
               Effect.forever,
             );
@@ -769,17 +748,6 @@ const TICK_MS = 2000;
 // counts it lost. A dead server's connection ends at once; this catches a server that
 // hangs and a network that drops the connection without a word.
 const SILENCE_MS = 10_000;
-
-// How long a state read may go unanswered before it ends on time alone, as a completed
-// offline answer that releases the slot for a retry. While the page follows its news, a
-// failed stream ends a read first, so this bound decides only for a read that hangs
-// while the stream stands, and for reads no stream stands beside: the first, since the
-// stream opens once it is answered, and a read out while the page follows no news, because
-// it is hidden, a sample or a passive leaf.page session. The first read sets the value: the interface
-// is usable at upgrade while it finishes, so its network slot is bounded outside the
-// hosted deploy gate's 120-second revision wait, rather than aborting a live
-// container's answer while the gate is still waiting for it.
-const STATE_READ_TIMEOUT_MS = 120_000;
 
 // A read nothing answered.
 const NOTHING = Object.freeze({ state: null, fault: null });

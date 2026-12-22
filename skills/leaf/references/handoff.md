@@ -21,7 +21,8 @@ response includes the exact page URL (progress messages omit it; exports give th
 URL; harnesses with an embedded panel use their handoff link).
 
 Then end your turn. Your harness watches every page this session holds and delivers
-input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
+input mid-turn or by waking an idle session, so don't run `leaf wait`, except when
+serving or claiming the page noted `hooks-silent`, which says how. Once the user is
 done with the page, run `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
 ## Harness steps

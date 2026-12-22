@@ -34,10 +34,8 @@ tasks by the element they stand on, which shows no steps ahead, and over writing
 plan into the page's markup, which makes every reshape a revision.
 
 Admission (`plan_error`) refuses a step naming an item the page doesn't hold. An empty
-heading (one with no steps under it yet) stands as `waiting` (`0 of 0`). A step written more
-than one level below the step before it reads one level below that step, and a first
-step below the root reads as a goal (`_depths`), so `leaf task plan` says so beside the
-plan it wrote (`skipped_levels`) rather than refusing an outline that draws whole.
+heading (one with no steps under it yet) stands as `waiting` (`0 of 0`). A step stands
+under the nearest step above it at a lesser depth.
 Every reader takes the plan from `plan_reading`: each step with its standing
 (`next_actor`, `state`, `reason`, `outcome`), the `item` it names (none for a
 heading) by its id and its side (`_item_kind`), the `start` in force on a named
@@ -89,15 +87,6 @@ def latest_plan(events: list, withdrawn: set) -> dict | None:
     )
 
 
-def _depths(steps: list[dict]) -> list[int]:
-    """The depth each of `steps` reads at: as written, but at most one below the step
-    before it, so a first step reads as a goal."""
-    read = []
-    for step in steps:
-        read.append(min(step["depth"], read[-1] + 1 if read else 0))
-    return read
-
-
 def plan_error(event: dict, own_tasks: list[dict], known: set[str]) -> Finding | None:
     """Why the append door refuses a `plan` event, or None. `own_tasks` are every task
     the agent opened on the page and `known` the ids of every question and update's
@@ -109,20 +98,6 @@ def plan_error(event: dict, own_tasks: list[dict], known: set[str]) -> Finding |
         if "item" in step and step["item"] not in known:
             return Finding("unknown-plan-item", values={"item": step["item"]})
     return None
-
-
-def skipped_levels(steps: list[dict]) -> list[Finding]:
-    """Each of `steps` more than one level below the step before it, or a first step
-    below the root, which `plan_reading` places one level below that step."""
-    return [
-        Finding("plan-depth", values={"step": _label(step), "depth": step["depth"]})
-        for step, depth in zip(steps, _depths(steps), strict=True)
-        if step["depth"] > depth
-    ]
-
-
-def _label(step: dict) -> str:
-    return step.get("title") or step["item"]
 
 
 def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | None:
@@ -151,9 +126,11 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
         }
 
     root: dict = {"steps": []}
-    path: list[dict] = [root]
-    for step, depth in zip(event["steps"], _depths(event["steps"]), strict=True):
-        del path[depth + 1 :]
+    # The steps the next one may stand under, each with its depth.
+    path: list[tuple[int, dict]] = [(-1, root)]
+    for step in event["steps"]:
+        while path[-1][0] >= step["depth"]:
+            path.pop()
         child: dict = {
             "start": None,
             "detail": None,
@@ -161,8 +138,8 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             **node(step),
             "steps": [],
         }
-        path[-1]["steps"].append(child)
-        path.append(child)
+        path[-1][1]["steps"].append(child)
+        path.append((step["depth"], child))
     for goal in root["steps"]:
         _settle(goal, by_id)
     return {

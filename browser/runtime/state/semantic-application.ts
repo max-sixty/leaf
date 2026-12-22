@@ -160,10 +160,7 @@ function advance(
 
 export type Reach =
   | { reach: "waiting"; fault?: never }
-  | {
-      reach: "reached" | "unreachable" | "closed" | "refused" | "broken";
-      fault?: never;
-    }
+  | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
 /** The state the server serves (`served_state/state.schema.json`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
@@ -764,13 +761,6 @@ export function createSemanticApplication({
     markingRead: ContentVersion[];
     phase: string;
     hostAvailable: boolean;
-    // How the server answered the page's latest read: not yet (`waiting`), with a
-    // reading the page adopted (`reached`), with nothing (`unreachable`, `closed` where
-    // the last reading had already said no session holds the page, or `refused`
-    // where it refused this tab's key), with an error of its own (`faulted`, whose
-    // words `fault` keeps), or with one the page could not apply (`broken`). It is
-    // what the page's status says about the server.
-    reach: Reach;
   };
   const inputs: FoldInputs = {
     document: {
@@ -785,10 +775,15 @@ export function createSemanticApplication({
     markingRead: [],
     phase: "waiting",
     hostAvailable: true,
-    reach: { reach: "waiting" },
   };
   const initial = {
     ...inputs,
+    // How the server answered the page's latest read: not yet (`waiting`), with a
+    // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
+    // where it refused this tab's key), with an error of its own (`faulted`, whose
+    // words `fault` keeps), or with one the page could not apply (`broken`). It is
+    // what the page's status says about the server.
+    reach: { reach: "waiting" } as Reach,
     data: {
       version: null as string | null,
       sources: {} as Record<string, SourceReading>,
@@ -812,7 +807,6 @@ export function createSemanticApplication({
     markingRead,
     phase,
     hostAvailable,
-    reach,
   }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
@@ -960,7 +954,6 @@ export function createSemanticApplication({
     const unheld = Boolean(
       state && !state.publication && state.activity.presence === "gone",
     );
-    const closed = reach.reach === "closed";
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -992,7 +985,6 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        closed,
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1000,7 +992,7 @@ export function createSemanticApplication({
     const sends = localUpdates([
       ...(state
         ? unheld
-          ? state.workflows.map((workflow) => ({ ...workflow, unheld: true, closed }))
+          ? state.workflows.map((workflow) => ({ ...workflow, unheld: true }))
           : state.workflows
         : []),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
@@ -1087,16 +1079,23 @@ export function createSemanticApplication({
         .filter((entry) => SENDING.has(entry.state))
         .map((entry) => entry.event.attempt),
       activity: state?.activity ?? null,
-      // Whether the page is a local one that no session holds.
-      unheld,
     };
+  }
+
+  // Publish non-fold root fields (`reach`, `data`) without running `derive`.
+  function publishMeta(changes: Pick<Partial<typeof initial>, "reach" | "data">) {
+    const prior = publisher.peek();
+    return publisher.publish({ ...prior, ...changes } as typeof initial);
   }
 
   // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
   // `effective` only when a fold input moved.
-  function publishFold(changes: Partial<FoldInputs>) {
+  function publishFold(
+    changes: Partial<FoldInputs>,
+    extra?: Pick<Partial<typeof initial>, "reach">,
+  ) {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes } as typeof initial;
+    const next = { ...prior, ...changes, ...extra } as typeof initial;
     if (drawn.size) {
       const active = new Set(next.unresolved.map((item) => item.event.attempt));
       const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));
@@ -1235,7 +1234,7 @@ export function createSemanticApplication({
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
         return now;
-      return publishFold({ reach });
+      return publishMeta({ reach });
     },
     // Source revisions are digests with no order, so a reading's data is ordered by
     // the moment the server took it: an answer taken before the one already accepted
@@ -1244,8 +1243,7 @@ export function createSemanticApplication({
       if (taken < dataTaken) return false;
       dataTaken = taken;
       if (data.version === publisher.peek().data.version) return false;
-      // No fold reads `data`, so nothing is derived again.
-      publisher.publish({ ...publisher.peek(), data } as typeof initial);
+      publishMeta({ data });
       return true;
     },
     // Whether this answer could be adopted with `revision` showing, asked without
@@ -1278,14 +1276,16 @@ export function createSemanticApplication({
       // it holds stop drawing from the gesture as the log starts drawing them, and an
       // accepted one leaves with it.
       const { unresolved, left } = transition("log", byAttempt(authoritative.events));
-      publishFold({
-        document: document ?? prior.document,
-        authoritative,
-        unresolved,
-        ...(left.length && { settled: [...prior.settled, ...left] }),
-        phase: "ready",
-        reach: { reach: "reached" },
-      });
+      publishFold(
+        {
+          document: document ?? prior.document,
+          authoritative,
+          unresolved,
+          ...(left.length && { settled: [...prior.settled, ...left] }),
+          phase: "ready",
+        },
+        { reach: { reach: "reached" } },
+      );
       return true;
     },
     // Take the user's gesture into the ledger, in one publication that draws it. An

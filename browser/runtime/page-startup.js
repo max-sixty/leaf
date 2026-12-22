@@ -22,7 +22,7 @@
      first read fails waits on and presents on a later answer; a page declared failed
      (`lf-startup-failed`) is its readable fallback (prepaint.js) and never presents.
    - Once presented, the arrival lands: on the URL's fragment, the thread it names and
-     the entry's record, then the "Page updated" notice where the page shows a revision
+     the entry's record, then the "Updated to" notice where the page shows a revision
      the tab hadn't. The reader's snapshot starts the frame after (panel/reader.js).
 
    Each later answer, as on a reconnect or a return to a hidden page, is the feed's
@@ -34,6 +34,9 @@
    once presented include work `afterPresentation` holds, which the stamp has released.
    A fault before the stamp is the startup's, which leaves the page its readable
    fallback; one after it is the landing's, reported as presentation's own. */
+import { boxReady, newestDraft, openDraft } from "./annotations/composing/box-acts.js";
+import { raiseSelection } from "./annotations/composing/page-selection.js";
+import { restoreDesignMode } from "./annotations/design-mode.js";
 import { Atom, AtomRegistry, Cause, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 
 import { inChrome } from "./base/ui-marks.js";
@@ -151,10 +154,8 @@ export const pageStartup = ({
       const read           = (atom) => registry.get(atom);
       const {
         version,
-        designMode,
         anchorTravel,
         floatingPanel,
-        responseSurface,
         items,
         writingResume,
         threadDestinations,
@@ -179,7 +180,7 @@ export const pageStartup = ({
         const navigationKind = readNavigationKind();
         const arrivalUrl = new URL(location.href);
 
-        if (!offlineInteractive) designMode.restore();
+        if (!offlineInteractive) restoreDesignMode();
         // The entry's `?thread=` (records/thread/address.js).
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
@@ -255,9 +256,7 @@ export const pageStartup = ({
             releaseInitialFocus: () => recovery.handoff(releaseFocus),
             wasDraftOpened: () => draftOpened,
           });
-        const savedAnchoredCommentBox = offlineInteractive
-          ? null
-          : responseSurface.pendingAnchoredCommentBox();
+        const savedAnchoredCommentBox = offlineInteractive ? null : newestDraft();
         threadAddress.followOpenThread();
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
         // The arrival holds its work until it has run (records/history.js, `run`).
@@ -291,12 +290,13 @@ export const pageStartup = ({
         // Restoring an editor requires a visible destination. Its placement certifies
         // drawn content, so it cannot be a prerequisite for revealing the page itself.
         draftOpened = Boolean(
-          arrival.opensSavedAnchoredCommentBox &&
-          recovery() &&
-          responseSurface.openDraft(savedAnchoredCommentBox),
+          arrival.opensSavedAnchoredCommentBox && recovery() && savedAnchoredCommentBox,
         );
-        if (draftOpened) yield* Effect.promise(() => responseSurface.boxPositioned());
-        responseSurface.updateBox();
+        if (draftOpened && savedAnchoredCommentBox) {
+          openDraft(savedAnchoredCommentBox);
+          yield* Effect.promise(boxReady);
+        }
+        raiseSelection();
         feed.startFeed(initialStateRead);
         return { arrival, landFragment, landArrival, restoration, arriving };
       });
@@ -338,7 +338,7 @@ export const pageStartup = ({
             deferredArrival(arrive(restoration, landArrival)),
           );
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
-            notifications.notice("Page updated", {
+            notifications.notice(`Updated to ${runtime.currentLabel}`, {
               background: true,
             });
         });

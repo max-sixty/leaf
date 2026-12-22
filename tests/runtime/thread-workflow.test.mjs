@@ -200,16 +200,6 @@ test("an unpicked update on an unheld local page says no session holds the page"
     "No session holding page",
     "leaf",
   ]);
-  // Once the page's server has stopped too, this tab holds its own send, and the log
-  // holds what it had already taken.
-  assert.deepEqual(said({ ...local("pending:closed"), unheld: true, closed: true }), [
-    "Sends when the page reopens",
-    "leaf",
-  ]);
-  assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true, closed: true }), [
-    "Waiting for the page to reopen",
-    "leaf",
-  ]);
   assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
     "Delivered",
     "leaf",

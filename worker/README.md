@@ -141,8 +141,8 @@ leaf.page answers as, which that release's own run saved as an artifact
 (`leaf-dev site carry`). The new version answers as that release for its first two
 minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
 until the next deploy. If those files are missing, the deploy goes out without them,
-opens at once, and leaves some visitors who arrive during it on a page that couldn't
-start. To redeploy `main` without a new commit:
+opens at once, and leaves most visitors who arrive during it on a page that couldn't
+start; its run then fails, saying so. To redeploy `main` without a new commit:
 
 ```sh
 gh workflow run publish-site.yaml --repo max-sixty/leaf --ref main

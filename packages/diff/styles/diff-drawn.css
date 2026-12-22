@@ -630,6 +630,7 @@
     > .lf-resolved-threads
     > .lf-resolved-summary {
     --lf-ring-at: var(--lf-focus-ring-inset);
+    /* Longhands for Safari 26 (chrome-guard.css). */
     padding-inline-start: calc(var(--lf-diff-head-inset) + 1px);
     padding-inline-end: calc(var(--lf-diff-head-inset) + 1px);
   }

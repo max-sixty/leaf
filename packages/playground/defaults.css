@@ -843,7 +843,8 @@ lf-playground-output output {
 
 /* Reserve symmetric badge room on pointer-fine surfaces outside narrow decks
  * so revealing `[1]` never shifts adjacent footer controls or the `<aside>` column while
- * leaving narrow-rail labels unclipped at rest. */
+ * leaving narrow-rail labels unclipped at rest. In longhands for Safari 26
+ * (chrome-guard.css). */
 @media not (pointer: coarse) {
   lf-playground > footer.lf-playground-actions > .lf-playground-submit {
     padding-inline-start: var(--lf-playground-submit-key-pad);

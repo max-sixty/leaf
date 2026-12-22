@@ -77,7 +77,8 @@ lf-draft .lf-markdown-body {
     --lf-trail: attr(data-lf-trail type(<integer>), 0);
     margin-block-end: calc(var(--lf-trail) * var(--lf-draft-line)) !important;
   }
-  /* Safari 26 reads no typed `attr()`, so there more than two lines draw as three. */
+  /* Safari 26 reads no typed `attr()`, so there more than two lines draw as three, and
+     any number after the last block as one. */
   @supports not (width: attr(data-lf-gap type(<length>))) {
     & [data-lf-gap] {
       --lf-gap: 3;
@@ -234,8 +235,7 @@ lf-draft > pre {
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-draft-discard {
-    padding-inline-start: var(--lf-sp-1);
-    padding-inline-end: var(--lf-sp-1);
+    padding: 0 var(--lf-sp-1);
     font: var(--lf-font-fine);
   }
   .lf-draft-saved {

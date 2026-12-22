@@ -61,8 +61,7 @@ lf-toc .lf-toc-disclosure {
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
-  padding-block-start: max(7px, (var(--lf-aim-floor) - 1lh) / 2);
-  padding-block-end: max(7px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(7px, (var(--lf-aim-floor) - 1lh) / 2) 0;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 lf-toc .lf-toc-disclosure[open] .lf-toc-toggle {
@@ -119,8 +118,7 @@ lf-toc a {
   display: inline-block;
   color: inherit;
   text-decoration: none;
-  padding-block-start: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
-  padding-block-end: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
 }
 /* In the list, the section in view and the active search match take the ink; the map
  * draws its own (below). */
@@ -462,6 +460,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         position: absolute;
         display: -webkit-box;
         top: calc(var(--lf-sp-4) + var(--lf-toc-at));
+        /* Longhands for Safari 26 (chrome-guard.css). */
         inset-inline-start: var(--lf-toc-ring-room);
         inset-inline-end: 0;
         overflow: visible clip;

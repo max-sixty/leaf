@@ -354,9 +354,18 @@ The landings, in order:
   moves into 3c). `syncOpener` and `refreshHighlight` make decisions the user needs
   (carrying the opener across a replaced node; choosing among hover, focus and the
   current trace), so they move rather than go.
-- **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
-  Revision admission and continuity rebuild around Effect state, a thread is restored
-  through 3c's decision, and the construction cycles left in `application.ts` go.
+- **3e. Versions: done (#PR).** `Versions` (`features/version.ts`) is a host service in
+  the root's scope: state application asks it to admit each newer revision
+  (`prepareActivation`), the state feed reads again as a held revision's hold ends
+  (`rereads`), as it does once the user asks for the latest over what they hold
+  (`showLatest`, `latestAsked`), and the page's startup and history take arrival and
+  departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
+  the open thread and the reply in it are 3c's opening. Versions' presses call travel's
+  acts, and the picker reads the comparison's selection, whose marks live in its state.
+  Gone: `createVersionController` and its forward closures, `getService(StateFeed)` and
+  the Layer that followed the hold, the `versionPicker` registry, the picker's bound
+  comparison atom, `createEngagement`, the module-level revision cache and the
+  comparison's `committed`.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,

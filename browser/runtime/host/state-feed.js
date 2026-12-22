@@ -324,6 +324,9 @@ export class StateFeed extends Context.Service                             ()(
         const runClock = yield* FiberHandle.makeRuntime                    ().pipe(
           Effect.map(unhandledRunner),
         );
+        const runRereads = yield* FiberHandle.makeRuntime                    ().pipe(
+          Effect.map(unhandledRunner),
+        );
         const runHttpPromise = yield* FiberSet.makeRuntimePromise();
 
         const stateInHand =
@@ -402,10 +405,8 @@ export class StateFeed extends Context.Service                             ()(
           await tick();
         }
 
-        // A read and its application together, for the callers that want to be told when the
-        // page has taken the answer in: the buffered first read, and a revision a hold
-        // kept out, which asks for the state it is about to show as its hold ends
-        // (features/version.js, `rereads`).
+        // A read and its application together, for the caller that wants to be told when
+        // the page has taken the answer in: the buffered first read.
         async function readAndApply(
           read                        = buffer(abandonment.signal),
         ) {
@@ -737,14 +738,15 @@ export class StateFeed extends Context.Service                             ()(
                 Effect.asVoid,
               ),
             );
+            // A revision a hold kept out asks for a fresh read as its hold ends
+            // (features/version.js, `rereads`), which takes the read slot as any
+            // unconditional request does.
+            runRereads(
+              versions.rereads.pipe(Stream.runForEach(() => Effect.sync(item))),
+            );
             listen();
           });
         }
-
-        yield* versions.rereads.pipe(
-          Stream.runForEach(() => Effect.sync(() => void readAndApply().catch(failed))),
-          Effect.forkScoped,
-        );
 
         return {
           startFeed,

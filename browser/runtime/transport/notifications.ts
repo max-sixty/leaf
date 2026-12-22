@@ -94,6 +94,9 @@ export type NoticePress = {
   action: string;
   command: string | null;
   run?: () => unknown;
+  // Whether the press acts the same wherever the user stands, as Open latest does, so
+  // it stands where none of its keys would make it, as its word alone.
+  anywhere?: boolean;
   tone?: "user" | "thread";
   stands: NoticePremise;
 };

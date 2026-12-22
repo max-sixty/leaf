@@ -1051,6 +1051,13 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           try {
             loaded = await revisionSource(target);
           } catch (error) {
+            serverClient.reportPageError(
+              error,
+              `revision ${target.revision} failed to load`,
+            );
+            // An answer a newer one has overtaken says nothing of what the newest
+            // revision waits on, nor of what the user asked for it.
+            if (applicationState.overtaken(state)) return null;
             latestAsked.set(false);
             // The load goes again as the clock next ticks, or as the user asks for the
             // latest.
@@ -1060,10 +1067,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               Atom.make(
                 (get) => get(Clock.atom) === failedAt && !get(latestAsked.atom),
               ),
-            );
-            serverClient.reportPageError(
-              error,
-              `revision ${target.revision} failed to load`,
             );
             return null;
           }

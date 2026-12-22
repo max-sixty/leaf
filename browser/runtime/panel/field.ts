@@ -87,6 +87,7 @@ import {
   type WalkStops,
 } from "../records/walk-position.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import { ServerClient, reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
   type FieldPress,
@@ -174,6 +175,7 @@ export const pressReading = (
   word: actionName(press.action),
   keys: pressKeys(press, get),
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
+  ...(press.anywhere ? { anywhere: true } : {}),
   ...(press.tone ? { tone: press.tone } : {}),
 });
 
@@ -303,8 +305,9 @@ export function createField({
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STANDING_PARTS`): the revision the page shows
-  // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
+  // words in the order they are said (`STANDING_PARTS`): that a Leaf update waits to
+  // reload the page (transport/server-client.js, `reloadOwedAtom`), the revision the page
+  // shows where it is older than the latest (features/version-picker.js, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
@@ -318,6 +321,7 @@ export function createField({
     string,
     (get: AtomRead) => ReturnType<typeof leafSays> | null,
   ][] = [
+    ["reload", (get) => (get(reloadOwedAtom) ? leafSays("Leaf updated") : null)],
     [
       "version",
       (get) => {
@@ -384,12 +388,24 @@ export function createField({
   // at the field's end wears, read as a status. It names Versions' own `l`
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
+  // A reload the page owes for a Leaf that served it anew, which waits while the user
+  // types (transport/server-client.js, `reloadOwedAtom`), offered as Open latest too:
+  // the page to take is the latest, under the new Leaf.
+  const OPEN_RELOADED: FieldPress = {
+    action: "open-latest",
+    command: null,
+    run: () => getService(ServerClient).flushDeliveryReload(),
+    anywhere: true,
+  };
   const OPEN_LATEST: FieldPress = {
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
-    // The press puts nothing away: a revision installed under an open thread hands back
-    // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
+    // The press puts nothing away: the thread opening outlives a revision, and a reload
+    // carries the words being written (records/history.js, `beginArrival`). It stands
+    // while the caret is in a box, where its key doesn't run, since a revision a box's
+    // words hold out waits on the user, who takes it from here.
     run: showLatest,
+    anywhere: true,
   };
 
   // The forward action for the same walk as the pips.
@@ -399,8 +415,8 @@ export function createField({
     return null;
   }
 
-  // The page's own press at the field's end: Open latest while the page shows an older
-  // revision (`OPEN_LATEST`), else Next On Me while On Me's walk would take the user
+  // The page's own press at the field's end: Open latest while the page owes a reload
+  // (`OPEN_RELOADED`) or shows an older revision (`OPEN_LATEST`), else Next On Me while On Me's walk would take the user
   // anywhere, or null where Comment… [c] stands (`pageOffer`; panel/field-readings.ts).
   // It comes and goes with the server's reading and with where the user stands, so while
   // the pointer rests on the panel the field's end keeps what it showed, and takes the
@@ -410,7 +426,13 @@ export function createField({
   // and goes with its words, which say why the end changed (transport/notifications.js,
   // `showNotice`).
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
-    latestOffered(get(versionsAtom)) ? OPEN_LATEST : onMeLeads(get) ? NEXT_ON_ME : null,
+    get(reloadOwedAtom)
+      ? OPEN_RELOADED
+      : latestOffered(get(versionsAtom))
+        ? OPEN_LATEST
+        : onMeLeads(get)
+          ? NEXT_ON_ME
+          : null,
   );
   const heldOfferAtom = Atom.make((get): FieldPress | null => {
     if (!get(boxPointedAtom)) return get(pageOfferAtom);
@@ -514,7 +536,7 @@ export function createField({
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () =>
-        pageOffer && pressKeys(pageOffer, get).length > 0
+        pageOffer && (pageOffer.anywhere || pressKeys(pageOffer, get).length > 0)
           ? pressReading(pageOffer, get)
           : null,
       threadPress: () =>

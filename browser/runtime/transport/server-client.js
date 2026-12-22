@@ -19,7 +19,8 @@
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. A forced
    delivery reload waits while the user types and runs as they stop (`dom/focus.js`,
-   `typing`). A page's record survives replacement of its serving process, including a website
+   `typing`), or as they take it from the floating panel's field, which says it waits
+   (`reloadOwedAtom`). A page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -295,6 +296,12 @@ const KEY_REFUSED = 401;
 
 
 
+// Whether the page owes a reload that waits while the user types (`reloadNow`), which
+// the floating panel's field says, with Open latest to take it at once (panel/field.js,
+// `OPEN_LATEST`).
+const reloadOwed = createStateAtom(false);
+export const reloadOwedAtom                     = reloadOwed.atom;
+
 function createServerClient({
   config,
   httpClient,
@@ -381,6 +388,7 @@ function createServerClient({
     const message = owedReload;
     if (message === null) return;
     owedReload = null;
+    reloadOwed.set(false);
     notify(message);
     reloadDocumentFn();
   }
@@ -389,6 +397,7 @@ function createServerClient({
     if (layerReloading) return;
     layerReloading = true;
     owedReload = message;
+    reloadOwed.set(true);
     afterTyping(payReload);
   }
 

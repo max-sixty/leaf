@@ -56,7 +56,9 @@
  * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
  * otherwise the end clears: a caret in a text box, a type-ahead widget, or a modal clears
  * the field end (`records/comment-field.js`, `enters`), and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). Key caps paint only when the surface
+ * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
+ * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
+ * newer revision held out by the words in a box waits on. Key caps paint only when the surface
  * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings
@@ -99,6 +101,7 @@ import { noticeWords } from "../transport/notifications.js";
  *  thread's Reopen, which the panel's view presses itself as its head line's
  *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
  *  and an optional tone. */
+
 
 
 

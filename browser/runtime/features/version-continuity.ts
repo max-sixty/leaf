@@ -848,10 +848,7 @@ export function createVersionContinuity({
         : null;
   }
 
-  let readingContinuityInstalled = false;
   function installReadingContinuity() {
-    if (readingContinuityInstalled) return;
-    readingContinuityInstalled = true;
     watchReadingRegionTransitions(readingRegionTransition);
     // A scroll is recorded on the first frame no scroll event reached: a long page is
     // read once a gesture rather than each frame. `scrollend` would say the same, but

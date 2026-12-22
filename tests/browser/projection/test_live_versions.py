@@ -22,7 +22,6 @@ from render_harness import (
     is_problem,
     latest_press,
     leaf_page,
-    open_latest,
     open_page,
     open_threads,
     page_comment,
@@ -567,9 +566,9 @@ def test_a_latest_press_whose_revision_failed_to_load_leaves_it_waiting_on_a_com
         expect(page.locator("#wt-line")).to_have_text(
             "The cutover has not started yet."
         )
-        # The caret in the comment leaves the field's end no press; its run is a
-        # finger's press there, which shows its word alone.
-        open_latest(page)
+        # Open latest stands at the field's end while the caret is in the comment, as
+        # its word alone, and a press on it keeps the caret where it is.
+        latest_press(page).click()
         wait_for_revision(page, 2)
         expect(page.locator("#wt-line")).to_have_text(
             "The cutover finished on Tuesday."

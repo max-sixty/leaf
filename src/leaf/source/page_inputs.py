@@ -243,9 +243,10 @@ def page_stamps(page_dir: Path) -> list[tuple[str, object]]:
     (`state.record_name`), and every entry's in `TREES`, named by its path from the
     page directory, so a stamp inside a tree is named under the tree's own name."""
     stamps = [
-        (record_name(entry.name), file_stamp(entry))
+        (name, file_stamp(entry))
         for entry in sorted(page_dir.iterdir())
-        if page_input(page_dir, entry)
+        if (name := record_name(entry.name)) not in UNWATCHED
+        and not STAGED.fullmatch(entry.name)
     ]
     stamps.extend(
         (entry.relative_to(page_dir).as_posix(), file_stamp(entry))

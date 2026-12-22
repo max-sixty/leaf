@@ -82,10 +82,11 @@ class CodexHarness(EnvironmentHarness):
 
     def owner(self) -> dict:
         """A terminal's session lives with its nearest Codex ancestor, not the shell
-        running a tool command, which can exit before the session does. Terminals
-        share one such process, Codex's daemon, which outlives them. It ends a
-        session once no terminal shows it and it has been idle for half an hour, and
-        SessionEnd says so (`sessions.end_harness_instance`).
+        running a tool command, which can exit before the session does. That
+        ancestor is the terminal's own process, or Codex's daemon, which terminals
+        share and which outlives them. The daemon goes on answering a session whose
+        terminal has gone, and ends it after 30 idle minutes, which SessionEnd
+        reports (`sessions.end_harness_instance`).
 
         Desktop chats share an App Server process and its writer locks, so neither
         identifies one chat's owner. Its validated native transcript survives

@@ -1129,22 +1129,23 @@ def thread_summarize(
     )
 
 
-@cli.group(short_help="Show and edit local files on a page.")
+@cli.group(short_help="Show and edit local text files on a page, live.")
 def file() -> None:
     """Let a page read and edit local text files."""
 
 
-@file.command("bind", short_help="Show a local file on a page, following its changes.")
+@file.command("bind", short_help="Show a text file live; `data set` stores a copy.")
 @page_argument(renew=True)
 @click.argument("binding", metavar="ID")
 @click.argument("path", type=click.Path(path_type=Path), metavar="PATH")
 def file_bind(page_dir: Path, binding: str, path: Path) -> dict:
-    """Bind the file at PATH as the page's data source ID, which an element shows with
-    `source="ID"`.
+    """Show the text file at PATH, with every later change to it, in the elements on the
+    page whose `source` is ID.
 
-    The page follows every later change to the file, and an editor widget on it can write
-    the file; `leaf data set` stores a copy instead. The file is UTF-8 text of at most
-    256 KiB. ID is a lowercase letter, then lowercase letters, digits and hyphens."""
+    It suits only an element that shows changing text. One that takes JSON, or whose text
+    must stay as it is now, gets a copy from `leaf data set`. An editor widget on the page
+    can write the file. The file is UTF-8 of at most 256 KiB. ID is a lowercase letter,
+    then lowercase letters, digits and hyphens."""
     from leaf.source.file_bindings import bind_file
 
     return bind_file(page_dir, binding, path)
@@ -1250,12 +1251,12 @@ def connection_unbind(page_dir: Path, name: str) -> dict:
     return unbind(page_dir, name)
 
 
-@cli.group(short_help="Set or clear the values a page's data sources hold.")
+@cli.group(short_help="Give a page's elements the data they show, JSON or text.")
 def data() -> None:
     """Set or remove the values a page's data sources hold."""
 
 
-@data.command("set", short_help="Store a copy of a value, kept until set again.")
+@data.command("set", short_help="Store a JSON or text value, kept until set again.")
 @page_argument(renew=True)
 @click.argument("source", metavar="SOURCE")
 @body_options("the value (JSON, or text with --raw)")

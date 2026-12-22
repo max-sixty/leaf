@@ -232,6 +232,38 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
     assert page.locator("#head-bar").bounding_box()["width"] > measure
 
 
+def test_an_image_with_a_frame_fits_its_column_at_its_own_shape(browser, serve):
+    """A border or padding on an image as wide as the column stays inside it, whether the
+    image is wider than the column or the page asks for its full width, and the picture
+    keeps its shape inside the frame. One smaller than the column keeps its size."""
+
+    def svg_image(width, height):
+        return (
+            "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'"
+            f" width='{width}' height='{height}'/%3E"
+        )
+
+    source = leaf_page(
+        "Framed images",
+        f"""<h1>Framed images</h1>
+<img id="wide" src="{svg_image(1200, 600)}" width="1200" height="600" alt="Wide">
+<img id="full" src="{svg_image(400, 200)}" style="width: 100%" alt="Full">
+<img id="own" src="{svg_image(400, 200)}" alt="Own size">""",
+        head="<style>img { border: 1px solid; padding: 12px; }</style>",
+    )
+    page = open_page(browser, serve(source))
+    drawn = page.evaluate("""() => {
+      const column = document.querySelector("h1").getBoundingClientRect().width;
+      return ["wide", "full", "own"].map((id) => {
+        const { width, height } = document.getElementById(id).getBoundingClientRect();
+        return { past: width - column, width: width - 26, shape: (width - 26) / (height - 26) };
+      });
+    }""")
+    assert drawn[0]["past"] == drawn[1]["past"] == 0, drawn
+    assert drawn[2]["width"] == 400, drawn
+    assert all(d["shape"] == pytest.approx(2, abs=0.02) for d in drawn), drawn
+
+
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):
     """`.lf-scroll` lets direct-child media keep its drawn width and scroll sideways,
     while images nested inside a scrolling table keep `max-width: 100%` and fit their

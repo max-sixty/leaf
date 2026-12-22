@@ -828,14 +828,10 @@ _TEXT = {
             " inside it draws a box; put the words in an element that takes a box"
         ),
     ),
-    "devtools-issue": lambda at, v: (
-        f"DevTools issue {v['issue']}"
-        + (f" at {at}" if at else "")
-        + (
-            f" ({', '.join(f'{k}={json_value(x)}' for k, x in v['details'])})"
-            if v["details"]
-            else ""
-        )
+    "dead-label": lambda at, v: (
+        f"{at} says {json_value(v['words'])} but labels no form field, so pressing it"
+        " does nothing and a screen reader can't name the field by it; give it a `for`"
+        " holding the field's id, or no `for` and the field inside it"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
@@ -871,8 +867,8 @@ _TEXT = {
     "page-scrolls": lambda at, v: (
         f"the page scrolls sideways by {v['past']}px"
         + (
-            " (widest: "
-            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            " (past the window: "
+            + ", ".join(f"{item['at']} by {item['past']}px" for item in v["widest"])
             + ")"
             if v.get("widest")
             else ""
@@ -934,6 +930,13 @@ _TEXT = {
         " content), which this check doesn't read"
     ),
     # What the author decides.
+    "bar-over-words": lambda at, v: (
+        f"{at} stays in view as the page scrolls and hides {v['lines']}"
+        f" line{'' if v['lines'] == 1 else 's'} of the page, from"
+        f" {json_value(v['words'])}, leaving as little as {v['room']}px of"
+        f" {v['height']}px to read them in; make it shorter, or let it scroll with the"
+        " page"
+    ),
     "unreduced-motion": lambda at, v: (
         f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
         " under @media (prefers-reduced-motion: reduce)"

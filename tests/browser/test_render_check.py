@@ -1247,31 +1247,29 @@ SAMPLE_FAULT = (
 )
 
 
-def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary, so its
-    issue is the page's, with no place (`DevtoolsIssues`)."""
-    context = browser.new_context()
-    context.route(
-        "http://issue-top.local/**",
-        lambda route: route.fulfill(
-            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
-            content_type="text/html",
-        ),
+def test_a_label_that_names_no_field_is_reported(browser, serve):
+    """A label whose `for` names no field, or that has no `for` and holds none, focuses
+    nothing when it is pressed and gives the field no name, and looks right on the page.
+    A label that reaches its field either
+    way is left alone, and so is a field with neither an id nor a name, which a reader
+    never notices."""
+    source = leaf_page(
+        "Labels",
+        """<h1>Labels</h1>
+<label id="astray" for="email-field">Email</label><input id="email">
+<label id="beside">Fax</label><input id="fax">
+<label id="by-name" for="phone">Phone</label><input id="phone-field" name="phone">
+<label for="city">City</label><input id="city">
+<label>Country <input></label>""",
     )
-    context.route(
-        "http://issue-other.local/**",
-        lambda route: route.fulfill(
-            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
-            content_type="text/html",
-        ),
-    )
-    page = context.new_page()
-    page.goto("http://issue-top.local/")
-    node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
-    expect(node).to_have_count(1)
-    assert node.evaluate(
-        f"node => ({render_check_readings._ISSUE_NODE}).call(node)"
-    ) == {"at": "", "owned": True}
+    page = open_page(browser, serve(source))
+    assert render_probes_model.evaluate_probe(page, "deadLabels") == [
+        {"code": "dead-label", "at": "<label id=astray>", "words": "Email"},
+        {"code": "dead-label", "at": "<label id=beside>", "words": "Fax"},
+        {"code": "dead-label", "at": "<label id=by-name>", "words": "Phone"},
+    ]
+    page.locator("#astray").click()
+    expect(page.locator("#email")).not_to_be_focused()
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
@@ -4491,7 +4489,8 @@ def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
 ):
     """When the root scrollport overflows sideways, `geometryReading` names up to three
     deepest unclipped page elements reaching past its scrollable edge (crossing open
-    shadow roots and reading overflowing direct text), ignoring children clipped inside
+    shadow roots and reading overflowing direct text), leaving out those inside a
+    misplaced box that reaches as far, and ignoring children clipped inside
     a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
     leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
     integer."""
@@ -4554,10 +4553,23 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
     widest = reading["widest"]
     assert [entry["at"] for entry in widest] == [
         "<pre id=capture-lines>",
-        "<div id=deep-child>",
         "<p id=nowrap-line>",
     ], widest
-    assert widest[0]["past"] >= widest[1]["past"] >= widest[2]["past"] > 0, widest
+    assert widest[0]["past"] >= widest[1]["past"] > 0, widest
+    # The boxes that stand out themselves are each told to the author as `past-column`.
+    assert {"<div id=padded-wrap>", "<div id=fourth-spill>"} <= {
+        entry["at"] for entry in reading["misplaced"]
+    }, reading["misplaced"]
+
+    with subtests.test("named boxes that take the page out leave nothing to say"):
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = true;
+        }""")
+        named = render_probes_model.evaluate_probe(page, "geometryReading", [])
+        assert named["overflow"] > 0 and "widest" not in named, named
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = false;
+        }""")
 
     with subtests.test("scrolled away from zero keeps the same reach"):
         page.evaluate("() => window.scrollTo({ left: 120, behavior: 'instant' })")
@@ -4581,7 +4593,6 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
         )
         assert rtl_reading["overflow"] > 0, rtl_reading
         assert [e["at"] for e in rtl_reading["widest"]] == [
-            "<div id=rtl-left>",
             "<div id=fixed-in-transform>",
         ], rtl_reading["widest"]
 
@@ -4614,6 +4625,65 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
         for f in covered
         if {f["at"], f["under"]} == {"<p id=under>", "<span id=over>"}
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
+
+
+def test_a_sticky_bar_that_hides_more_than_it_leaves_is_one_finding(browser, serve):
+    """A sticky bar with a solid ground hides the lines beneath it until they scroll
+    out, which a header or a totals row does by design. One that hides more of the box
+    than it leaves shows the reader itself instead, so its author hears that once, with
+    how many lines it hides and how much room is left. With no solid ground both texts
+    are drawn at once, and each pair is named. Across windows the finding speaks for the
+    one that leaves least, which needn't be the narrowest."""
+    lines = "".join(f"<p>Line {n} of the ticket.</p>" for n in range(1, 41))
+    source = leaf_page(
+        "Sticky bar",
+        f"""<div id="port"><div id="head">Ticket</div>{lines}
+<div id="bar"><p>Which answer?</p></div></div>""",
+        head="""<style>
+#port { height: 200px; overflow: auto; }
+#port p, #port div { margin: 0; padding: 0; font-size: 16px; line-height: 20px; }
+#head { position: sticky; inset-block-start: 0; height: 20px; background: white; }
+#bar { position: sticky; inset-block-end: 0; }
+@media (900px < width < 1100px) { #bar.taller { height: 170px !important; } }
+</style>""",
+    )
+    page = open_page(browser, serve(source))
+
+    def covered(height, ground):
+        page.evaluate(
+            """([height, ground]) => {
+              const bar = document.getElementById("bar");
+              bar.style.height = `${height}px`;
+              bar.style.background = ground;
+            }""",
+            [height, ground],
+        )
+        found = render_probes_model.evaluate_probe(page, "coveredWords")
+        return [{k: v for k, v in f.items() if k != "place"} for f in found]
+
+    bar = {"code": "bar-over-words", "at": "<div id=bar>", "height": 200}
+    assert covered(60, "white") == []
+    assert covered(170, "white") == [
+        bar | {"lines": 9, "words": "Line 1 of the ticket.", "room": 30}
+    ]
+    for ground in ("transparent", "rgb(255 255 255 / 80%)"):
+        assert [f["code"] for f in covered(60, ground)] == ["covered-words"], ground
+    # Words that spill out of a bar print through the page's.
+    page.evaluate("document.getElementById('head').style.height = '4px'")
+    assert [f["code"] for f in covered(60, "white")] == ["covered-words"]
+    page.evaluate("document.getElementById('head').style.height = ''")
+    # A box further down the page than the window reads the same.
+    page.evaluate("document.getElementById('port').style.marginTop = '2000px'")
+    assert [f["code"] for f in covered(170, "white")] == ["bar-over-words"]
+    page.evaluate("document.getElementById('port').style.marginTop = ''")
+
+    covered(120, "white")
+    page.evaluate("document.getElementById('bar').classList.add('taller')")
+    swept = render_check_readings.swept_faults(
+        render_check_readings.sweep(page, [1200, 1000, 800], [])
+    )
+    [found] = [f for f in swept if f.code == "bar-over-words"]
+    assert (found.widths, found.values["room"]) == ((800, 1200), 30), swept
 
 
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
@@ -5107,8 +5177,8 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     phone's window its last column stands past the right edge. The page scrolls sideways
     to it, as on the open web: a wheel over the table brings that column into view. Were
     the live root to clip sideways overflow, the wheel would move the page nowhere and
-    the column could not be reached. `page check --render` still refuses such a page
-    (`page-scrolls`)."""
+    the column could not be reached. `page check --render` still tells
+    the author (`page-scrolls`)."""
     page = open_page(
         browser,
         serve(

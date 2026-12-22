@@ -296,11 +296,9 @@ def test_a_child_page_fault_is_recorded_like_the_page_it_was_opened_from(
 
     with running_http_server(httpd):
         parent = f"{origin}/examples/decision/"
-        state = json.loads(get(f"{parent}api/state")[0])
         child, _ = post(
             f"{parent}api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         capsys.readouterr()
         monkeypatch.setattr(served_page, "read_served_page", faulting_state)
@@ -360,7 +358,6 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         child, _ = post(
             parent + "api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         url = origin + child["url"]
         document, headers = get(url)
@@ -392,7 +389,6 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
                 "text": "Try this here",
                 "anchor": {"element": "child-text"},
             },
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert accepted["event"]["text"] == "Try this here"
         assert read_events(published) == []
@@ -468,10 +464,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         upload = urllib.request.Request(
             f"{root}/examples/decision/api/media",
             data=(example_media() / "051bee487bfb5d13.png").read_bytes(),
-            headers={
-                "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["identity"],
-            },
+            headers={"Content-Type": "image/png"},
         )
         with urllib.request.urlopen(upload) as stored:
             media = json.loads(stored.read())["path"]
@@ -494,7 +487,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         answer, _ = post(
             f"{root}/examples/decision/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert answer["ok"] is True
         comment = read_events(published)[-1]
@@ -527,7 +519,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
                     "failure": "startup_failed",
                     "attempt": "forged-harness-failure",
                 },
-                {"Leaf-Layer": state["layer"]["identity"]},
             )
         assert forged.value.code == 400
         monkeypatch.setenv("LEAF_AGENT", "Agent")
@@ -793,7 +784,6 @@ def test_a_product_route_uses_the_same_real_page_server(
         answer, _ = post(
             f"{root}{page_root}/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         comment = next(
             event

@@ -1032,8 +1032,6 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
-        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")

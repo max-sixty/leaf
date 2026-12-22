@@ -38,7 +38,6 @@ from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
 from leaf.source.file_bindings import unbind_file
 from leaf.source.runtime_selection import serving_runtime
-from leaf.source.vocabulary import page_layer
 from leaf_dev.page_fixtures import example_media
 from leaf_website import server as website_server
 
@@ -142,12 +141,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             request = urllib.request.Request(
                 f"http://127.0.0.1:{httpd.server_address[1]}/example/api/media",
                 data=media,
-                headers={
-                    "Content-Type": "image/png",
-                    "Leaf-Layer": page_layer(private, latest_revision(private))[
-                        "identity"
-                    ],
-                },
+                headers={"Content-Type": "image/png"},
             )
             with urllib.request.urlopen(request) as response:
                 media_answer = json.load(response)

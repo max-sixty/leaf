@@ -1698,7 +1698,7 @@ def socket_dir():
     shutil.rmtree(directory, ignore_errors=True)
 
 
-def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
+def fetch(url, data=None, token=TOKEN, headers=None):
     """A request arriving the way a user's does: the key in the query, and a
     cookie jar to carry it onward. The live root and the runtime's later query-less
     requests are authorized by the cookie that first keyed arrival set. Pass token=None
@@ -1713,16 +1713,6 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
         request_headers = dict(headers or {})
         if data is not None:
             request_headers.setdefault("Content-Type", "application/json")
-        if data is not None and (
-            token or urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("t")
-        ):
-            if layer is None:
-                state_url = (
-                    urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
-                )
-                with opener.open(state_url) as state:
-                    layer = json.loads(state.read())["layer"]["identity"]
-            request_headers["Leaf-Layer"] = layer
         request = urllib.request.Request(url, data=data, headers=request_headers)
         with opener.open(request) as res:
             status, body = res.status, res.read()

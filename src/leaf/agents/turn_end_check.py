@@ -243,7 +243,6 @@ GUIDANCE = (
 WRITING = (
     ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
-    ("authoring-on-me.md", "Ask what only the user can decide"),
     ("authoring-on-me.md", "Say why the choice arises"),
     ("authoring-on-me.md", "Let the user judge each option by its result"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),

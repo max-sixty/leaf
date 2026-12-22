@@ -4,7 +4,7 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
-  anchor-scope: --lf-playground-submit;
+  anchor-scope: --lf-playground-submit, --lf-playground-buttons;
 }
 
 /* The words a reset button shows in place of its own, over the room of those it may show. */
@@ -78,12 +78,13 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What a button's own words leave unsaid, within the window and clear of the button, so it
- * moves nothing on the page and the second click of a double click never lands on Undo. */
+/* What a button's own words leave unsaid, within the window and below the last of the form's
+ * buttons, so it moves nothing on the page, covers none of them, and the second click of a
+ * double click never lands on Undo. */
 .lf-playground-note {
   position: absolute;
   position-anchor: --lf-playground-submit;
-  inset: anchor(bottom) var(--lf-sp-2) auto;
+  inset: max(anchor(bottom), anchor(--lf-playground-buttons bottom)) var(--lf-sp-2) auto;
   justify-self: anchor-center;
   margin-block-start: 3px;
   position-visibility: anchors-valid;
@@ -117,8 +118,12 @@ lf-playground {
     inline-size: 5em;
   }
 }
+lf-playground
+  :where(form:has([data-lf-playground-submit]) :is(button, input[type="submit"])) {
+  anchor-name: --lf-playground-buttons;
+}
 lf-playground [data-lf-playground-submit]:not([data-lf-playground-submit=""]) {
-  anchor-name: --lf-playground-submit;
+  anchor-name: --lf-playground-submit, --lf-playground-buttons;
 }
 
 lf-playground-preset {

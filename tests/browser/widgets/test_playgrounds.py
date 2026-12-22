@@ -1675,7 +1675,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     )
     undo(page)
     says("✓ Sent")
-    undo(page)
+    page.locator(".lf-playground-undo").click()
     says("Not sent")
     expect(note).to_have_value("Before the clocks change")
     expect(page.get_by_role("button", name="Send it")).to_be_visible()

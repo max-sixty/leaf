@@ -486,11 +486,13 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
 // glide itself because these keys are pressed in runs, and a script can neither set how
 // long the browser's smooth scroll takes nor tell when a busy browser will begin it. A
 // glide is about as long as the browser's own PageDown. Its clock starts at its first
-// frame, so a key whose work holds that frame back still shows the whole glide. It holds
-// the distance still to go, so whatever else moves the box meanwhile moves its goal as
-// far, as scroll anchoring does when content above draws at another height. A new goal
-// for a glide under way keeps the stop it takes focus to.
+// frame and counts no frame as longer than FRAME_MS, so the reader still sees the way the
+// page went where the key's own work, such as drawing the card a walk opens, holds a
+// frame back. It holds the distance still to go, so whatever else moves the box meanwhile
+// moves its goal as far, as scroll anchoring does when content above draws at another
+// height. A new goal for a glide under way keeps the stop it takes focus to.
 const GLIDE_MS = 150;
+const FRAME_MS = 1000 / 30;
 export function glideTo(
   box: Element,
   top: number,
@@ -503,14 +505,15 @@ export function glideTo(
   delete sequence.reader;
   Object.assign(sequence, { glide, focus });
   inSequence(box);
-  let start: number | undefined;
+  let left = GLIDE_MS;
+  let last: number | undefined;
   const ease = (now: number) => {
     if (sequence.glide !== glide) return;
-    start ??= now;
-    const left = Math.max(0, 1 - (now - start) / GLIDE_MS);
-    const rest = Math.trunc(distance * left ** 3);
+    left = Math.max(0, left - Math.min(now - (last ?? now), FRAME_MS));
+    last = now;
+    const rest = Math.trunc(distance * (left / GLIDE_MS) ** 3);
     const goal = box.scrollTop + glide.ahead;
-    const to = { top: Math.round(goal - rest) };
+    const to = { top: goal - rest };
     if (scrollMoves(box, to)) {
       box.scrollTo({ ...to, behavior: "instant" });
       glide.ahead = goal - box.scrollTop;

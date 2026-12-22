@@ -755,19 +755,19 @@ test("a glide holds its scroll open until it lands, and lands past what moves th
   });
   setScroll(box, { top: 100 });
   glideTo(box, 400);
-  // The write before the glide ends while it runs, and a busy page draws the glide's
-  // first frames late.
+  // The write before the glide ends while it runs, and the glide's first frames come
+  // late, as where the page draws a card for the same key.
   box.dispatchEvent(new window.Event("scrollend"));
   await frame(500);
   assert.equal(box.scrollTop, 100);
-  await frame(100);
+  await frame(500);
   const passing = box.scrollTop;
   assert.ok(passing > 100 && passing < 400, String(passing));
   // Content above draws 40px taller, and scroll anchoring carries the box along.
   box.scrollTop += 40;
   scrolled(box);
   assert.equal(ends, 0);
-  await frame(50);
+  for (let drawn = 0; drawn < 4; drawn++) await frame(500);
   assert.equal(box.scrollTop, 440);
   scrolled(box);
   assert.equal(ends, 1);

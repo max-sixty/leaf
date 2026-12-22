@@ -307,7 +307,7 @@ def test_a_reading_step_and_a_walk_glide_unless_motion_is_reduced(
     still.emulate_media(reduced_motion="reduce")
     with held_frames(still):
         still.keyboard.press(key)
-        assert still.evaluate("scrollY") == landing
+        assert still.evaluate("scrollY") == pytest.approx(landing, abs=1)
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):

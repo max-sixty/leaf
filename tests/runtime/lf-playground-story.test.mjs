@@ -739,15 +739,21 @@ test("a field put back to the author's value after another was sent stays the us
   });
   // The page then writes in what was sent, whether the record holds the change by then or
   // still waits for the pause.
-  story(verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }), (s) => {
-    edit(s, "title", "Field note");
-    author(s, "Ridge note", "quiet");
-    assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
-  });
-  story(verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }), (s) => {
-    edit(s, "title", "Field note");
-    assert.deepEqual(recorded(s), { title: "Field note" });
-  });
+  story(
+    verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }),
+    (s) => {
+      edit(s, "title", "Field note");
+      author(s, "Ridge note", "quiet");
+      assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
+    },
+  );
+  story(
+    verbs({ ...sent("Ridge note", "quiet"), tune: { title: "Ridge note" } }),
+    (s) => {
+      edit(s, "title", "Field note");
+      assert.deepEqual(recorded(s), { title: "Field note" });
+    },
+  );
   // A field they left alone follows the author, however it differs from what was sent.
   story(verbs(sent("Field note", "quiet")), (s) => {
     author(s, "Scree note", "quiet");

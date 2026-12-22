@@ -69,7 +69,8 @@
 
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
 import {
-  decideCardTransition,
+  placeCard,
+  readCard,
   findThreadEntry,
   pickThreadEntryForTarget,
   type CardIntent,
@@ -1451,7 +1452,7 @@ export function createMarginProjection({
   // annotation-inventory.js), as it stands now rather than as the margin last drew it;
   // the reading asks it only of a thread no widget seats. The card keeps a thread it
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
-  // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
+  // it (`followCard`), as when Resolve takes its thread from the inventory and
   // the card goes on to the next thread at its passage; so it keeps one whose passage
   // the document hides, withheld until it is drawn again (margin-card.js), and a
   // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
@@ -1857,10 +1858,12 @@ export function createMarginProjection({
         roving.noteRowsChanged();
       }
 
-      // The card's place as the inventory changes: what decideCardTransition (margin-place.js)
-      // decides from what the rail is about to draw, read before it draws it. Where it lands
-      // the user on the control the card hangs from, the row that draws it does
-      // (margin-rail.js, `landing`).
+      // The card's place as the inventory changes: how the inventory stands for the card's
+      // thread (margin-place.js, `readCard`), read from what the rail is about to draw
+      // before it draws it, which the thread opening chooses from (records/thread/
+      // destination.js, `entriesChanged`), and the place and landing that choice leaves
+      // (`placeCard`). Where it lands the user on the control the card hangs from, the row
+      // that draws it does (margin-rail.js, `landing`).
       function followCard() {
         const room = windowHoldsCard();
         const prevIntent = card.intent();
@@ -1945,20 +1948,18 @@ export function createMarginProjection({
         };
         const liveTarget = prevTarget?.isConnected ? prevTarget : null;
         let postBatch: (() => void) | null = null;
-        // Commit the inventory and any card-intent transition in one batch so
+        // Commit the inventory, the opening's choice and the card's place in one batch, so
         // `shownThreadAtom` and `MarginCard` never observe a transient `null` across row
-        // moves or Resolve.
+        // moves or Resolve, and no reading in between leaves a closing thread to the
+        // floating panel (records/thread/destination.js, `drawnAtom`).
         Atom.batch(() => {
           cardInventory.set(nextInventory);
-          const decision = decideCardTransition({
+          const reading = readCard({
             prev: prevIntent,
             posture: prevPosture,
             inventory: nextInventory,
             targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
             seated: readAtom(seatedThreadsAtom),
-            standing:
-              threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
-            editing: replyIsEditing(readAtom, prevIntent.threadKey),
             room,
             accompaniesOnMove: (entry) => {
               if (entryMarkOutlet(entry))
@@ -1975,6 +1976,11 @@ export function createMarginProjection({
             },
             controlFor: checkControl,
           });
+          const decision = placeCard(
+            opening.entriesChanged(prevIntent.threadKey, reading.entries),
+            reading,
+            prevPosture,
+          );
           switch (decision.kind) {
             // The thread stays open where the card can't stand it, which the reading of
             // where it is drawn puts in a seat or the floating panel once the card lets go,
@@ -1984,11 +1990,8 @@ export function createMarginProjection({
               card.yieldPlace();
               postBatch = () => closedPreview(prevIntent);
               return;
-            // The thread closes in the same commit as the inventory that no longer holds
-            // it, so no reading in between leaves it to the floating panel
-            // (records/thread/destination.js, `drawnAtom`); the card goes after.
+            // The opening has closed the thread; the card goes after.
             case "close":
-              opening.release(prevIntent.threadKey);
               postBatch = () =>
                 decision.landing === "target"
                   ? closePreview("page", { from: liveTarget ?? undefined })

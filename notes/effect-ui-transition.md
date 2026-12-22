@@ -348,12 +348,17 @@ The landings, in order:
   primary reader's own root (`primary-reader.ts:partView`) goes with this landing, with
   its `mountChrome`, `relayedKeyboard` and `afterDraw` boundary and the props its `draw`
   writes in from outside.
-- **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
-  around 3c's destination. The margin reports what it can present and draws the result,
-  and makes no second decision about which thread stays open (`followCard`'s choice
-  moves into 3c). `syncOpener` and `refreshHighlight` make decisions the user needs
-  (carrying the opener across a replaced node; choosing among hover, focus and the
-  current trace), so they move rather than go.
+- **3d. Margin overlay: done (#PR).** As its entries change, the margin reads how they
+  stand for the card's thread (`margin-place.ts`, `readCard`), the opening chooses
+  whether the thread stays, goes open elsewhere, closes or steps on
+  (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that
+  choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
+  the thread the user is in, painted from the margin's chrome Layer
+  (`margin-projection.ts`, `trace`); the opener the card last hung from and the card's
+  asks of its placement are state Atoms. Gone: `decideCardTransition`, the opening's
+  `advance`, `refreshHighlight` and its closure state. The Send growth keeps its
+  `SendFrame` route and frame reservation, since a step view transition snapshots the
+  box after Send has emptied its field; the maintainer has the options.
 - **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
   Revision admission and continuity rebuild around Effect state, a thread is restored
   through 3c's decision, and the construction cycles left in `application.ts` go.

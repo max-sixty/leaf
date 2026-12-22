@@ -478,6 +478,7 @@ export function createMarginCard({
 
 
 
+
  ) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -1802,20 +1803,15 @@ export function createMarginCard({
     );
   }
 
-  /** Updates the open card's place (or keeps it when equal); its placement places it
-   *  again after the draw, afresh where its row moved. A margin move that lands on the
-   *  card (`land`) puts the user on its thread once the card draws it. */
+  /** Updates the open card's place (or keeps it when equal), for the thread the opening
+   *  names, as a step on to the next thread at the passage does; its placement places
+   *  it again after the draw, afresh where its row moved. A margin move that lands on
+   *  the card (`land`) puts the user on its thread once the card draws it. */
   function setIntent(next            , land         ) {
     if (land) landing.set(next.threadKey);
     const before = ownPlace();
     if (before?.threadKey === next.threadKey) holdReading(next.threadKey);
-    // A step to another thread at the passage moves the opening on from the thread the
-    // card's place stood for to the next one.
-    Atom.batch(() => {
-      if (before && before.threadKey !== next.threadKey)
-        opening.advance(before.threadKey, next.threadKey);
-      cardPlace.set({ place: next, leaving: null });
-    });
+    cardPlace.set({ place: next, leaving: null });
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
       ask(true);
@@ -1839,7 +1835,7 @@ export function createMarginCard({
   // The card gives up its place, and so its thread, which stays open: while the card
   // holds a place the reading draws the thread there (`stands`), so a thread the card
   // can no longer stand beside its passage goes to a seat or the floating panel only
-  // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
+  // once the card lets go (records/thread/destination.js, `entriesChanged`'s yield).
   function yieldPlace(leaving                 = null) {
     Atom.batch(() => {
       landing.set(null);

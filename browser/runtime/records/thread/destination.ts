@@ -26,9 +26,12 @@
    the thread the primary draws, as Resume writing or a walk to a question in it does,
    leaves the reason the primary draws it. The views that draw a thread change the
    opening only by the user's acts on it: closing the card or the panel's view of the
-   thread closes it (`release`), Resolve's step to the next thread at a passage moves it
-   on (`advance`), and a card that accompanies the target the user arrives at opens it
-   as a card asked for (margin-projection.js, `accompany`).
+   thread closes it (`release`), and a card that accompanies the target the user
+   arrives at opens it as a card asked for (margin-projection.js, `accompany`). As the
+   margin's entries change under the card's thread, the margin says how they stand for
+   it and the opening chooses whether the thread stays, goes open where the reading puts
+   it, closes, or steps on to the next thread at its place, as after Resolve
+   (`entriesChanged`); the margin then places its card for what the opening names.
 
    Where the open thread is drawn is one reading of the opening and of what the page
    reports it can draw (`drawnAtom`), which every view of the thread draws from: the
@@ -86,12 +89,18 @@ import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
+import { replyIsEditing } from "./replies.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
-import { type AtomRead, createStateAtom, readAtom, stateOf } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  readAtom,
+  stateOf,
+} from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
@@ -231,8 +240,9 @@ export type PrimaryPresentation = {
  *  aborts (`released`), which ends an open under way in it. */
 export type AttachedPrimary = PrimaryPresentation & { readonly released: AbortSignal };
 // The thread opening (the header): the open thread and the reader asked for, which a
-// route records as it commits to a reader (`record`) and the views that draw it change
-// as the user closes it or moves on from it (`release`, `advance`). One per document.
+// route records as it commits to a reader (`record`), the views that draw it change as
+// the user closes it (`release`), and the margin's entries change under its card
+// (`entriesChanged`). One per document.
 const opening = createStateAtom<Asked | null>(null, { equals: sameFields });
 // The readers that report what they can draw, each registered by its supplier for as
 // long as it stands: the page's primary reader (presentation.js, `attach`) and the
@@ -341,11 +351,77 @@ export const leave = (key: string) => {
   if (now?.key === key && now.at !== "primary") handOn();
   else release(key);
 };
-/** Resolve's step to the next thread at a passage moves the opening on to that thread
- *  with the reader the user asked for (annotations/annotation-overlay/margin-place.js). */
-export const advance = (from: string, to: string) => {
+/** How the margin's entries stand for the thread its card holds, as they change
+ *  (`entriesChanged`), read off the new entries by the margin
+ *  (annotations/annotation-overlay/margin-place.js, `readCard`): the thread's own entry
+ *  (`here`), from whose control the card hangs ("ready"), from a control a fold hides
+ *  ("unfold"), with no control showing ("unavailable"), or gone from the entries, as
+ *  once the thread is resolved, withdrawn or seated in a widget ("gone"); whether the
+ *  window holds a card (`room`); whether the user stood in the card (`inCard`); and the
+ *  thread the card would step on to at the thread's place, with how its entry stands
+ *  and whether it stands on another entry than the thread's (`next`). */
+export type CardEntries = {
+  readonly here: "ready" | "unfold" | "unavailable" | "gone";
+  readonly room: boolean;
+  readonly inCard: boolean;
+  readonly next: {
+    readonly key: string;
+    readonly stands: "ready" | "unfold" | "unavailable";
+    readonly moved: boolean;
+  } | null;
+};
+/** What the opening does with the thread the card holds as the margin's entries change:
+ *  the card keeps it; lets it go where the reading of where it is drawn puts it, a seat
+ *  or the floating panel, open (`yield`); it closes; or the opening steps on to the
+ *  next thread at its place (`advance`). */
+export type CardChoice = "keep" | "yield" | "close" | "advance";
+/** The opening's choice for the thread the card holds, from how the margin's entries
+ *  stand for it (`CardEntries`) and the thread as the log reads it (`thread`, none once
+ *  it has left the log), and whether a reply is being written in it (`editing`). A
+ *  thread whose entry stands stays, unless the window holds no card, which lets it go
+ *  open, or its entry shows no control, which closes it. One whose entry is gone goes
+ *  open to the widget seating it; an unresolved one, or one being written in, goes open
+ *  where the reading puts it while the user is in the card or writing, and closes
+ *  otherwise; and a resolved or withdrawn one steps on to the next thread at its place,
+ *  as Resolve does, where the card can hang from it, or closes. A step that a fold
+ *  would show waits for the margin to unfold it (`keep`). */
+export const cardChoice = (
+  entries: CardEntries,
+  thread: { readonly resolved: boolean; readonly seated: boolean } | null,
+  editing: boolean,
+): CardChoice => {
+  if (entries.here !== "gone") {
+    if (!entries.room) return "yield";
+    return entries.here === "unavailable" ? "close" : "keep";
+  }
+  if (thread?.seated) return "yield";
+  if (thread && (!thread.resolved || editing))
+    return entries.inCard || editing ? "yield" : "close";
+  const { next } = entries;
+  if (!next || next.stands === "unavailable" || (!entries.room && next.moved))
+    return "close";
+  return next.stands === "unfold" ? "keep" : "advance";
+};
+/** The margin's entries changed under the thread `key` its card holds: the opening
+ *  makes its choice (`cardChoice`), closing the thread or stepping on to the next one
+ *  with the reader the user asked for, in the margin's own batch, so the entries and the
+ *  opening commit together; the margin draws the result. */
+export const entriesChanged = (key: string, entries: CardEntries): CardChoice => {
+  const thread = threadNamed(key, readAtom(threadStateAtom));
+  const choice = cardChoice(
+    entries,
+    thread && {
+      resolved: Boolean(thread.resolved),
+      seated: readAtom(seatedThreadsAtom).has(thread.id),
+    },
+    replyIsEditing(readAtom, key),
+  );
   const asked = opening.peek();
-  if (asked?.key === from) opening.set({ key: to, reader: asked.reader });
+  if (asked?.key !== key) return choice;
+  if (choice === "close") opening.set(null);
+  else if (choice === "advance" && entries.next)
+    opening.set({ key: entries.next.key, reader: asked.reader });
+  return choice;
 };
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
@@ -521,7 +597,7 @@ export function createThreadDestinations({
     record,
     release,
     leave,
-    advance,
+    entriesChanged,
     handOn,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer

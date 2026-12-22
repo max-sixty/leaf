@@ -2,11 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   advanceCardIntent,
-  decideCardTransition,
   findThreadEntry,
   pickThreadEntryForTarget,
+  placeCard,
+  readCard,
   resolveCard,
 } from "/runtime/annotations/annotation-overlay/margin-place.js";
+
+const { cardChoice } = await import("/runtime/records/thread/destination.js");
+
+// What becomes of the card's thread as the inventory changes: the margin reads how the
+// inventory stands for it (`readCard`), the opening chooses (`cardChoice`), and the card
+// is placed for the choice (`placeCard`). `standing` is the thread as the log reads it.
+const decide = ({ standing = null, editing = false, ...args }) => {
+  const reading = readCard(args);
+  const thread = standing && {
+    resolved: Boolean(standing.resolved),
+    seated: args.seated.has(standing.id),
+  };
+  return placeCard(cardChoice(reading.entries, thread, editing), reading, args.posture);
+};
 
 const threadItem = (id, key = id, attempt = undefined) => ({
   id: `comment:${key}`,
@@ -142,9 +157,9 @@ test("findThreadEntry and pickThreadEntryForTarget match logged id, root key, an
   );
 });
 
-test("decideCardTransition decides both next thread and focus landing for stay, advance, seat, and close", () => {
+test("the margin and the opening decide the next thread and focus landing for stay, advance, seat, and close", () => {
   const sectionEntry = entryWithThreads("id:p1", "p1", [threadItem("t1")]);
-  const stayedMoved = decideCardTransition({
+  const stayedMoved = decide({
     prev: intentFor("id:p1@quote", "t1", 0),
     posture: "on-opener",
     inventory: [sectionEntry],
@@ -161,7 +176,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.equal(stayedMoved.intent.accompanies, true);
   assert.equal(stayedMoved.landing, "opener");
 
-  const advancedFromCard = decideCardTransition({
+  const advancedFromCard = decide({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
@@ -176,7 +191,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.equal(advancedFromCard.intent.threadKey, "t2");
   assert.equal(advancedFromCard.landing, "card");
 
-  const advancedElsewhere = decideCardTransition({
+  const advancedElsewhere = decide({
     prev: intentFor("e1", "t1", 0),
     posture: "elsewhere",
     inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
@@ -190,7 +205,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.equal(advancedElsewhere.kind, "advance");
   assert.equal(advancedElsewhere.landing, "none");
 
-  const seatedInOutlet = decideCardTransition({
+  const seatedInOutlet = decide({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
@@ -204,7 +219,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   // A widget's seat takes the thread, which stays open there.
   assert.deepEqual(seatedInOutlet, { kind: "yield" });
 
-  const closedLastFromCard = decideCardTransition({
+  const closedLastFromCard = decide({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
     inventory: [],
@@ -217,7 +232,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   });
   assert.deepEqual(closedLastFromCard, { kind: "close", landing: "target" });
 
-  const yieldedNarrow = decideCardTransition({
+  const yieldedNarrow = decide({
     prev: intentFor("e1", "t1", 0),
     posture: "in-card",
     inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
@@ -231,7 +246,7 @@ test("decideCardTransition decides both next thread and focus landing for stay, 
   assert.deepEqual(yieldedNarrow, { kind: "yield" });
 });
 
-test("decideCardTransition yields a detached thread while the user is in the card or editing a reply", () => {
+test("the opening lets a detached thread go open while the user is in the card or editing a reply", () => {
   const base = {
     prev: intentFor("e1", "t1", 0),
     inventory: [],
@@ -243,7 +258,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
   };
 
   assert.deepEqual(
-    decideCardTransition({
+    decide({
       ...base,
       posture: "in-card",
       standing: { id: "t1", resolved: false },
@@ -251,7 +266,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
     { kind: "yield" },
   );
   assert.deepEqual(
-    decideCardTransition({
+    decide({
       ...base,
       posture: "elsewhere",
       standing: { id: "t1", resolved: false },
@@ -260,7 +275,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
     { kind: "yield" },
   );
   assert.deepEqual(
-    decideCardTransition({
+    decide({
       ...base,
       posture: "in-card",
       standing: { id: "t1", resolved: true },
@@ -269,11 +284,55 @@ test("decideCardTransition yields a detached thread while the user is in the car
     { kind: "yield" },
   );
   assert.deepEqual(
-    decideCardTransition({
+    decide({
       ...base,
       posture: "elsewhere",
       standing: { id: "t1", resolved: false },
     }),
     { kind: "close", landing: "none" },
+  );
+});
+
+test("the opening keeps a thread whose next step a fold hides, and closes where the card has nowhere to step", () => {
+  const entries = (next, overrides = {}) => ({
+    here: "gone",
+    room: true,
+    inCard: false,
+    next,
+    ...overrides,
+  });
+  const resolved = { resolved: true, seated: false };
+  assert.equal(
+    cardChoice(entries({ key: "t2", stands: "unfold", moved: false }), resolved, false),
+    "keep",
+  );
+  assert.equal(
+    cardChoice(entries({ key: "t2", stands: "ready", moved: true }), resolved, false),
+    "advance",
+  );
+  assert.equal(
+    cardChoice(
+      entries({ key: "t2", stands: "ready", moved: true }, { room: false }),
+      resolved,
+      false,
+    ),
+    "close",
+  );
+  assert.equal(
+    cardChoice(
+      entries({ key: "t2", stands: "unavailable", moved: false }),
+      resolved,
+      false,
+    ),
+    "close",
+  );
+  assert.equal(cardChoice(entries(null), null, false), "close");
+  assert.equal(
+    cardChoice(
+      { here: "unavailable", room: true, inCard: true, next: null },
+      null,
+      false,
+    ),
+    "close",
   );
 });

@@ -472,11 +472,12 @@ export function createMarginCard({
   // says which thread the card shows.
   drawn: (get: AtomRead) => ThreadDrawn | null;
   // The opening the card's own acts change: a card shown for no route records its
-  // thread, a step to the next thread at its passage moves it on, and a close lets it go;
-  // and where the margin reports what its card can draw (`supplyCard`).
+  // thread and a close lets it go; where the margin reports what its card can draw
+  // (`supplyCard`); and the opening's choice as the margin's entries change under the
+  // card's thread (`entriesChanged`, margin-projection.js, `followCard`).
   opening: Pick<
     ReturnType<typeof createThreadDestinations>,
-    "record" | "advance" | "release" | "supplyCard"
+    "record" | "release" | "supplyCard" | "entriesChanged"
   >;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
@@ -1802,20 +1803,15 @@ export function createMarginCard({
     );
   }
 
-  /** Updates the open card's place (or keeps it when equal); its placement places it
-   *  again after the draw, afresh where its row moved. A margin move that lands on the
-   *  card (`land`) puts the user on its thread once the card draws it. */
+  /** Updates the open card's place (or keeps it when equal), for the thread the opening
+   *  names, as a step on to the next thread at the passage does; its placement places
+   *  it again after the draw, afresh where its row moved. A margin move that lands on
+   *  the card (`land`) puts the user on its thread once the card draws it. */
   function setIntent(next: CardIntent, land: boolean) {
     if (land) landing.set(next.threadKey);
     const before = ownPlace();
     if (before?.threadKey === next.threadKey) holdReading(next.threadKey);
-    // A step to another thread at the passage moves the opening on from the thread the
-    // card's place stood for to the next one.
-    Atom.batch(() => {
-      if (before && before.threadKey !== next.threadKey)
-        opening.advance(before.threadKey, next.threadKey);
-      cardPlace.set({ place: next, leaving: null });
-    });
+    cardPlace.set({ place: next, leaving: null });
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
       ask(true);
@@ -1839,7 +1835,7 @@ export function createMarginCard({
   // The card gives up its place, and so its thread, which stays open: while the card
   // holds a place the reading draws the thread there (`stands`), so a thread the card
   // can no longer stand beside its passage goes to a seat or the floating panel only
-  // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
+  // once the card lets go (records/thread/destination.js, `entriesChanged`'s yield).
   function yieldPlace(leaving: Leaving | null = null) {
     Atom.batch(() => {
       landing.set(null);

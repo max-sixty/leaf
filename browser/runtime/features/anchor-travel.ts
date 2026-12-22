@@ -424,7 +424,7 @@ export function createAnchorTravel({
   // clearance, disclosure, presentation, caret and reading placement. A materializer
   // may return its keyed focus-handoff release, retired after this landing. Opening
   // supplies geometry without moving the viewport: the final arrival places editor and
-  // passage together, taking over any native smooth travel still in progress. With
+  // passage together, taking over any scroll still in progress. With
   // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
   // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
   // the editor drops them (annotations/composing/surface.js, `commentOnTarget`), so the box is

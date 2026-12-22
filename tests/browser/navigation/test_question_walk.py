@@ -846,14 +846,13 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("m")
     expect(first).to_be_focused()
     landing = settled()
+    page.keyboard.press("u")
+    paged = settled()
 
-    # A last compositor step from the glide can shift the result of u.
-    # It moves up from the question and leaves that question in view.
     from_the_top()
     page.keyboard.press("m")
     page.keyboard.press("u")
-    assert settled() < landing
-    expect(first).to_be_in_viewport()
+    assert settled() == pytest.approx(paged, abs=2)
 
     from_the_top()
     page.keyboard.press("d")

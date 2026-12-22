@@ -89,7 +89,7 @@
  * name only what the arriving document draws.
  *
  * Chrome's native restoration can lose the saved offset when Back interrupts a smooth
- * arrival; its pending compositor update can also overwrite an immediate restoration.
+ * scroll; its pending compositor update can also overwrite an immediate restoration.
  * A traversal cancels the outgoing placement, waits for that cancellation's rendering
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the

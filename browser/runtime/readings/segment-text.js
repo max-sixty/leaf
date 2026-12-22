@@ -8,7 +8,7 @@
    - Turning segments into normalized prose (`readSegments`), copyable lines
      (`linesFrom`), and UTF-8-safe code-point slices (`cut`).
    - Mapping between positions in `raw`, segments, DOM points, and cell fences
-     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `fenceEdge`, `withinCell`).
+     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `withinCell`).
    - Reading bounded neighbourhoods (`neighbourhood`) so quote verification and display
      excerpts never re-read the whole document. */
 

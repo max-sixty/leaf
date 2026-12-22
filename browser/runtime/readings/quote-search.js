@@ -120,8 +120,9 @@ function candidates                      (
   });
 }
 
-/** The text nodes the page reads where a change landed, and those it reads on each side,
- *  nearest first, out to as many letters as asked or the reading's edge. */
+/** The text nodes the page reads where a change landed, one run of them with no other
+ *  text between, and those it reads on each side, nearest first, out to as many letters
+ *  as asked or the reading's edge. */
 
 
 
@@ -142,7 +143,7 @@ function candidates                      (
 const keptQuote = (quote        )            => ({
   letters: spellingOf(quote),
   copies: new WeakMap(),
-  nodes: new Set(),
+  nodes: new Map(),
   prefixes: new Set(),
   suffixes: new Set(),
 });
@@ -156,20 +157,16 @@ const standsOver = (words        , from        , to        , letters        ) =>
     .slice(Math.max(0, from - letters.length + 1), to + letters.length - 1)
     .includes(letters);
 
-// Asks of a quote whether a landing can have moved it. `landed` holds all the text the
-// change put in or wrote.
-function movedAt({ before, within, after }         , landed                   ) {
+// Asks of a quote whether a landing can have moved it.
+function movedAt({ before, within, after }         ) {
   const [ahead, behind] = [spell(before.toReversed()), spell(after)];
   const words = ahead + spell(within) + behind;
   const [from, to] = [ahead.length, words.length - behind.length];
-  const stood = (side                 ) => spell(side.filter((n) => !landed.has(n)));
-  const stoodAhead = stood(before.toReversed());
-  const stoodThere = stoodAhead + stood(after);
-  return ({ letters, prefixes, suffixes }           ) => {
+  const [last, next] = [before[0], after[0]];
+  return ({ letters, nodes, prefixes, suffixes }           ) => {
     // A copy the change made, or one it parted.
     if (standsOver(words, from, to, letters)) return true;
-    if (standsOver(stoodThere, stoodAhead.length, stoodAhead.length, letters))
-      return true;
+    if (last && next && nodes.get(last) === next) return true;
     // A copy whose context agrees as far as the change.
     if (prefixes.size)
       for (const at of eachPlace(words.slice(to), letters)) {
@@ -197,8 +194,13 @@ export function keptQuotes() {
       const { segments } = reading;
       for (const { from, to } of copies) {
         let k = firstPassing(segments, (segment) => segment.rawStart > from) - 1;
-        for (let at; (at = segments[k]) && at.rawStart < to; k++)
-          entry.nodes.add(at.node);
+        for (let at = segments[k]; at; at = segments[++k]) {
+          const next = segments[k + 1];
+          const on = next && next.rawStart < to;
+          if (on || !entry.nodes.has(at.node))
+            entry.nodes.set(at.node, on ? next.node : undefined);
+          if (!on) break;
+        }
       }
     }
     return copies;
@@ -252,7 +254,7 @@ export function keptQuotes() {
     },
     /** The kept quotes a change can have moved, each to be asked again: it took the text
      *  `left` out of its place, and landed where `read` says, given how many letters to
-     *  read on each side besides those it put in. It may name a quote whose place turns
+     *  read on each side. It may name a quote whose place turns
      *  out the same. */
     moved(
       left                   ,
@@ -266,13 +268,11 @@ export function keptQuotes() {
           reach = Math.max(reach, letters.length + side.length);
       }
       const landings = read(reach);
-      const landed = new Set      (landings.flatMap(({ within }) => within));
-      const tests = landings.map((landing) => movedAt(landing, landed));
+      const touched = left.union(new Set(landings.flatMap(({ within }) => within)));
+      const tests = landings.map(movedAt);
       return name(
         (quote) =>
-          !quote.nodes.isDisjointFrom(left) ||
-          !quote.nodes.isDisjointFrom(landed) ||
-          tests.some((moves) => moves(quote)),
+          !touched.isDisjointFrom(quote.nodes) || tests.some((moves) => moves(quote)),
       );
     },
     /** Every kept quote, for a change that can have moved any. */

@@ -37,6 +37,7 @@ import {
   segmentsIn,
   settledAway,
 } from "/runtime/readings/passages.js";
+import { eachPlace } from "/runtime/readings/quote-search.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
@@ -915,6 +916,12 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
   assert.ok(answer("beta gamma") && answer("mu nu xi"));
   told.close();
   trackQuotes([]);
+});
+
+// The margin tells passages of the same words apart by how many copies stand before each.
+test("every place a string starts in a text is found, overlapping copies included", () => {
+  assert.deepEqual([...eachPlace("aaaa ab aab", "aa")], [0, 1, 2, 8]);
+  assert.deepEqual([...eachPlace("aaaa", "")], []);
 });
 
 // A repeated quote's copies are told apart by the words beside them, so a change there is

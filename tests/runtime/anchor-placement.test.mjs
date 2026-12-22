@@ -1088,6 +1088,60 @@ test("a change away from every quote reads as much of the page whatever its size
   }
 });
 
+// A widget that rewrites or sorts its rows in one task changes many places side by side,
+// and reading beside them costs the rows once, not once for each.
+test("a batch of changes side by side reads as many words for each change whatever their number", async () => {
+  let owner = Text.prototype;
+  while (!Object.getOwnPropertyDescriptor(owner, "data"))
+    owner = Object.getPrototypeOf(owner);
+  const data = /** @type {PropertyDescriptor} */ (
+    Object.getOwnPropertyDescriptor(owner, "data")
+  );
+  /** @param {number} n @param {(rows: Element[]) => void} change */
+  const readsFor = (n, change) => {
+    const rows = Array.from({ length: n }, (_, i) => `<li><b>${i}</b></li>`).join("");
+    document.body.innerHTML = `<main><p id="a">Unique phrase here</p><ul>${rows}</ul></main>`;
+    pageScriptsRan.set(true);
+    const { placement, close } = placementOver();
+    const anchor = { element: "a", quote: "Unique phrase here" };
+    placement.read({
+      threads: [{ id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} }],
+      pending: null,
+      saved: [],
+    });
+    change([...document.querySelectorAll("li")]);
+    let reads = 0;
+    Object.defineProperty(owner, "data", {
+      ...data,
+      get() {
+        reads += 1;
+        return data.get?.call(this);
+      },
+    });
+    try {
+      drainReading();
+    } finally {
+      Object.defineProperty(owner, "data", data);
+      close();
+      document.body.replaceChildren();
+    }
+    return reads / n;
+  };
+  /** @type {Record<string, (rows: Element[]) => void>} */
+  const changes = {
+    rewritten: (rows) => {
+      for (const row of rows) row.firstChild?.replaceChildren("new");
+    },
+    sorted: (rows) => {
+      for (const row of rows.toReversed()) row.parentElement?.append(row);
+    },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const [few, many] = [50, 400].map((n) => readsFor(n, change));
+    assert.ok(many <= few * 1.5, `${what}: ${few} then ${many} reads a row`);
+  }
+});
+
 // Words a declared shadow tree shows through a slot stand in the reading where the slot
 // does: taken out of the host, or sent to another slot, they leave that place, and a
 // quote whose halves stood either side of them now stands there. A slot drawn or taken

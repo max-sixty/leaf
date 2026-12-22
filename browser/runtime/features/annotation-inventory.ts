@@ -405,9 +405,8 @@ export function createAnnotationInventory({
   // and builds the row again, as a shifted path does an id-less target's.
   //
   // Every passage threads quote in a target is keyed from one reading of it: where each
-  // passage starts among the target's words, heard as they are read, and every place each
-  // passage's words stand in them, found by one pass for all of them. So a paragraph
-  // holding many quoted passages costs its words and its passages, not their product.
+  // passage starts among the target's words, heard as they are read, and every place its
+  // words stand in them before that.
   function passageRows(
     target: Element,
     quoted: readonly (readonly [Segment, ...Segment[]])[],

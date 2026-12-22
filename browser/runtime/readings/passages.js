@@ -2083,11 +2083,11 @@ function hear(walker      , records                           ) {
   const page = pageDocument();
   let moved = false;
   const ids = new Set        ();
-  // The text the batch took out of its place, and where it changed what the walk reads.
+  // The text the batch took out of its place or gave another section, and where it
+  // changed what the walk reads.
   const left = new Set      ();
   const regions           = [];
-  // Whether it changed something the words around it don't show: an element's own id,
-  // or which slot shows a node.
+  // Whether it changed which slot shows a node, which the words around it don't show.
   let unseen = false;
   const addedIds = new Set         ();
   const removedIds = new Set         ();
@@ -2147,7 +2147,7 @@ function hear(walker      , records                           ) {
       if (record.attributeName === "id" && isElement(target)) {
         if (record.oldValue) ids.add(record.oldValue);
         if (target.id) ids.add(target.id);
-        unseen = true;
+        walk(declaredRoot(target) ?? target, (text) => void left.add(text));
       }
       if (record.type === "childList") {
         for (const node of record.addedNodes) if (isElement(node)) addedIds.add(node);
@@ -2292,7 +2292,7 @@ function wordsIn({ nodes }        ) {
 // Thrown out of a walk once a reading beside a change holds as many letters as it needs.
 const ENOUGH = Symbol("enough");
 // The words on one side of a region, nearest first, out to the edge of the part or the
-// page it stands in, or until they hold `reach` letters besides what `landed` holds.
+// page it stands in: those `landed` holds that stand next to it, then `reach` letters.
 function wordsBeside(
   { parent, nodes, after }        ,
   backwards         ,
@@ -2301,11 +2301,13 @@ function wordsBeside(
 ) {
   const part = readingPart(parent);
   const root = part ?? pageDocument();
+  const joined         = [];
   const words         = [];
   let letters = 0;
   const take = (text      ) => {
+    if (!words.length && landed.has(text)) return void joined.push(text);
     words.push(text);
-    if (!landed.has(text)) letters += spellingOf(text.data).length;
+    letters += spellingOf(text.data).length;
     if (letters >= reach) throw ENOUGH;
   };
   const edge = (backwards ? nodes[0] : nodes.at(-1)) ?? null;
@@ -2327,12 +2329,14 @@ function wordsBeside(
   } catch (stop) {
     if (stop !== ENOUGH) throw stop;
   }
-  return words;
+  return { joined, words };
 }
 // The generated boxes a change may have made passage cells, or stopped being cells
 // (`indexed`): those holding the author's words, with no words of their own but `wrote`.
 function* cellsChanged(regions                   , wrote                   ) {
-  const boxes = new Set(regions.map(({ parent }) => contextAt(holdingElement(parent), null).gen));
+  const boxes = new Set(
+    regions.map(({ parent }) => contextAt(holdingElement(parent), null).gen),
+  );
   for (const box of boxes) {
     if (!box?.querySelector(OWN)) continue;
     let stands = false;
@@ -2350,18 +2354,33 @@ function* cellsChanged(regions                   , wrote                   ) {
     if (!stands) yield regionOf(box);
   }
 }
-// The words where each region stands, and as many on each side of it as hold `reach`
-// letters the change didn't put there.
+// The words where each region stands and those beside it. Regions with no other words
+// between them make one landing, so a batch of them costs what it holds.
 function landingsOf(changed                   , reach        )            {
   const wrote = new Set      (changed.flatMap(wordsIn));
-  const regions = [...changed, ...cellsChanged(changed, wrote)];
-  const put = regions.map((region) => ({ region, within: wordsIn(region) }));
-  const landed = new Set      (put.flatMap(({ within }) => within));
-  return put.map(({ region, within }) => ({
-    before: wordsBeside(region, true, reach, landed),
-    within,
-    after: wordsBeside(region, false, reach, landed),
+  const put = [...changed, ...cellsChanged(changed, wrote)].map((region) => ({
+    region,
+    within: wordsIn(region),
   }));
+  const landed = new Set      (put.flatMap(({ within }) => within));
+  const reached = new Map                           ();
+  const landings            = [];
+  for (const { region, within } of put) {
+    const part = readingPart(region.parent);
+    const read = reached.get(part) ?? new Set();
+    reached.set(part, read);
+    if (within.length && within.every((text) => read.has(text))) continue;
+    const beside = (backwards         ) =>
+      wordsBeside(region, backwards, reach, landed);
+    const before = beside(true);
+    if (!within.length && before.joined.length) continue;
+    const after = beside(false);
+    if (!within.length && after.joined.length) continue;
+    const run = [...before.joined.reverse(), ...within, ...after.joined];
+    for (const text of run) read.add(text);
+    landings.push({ before: before.words, within: run, after: after.words });
+  }
+  return landings;
 }
 // Takes the changes the browser holds unreported, and forgets the page's reading where
 // the vocabulary or a settlement moved since it was made, for a reading in the task

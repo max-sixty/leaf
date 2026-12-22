@@ -8,4 +8,14 @@ Another session's reviewer used `243f295cb8` through a page. Reproduce each on y
 
 **Weigh, and fix only if it's a few lines; otherwise list it in your report:** two text boxes that share a name and have ids of their own swap their words on a reload after the author reorders them. And a playground first published already `settled`, whose question was never open, takes a press as sent but records no answer and wakes nobody.
 
-Another model's recheck of `28da73992e` is running, and what it finds that matters will reach you the same way. A small privacy change will also come to you, to merge in, once it has landed on `main`.
+**From the other model's recheck of `28da73992e`,** which read the code and ran nothing. It found most of its faults fixed and nothing wrong in the held Enter, the double press, the presets or the forms' own names. Do these with the ones above:
+
+4. **Taking away one of two tick boxes loses the other's pick.** US East and AP South share a name and both are ticked. The author withdraws AP South. One box is left, so the field turns from a list into a yes or no, the old list no longer fits, and US East comes back unticked, sent or not. A pick that is still offered must stay. Going the other way, one box that becomes two, must keep its tick too. One test for each way.
+5. **The guide's narrow-layout sentence** leaves out that `controls="rail"` needs a container round it. `registry.json` has it right.
+6. **Cuts:** the custom `answered` near line 2351 if Leaf's default gives the same answer, and the two empty `additionalProperties` on nested maps in `registry.json`.
+
+**Declined, so leave as it is:** after a person sends, the author takes a whole field away, and the line still says "Sent". Everything the form still shows was sent, so nothing is waiting on the person.
+
+**List in your report, don't fix:** an answer the page disabled can still be sent by Enter in a text field; two text fields with one name can come back as a draft once they are removed; so can a sent field that stood outside the playground; a file field added by script is left out of the answer without a word.
+
+A small privacy change will also come to you, to merge in, once it has landed on `main`.

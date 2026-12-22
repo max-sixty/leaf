@@ -50,20 +50,26 @@ For any other comment, do these four in order:
 4. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`.
-   Where you changed a script or stylesheet, end with: “I can’t see the page drawn, so
-   tell me if anything looks off.”
 
 On the page and in the reply:
 
-- Say only what you have read in the page and its data. Add no fact, number or guess of
-  your own.
+- Say only what you have read in the page and its data, or worked out from them. Add no
+  fact, number or guess of your own.
+- Where they ask for a judgment that the page doesn't define, such as which planet is most
+  like Earth, don't refuse. Pick a simple rule that its data can answer, use it, and say
+  what the rule is on the page and in the reply.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
   fold what they don't want into a `<details>`, outside any table, or move what they want
-  to the top. Add no checkbox, button or other control, since you can't try one.
-- Where they ask for a change to what a script draws, such as a chart, make it in the
-  script or stylesheet under `page/` that draws it. Find and patch those lines as you
-  would the page's. Search first for what else uses a class, variable or function you
-  change, and add a new one where the rest of the page needs it as it was.
+  to the top.
+- Where they ask for a change to what a script draws, such as a chart, change the colors,
+  sizes or words it already has, in the script or stylesheet under `page/` that sets
+  them. Find and patch those lines as you would the page's. Search first for what else
+  uses a class, variable or function you change, and add a new one where the rest of the
+  page needs it as it was. The page's data is under `data/`, as JSON on one long line.
+- You can't see the page or try it, so add no mark, label or column to what a script
+  draws, and no checkbox, button or other control anywhere. Where they ask for one, say
+  in the reply that the agent in their own terminal, which can look at the page, could
+  add it.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
   turns on. Only the reply says what is missing, and that the agent in their own

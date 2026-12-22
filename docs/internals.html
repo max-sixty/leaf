@@ -72,13 +72,11 @@
       }
       #runtime .runtime-table {
         width: 100%;
-        table-layout: fixed;
         font: 15px/1.5 var(--lf-sans);
       }
       #runtime .runtime-table :is(th, td) {
         vertical-align: top;
         white-space: normal;
-        overflow-wrap: anywhere;
       }
       #runtime .runtime-table th:first-child {
         width: 29%;
@@ -4658,7 +4656,8 @@ EOF</code></pre>
                 <p id="revisions-older">
                   Viewing an older version from Versions resolves anchors against that
                   version. A thread whose element is missing from it reads
-                  <strong>Not found</strong>.
+                  <strong>Not found</strong>, and one whose element it has without the
+                  quoted words reads <strong>Changed</strong>.
                 </p>
               </details>
             </section>
@@ -5996,8 +5995,8 @@ sequenceDiagram
                   <tr>
                     <td><kbd>k</kbd> / <kbd>j</kbd></td>
                     <td>
-                      With a thread card or title focused, place that thread at the top
-                      / bottom of its list.
+                      With an embedded thread focused, place it at the top / bottom of
+                      the window.
                     </td>
                   </tr>
                   <tr>
@@ -6551,7 +6550,8 @@ flowchart TD
               </figure>
               <p id="loading-order">
                 While the first state request is pending, the status reads
-                <em>Loading comments and choices…</em>; a failed read shows Offline.
+                <em>Loading comments and choices…</em>; one that can’t reach the server
+                shows <em>Lost the connection — reconnecting</em>.
                 <a href="#browser-offline">Connection failures</a> describes retry
                 behavior.
               </p>
@@ -6701,7 +6701,7 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >First load<span popover
                         >State-dependent decisions wait; a still-pending first request
-                        reads Loading rather than Offline.</span
+                        reads Loading rather than Lost the connection.</span
                       ></lf-gloss
                     >
                   </td>

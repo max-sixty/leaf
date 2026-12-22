@@ -468,6 +468,76 @@ def test_a_revision_leaves_the_page_everything_it_did_not_write(browser, serve):
     }, f"the revision did not reach what it rewrote in place: {rewritten}"
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_of_the_head_swaps_only_the_nodes_it_changes(engine, request, serve):
+    """The author's sheets stand in the revision's order, which decides the cascade, and
+    a sheet the revision leaves as it was keeps its node and doesn't load again. A sheet
+    the page's own script added is left alone. An authored node that script changed goes
+    back to what the author wrote."""
+
+    def source(title, *head):
+        return leaf_page(
+            title,
+            '<p id="first">First</p><p id="second">Second</p>'
+            "<script>document.querySelector('meta[name=theme-color]').content = 'red';"
+            "document.head.append(Object.assign(document.createElement('style'),"
+            " {id: 'scripted', textContent: '#second { color: rgb(9, 9, 9); }'}));"
+            "</script>",
+            head="".join(head),
+        )
+
+    def sheet(name):
+        return f'<link rel="stylesheet" href="/page/{name}.css">'
+
+    theme = '<meta name="theme-color" content="blue">'
+    inline = "<style>#first {{ outline-width: {}px; }}</style>".format
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                source("One", theme, sheet("a"), inline(1), sheet("b"), sheet("c")),
+                page_files={
+                    f"{name}.css": f"#first {{ color: rgb(0, 0, {n}); }}"
+                    for n, name in enumerate("abc", 1)
+                },
+            )
+        ),
+    )
+    first = page.locator("#first")
+    expect(first).to_have_css("color", "rgb(0, 0, 3)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "red")
+    page.evaluate(
+        """() => {
+          window.kept = Object.fromEntries(['a', 'b', 'c'].map((name) =>
+            [name, document.querySelector(`link[href$="/${name}.css"]`)]));
+          window.kept.scripted = document.getElementById('scripted');
+        }"""
+    )
+    asked = []
+    page.on("request", lambda r: r.url.endswith(".css") and asked.append(r.url))
+
+    # `b` moves below `c`, and the inline sheet between them changes.
+    (serve.page_dir / "index.html").write_text(
+        source("Two", theme, sheet("a"), inline(2), sheet("c"), sheet("b"))
+    )
+    told(page)
+    expect(page).to_have_title("Two")
+    expect(first).to_have_css("color", "rgb(0, 0, 2)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "blue")
+    expect(page.locator("#second")).to_have_css("color", "rgb(9, 9, 9)")
+    assert page.evaluate(
+        """() => ({
+          kept: Object.values(window.kept).every((node) => node.isConnected),
+          order: [...document.head.querySelectorAll('link[href*="/page/"], style')]
+            .filter((node) => !node.hasAttribute('data-lf-runtime') &&
+              node.id !== 'scripted')
+            .map((node) => node.href?.match(/(\\w)\\.css$/)[1] ?? node.textContent),
+        })"""
+    ) == {"kept": True, "order": ["a", "#first { outline-width: 2px; }", "c", "b"]}
+    # A sheet that moves may load again where the engine has no `moveBefore`.
+    assert not [url for url in asked if not url.endswith("/b.css")], asked
+
+
 def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serve):
     """A code block's lines stand in boxes the runtime made (readings/code-lines.js), so the
     patch takes the block whole: one the revision leaves alone keeps its boxes, and one

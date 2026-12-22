@@ -62,10 +62,10 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     get(field.reading).says === "selection" &&
     !get(marks).unseen;
 
-  // The Leaf icon unfolds a folded panel (and opens On Me in the same step whenever its
-  // marks point there, whether clicked or pressed with `o`; `.` unfolds only), and
-  // otherwise opens the On view on the tab its marks point at, or puts the view away where
-  // it stands, a view it leads to included. Go-to's doors open their view over the fold.
+  // The Leaf icon unfolds a folded panel, or, where its marks point at On Me, opens On Me
+  // over the fold, as Go-to's doors open their views, so putting it away leaves the panel
+  // folded as it was. Otherwise it opens the On view on the tab its marks point at, or
+  // puts the view away where it stands, a view it leads to included.
   // Menu opens into its combobox search on desktop (where empty ← and → turn the other
   // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
   // first, as it reads a thread before the keyboard rises (panel-view.js, `entered`).
@@ -76,11 +76,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
       if (leafCloses) setPanelRest("mark");
       else if (folded && unfolds(readAtom)) setPanelRest("row");
       else openDoor(door);
-    } else if (folded)
-      Atom.batch(() => {
-        restPanel("row");
-        if (door === "user") openDoor(door);
-      });
+    } else if (folded && door !== "user") restPanel("row");
     else if (leafCloses) putPanelAway();
     else openDoor(door);
   }
@@ -110,7 +106,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored ? !folded : folded ? null : leafCloses,
+      expanded: anchored ? !folded : folded && door !== "user" ? null : leafCloses,
       says:
         folded && passing(get)
           ? null

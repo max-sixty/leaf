@@ -20,6 +20,7 @@ from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
 from leaf.base.sessions import (
     advance_turn,
+    hooks_ran,
     session_live,
     session_lock_path,
     session_record,
@@ -39,9 +40,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     A subagent the session spawns runs its shell commands in the session's own
     environment, with nothing that names the subagent (measured at 2.1.317), so a
-    command it runs acts for the session; only a hook's payload names it
-    (`agent_id`, `hooks.worker_tool_batch`), a fork of the conversation's too
-    (measured at 2.1.329)."""
+    command it runs acts for the session; only the events of a hooks module name it,
+    a fork of the conversation's too (measured at 2.1.329)."""
 
     job: str | None = None
 
@@ -60,6 +60,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # sleeping 6 s). No hook says the output was taken; the transcript does
     # (`entered_context`).
     delivery_ack = "transcript"
+    # Leaf's hooks module runs it as the turn completes, too late to add to the turn.
+    stop_continues = False
     # It writes a larger hook context to a file and hands the turn a 2 KB preview
     # and the path instead: measured at 2.1.283 with ASCII, 9,990 characters
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
@@ -232,6 +234,17 @@ class ClaudeCodeHarness(EnvironmentHarness):
         hook runs, and the hook outlives it (measured at 2.1.286: retired at 61
         minutes, the hook still running)."""
         return pid_alive(int(os.environ["CLAUDE_PID"]))
+
+    def hooks_silent(self) -> bool:
+        """Leaf's hooks module names Claude Code's process in the environment of what
+        the session starts, while it delivers (`announce` in `hooks/claude-code.ts`).
+        Without the name the module paused, or never loaded, as where an organization
+        refuses the modules its people install (`allowManagedModsOnly`) or a setting
+        turns every hook off (`disableAllHooks`)."""
+        return os.environ.get("LEAF_DELIVERS") != os.environ.get("CLAUDE_PID")
+
+    def input_reaches(self) -> bool:
+        return hooks_ran(self.session)
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's hook puts them in your context at your next turn."
@@ -498,7 +511,7 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     moment (measured at Claude Code 2.1.283). `busy` is weaker: a background job's
     record stays `busy` across turn endings while its background work runs, so it
     does not prove a turn is running. It says the session works, in its turn or,
-    after the turn ends, in the background (`activity.Turn.busy`). The record belongs to the
+    after the turn ends, in the background (`activity.Turn.step`). The record belongs to the
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)

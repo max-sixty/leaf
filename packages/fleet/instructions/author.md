@@ -1,4 +1,5 @@
-Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages. Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame.
+A sidebar for browsing this machine’s other served Leaf pages (`lf-fleet`), each shown in a
+frame beside it.
 
 Start or reuse a persistent Fleet page on any machine with Leaf installed:
 

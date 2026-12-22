@@ -145,8 +145,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   findings and grouped `browser.screens` views (`leaf page check`, `leaf package check`),
   page, widget, or thread state (`leaf page state`), page/package instructions and
   catalogues, `user_instructions` from `config.toml` (`machine.user_instructions`)
-  on `leaf page init`, `leaf page claim`, and non-persistent `leaf server start`
-  (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
+  on `leaf page init` and, for a page already written, `leaf page claim` and
+  non-persistent `leaf server start` (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
 - **Bounds and unbounded edges**: `READ_BYTES` and `READ_CHARS` page
   `leaf delivery read` and `leaf wait`; `MOST_SCREENS`, `MOST_ARRANGEMENT_SCREENS`,
   and `MAX_ARRANGEMENT_CHANGES` bound `browser.screens` captures and arrangement
@@ -154,20 +154,23 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `place` key before serialization; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
   `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits ended
-  questions and tasks and settled resolved threads. Unbounded today: `leaf page check` finding count
+  questions and tasks and settled resolved threads; `leaf page reference` stays within
+  what a harness shows of one command for the `ui` theme with any bundled package
+  (`test_an_author_reads_a_pages_reference_in_one_command`), and prints an element's
+  full instructions only when named. Unbounded today: `leaf page check` finding count
   on a page with many distinct faults, `leaf page state <page>`
   (in active elements, open threads, open questions and tasks, and versions, plus
   settled history under `--all`), single-widget `leaf page state <page> <widget>`,
   `leaf page events`, `leaf page inspect`, `leaf page observations`,
-  `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page reference` (scales with
-  the page's selected packages and local declarations).
+  `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page reference` on a
+  page with packages of the user's own.
 - **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
   `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
   `src/leaf/commands/cli.py`, `src/leaf/pages/validation/command.py`,
   `src/leaf/pages/render_check/command.py`, `src/leaf/pages/render_check/screens.py`,
   `src/leaf/pages/render_check/readings.py`, `src/leaf/base/machine.py`,
   `src/leaf/pages/vendoring.py`, `src/leaf/pages/hosting.py`,
-  `src/leaf/pages/packages.py`, `src/leaf/source/vocabulary.py`,
+  `src/leaf/pages/packages.py`, `src/leaf/pages/reference.py`,
   `src/leaf/log/event_log.py`, `src/leaf/serving/page_inspection.py`,
   `src/leaf/log/observation_log.py`, `src/leaf/agents/presence.py`.
 

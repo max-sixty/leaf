@@ -960,7 +960,7 @@ def test_a_question_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     resized(workspace, 1726, 900)
     at = workspace.evaluate(measure.replace("'list']", "'list', 'region', 'board']"))
     # A workspace keeps the reading measure for text and the boxes read as text, while
-    # questions, wide callouts and boards fill their region (page-layout.md).
+    # questions, wide callouts and boards fill their region (the `.layout-workspace` registry entry).
     for block in ("prose", "callout", "contained-c", "list"):
         assert at[block] == {"width": 720, "left": at["region"]["left"]}, (block, at)
     for block in ("ask", "granted-c", "holds", "board"):

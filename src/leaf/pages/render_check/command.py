@@ -212,12 +212,7 @@ class BrowserCheck:
             assert self.desktop is not None
             reading["desktop"] = self.desktop.json()
         if self.screens is not None:
-            reading["screens"] = {
-                **_screens_json(self.screens),
-                "next": (
-                    'before handover, follow page-checkpoints.md, "Pre-handover review"'
-                ),
-            }
+            reading["screens"] = _screens_json(self.screens)
         return reading
 
 

@@ -10,4 +10,4 @@ Hand off continuous motion (scrolling, animations) as side-by-side `video.webm` 
 `lf-motion` so the user can play, slow down, and scrub both arms together (or capture the
 peak frame in `lf-shot` when the difference lasts only a few frames). Hand off discrete
 step checkpoints as `trace.zip` imports in `lf-trace` or `lf-trace-compare`
-(`skills/leaf/references/authoring-evidence.md`, "Source files and media").
+(the `img, video, audio` entry in `browser/registry.json`).

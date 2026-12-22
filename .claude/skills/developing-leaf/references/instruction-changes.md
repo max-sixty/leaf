@@ -41,8 +41,8 @@ of their own pages, what was wrong with it decides where the correction goes:
   `instructions` or install a package that does it their way.
 - **The correction rests on something particular to them**, such as the time they have,
   how they see, what they already know or the tools they use. Offer to add it to their
-  own `instructions` (`skills/leaf/SKILL.md`, "Follow the user's preferences"), and leave
-  the shipped text as it is.
+  own `instructions` (`skills/leaf/SKILL.md`, "When the user responds"), and leave the
+  shipped text as it is.
 
 ## Score an instruction change
 

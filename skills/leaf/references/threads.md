@@ -84,9 +84,13 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
+Link each pull request, issue, commit, URL, and file or source line with a known
+destination where a message names it, since the user reaches each message on its own and
+opens what it names from there to check it.
+
 Use `--text` for one-liners and `--file` or stdin heredoc for longer text. Use a `math`
 fence for display formulas and `<code class="language-math">` inline (escaping Markdown
-syntax like `\\{` and `\*`, per `page-authoring.md`, "Markup"). Attach images via
+syntax like `\\{` and `\*`). Attach images via
 `leaf page media <page> <file>` and a Markdown image of the printed path.
 
 `leaf thread reply` takes either a delivered `answer.ref` or `<page> <message>`:

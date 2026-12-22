@@ -16,7 +16,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.files import (
-    missing_revision,
     revision_num,
     stamped_version,
     version_num,
@@ -298,6 +297,24 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
+# What a page's URL shows before its first valid save. An agent serves a page before it
+# writes it, so the user can open the link at once; the tab asks again each second, and
+# asking activates the source (`PageSource.served_document`).
+UNWRITTEN = b"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="refresh" content="1">
+<title>Page on its way</title>
+<style>body { max-inline-size: 26rem; margin: 30vh auto 0; padding-inline: 1.5rem; font: 1rem/1.5 system-ui, sans-serif; }</style>
+</head>
+<body><p>Your agent is writing this page. It opens here as soon as the first draft is saved.</p></body>
+</html>
+"""
+
+
 def handle_get(endpoint: RouteEndpoint) -> Response:
     """Dispatch one authorized GET/HEAD request for a page."""
     path = endpoint.path
@@ -325,7 +342,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/":
         served_root = endpoint.source.served_document()
         if served_root is None:
-            return endpoint.json({"error": missing_revision(endpoint.page_dir)}, 404)
+            return endpoint.content(404, "text/html; charset=utf-8", UNWRITTEN)
         return endpoint.serve_document(*served_root)
     if path == "/api/news":
         return news_route(endpoint)

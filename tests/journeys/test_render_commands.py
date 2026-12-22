@@ -225,7 +225,6 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     } <= set(names)
     assert "1280px-question-4.png" not in names
     assert any("each press of `m`" in label for label in shows.values())
-    assert '"Pre-handover review"' in screens["next"]
     assert any("<main> 1+2 → 1+1+1" in label for label in shows.values())
     assert any("<div id=2026-numbers> 4 → " in label for label in shows.values())
     # A page longer than its first screens says so rather than passing for read whole.
@@ -427,9 +426,8 @@ def test_an_installed_payload_passes_its_real_browser_gate(tmp_path, headless_sh
         check=False,
     )
     assert reference.returncode == 0, reference.stderr
-    installed_registry = json.loads(reference.stdout)
-    assert "lf-diagram" in installed_registry
-    assert installed_registry["$layer"]["packages"] == ["reading", "diagram"]
+    assert "## `lf-diagram`" in reference.stdout
+    assert json.loads(init.stdout)["packages"] == ["reading", "diagram"]
     (page_dir / "index.html").write_text(named_source("release-notes").read_text())
     shutil.copytree(example_media(), page_dir / "media", dirs_exist_ok=True)
     stamp = subprocess.run(

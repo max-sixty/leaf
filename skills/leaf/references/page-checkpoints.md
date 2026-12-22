@@ -2,8 +2,12 @@
 
 ## Pre-handover review
 
-`SKILL.md`, "Check and review", says when to review. Start with the browser
-check, which includes the markup check.
+An important page is worth a review before its first handoff and at later checkpoints,
+such as an approved plan or a settled stage of work. Weigh how long the user will rely on
+the page as it stands, how much it holds and how much of its layout is your own, against
+how urgently they are waiting. A record, a page used beyond this conversation, is always
+worth one. A quick page the user reacts to once and then drops isn't. Start with the
+browser check, which includes the markup check.
 
 ```bash
 leaf page check <page> --render
@@ -31,9 +35,9 @@ and evidence, including after changing a default.
 Desktop and phone captures cover up to eight screens down, so check the end of
 a longer page yourself. The widest window and alternate colour scheme take one
 top screen, and arrangement breakpoints capture up to three widths. Follow
-navigation by pointer and keyboard across the sizes the task covers. For On Me
-items, review the first eight `m` stops against `authoring-on-me.md`,
-"On the page". When iterating after review, edit only the affected lines or
+navigation by pointer and keyboard across the sizes the task covers. Press `m`
+through the first eight On Me items: each should open on its question, with what the answer
+rests on in view. When iterating after review, edit only the affected lines or
 file rather than rewriting a whole file unless redesigning it, and reopen only
 the captures that edit could change.
 

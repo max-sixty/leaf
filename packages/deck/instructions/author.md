@@ -1,5 +1,4 @@
-Use `lf-deck` when the user has several independent decisions or questions to work
-through one at a time rather than scanning a page of them.
+Several independent decisions taken one at a time, as a pile of cards (`lf-deck`).
 
 The deck opens on the first waiting card and answering advances to the next waiting card,
 so put non-asking context before the deck. The deck supplies Back, Next, progress pips,

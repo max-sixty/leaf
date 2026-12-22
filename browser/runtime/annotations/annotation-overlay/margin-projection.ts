@@ -158,6 +158,7 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
+import { entriesChanged } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
 import { questionNodeHere } from "../../records/questions/view.js";
 import {
@@ -1977,7 +1978,7 @@ export function createMarginProjection({
             controlFor: checkControl,
           });
           const decision = placeCard(
-            opening.entriesChanged(prevIntent.threadKey, reading.entries),
+            entriesChanged(prevIntent.threadKey, reading.entries),
             reading,
             prevPosture,
           );

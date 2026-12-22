@@ -597,7 +597,6 @@ export function createThreadDestinations({
     record,
     release,
     leave,
-    entriesChanged,
     handOn,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer

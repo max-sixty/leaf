@@ -60,8 +60,9 @@ def confirm_delivery(payload: dict) -> list[Path]:
 
 
 def cmd_delivery_read(delivery_id: str, *, no_ack: bool = False) -> dict:
-    """The delivery as its page now reads, acknowledged unless `no_ack` is set."""
-    recorded = recorded_delivery(delivery_id)
+    """The delivery as its pages now read, acknowledged unless `no_ack` is set. It
+    leaves out a page that refuses the ack, as one another session has taken, since
+    nothing on it is this reader's to answer."""
     payload = read_delivery(delivery_id)
     if no_ack:
         return presented(
@@ -70,8 +71,9 @@ def cmd_delivery_read(delivery_id: str, *, no_ack: bool = False) -> dict:
             "handling its input.",
         )
     try:
-        confirm_delivery(recorded)
+        received = confirm_delivery(payload)
     except PartlyReceived as error:
+        received = error.pages
         note(
             Finding(
                 "delivery-partly-acknowledged",
@@ -82,7 +84,8 @@ def cmd_delivery_read(delivery_id: str, *, no_ack: bool = False) -> dict:
         raise Refused(f"{error}; pass `--no-ack` to read without confirming") from error
     else:
         note(Finding("delivery-acknowledged", values={"delivery": delivery_id}))
-    return presented(payload)
+    batches = [b for b in payload["batches"] if Path(b["page"]) in received]
+    return presented({**payload, "batches": batches})
 
 
 def cmd_delivery_ack(delivery_id: str) -> dict:

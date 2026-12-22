@@ -2475,6 +2475,10 @@ _TEXT = {
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
     ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
+    ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (

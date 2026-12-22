@@ -665,7 +665,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     agent may reopen. A multi-select question submits the choice when
                     the user presses Done.
                   </p>
-                  <p id="delivery-envelope">
+                  <p id="delivery-document">
                     A delivery is one JSON document. It contains one or more page
                     batches, each with its events in log order, their threads, and
                     handling instructions. Leaf keeps only which events a delivery
@@ -694,8 +694,8 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                         </td>
                       </tr>
                       <tr>
-                        <td><code>page</code>, <code>claim</code></td>
-                        <td>The batch's page and the session that held it.</td>
+                        <td><code>page</code></td>
+                        <td>The batch's page directory.</td>
                       </tr>
                       <tr>
                         <td>
@@ -1369,7 +1369,7 @@ flowchart TD
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/conversation-loop.md"
                     >Conversation loop</a
                   >
-                  owns the delivery envelope, handling lookup, tasks, starts, statuses,
+                  owns the delivery, handling lookup, tasks, starts, statuses,
                   and the response loop.
                 </p>
                 <p id="contracts-hosts">

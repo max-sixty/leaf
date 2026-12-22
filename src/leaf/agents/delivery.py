@@ -69,10 +69,10 @@ from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
 
 from leaf.base.claims import held_claims
-from leaf.base.findings import Finding
+from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.refusals import PageUnreadable, Refused
+from leaf.base.refusals import Refused
 from leaf.base.service import may_receive
 from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
@@ -115,11 +115,6 @@ DELIVERY = Record(
                         "items": object_schema(
                             {
                                 "page": described("The page directory.", STRING),
-                                "claim": described(
-                                    "The session that held the page, which alone may "
-                                    "answer at the delivery's references.",
-                                    {"type": ["string", "null"]},
-                                ),
                                 "events": described(
                                     "In log order, each its place in the page's log.",
                                     {
@@ -238,15 +233,13 @@ def batch_data(
     *,
     work: "WorkState | None" = None,
     whole: bool = False,
-    claim: str | None = None,
 ) -> dict:
     """What the agent reads of the page's events `batch`, in log order, by the page's
     work (`presence.read_work`),
     `work` where the caller has already read it. Everything a delivery reads of the
     page is read here, in the guard its caller holds around that page
     (`transaction.reading_page`). `whole` carries each thread whole
-    (`thread_context.batch_threads`). `claim` is the session its refs are for, by
-    default the page's owner. The batch lists the page's tasks that wait
+    (`thread_context.batch_threads`). The batch lists the page's tasks that wait
     on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
@@ -296,7 +289,6 @@ def batch_data(
         durable.within,
     )
 
-    claim = claim or transaction.delivery_owner
     captured = []
     for event in batch:
         known = facts[event["id"]]
@@ -315,7 +307,7 @@ def batch_data(
                 key: value for key, value in meaning.items() if key != "state"
             }
         if (answer := answers.get(event["id"])) is not None:
-            ref = answer_ref(page_dir, event["id"], claim)
+            ref = answer_ref(page_dir, event["id"], transaction.delivery_owner)
             entry["answer"] = {**answer, "ref": ref}
         asked = [
             question
@@ -361,7 +353,7 @@ def batch_data(
         durable.threads,
         durable.thread,
         whole=whole,
-        beside_line=(held := transaction.claim) is not None and lane_up(held["id"]),
+        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
     )
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
@@ -369,7 +361,6 @@ def batch_data(
     return handled(
         {
             "page": str(page_dir),
-            "claim": claim,
             **({"on_hold": on_hold} if on_hold else {}),
             "threads": digests,
             "events": captured,
@@ -425,7 +416,6 @@ def record_delivery(batches: Iterable[dict]) -> dict:
     named = [
         {
             "page": batch["page"],
-            "claim": batch["claim"],
             "events": [{key: e[key] for key in ("id", "seq")} for e in batch["events"]],
         }
         for batch in payload["batches"]
@@ -450,26 +440,27 @@ def recorded_delivery(delivery_id: str) -> dict:
 
 
 def read_delivery(delivery_id: str) -> dict:
-    """The delivery with this id as its events now read, less any page that has gone, or
-    been replaced, or that this Leaf can't read, whose ack says so (`receive`)."""
+    """The delivery with this id as its events now read, less each page it can't read
+    them from, which it notes."""
     batches = []
-    unread: Exception | None = None
     for batch in recorded_delivery(delivery_id)["batches"]:
         page_dir = Path(batch["page"])
         named = {event["id"] for event in batch["events"]}
         try:
             with reading_page(page_dir), PageTransaction(page_dir) as page:
-                if events := [event for event in page.events if event["id"] in named]:
-                    batches.append(
-                        batch_data(page_dir, page, events, claim=batch["claim"])
-                    )
-        except (FileNotFoundError, PageUnreadable) as error:
-            unread = error
+                events = [event for event in page.events if event["id"] in named]
+                if not events:
+                    raise DeliveryRefused("its log has been replaced")
+                batches.append(batch_data(page_dir, page, events))
+        except (FileNotFoundError, Refused) as error:
+            note(
+                Finding(
+                    "delivery-page-unread",
+                    values={"page": str(page_dir), "error": str(error)},
+                )
+            )
     if not batches:
-        raise Refused(
-            f"no page of delivery {delivery_id!r} holds its updates: "
-            f"{unread or 'their logs have been replaced'}"
-        )
+        raise Refused(f"no page of delivery {delivery_id!r} can be read")
     return {"id": delivery_id, "batches": batches}
 
 
@@ -636,8 +627,8 @@ def record_pickup(
     Queued and opened are transport evidence, not authored work claims. A
     queued transition may therefore be followed by an opened transition for the
     same events, while a retry of the same transition appends nothing. One the page's
-    other owner has recorded since is recorded again, since the newest pickup
-    says who holds the update (`activity.canonical_activity`).
+    other owner has recorded since is recorded again, since the newest `opened` pickup
+    says who was handed the update (`activity.canonical_activity`).
     """
     claim = page.claim
     if session is None and claim:
@@ -1149,7 +1140,7 @@ def receive(
     for batch in payload["batches"]:
         try:
             pages.append(receive_one(batch, session_id, unseen=unseen))
-        except (FileNotFoundError, DeliveryRefused) as error:
+        except (FileNotFoundError, Refused) as error:
             refusal = refusal or error
     if refusal is not None:
         raise PartlyReceived(str(refusal), pages) if pages else refusal

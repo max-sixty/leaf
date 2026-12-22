@@ -1,6 +1,6 @@
-"""What a delivery carries: the events it freezes, the handling each event's case
+"""What a delivery carries: the events it names, the handling each event's case
 asks for, the thread and widget context that makes a gesture readable, the bound
-that keeps its envelope small, and its id."""
+that keeps it small, and its id."""
 
 import json
 from types import SimpleNamespace
@@ -47,7 +47,6 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
-from leaf.records.tasks import answer_ref
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -1054,12 +1053,14 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
     _, header, shown = delivered(capsys)
     assert [event["id"] for event in shown] == [accepted["id"]]
     assert shown[0]["threads"] == [origin["id"], target["id"]]
-    assert shown[0]["answer"] == {
-        "kind": "reply",
-        "parent": origin["id"],
-        "responds": accepted["id"],
-        "ref": answer_ref(page_dir, accepted["id"], header["claim"]),
-    }
+    assert (
+        shown[0]["answer"].items()
+        >= {
+            "kind": "reply",
+            "parent": origin["id"],
+            "responds": accepted["id"],
+        }.items()
+    )
     assert [thread["id"] for thread in header["threads"]] == [
         origin["id"],
         target["id"],

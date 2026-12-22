@@ -519,7 +519,7 @@ def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
         ) == [page_dir]
 
     [batch] = prompt.payload["batches"]
-    assert set(batch) == {"page", "claim", "threads", "handling", "events"}
+    assert set(batch) == {"page", "threads", "handling", "events"}
     assert batch["events"][0]["id"] == asked["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -710,7 +710,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
                 if file == delivery_model.DELIVERY.file
                 else "leaf-delivery/999",
                 "id": delivery_id,
-                "batches": [{"page": str(page), "claim": None, "events": []}],
+                "batches": [{"page": str(page), "events": []}],
             },
         )
 
@@ -1852,7 +1852,7 @@ def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
 
     reading = delivery_ack_model.cmd_delivery_read(payload["id"])
 
-    assert reading["batches"] == payload["batches"]
+    assert reading["batches"] == payload["batches"][1:]
     [noted] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert noted["code"] == "delivery-partly-acknowledged"
     assert str(page_dir) in noted["text"]

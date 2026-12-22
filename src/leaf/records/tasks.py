@@ -87,6 +87,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import quote
 
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
@@ -252,7 +253,8 @@ def answer_address(record: dict) -> dict:
     }
 
 
-# An `answer.ref`: a page directory, the id of an input there and `_owner_key`.
+# An `answer.ref`: a page directory, percent-encoded so that the ref is one shell word,
+# the id of an input there and `_owner_key`.
 ANSWER_REF = re.compile(r"(.+):([^:]+):([0-9a-f]{8})")
 
 
@@ -262,7 +264,7 @@ def _owner_key(session: str | None) -> str:
 
 def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
     """The reference at which the page's `owner`, a session or None, answers an input."""
-    return f"{page_dir}:{input_id}:{_owner_key(owner)}"
+    return f"{quote(str(page_dir))}:{input_id}:{_owner_key(owner)}"
 
 
 def ref_names_owner(reference: str, owner: str | None) -> bool:

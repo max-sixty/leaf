@@ -29,7 +29,6 @@ no session holds the page. Every reader—browser chrome, Fleet, hooks and agent
 state—takes this one answer.
 """
 
-import shlex
 from collections import Counter
 from datetime import datetime, timedelta
 from operator import itemgetter
@@ -91,7 +90,7 @@ def reply_command(answer: dict, page_dir: Path) -> str:
     its ack needs where this command's session does not hold the page
     (`service.may_receive`)."""
     if "ref" in answer:
-        return f"`leaf thread reply {shlex.quote(answer['ref'])}`"
+        return f"`leaf thread reply {answer['ref']}`"
     from leaf.base.harness import session_harness
     from leaf.base.service import may_receive, page_claim
 

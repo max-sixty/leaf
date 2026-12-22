@@ -11,7 +11,7 @@ hosted agent and its hooks write the page as they would on any machine.
 
 The adapter also runs the hosted agent. The Worker posts each accepted event that owes
 a reply to `/_leaf/agent/start`, and `attach` starts or resumes one Codex App Server
-thread rooted at the page directory and hands it the event in Leaf's delivery envelope.
+thread rooted at the page directory and hands it the event in a Leaf delivery.
 An event that arrives while a turn runs reaches that turn through the plugin's hooks,
 at its next tool call or as it would stop, and one that misses it starts the next turn
 when that turn ends. A repeated start for the same event starts nothing new. Earlier,

@@ -4,6 +4,7 @@ confirms only once it has read it."""
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 
@@ -13,6 +14,7 @@ from interact_support import (
     STATED_TIMEOUT,
     _interaction_prompt_evidence,
     acknowledged_through,
+    answer_refs,
     append_carried_log_record,
     claim_page,
     delivery_through,
@@ -33,6 +35,7 @@ from interact_support import (
 
 from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents import thread as thread_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
@@ -41,6 +44,7 @@ from leaf.base.harnesses import base as harness_base_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 
 
@@ -457,6 +461,75 @@ def test_a_long_delivery_reads_whole(claimed):
     assert batch == payload["batches"][0]
     assert batch["events"][0]["text"] == text
     assert acknowledged_through(claimed) == event["seq"]
+
+
+def two_page_delivery(claimed, other) -> tuple[dict, list[dict]]:
+    shutil.copytree(claimed, other)
+    claim_page(other)
+    batches, asked = [], []
+    for page_dir in (claimed, other):
+        asked.append(
+            append_carried_log_record(
+                page_dir, {"kind": "comment", "author": "user", "text": "Answer"}
+            )
+        )
+        with transaction_model.PageTransaction(page_dir) as page:
+            batches.append(delivery_model.batch_data(page_dir, page, [asked[-1]]))
+    return delivery_model.record_delivery(batches), asked
+
+
+def test_a_page_a_read_cant_show_is_named_and_stays_unacknowledged(claimed, tmp_path):
+    """A read acknowledges only the input it prints, so a page whose log this Leaf can't
+    fold keeps its comment for a later delivery."""
+    other = tmp_path / "other"
+    payload, asked = two_page_delivery(claimed, other)
+    with (other / "events.jsonl").open("a") as log:
+        log.write(
+            json.dumps(
+                {
+                    "kind": "handover",
+                    "author": "agent",
+                    "id": "0badc0de",
+                    "seq": asked[1]["seq"] + 1,
+                    "attention": False,
+                }
+            )
+            + "\n"
+        )
+    read = leaf("delivery", "read", payload["id"])
+    assert read.exit_code == 0, read.output
+    assert json.loads(read.stdout)["batches"] == payload["batches"][:1]
+    assert any(str(other) in line for line in heard_next())
+    assert acknowledged_through(claimed) == asked[0]["seq"]
+    assert acknowledged_through(other) == 0
+
+
+def test_a_new_owner_can_answer_from_a_delivery_made_for_the_last(claimed, monkeypatch):
+    """A reference read from a delivery is the page's present owner's, whoever the
+    delivery was first handed to."""
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Answer"}
+    )
+    payload = freeze_events(claimed, [asked])
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+    claim_page(claimed)
+    read = leaf("delivery", "read", payload["id"])
+    assert read.exit_code == 0, read.output
+    [ref] = answer_refs(json.loads(read.stdout))
+    assert ref != answer_refs(payload)[0]
+    replied = leaf("thread", "reply", ref, "--no-reply")
+    assert replied.exit_code == 0, replied.output
+
+
+def test_a_reference_on_a_page_path_with_spaces_is_one_shell_word(tmp_path):
+    page_dir = tmp_path / "leaf page: v2"
+    page_dir.mkdir()
+    asked = events_model.append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "Answer"}
+    )
+    ref = tasks_model.answer_ref(page_dir, asked["id"], None)
+    assert shlex.split(ref) == [ref]
+    assert thread_model.answer_address(ref)["page"] == page_dir
 
 
 def test_a_standalone_wait_names_a_page_path_with_spaces_as_one_argument(tmp_path):

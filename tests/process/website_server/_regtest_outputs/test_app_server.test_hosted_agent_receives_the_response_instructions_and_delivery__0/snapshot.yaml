@@ -157,7 +157,6 @@ turn/start:
        "batches": [
         {
          "page": "/page",
-         "claim": "hosted-thread",
          "threads": [
           {
            "id": "user-event",

@@ -71,7 +71,7 @@
     },
     "delivery": {
       "since": 83,
-      "schema": {"description":"The log events one delivery hands an agent, in the state home's `deliveries/<id>.json`. `leaf delivery read` reads each from its page's log.","type":"object","properties":{"id":{"description":"The delivery id, sixteen hex characters, which the agent's pointer names.","type":"string"},"batches":{"description":"One per page.","type":"array","items":{"type":"object","properties":{"page":{"description":"The page directory.","type":"string"},"claim":{"description":"The session that held the page, which alone may answer at the delivery's references.","type":["string","null"]},"events":{"description":"In log order, each its place in the page's log.","type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"seq":{"type":"integer"}},"required":["id","seq"]}}},"required":["page","claim","events"]}}},"required":["id","batches"]}
+      "schema": {"description":"The log events one delivery hands an agent, in the state home's `deliveries/<id>.json`. `leaf delivery read` reads each from its page's log.","type":"object","properties":{"id":{"description":"The delivery id, sixteen hex characters, which the agent's pointer names.","type":"string"},"batches":{"description":"One per page.","type":"array","items":{"type":"object","properties":{"page":{"description":"The page directory.","type":"string"},"events":{"description":"In log order, each its place in the page's log.","type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"seq":{"type":"integer"}},"required":["id","seq"]}}},"required":["page","events"]}}},"required":["id","batches"]}
     },
     "drafts": {
       "since": 73,

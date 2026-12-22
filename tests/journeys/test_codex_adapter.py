@@ -250,7 +250,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         ]
         for payload in payloads:
             assert all(
-                set(batch) == {"page", "claim", "threads", "handling", "events"}
+                set(batch) == {"page", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
         carried = [

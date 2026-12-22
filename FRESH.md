@@ -67,7 +67,7 @@ something a person or agent does.
 
 **`delivery.py`.** A delivery is a list of log events. `deliveries/<id>.json` holds an id and, per page,
 the events' ids; reading a delivery reads those events from the log as they now stand. An
-`answer.ref` is the page and the input. Gone: the frozen envelope and its schema, the
+`answer.ref` is the page, the input and a digest of the session that holds the page. Gone: the frozen envelope and its schema, the
 placeholder ref and its fill-in, `refs` on pickups, `pickup_refs`, ref readability, redelivery for a
 dead ref, text slices with `--part`, `next` and `pending_parts`, and the refusal for another Leaf's
 delivery. Left: choosing what waits, reading its facts, inline or pointer, pickup and ack,
@@ -88,7 +88,8 @@ what.
 `delivery.py`, as above. The ratio is the best available because one choice holds up all of it, and
 the user sees nothing different. What an agent would notice:
 
-- `answer.ref` reads `<page>:<input>`, so it can be longer.
+- `answer.ref` reads `<page>:<input>:<owner>`, where the owner is a digest of the session that holds
+  the page, so it is usually longer. A batch of eight owed answers grew by about 160 bytes.
 - Reading a delivery again shows its updates as they stand: an update answered since shows no
   `answer`, and its thread shows what was said since.
 - A delivery prints whole, at any size, and `--part` is gone. If a harness cuts the output, the

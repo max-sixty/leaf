@@ -183,11 +183,10 @@
 #      {
 #        "id": "e8417b8a",
 #        "ack": "required",
-#        "acknowledge": "If the output was cut off, read it again with `leaf delivery read e8417b8a > <file>` and read the file. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "acknowledge": "If the output was cut off, read it again with `leaf delivery read e8417b8a --no-ack > <file>` and read the file. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
 #        "batches": [
 #          {
 #            "page": "/path/to/page",
-#            "claim": "page-session",
 #            "threads": [
 #              {
 #                "id": "1946b466",

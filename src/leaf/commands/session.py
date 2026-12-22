@@ -460,7 +460,7 @@ def wait_acknowledgement(
 
     return (
         "If the output was cut off, read it again with "
-        f"`leaf delivery read {delivery_id} > <file>` and read the file. "
+        f"`leaf delivery read {delivery_id} --no-ack > <file>` and read the file. "
         f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
         f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
     )
@@ -582,7 +582,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
 
     A named wait observes that page without taking ownership; an unnamed one
     watches the session's current ownership set, and a consumer with no harness
-    session has none, so it names its page. Exit 0 carries the next immutable
+    session has none, so it names its page. Exit 0 carries the next
     delivery; exit 2 names why the watch ended.
     """
     # Leaf's work ends here; the watch that follows is the agent waiting.
@@ -596,7 +596,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         return 2
 
     def print_delivery(reading: PageTick) -> bool:
-        """Print immutable input; only the consumer can acknowledge it.
+        """Print the input; only the consumer can acknowledge it.
 
         An explicit wait is a complete delivery route. Earlier successful hooks
         cannot prove that a later one will run, so it never delegates its input

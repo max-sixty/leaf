@@ -3,22 +3,22 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4304
+      total_bytes: 4278
       handling_bytes: 2886
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5052
+      total_bytes: 5026
       handling_bytes: 3005
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
-      total_bytes: 1643
+      total_bytes: 1617
       handling_bytes: 489
       threads_bytes: 456
       events_bytes: 287
     action_page_question:
-      total_bytes: 1454
+      total_bytes: 1428
       handling_bytes: 357
       threads_bytes: 2
       events_bytes: 666
@@ -37,9 +37,9 @@ budget_summary:
     pointer_context_one: 205
     pointer_context_many: 206
     pointer_xml: 76
-    wait_ack_claude: 274
-    wait_ack_codex: 291
-    wait_ack_bare: 281
+    wait_ack_claude: 283
+    wait_ack_codex: 300
+    wait_ack_bare: 290
   lifecycle_notices_chars:
     session_start_compact: 240
     session_start_compact_with_instructions: 419
@@ -290,19 +290,19 @@ delivery_framing:
     ```
   wait_ack_claude: >-
     If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    > <file>` and read the file. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait` as the next background task.
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    start `leaf wait` as the next background task.
   wait_ack_codex: >-
     If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    > <file>` and read the file. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, run `leaf
-    wait` in unified exec and poll it with `write_stdin`.
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    run `leaf wait` in unified exec and poll it with `write_stdin`.
   wait_ack_bare: >-
     If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    > <file>` and read the file. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait <page>` as the next background task.
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    start `leaf wait <page>` as the next background task.
 
 lifecycle_notices:
   session_start_compact: >-

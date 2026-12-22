@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple, Never
+from urllib.parse import unquote
 
 from leaf.agents.delivery import DeliveryRefused, record_pickup
 from leaf.agents.presence import read_work
@@ -1326,7 +1327,7 @@ def answer_address(reference: str) -> dict:
     (`responds`) and the message a reply to that input threads under, or None for a
     `parent` where the input is a press on a page widget, which no reply answers."""
     parsed = ANSWER_REF.fullmatch(reference)
-    if parsed is None or not (page_dir := Path(parsed[1])).is_dir():
+    if parsed is None or not (page_dir := Path(unquote(parsed[1]))).is_dir():
         raise Refused(f"unknown answer reference {reference!r}")
     acting_on(page_dir)
     events = read_events(page_dir)

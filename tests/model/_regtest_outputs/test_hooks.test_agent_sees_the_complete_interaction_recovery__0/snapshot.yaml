@@ -23,7 +23,6 @@ delivered at prompt:
     acknowledge: null
     batches:
       - page: <page>
-        claim: <claim-session>
         threads:
           - id: event-2
             title: null

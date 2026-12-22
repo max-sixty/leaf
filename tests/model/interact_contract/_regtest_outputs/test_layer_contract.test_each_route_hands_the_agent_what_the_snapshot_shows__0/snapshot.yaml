@@ -82,12 +82,11 @@ leaf wait:
     ack: required
     acknowledge: >-
       If the output was cut off, read it again with `leaf delivery read 11111111
-      > <file>` and read the file. Then, before any other work, run `leaf delivery
-      ack 11111111` to acknowledge it. Once the batch is handled, start `leaf wait
-      /path/to/page` as the next background task.
+      --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+      delivery ack 11111111` to acknowledge it. Once the batch is handled, start
+      `leaf wait /path/to/page` as the next background task.
     batches:
       - page: /path/to/page
-        claim: null
         threads:
           - id: 1946b466
             title: null
@@ -179,7 +178,6 @@ Claude Code hook:
       acknowledge: null
       batches:
         - page: /path/to/page
-          claim: claude-session
           threads:
             - id: 1946b466
               title: null
@@ -272,7 +270,6 @@ Codex queue:
     acknowledge: null
     batches:
       - page: /path/to/page
-        claim: null
         threads:
           - id: 1946b466
             title: null
@@ -368,7 +365,6 @@ Codex App Server:
           acknowledge: null
           batches:
             - page: /path/to/page
-              claim: codex-thread
               threads:
                 - id: 1946b466
                   title: null

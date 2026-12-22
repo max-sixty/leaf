@@ -752,7 +752,6 @@ def carry_turn(
     reminders = [
         {
             "page": str(plan.page),
-            "claim": sid,
             "events": [{"id": item["input"], "seq": item["seq"]} for item in plan.owed],
         }
         for plan in reminding

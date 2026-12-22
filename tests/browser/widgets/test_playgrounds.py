@@ -694,7 +694,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     page.unroute("**/api/event")
     with sending(page, "withdraw the playground choice"):
         playground.get_by_role("button", name="Withdraw choice").click()
-    assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
+    withdrawal = events_model.read_events(serve.page_dir)[-1]
+    assert (withdrawal["verb"], withdrawal["detail"]) == ("choose", {})
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
@@ -891,13 +892,7 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     round_trip(page)
     expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_focused()
-    chosen = actions(serve.page_dir)
-    assert len(chosen) == 1
-    assert [
-        e["undoes"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "undo"
-    ] == [chosen[0]["id"]]
+    assert [event["detail"] == {} for event in actions(serve.page_dir)] == [False, True]
 
 
 def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
@@ -1595,13 +1590,12 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     expect(note).to_have_value("Before the clocks change")
     says("✓ Sent")
 
-    # Undoing a second answer leaves the first standing and the newer words in their box,
-    # marked as not what the agent has.
+    # A second answer steps back to the first by the undo key, with the newer words still
+    # in their box, marked as not what the agent has.
     note.fill("Before the ferry changes over")
     with sending(page, "the second answer"):
         page.get_by_role("button", name="Send changes").click()
-    with sending(page, "the withdrawal"):
-        page.get_by_role("button", name="Withdraw choice").click()
+    undo(page)
     expect(note).to_have_value("Before the ferry changes over")
     expect(note).to_have_attribute("data-lf-playground-changed", "")
     says(
@@ -1612,6 +1606,16 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
             "Before the ferry changes over",
         ],
     )
+    with sending(page, "the second answer again"):
+        page.get_by_role("button", name="Send changes").click()
+
+    # Its button withdraws the choice outright, and the words stay to be sent again.
+    with sending(page, "the withdrawal"):
+        page.get_by_role("button", name="Withdraw choice").click()
+    says("Not sent")
+    expect(note).to_have_value("Before the ferry changes over")
+    expect(page.get_by_role("button", name="Send it")).to_be_visible()
+    assert len(on_lists.on_lists(page)["onUser"]) == 1
 
 
 def test_a_number_box_records_what_it_shows(browser, serve):
@@ -1686,12 +1690,16 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
 
 
 def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
-    """`requestSubmit()` on `change` records each answer as the user gives it, with the
-    newest standing, and one the user took back stays taken back."""
+    """`requestSubmit()` on `change` sends a note typed after an answer with that answer.
+    With none pressed yet it sends nothing, and one the user withdrew stays withdrawn."""
     page = open_page(
         browser,
         serve(
             TICKET_PAGE.replace(
+                "<button>Send it</button>",
+                '<button name="act" value="fix">Fix</button>'
+                '<button name="act" value="close">Close</button>',
+            ).replace(
                 "</body>",
                 """<script>
   const form = document.getElementById("ticket-form");
@@ -1702,31 +1710,37 @@ def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
             )
         ),
     )
+    note, fix = page.get_by_label("Note"), page.get_by_role("button", name="Fix")
 
     def chosen():
         return [
-            event["detail"]["values"]
+            (values.get("act"), values.get("note"))
             for event in actions(serve.page_dir)
             if event["verb"] == "choose"
+            for values in [event["detail"].get("values", {})]
         ]
 
-    with sending(page, "the pick"):
-        page.get_by_label("Never").check()
-    page.get_by_label("Note").fill("Nobody uses it")
-    with sending(page, "the note"):
+    note.fill("Ask first")
+    with sending(page, "the words alone"):
         page.keyboard.press("Tab")
-    assert [values["note"] for values in chosen()] == ["", "Nobody uses it"]
+    assert chosen() == []
+    with sending(page, "the answer"):
+        fix.click()
+    note.fill("Ask them first")
+    with sending(page, "the newer note"):
+        page.keyboard.press("Tab")
+    assert chosen() == [("fix", "Ask first"), ("fix", "Ask them first")]
     page.reload()
     wait_until_ready(page)
-    expect(page.get_by_role("button", name="Withdraw choice")).to_be_visible()
+    expect(fix).to_have_attribute("aria-pressed", "true")
     with sending(page, "the withdrawal"):
-        page.get_by_role("button", name="Withdraw choice").click()
-    expect(page.get_by_role("button", name="Send changes")).to_be_visible()
+        fix.click()
     page.reload()
     wait_until_ready(page)
-    expect(page.get_by_label("Note")).to_have_value("Nobody uses it")
+    expect(note).to_have_value("Ask them first")
+    expect(fix).to_have_attribute("aria-pressed", "false")
     round_trip(page)
-    assert len(chosen()) == 2
+    assert chosen()[2:] == [(None, None)]
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

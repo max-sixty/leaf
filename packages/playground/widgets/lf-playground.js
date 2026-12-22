@@ -59,7 +59,6 @@ import {
 
   SourceNodes,
   sourceText,
-  TakeBack,
   widgetProps,
 
   withKeys,
@@ -644,13 +643,11 @@ function verbOf(state                         , verb                   ) {
   return reading && "action" in reading ? reading : null;
 }
 
-// Where every submit button is an answer, a choice of none of them is an answer taken back.
-function recordedChoice(state                         , { submits }             ) {
+// The choice in force, or null where the newest one holds no values, as one withdrawn does.
+function recordedChoice(state                         ) {
   const choice = verbOf(state, "choose");
   if (!choice?.action || !isRecord(choice.detail.values)) return null;
   const { values, instruction } = choice.detail;
-  if (!Object.keys(values).length && submits.every(({ attrs }) => attrs.name))
-    return null;
   return {
     values: values                 ,
     instruction: typeof instruction === "string" ? instruction : "",
@@ -682,7 +679,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   // `button` is which of the form's submit buttons sent it.
   Submitted: { left: Schema.Array(Schema.String), button: Schema.Number },
   WasReset: { names: Schema.Array(Schema.String) },
-  TookBack: {},
+  Withdrew: {},
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
   // The keys for the default button and Reset, which act on the form itself.
@@ -783,6 +780,9 @@ const keepUnsent = (props       , model       ) => {
   const next = Object.keys(entries).length ? entries : undefined;
   return [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
 };
+
+// What the undo notice calls the choice.
+const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
 /** The model with these fields set by the user, those the form sends waiting to be
  *  recorded. */
@@ -890,7 +890,7 @@ function commit(props       , model       ) {
 // The recorded choice, whether the settings still match it, and the button that sent it.
 function standingChoice(props       , model       , forms             ) {
   const { fields, submits } = forms;
-  const recorded = recordedChoice(props.state, forms);
+  const recorded = recordedChoice(props.state);
   if (!recorded) return null;
   const { values, instruction } = recorded;
   return {
@@ -921,7 +921,7 @@ function wayBack(props       , model       , names                   ) {
   )
     return { says: UNDO_RESET, to: cleared };
   const forms = parseForms(props);
-  const sent = recordedChoice(props.state, forms)?.values;
+  const sent = recordedChoice(props.state)?.values;
   if (!sent) return null;
   const held = forms.fields.filter(
     (field) =>
@@ -1136,7 +1136,7 @@ const hearing = (
                 at !== button &&
                 at instanceof HTMLInputElement &&
                 inControls(host, at);
-              if (!entered) send(Message.TookBack());
+              if (!entered) send(Message.Withdrew());
             },
             { signal },
           );
@@ -1661,10 +1661,12 @@ export const Playground = Html.component({
       const { props, model } = $;
       const forms = parseForms(props);
       const standing = standingChoice(props, model, forms);
-      const pressed = forms.submits[button];
-      const again =
-        standing?.chosen && standing.button === (pressed ?? standing.button);
-      if (again || !verbOf(props.state, "choose")?.available) return $;
+      // A page script that sends the form presses no button (`requestSubmit()`), so the
+      // answer that stands is sent again with it, and with none standing there is none.
+      const pressed = forms.submits[button] ?? standing?.button;
+      const unanswered = !pressed && forms.submits.every(({ attrs }) => attrs.name);
+      const again = standing?.chosen && standing.button === pressed;
+      if (again || unanswered || !verbOf(props.state, "choose")?.available) return $;
       const { retained, commands } = commit(props, model);
       const names = sentNames(props).filter((name) => !left.includes(name));
       return $.evolve({ retained, cleared: null }).run(
@@ -1680,28 +1682,25 @@ export const Playground = Html.component({
             },
             ...(model.instruction && { instruction: model.instruction }),
           },
-          says: "Playground settings",
+          says: pressed?.attrs.name
+            ? `Chose “${labelOf(pressed)}”`
+            : `Sent ${named(props)}`,
         }).pipe(Command.asNoop),
       );
     },
-    // An answer pressed again leaves none, whatever answer stood before it. An action
-    // takes back what it sent, so an earlier send stands again.
-    TookBack: ($) => {
-      const choose = verbOf($.props.state, "choose");
-      const { submits } = parseForms($.props);
-      if (submits.every(({ attrs }) => attrs.name))
-        return choose?.available
-          ? $.run(
-              RecordAction.make({
-                verb: "choose",
-                detail: { values: {} },
-                says: "Took the answer back",
-              }).pipe(Command.asNoop),
-            )
-          : $;
-      return choose?.undoable
-        ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
-        : $;
+    // Withdraws the choice outright, where the undo key steps back to the one before.
+    Withdrew: ($) => {
+      const { props, model } = $;
+      const standing = standingChoice(props, model, parseForms(props));
+      if (!standing || !verbOf(props.state, "choose")?.available) return $;
+      const { button } = standing;
+      return $.run(
+        RecordAction.make({
+          verb: "choose",
+          detail: {},
+          says: `Withdrew ${button?.attrs.name ? `“${labelOf(button)}”` : named(props)}`,
+        }).pipe(Command.asNoop),
+      );
     },
     PressedSubmit: ($) => $.run(ActOnForm.make({ reset: false })),
     PressedReset: ($) => $.run(ActOnForm.make({ reset: true })),
@@ -1752,12 +1751,7 @@ export const Playground = Html.component({
         ? null
         : (refused ?? (stands && (stands === "chosen" ? WITHDRAW : SEND_CHANGES)));
     };
-    const ready = (node                           ) =>
-      Boolean(
-        standsOn(node) === "chosen" && !node?.attrs.name
-          ? choose?.undoable
-          : choose?.available,
-      );
+    const ready = Boolean(choose?.available);
     const [first] = submits;
     // An answer keeps its own words, so what a press on it would do stands beside it.
     const answer = standing?.button?.attrs.name ? standing.button : null;
@@ -1785,10 +1779,10 @@ export const Playground = Html.component({
             title:
               saysOn(first) ??
               (standsOn(first) === "chosen" ? WITHDRAW : labelOf(first)),
-            when: ready(first),
+            when: ready,
             message:
               standsOn(first) === "chosen"
-                ? Message.TookBack()
+                ? Message.Withdrew()
                 : Message.PressedSubmit(),
           },
           {
@@ -1914,7 +1908,7 @@ export const Playground = Html.component({
                             ? String(node === answer)
                             : undefined,
                           "data-lf-playground-default": node === first ? "" : undefined,
-                          "aria-disabled": ready(node) ? undefined : "true",
+                          "aria-disabled": ready ? undefined : "true",
                           ...face(node, "commit"),
                         },
                         said,
@@ -1962,16 +1956,13 @@ const leaving = Subscription.make(
 
 export default defineWidget("lf-playground", Playground, {
   kept: ["unsent"],
-  answered(state             , source         ) {
-    return recordedChoice(state, parseForms(source         )) !== null;
-  },
+  answered: (state             ) => recordedChoice(state) !== null,
   answerWords(value         ) {
-    if (!isRecord(value) || !isRecord(value.values))
-      throw new Error("A playground answer must contain its values");
+    if (!isRecord(value) || !isRecord(value.values)) return "Withdrawn";
     return typeof value.instruction === "string"
       ? value.instruction
       : Object.entries(value.values                 )
           .map(([name, item]) => `${name}: ${words(item, ", ")}`)
-          .join(", ") || "Nothing chosen";
+          .join(", ");
   },
 });

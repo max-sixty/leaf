@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Eight days round the Lizard</title>
+    <meta name="description" content="Set the pace of a walk and see each day follow." />
+    <style>
+      #walk ol { margin: 0; padding: 0; list-style: none; counter-reset: day; }
+      #walk li { padding: 14px 0; border-block-end: 1px solid var(--lf-rule); }
+      #walk h3 { margin: 0 0 4px; }
+      #walk h3::before { counter-increment: day; content: "Day " counter(day) " · "; color: var(--lf-muted); }
+      #walk li p { margin: 0 0 4px; }
+      #walk .walk { font-weight: 600; }
+      #walk #total { font-size: 1.25rem; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Eight days round the Lizard</h1>
+      <lf-playground id="walk" label="How should the walk go?" controls="rail">
+        <form>
+          <label id="pace"><span>Miles an hour: <output for="pace"></output></span>
+            <input type="range" name="pace" min="1" max="4" value="2"></label>
+          <label id="rests"><span>Rests a day: <output for="rests"></output></span>
+            <input type="range" name="rests" min="0" max="5" value="2"></label>
+          <fieldset id="beds"><legend>Sleep in</legend>
+            <label id="beds-inn"><input type="radio" name="beds" value="an inn" checked> Inns</label>
+            <label id="beds-tent"><input type="radio" name="beds" value="a tent"> A tent</label>
+            <label id="beds-hostel"><input type="radio" name="beds" value="a hostel"> Hostels</label></fieldset>
+          <label id="lunch"><input type="checkbox" name="lunch" checked> Stop for lunch</label>
+          <label id="note">Anything we should know <textarea name="note" rows="2"></textarea></label>
+          <footer>
+            <lf-playground-output>Book eight days at <output for="pace"></output> miles an hour with <output for="rests"></output> rests a day, sleeping in <output for="beds"></output>, lunch stops <output for="lunch"></output>. <output for="note"></output></lf-playground-output>
+            <button>Book this walk</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form>
+        <div>
+          <p id="total"></p>
+          <ol>
+            <li data-miles="4"><h3>Falmouth</h3><p>Boat from the pier at nine. The chandlery opens at ten.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="6"><h3>Helford</h3><p>Walk the oak path to the ferry steps. Low tide shows the oyster beds.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="5"><h3>Porthallow</h3><p>Tea in the lifeboat house, if the flag is up.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="7"><h3>Coverack</h3><p>The harbour dries out. Climb to the point for the view back.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="6"><h3>Cadgwith</h3><p>Two pubs, one beach, and the pilot gigs drawn up on the shingle.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="4"><h3>The Lizard</h3><p>The lighthouse tour takes forty minutes. Book the last one.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="3"><h3>Kynance</h3><p>Go two hours either side of low water, or the beach isn’t there.</p><p class="walk"></p><p class="bed"></p></li>
+            <li data-miles="6"><h3>Mullion</h3><p>The harbour wall is worth the detour in any wind.</p><p class="walk"></p><p class="bed"></p></li>
+          </ol>
+        </div>
+      </lf-playground>
+    </main>
+    <script>
+      const form = document.querySelector("#walk form");
+      const draw = () => {
+        const { pace, rests, beds, lunch } = form.elements;
+        let total = 0;
+        for (const day of document.querySelectorAll("#walk li")) {
+          const hours = day.dataset.miles / pace.value + rests.value * 0.25 + (lunch.checked ? 1 : 0);
+          total += hours;
+          day.querySelector(".walk").textContent = `${day.dataset.miles} miles, ${hours.toFixed(1)} hours on the path`;
+          day.querySelector(".bed").textContent = `Night in ${beds.value}`;
+        }
+        document.querySelector("#total").textContent = `${total.toFixed(0)} hours over eight days`;
+      };
+      form.addEventListener("input", draw);
+      form.addEventListener("reset", () => setTimeout(draw));
+      draw();
+    </script>
+  </body>
+</html>

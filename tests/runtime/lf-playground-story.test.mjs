@@ -74,9 +74,7 @@ const settle = (s) => {
   for (const { command } of [...s.pending])
     s.resolve(
       command,
-      command.name === "leaf/RecordAction" || command.name === "leaf/TakeBack"
-        ? "admitted"
-        : Component.noop,
+      command.name === "leaf/RecordAction" ? "admitted" : Component.noop,
     );
 };
 
@@ -172,14 +170,17 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("sending the choice in force again records nothing, and its button takes it back", () => {
+test("sending the choice in force again records nothing, and its button withdraws it", () => {
   const values = { title: "Field note", tone: "quiet" };
   story(verbs({ choose: { values }, undoable: true }), (s) => {
     s.send(sent);
     assert.deepEqual(names(s), []);
-    s.send(Message.TookBack());
-    assert.deepEqual(command(s, "leaf/TakeBack").args, { verb: "choose" });
-    assert.ok(!names(s).includes("leaf/RecordAction"));
+    s.send(Message.Withdrew());
+    assert.deepEqual(command(s, "leaf/RecordAction").args, {
+      verb: "choose",
+      detail: {},
+      says: "Withdrew your choice",
+    });
   });
 });
 

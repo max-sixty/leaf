@@ -149,7 +149,7 @@ lf-playground[controls] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
-  & > :not(form, .lf-key-badge) {
+  & > :not(form, .lf-key-badge, .lf-playground-note) {
     margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(

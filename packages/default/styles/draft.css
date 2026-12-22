@@ -83,6 +83,10 @@ lf-draft .lf-markdown-body {
   & :is(h1, h2, h3, h4, h5, h6):empty {
     min-block-size: 1lh;
   }
+  /* A code span shows every space typed in it, as the field draws it. */
+  & code {
+    white-space: pre-wrap;
+  }
 }
 /* In a draft its field can open, a list item's bullet takes no height in its line, as
    in a message the field rewrites (rendered.css): it can come from another font than

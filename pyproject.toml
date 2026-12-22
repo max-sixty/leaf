@@ -276,11 +276,12 @@ ignore_names = [
 ]
 
 [tool.typos.files]
-# Generated output retains its original text. Explicit filenames need
-# --force-exclude, which the pre-commit hook already supplies.
+# Generated output retains its original text, and a planet its catalogue's name. Explicit
+# filenames need --force-exclude, which the pre-commit hook already supplies.
 extend-exclude = [
   "browser/vendor/**",
   "packages/**/vendor/**",
+  "examples/data-explorer.data.json",
 ]
 
 [tool.typos.default]

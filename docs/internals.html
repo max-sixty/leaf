@@ -72,13 +72,11 @@
       }
       #runtime .runtime-table {
         width: 100%;
-        table-layout: fixed;
         font: 15px/1.5 var(--lf-sans);
       }
       #runtime .runtime-table :is(th, td) {
         vertical-align: top;
         white-space: normal;
-        overflow-wrap: anywhere;
       }
       #runtime .runtime-table th:first-child {
         width: 29%;
@@ -1966,9 +1964,9 @@ flowchart TD
                   <li>
                     <strong>Codex:</strong> ships a <code>leaf</code> MCP server whose
                     <code>run</code> tool executes <code>leaf</code> outside the sandbox
-                    with the session’s identity, and requires adding
-                    <code>~/.local/state/leaf/pages</code> to
-                    <code>writable_roots</code> for file edits.
+                    with the session’s identity. Pages stand in the project’s
+                    <code>.leaf/</code>, which the sandbox lets the agent edit and Git
+                    ignores.
                   </li>
                   <li>
                     <strong>Antigravity:</strong> puts <code>leaf</code> on
@@ -2433,10 +2431,6 @@ flowchart LR
                 </p>
                 <p id="derived-data-views">
                   <strong>Views.</strong> Every surface reads the same readings (<a
-                    href="/using/#thread-readings"
-                    >What a thread shows</a
-                  >;
-                  <a
                     href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/owners.md#one-answer-for-each-question"
                     >runtime owner table</a
                   >) and redraws when one it follows changes (<a href="#browser-drawing"
@@ -2524,8 +2518,9 @@ flowchart TD
                   <tr id="data-row-observations">
                     <td><code>observations.jsonl</code></td>
                     <td>
-                      A diagnostic trace of requests, Leaf’s commands and hooks, and the
-                      user’s interactions, words typed outside password fields included
+                      A diagnostic trace of requests, Leaf’s commands and hooks, and
+                      which kind of control the user acts on and when, without the words
+                      they type
                     </td>
                   </tr>
                   <tr id="data-row-machine">
@@ -2831,7 +2826,7 @@ flowchart TD
                 This is everything <code>lf-options</code> tells Leaf about its three
                 verbs and the question it asks.
               </p>
-              <lf-code id="options-verbs" data-width="wide">
+              <lf-code id="options-verbs">
                 <pre><code class="language-json">
 "verbs": {
   "choose": {
@@ -2993,7 +2988,7 @@ flowchart TD
                these commands through the append door and fails, printing the records
                to paste here, when the door would store anything different:
                tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
-                <lf-code id="captured-log" data-width="wide">
+                <lf-code id="captured-log">
                   <pre><code class="language-json">
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
  "detail": {"option": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
@@ -4658,7 +4653,8 @@ EOF</code></pre>
                 <p id="revisions-older">
                   Viewing an older version from Versions resolves anchors against that
                   version. A thread whose element is missing from it reads
-                  <strong>Not found</strong>.
+                  <strong>Not found</strong>, and one whose element it has without the
+                  quoted words reads <strong>Changed</strong>.
                 </p>
               </details>
             </section>
@@ -5920,13 +5916,13 @@ sequenceDiagram
             </nav>
           </details>
           <p id="keys-lede">
-            This tab holds the exact rules behind the keys and touch routes that
-            <a href="/using/#keys">Keys and touch</a> in Using lists. A key goes first
-            to a mode standing over the page, such as Go-to, then to the nearest part
-            around the focused element that declares it, then to what stands open, then
-            to the page; a text field keeps its letters. A nearer part keeps its key,
-            except Escape, even while its command can’t run. <kbd>?</kbd> lists the
-            commands that work where it is pressed.
+            This tab holds the exact rules behind Leaf’s keys and touch routes;
+            <a href="/using/#keys">Using</a> has the keys worth learning first. A key
+            goes first to a mode standing over the page, such as Go-to, then to the
+            nearest part around the focused element that declares it, then to what
+            stands open, then to the page; a text field keeps its letters. A nearer part
+            keeps its key, except Escape, even while its command can’t run.
+            <kbd>?</kbd> lists the commands that work where it is pressed.
           </p>
           <section id="navigation-destinations">
             <h2>Named destinations and visible hints</h2>
@@ -5996,8 +5992,8 @@ sequenceDiagram
                   <tr>
                     <td><kbd>k</kbd> / <kbd>j</kbd></td>
                     <td>
-                      With a thread card or title focused, place that thread at the top
-                      / bottom of its list.
+                      With an embedded thread focused, place it at the top / bottom of
+                      the window.
                     </td>
                   </tr>
                   <tr>
@@ -6551,7 +6547,8 @@ flowchart TD
               </figure>
               <p id="loading-order">
                 While the first state request is pending, the status reads
-                <em>Loading comments and choices…</em>; a failed read shows Offline.
+                <em>Loading comments and choices…</em>; one that can’t reach the server
+                shows <em>Lost the connection — reconnecting</em>.
                 <a href="#browser-offline">Connection failures</a> describes retry
                 behavior.
               </p>
@@ -6701,7 +6698,7 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >First load<span popover
                         >State-dependent decisions wait; a still-pending first request
-                        reads Loading rather than Offline.</span
+                        reads Loading rather than Lost the connection.</span
                       ></lf-gloss
                     >
                   </td>

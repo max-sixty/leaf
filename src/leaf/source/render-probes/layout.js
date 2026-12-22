@@ -181,11 +181,16 @@ function takesItsWords(el) {
 // Advice about a declared space that doesn't do what it asks. A block breaks out only
 // from the column or a flow in it, so a holder can keep it in, and one that does break
 // out can take the words it holds off the column. Either may be deliberate, so this
-// reading never refuses a page.
+// reading never refuses a page. It leaves out a `content` block, which asks only for
+// the room its content needs and in a holder takes the holder's width, as a plain code
+// block does.
 function containedSpace() {
   const page = pageDocument();
   if (!page) return [];
-  return [...page.querySelectorAll("[data-lf-space]")].filter(inPage).flatMap((el) => {
+  const asking = page.querySelectorAll(
+    '[data-lf-space]:not([data-lf-space="content"])',
+  );
+  return [...asking].filter(inPage).flatMap((el) => {
     if (skipped(el) || !el.checkVisibility()) return [];
     if (breaksOut(getComputedStyle(el)) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];

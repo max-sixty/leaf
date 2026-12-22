@@ -38,11 +38,11 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
   Instructions to the agent, and the website's prose to visitors, say *you*.
 - **Visible copy speaks of the user, the agent and the page** (“Moved to Done”). Name the
   machinery, such as sending, storing or retrying, only where the user must act on it or
-  could think that what they wrote was lost (“No agent; answers saved”).
+  could think their words were lost.
 - **Name an update by its kind where the kind is known**: a comment, reply, choice or
-  reaction. For several of mixed kinds, text for a user says *answers and comments*, or
-  *answers* where room is short, while guidance and code say *updates*. *Input* is a
-  mass noun. What the agent owes on input whose kind isn't known is a *response*.
+  reaction. For several of mixed kinds, the page says *answers and comments*, or
+  *answers* where room is short; guidance and code say *updates*. *Input* is a mass
+  noun. What the agent owes on input whose kind isn't known is a *response*.
 - **A label for an On list is in title case** (“Next On Me”, “On Claude”), while a phrase
   about what waits on the user keeps *me* in lower case (“Nothing waiting on me”). A
   waiting status names what it waits on. Prose about no particular agent writes
@@ -101,7 +101,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent” while it is sent and “No agent; saved” after, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up; “Delivered” doesn't mean that work has begun | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
@@ -192,7 +192,7 @@ protocol and each record's format.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input`; several together are “answers and comments” or “answers” on the page | *move*, *feedback*, *gesture*, an *input* |
+| **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input` | *move*, *feedback*, *gesture*, an *input* |
 | **Action** | A user's update through a widget | `action`, `verb` | *gesture* |
 | **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report`; “Agent's change” | |
 | **Gesture** | Pointer or key input, in the platform's sense | | |

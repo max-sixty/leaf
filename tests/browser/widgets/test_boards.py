@@ -633,7 +633,11 @@ def test_a_card_lands_where_the_line_says_whatever_moved_under_the_pointer(
     y = 420
     for what, style, moves in (
         ("the page scrolls", "", page_scrolls),
-        ("the column scrolls", "max-block-size: 380px; overflow-y: auto", column_scrolls),
+        (
+            "the column scrolls",
+            "max-block-size: 380px; overflow-y: auto",
+            column_scrolls,
+        ),
         ("the page grows above the board", "", grows),
     ):
         with subtests.test(what):
@@ -968,7 +972,9 @@ def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
 
 def test_the_keys_act_on_the_card_a_drag_moved(browser, serve):
     """The user was on another control when they took the card by its grip."""
-    source = BOARD_PAGE.replace("<lf-board", "<button id='other'>Other</button><lf-board")
+    source = BOARD_PAGE.replace(
+        "<lf-board", "<button id='other'>Other</button><lf-board"
+    )
     page = open_page(browser, serve(source))
     page.locator("#other").click()
     page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))

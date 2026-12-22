@@ -882,7 +882,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
           "pointermove",
           ({ buttons, clientX, clientY, timeStamp }) => {
             moved = timeStamp;
-            if (!buttons) return;
+            if (!buttons || timeStamp < rested) return;
             host.style.setProperty("--lf-hand-x", `${clientX}px`);
             host.style.setProperty("--lf-hand-y", `${clientY}px`);
           },

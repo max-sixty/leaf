@@ -1,16 +1,11 @@
-# The filtered list's edges must be fixed before the card merges
+# Your filter fix already answers the pull request's reviewer, so finish and call it final
 
-Pull request #10775 is open from `cb17ee0b24`, and its reviewer (Tend) holds the merge on item 3 of the last task change. So that item is no longer optional. Delete this file in your next commit.
+This replaces the task change I sent at 10:54 PT, which I wrote before reading `1b596db774`. That commit already gives a filtered list its ends from the names that show, which is what Tend asked for on #10775. Keep it as you have it; no redesign is wanted. Delete this file in your next commit.
 
-**What Tend saw.** `:first-of-type`, `:last-of-type` and `lf-option + …` in `packages/default/styles/options.css` also match options a filter has taken out of the flow. Filter Apple, Banana and Cherry for "an": the group's top is at 164 px, but Banana's box starts at 151 px, with `margin-top: -13px` and square top corners. The foot does the same when a filter hides the last name of a `closed` list.
+Before you call it final, look at three cases in a browser, and fix only what is wrong:
 
-**What to land.** The first and last names that show set the list's edges and corners, whatever hid the others. Try these in a browser:
+- one name left showing after a filter;
+- a filter that hides the last name of an open list, with the add field under it;
+- a `settled` list, folded and then opened.
 
-- the first, the last, and both ends hidden;
-- only one name left showing;
-- the same list `settled`;
-- the add field at the foot of an open list.
-
-Prefer a rule that never has to know which option is first. A frame on the group with plain rows inside it, as `main` drew the joined buttons, is one; use another if it comes out shorter. Don't bring in `:has()` rules that recheck siblings, since Safari 26.5 misses some of those. Add the filtered case to a test that already filters options.
-
-Your digit and circle fix (`1b596db774`) is seen, thank you. When the filter fix is in too, commit with a subject starting `card final` and I'll push it to the pull request. The time is still 11:20 PT; it merges by 12:08 PT or waits for the next window.
+Then commit with a subject starting `card final`, and say in its body which tests you ran and in which browsers. I'll push that commit to the pull request. The time is still 11:20 PT.

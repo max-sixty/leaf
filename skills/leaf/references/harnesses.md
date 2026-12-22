@@ -46,8 +46,7 @@ picked it up and what it still owes — do not redo that work. Codex without `co
 refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
-(outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`
-directory in Codex's writable roots ([Sandboxes](#sandboxes)).
+(outside the sandbox), and keep pages in the project's `.leaf/`, which you can edit there.
 
 Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
 then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
@@ -89,10 +88,10 @@ the user can add this to `~/.codex/config.toml`:
 default_tools_approval_mode = "approve"
 ```
 
-To let you edit page files, the user can add Leaf's `pages` directory
-(`$XDG_STATE_HOME/leaf/pages` if they set `XDG_STATE_HOME`) to the sandbox's writable
-roots, inside their `[sandbox_workspace_write]` table if they already have one. Every
-sandboxed command can then write every page.
+To keep pages in Leaf's state home, where they outlast the project's directory, the user
+can add its `pages` directory (`$XDG_STATE_HOME/leaf/pages` if they set `XDG_STATE_HOME`)
+to the sandbox's writable roots, inside their `[sandbox_workspace_write]` table if they
+already have one. Every sandboxed command can then write every page.
 
 ```toml
 [sandbox_workspace_write]

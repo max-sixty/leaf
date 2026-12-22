@@ -337,6 +337,35 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
     assert advised("0123456789ab", enabled=False) == []
 
 
+def test_a_page_kept_in_a_project_stays_out_of_its_git(tmp_path):
+    """Codex's sandbox lets the agent write only the project, so the skill keeps its
+    pages in the project's `.leaf/`. The project's status then lists nothing new,
+    whether Leaf or the agent made the page's folder or the agent moved the page there,
+    and lists the files the user keeps beside the pages as before."""
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    pages = tmp_path / ".leaf"
+
+    def status() -> str:
+        return subprocess.run(
+            ["git", "-C", tmp_path, "status", "--porcelain", "-uall"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    vendoring_model.cmd_init(pages / "plan")
+    (pages / "review").mkdir()
+    (pages / "review" / "index.html").write_text("<h1>Review</h1>")
+    vendoring_model.cmd_init(pages / "review")
+    assert status() == ""
+    vendoring_model.cmd_init(tmp_path / "moved")
+    (tmp_path / "moved").rename(pages / "moved")
+    hosting_model.handoff_page(pages / "moved")
+    assert status() == ""
+    (pages / "notes.md").write_text("The user's own\n")
+    assert status() == "?? .leaf/notes.md\n"
+
+
 def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claimed):
     """A layer record an older Leaf wrote, at that Leaf's shape, is its page rather
     than none: the check each hook makes before writing refuses it as

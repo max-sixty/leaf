@@ -361,7 +361,10 @@ sequenceDiagram
               </li>
               <li id="machine-stores">
                 <strong>Stores</strong> your pages in <code>~/.local/state/leaf</code>,
-                or in <code>$XDG_STATE_HOME/leaf</code> if you set that. Each page’s
+                or in <code>$XDG_STATE_HOME/leaf</code> if you set that. Codex’s
+                sandbox can’t write there, so Codex keeps them in a
+                <code>.leaf</code> folder in your project, which Git ignores.
+                Deleting the project, or its Git worktree, deletes them. Each page’s
                 folder keeps a log of what you type, paste and click on it, except in
                 password fields.
               </li>
@@ -1927,9 +1930,9 @@ flowchart TD
                   <li>
                     <strong>Codex:</strong> ships a <code>leaf</code> MCP server whose
                     <code>run</code> tool executes <code>leaf</code> outside the sandbox
-                    with the session’s identity, and requires adding
-                    <code>~/.local/state/leaf/pages</code> to
-                    <code>writable_roots</code> for file edits.
+                    with the session’s identity. Pages stand in the project’s
+                    <code>.leaf/</code>, which the sandbox lets the agent edit and Git
+                    ignores.
                   </li>
                   <li>
                     <strong>Antigravity:</strong> puts <code>leaf</code> on

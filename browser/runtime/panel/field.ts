@@ -27,7 +27,6 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
-  saidBy,
   voiceOf,
   voicedNodes,
   type WordPart,
@@ -318,9 +317,10 @@ export function createField({
   // whose marks are hidden would read as one with none. What passes on the page field
   // leaves to these words the facts they say (`STANDING`, `passingFacts`). They stand
   // in the field's words, so the field's width never follows them, and the status
-  // changing after them leaves them where they stand. Each part carries its separator
-  // in its own speaker's face, so words all Leaf's keep the native placeholder
-  // (`fieldHint`). A mode is named in the row's mode chip (`modeName`).
+  // changing after them leaves them where they stand. The field's readings put a
+  // separator after each part that something follows, in the part's own speaker's face,
+  // so words all Leaf's keep the native placeholder (field-readings.js, `separated`;
+  // `fieldHint`). A mode is named in the row's mode chip (`modeName`).
   const STANDING_PARTS: readonly [
     string,
     (get: AtomRead) => ReturnType<typeof leafSays> | null,
@@ -358,9 +358,9 @@ export function createField({
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) || get(versionsAtom).latest.ready !== null;
   function standing(get: AtomRead) {
-    return STANDING_PARTS.map(([, words]) => words(get))
-      .filter((part) => part !== null)
-      .map((part) => saidBy(part.voice, `${part.text} · `));
+    return STANDING_PARTS.map(([, words]) => words(get)).filter(
+      (part) => part !== null,
+    );
   }
 
   // The way out of the mode the user is in, as the field's end offers it while the

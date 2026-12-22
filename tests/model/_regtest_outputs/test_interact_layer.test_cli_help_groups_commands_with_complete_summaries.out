@@ -3,9 +3,9 @@ Usage: leaf [OPTIONS] COMMAND [ARGS]...
 
   Build and run interactive pages a session shares with its user.
 
-  PAGE is a page's directory; `leaf page list` prints them. A command prints one
-  JSON object on stdout. One that is refused prints `error` there and exits non-
-  zero.
+  PAGE is a page's directory; `leaf page list` prints them. Most commands print
+  one JSON object on stdout; one that is refused prints `error` there and exits
+  non-zero.
 
 Options:
   --version  Print the commit this Leaf runs from, with its commit or install
@@ -85,7 +85,8 @@ Usage: leaf page [OPTIONS] COMMAND [ARGS]...
 
   The author writes PAGE/index.html and PAGE/page/. A valid save goes live
   without a command where the page is served, and otherwise with the next
-  command that activates it. An invalid save leaves the last valid one live.
+  command that activates it. An invalid save leaves the last valid one live; an
+  error only a browser finds doesn't make a save invalid.
 
 Options:
   --help  Show this message and exit.

@@ -363,8 +363,8 @@ class LeafGroup(click.Group):
 def cli() -> None:
     """Build and run interactive pages a session shares with its user.
 
-    PAGE is a page's directory; `leaf page list` prints them. A command prints one JSON
-    object on stdout. One that is refused prints `error` there and exits non-zero.
+    PAGE is a page's directory; `leaf page list` prints them. Most commands print one
+    JSON object on stdout; one that is refused prints `error` there and exits non-zero.
     """
 
 
@@ -478,8 +478,8 @@ def page() -> None:
 
     The author writes PAGE/index.html and PAGE/page/. A valid save goes live without a
     command where the page is served, and otherwise with the next command that activates
-    it. An invalid save leaves the last valid one live.
-    """
+    it. An invalid save leaves the last valid one live; an error only a browser finds
+    doesn't make a save invalid."""
 
 
 @page.command(short_help="Create a page directory or change its packages.")
@@ -818,8 +818,8 @@ def stamp(
     """Record the saved source as the page's next version, with a version note.
 
     The note is required, and the user reads it beside the version. A save goes live
-    without a stamp. Refuses a source `leaf page check` finds an error in, or one already
-    stamped, and leaves the page as it was.
+    without a stamp. Refuses a source with an error `leaf page check` finds
+    without a browser, or one already stamped, and leaves the page as it was.
     """
     from leaf.records.stamping import cmd_stamp
 
@@ -860,11 +860,11 @@ def export(
 ) -> dict:
     """Export a stamped version or the saved source to one HTML file that opens offline.
 
-    The file shows the page as it stands, with the decisions recorded on its widgets and
-    every tab and card one after another. It has no script, so widgets don't respond, and
-    drawing it needs the host's browser; --runtime changes both. It holds nothing of the
-    conversation: no threads, tasks, plan or version notes. Prints its `file`, `version`
-    and `revision`.
+    The file shows the page as it stands, with the decisions recorded on its widgets. It
+    has no script unless you pass --runtime, so widgets don't respond, every tab and card
+    is shown one after another, and drawing it needs the host's browser. It never holds
+    the conversation: threads, tasks, plan and version notes. Prints its `file`,
+    `version` and `revision`.
     """
     from leaf.pages.exporting import cmd_export
 
@@ -995,7 +995,7 @@ _ALONGSIDE_HELP = "hold PAGE beside the pages this session already holds"
 @page_argument(renew=False)
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
 def claim(page_dir: Path, alongside: bool) -> dict:
-    """Claim PAGE for this session, leaving its server as it is.
+    """Claim PAGE for this session, without starting or stopping its server.
 
     The user's updates there then come to this session. A session that held PAGE loses
     it without being asked; `session_alive` in `leaf page list` says whether one still
@@ -1078,8 +1078,8 @@ def thread() -> None:
     """Create and answer threads as the agent, and maintain them.
 
     MESSAGE is the id of any message in the thread; `leaf page state` lists each thread
-    by its first message's. A command prints the record it appended, as `leaf page events`
-    does; `edit` prints a list of them in `records`."""
+    by its first message's. A command prints the record it appended, as `leaf page
+    events` does; `edit` prints a list of them in `records`."""
 
 
 @thread.command(
@@ -1140,12 +1140,12 @@ def file() -> None:
 @click.argument("path", type=click.Path(path_type=Path), metavar="PATH")
 def file_bind(page_dir: Path, binding: str, path: Path) -> dict:
     """Show the text file at PATH, with every later change to it, in the elements on the
-    page whose `source` is ID.
+    page that name the source ID, as in `source="ID"`.
 
-    It suits only an element that shows changing text. One that takes JSON, or whose text
-    must stay as it is now, gets a copy from `leaf data set`. An editor widget on the page
-    can write the file. The file is UTF-8 of at most 256 KiB. ID is a lowercase letter,
-    then lowercase letters, digits and hyphens."""
+    An element that takes JSON, or whose text must stay as it is now, needs a copy from
+    `leaf data set` instead. An editor widget on the page can write the file. The file is
+    UTF-8 of at most 256 KiB. ID is a lowercase letter, then lowercase letters, digits and
+    hyphens."""
     from leaf.source.file_bindings import bind_file
 
     return bind_file(page_dir, binding, path)
@@ -1278,12 +1278,12 @@ def data_set(
     contract: str | None,
     raw: bool,
 ) -> dict:
-    """Store a copy of a value as SOURCE, the name an element's `source` attribute gives,
-    replacing the one there.
+    """Store a value as SOURCE, a name an element on the page reads data by, as in its
+    `source` attribute, replacing the one there.
 
     A value that doesn't fit the source's contract is refused, saying where. The contract's
     shape is under `$data.contracts` in `leaf page reference`. The page keeps this copy
-    whatever becomes of the file it came from; `leaf file bind` follows a file instead.
+    whatever becomes of the file it came from.
     """
     from leaf.records.page_data import cmd_data_set
 
@@ -1371,11 +1371,13 @@ def start(
 ) -> dict:
     """Start a page's server in the background and print its `url`.
 
-    A page already served keeps its server and URL, unless --host, --port or --lifetime
-    persistent changes how it is served. This session claims the page as `leaf page claim`
-    does, taking it from a session that holds it, and the same counts and `source_error`
-    are printed. With --lifetime persistent it makes no claim, but keeps one it has: `leaf
-    page release` drops that, and the page's updates then reach no session.
+    A page already served keeps its server and URL, unless another Leaf started the
+    server, or --host, --port or --lifetime persistent changes how it is served.
+
+    This session claims the page as `leaf page claim` does, taking it from a session that
+    holds it, and the same counts and `source_error` are printed. With --lifetime
+    persistent it claims nothing new; a claim it already has stands until `leaf page
+    release`, after which the page's updates reach no session.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1693,7 +1695,7 @@ def thread_create(
 @click.option(
     "--ephemeral",
     is_flag=True,
-    help="post a line of progress on REF; the answer stays owed",
+    help="post a one-line progress message, which answers nothing",
 )
 @click.option(
     "--question",
@@ -1740,9 +1742,10 @@ def thread_reply(
     --done and --no-reply are refused.
 
     The text is Markdown, and HTML in it draws, checked here. Any reply but --ephemeral
-    activates the saved source, and is refused while that has an error. A reply reopens a
-    resolved thread, unless it is --no-reply or --ephemeral, or the user resolved the
-    thread and the reply asks nothing; --resolve closes it again. Only the reply's own
+    activates the saved source, and is refused while that is invalid.
+
+    A thread the user resolved stays resolved unless the reply asks something. A message in
+    one you resolved reopens it, unless --resolve closes it again. Only the reply's own
     record is printed.
     """
     from leaf.agents.thread import post_answer, post_reply
@@ -1918,10 +1921,9 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
 def task() -> None:
     """Create tasks, update the status of tasks on your list, and lay out your plan.
 
-    Your list, On <your name>, holds each update you owe an answer and each task you opened.
-    What waits on the user is a question, never a task: ask it with `leaf thread create
-    --question` or a widget. A write prints the record it appended.
-    """
+    Your list, On <your name>, holds each update you owe an answer and each task you
+    opened. What waits on the user is a question, never a task: ask it with `leaf thread
+    create --question` or a widget. A write prints the record it appended."""
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
@@ -2032,9 +2034,10 @@ def task_status(
     on_hold                   waits on something you don't control, with no reminders
     done | failed | dropped   ended for good
 
-    ID is a task you opened, or an event of the user's. An update you owe an answer takes
-    only running, since `leaf thread reply` ends it; a press on a page widget takes running
-    and done.
+    ID is a task you opened, or an event of the user's. An update you owe an answer
+    takes only running, since `leaf thread reply` ends it; a press on a page widget
+    takes running and done. A status replaces the one before, its --text included.
+
     """
     from leaf.commands.tasks import cmd_status
 

@@ -66,7 +66,7 @@ Options:
 ## leaf page claim --help
 Usage: leaf page claim [OPTIONS] PAGE
 
-  Claim PAGE for this session, leaving its server as it is.
+  Claim PAGE for this session, without starting or stopping its server.
 
   The user's updates there then come to this session. A session that held PAGE
   loses it without being asked; `session_alive` in `leaf page list` says whether
@@ -97,12 +97,15 @@ Usage: leaf server start [OPTIONS] PAGE
 
   Start a page's server in the background and print its `url`.
 
-  A page already served keeps its server and URL, unless --host, --port or
-  --lifetime persistent changes how it is served. This session claims the page
-  as `leaf page claim` does, taking it from a session that holds it, and the
-  same counts and `source_error` are printed. With --lifetime persistent it
-  makes no claim, but keeps one it has: `leaf page release` drops that, and the
-  page's updates then reach no session.
+  A page already served keeps its server and URL, unless another Leaf started
+  the server, or --host, --port or --lifetime persistent changes how it is
+  served.
+
+  This session claims the page as `leaf page claim` does, taking it from a
+  session that holds it, and the same counts and `source_error` are printed.
+  With --lifetime persistent it claims nothing new; a claim it already has
+  stands until `leaf page release`, after which the page's updates reach no
+  session.
 
 Options:
   --lifetime [session|persistent]
@@ -194,10 +197,11 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   optional, and --done and --no-reply are refused.
 
   The text is Markdown, and HTML in it draws, checked here. Any reply but
-  --ephemeral activates the saved source, and is refused while that has an
-  error. A reply reopens a resolved thread, unless it is --no-reply or
-  --ephemeral, or the user resolved the thread and the reply asks nothing;
-  --resolve closes it again. Only the reply's own record is printed.
+  --ephemeral activates the saved source, and is refused while that is invalid.
+
+  A thread the user resolved stays resolved unless the reply asks something. A
+  message in one you resolved reopens it, unless --resolve closes it again. Only
+  the reply's own record is printed.
 
 Options:
   --done             answer: nothing more is owed to anyone
@@ -218,7 +222,7 @@ Options:
                      with no reminders
   --gates widget:ID  with --task: keep widget ID's question off On Me until the
                      task ends; repeat for more
-  --ephemeral        post a line of progress on REF; the answer stays owed
+  --ephemeral        post a one-line progress message, which answers nothing
   --question [ID]    answer: the reply asks the user something, and stays On Me
                      until they answer it; with the ID of a question their reply
                      left standing, ask that again, repeated for more. Write it
@@ -268,7 +272,8 @@ Usage: leaf task status [OPTIONS] PAGE ID
 
   ID is a task you opened, or an event of the user's. An update you owe an
   answer takes only running, since `leaf thread reply` ends it; a press on a
-  page widget takes running and done.
+  page widget takes running and done. A status replaces the one before, its
+  --text included.
 
 Options:
   --text TEXT        a line the user reads: what you are doing, required with
@@ -326,8 +331,8 @@ Usage: leaf page stamp [OPTIONS] PAGE
   Record the saved source as the page's next version, with a version note.
 
   The note is required, and the user reads it beside the version. A save goes
-  live without a stamp. Refuses a source `leaf page check` finds an error in, or
-  one already stamped, and leaves the page as it was.
+  live without a stamp. Refuses a source with an error `leaf page check` finds
+  without a browser, or one already stamped, and leaves the page as it was.
 
 Options:
   --text TEXT           the version note

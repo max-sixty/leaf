@@ -9,18 +9,13 @@
    via `$.send(BoardCardShare, ...)`, and collects the card's bound `choice` input (when
    the card carries `for`). A card records nothing itself.
 
-   A card with `for` stands for a question elsewhere on the page, so its title links
-   there, where the user reads the case and answers.
+   With `for`, the card's title, its first direct `<strong>`, links to the question it
+   shows, unless the author wrote a link in it.
 
    The grip's own events carry a pointer's press: a press captures its pointer
    (`capturePointer`), so the grip hears the press's moves and its release wherever the
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
-
-   A press on the grip focuses it, which Safari doesn't do by itself, so the keys go on
-   from there. A key on a phone's button that moves the card focuses the grip too, since
-   the move takes that button away. A tap on the button instead takes focus off the
-   board's cards (`LeaveCards`).
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -105,6 +100,7 @@ export const BOARD_CARD_MESSAGES = {
   PressedDrop: {},
   PressedCancel: {},
   PressedDestination: { card: Schema.String, column: Schema.String },
+  TappedDestination: { card: Schema.String, column: Schema.String },
   PressedGrip: {
     card: Schema.String,
     at: Point,
@@ -152,7 +148,6 @@ const CardMessage = UiSchema.TaggedEnum({
   PressedCancel: {},
   PressedDestination: { column: Schema.String },
   TappedDestination: { column: Schema.String },
-  LeftCards: { column: Schema.String },
   PressedGrip: { at: Point, pointer: Schema.Number, touch: Schema.Boolean },
   Measured: { box: Schema.NullOr(BOARD_CARD_MESSAGES.MeasuredCard.box) },
   MovedPointer: { at: Point },
@@ -182,24 +177,6 @@ const ResolveArrow = Command.make(
     }),
 );
 
-// Takes focus off the board's cards before a tapped button moves one, so the view stays
-// where the user is (lf-board.ts, `MoveCards`).
-const LeaveCards = Command.make(
-  "CardLeaveCards",
-  { args: { column: Schema.String } },
-  ({ column }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const card = Option.getOrNull(yield* refs.lookup(CardRoot));
-      card?.closest("lf-board")?.querySelector             (":focus")?.blur();
-      return CardMessage.LeftCards({ column });
-    }),
-);
-
-const destination = (card = "", column        ) =>
-  BoardCardMessage.PressedDestination({ card, column });
-
-// The user on the grip.
 const standing = HtmlCommand.focus(Grip, () => Component.noop, { preventScroll: true });
 
 const gripRows = (face          )                               => {
@@ -252,8 +229,6 @@ const gripRows = (face          )                               => {
 const holdsLink = (node            )          =>
   typeof node !== "string" && (node.tag === "a" || node.children.some(holdsLink));
 
-// The author's words, with the title, the first `<strong>` (board.css), a link to the
-// question the card shows, unless the author linked it themselves.
 const words = (
   h                 ,
   children                       ,
@@ -311,10 +286,15 @@ export const Card = Html.component({
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
     PressedDestination: ($, { column }) =>
-      $.send(BoardCardShare, destination($.props.id, column)).run(standing),
-    TappedDestination: ($, { column }) => $.run(LeaveCards.make({ column })),
-    LeftCards: ($, { column }) =>
-      $.send(BoardCardShare, destination($.props.id, column)),
+      $.send(
+        BoardCardShare,
+        BoardCardMessage.PressedDestination({ card: $.props.id ?? "", column }),
+      ).run(standing),
+    TappedDestination: ($, { column }) =>
+      $.send(
+        BoardCardShare,
+        BoardCardMessage.TappedDestination({ card: $.props.id ?? "", column }),
+      ),
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";
       return card
@@ -401,8 +381,6 @@ export const Card = Html.component({
                     .on("pointercancel", () =>
                       pressing ? CardMessage.CancelledPointer() : undefined,
                     )
-                    // Where the user's selection covers the grip, the browser drags the
-                    // selected words instead, which takes the pointer.
                     .on("dragstart", () => undefined, { preventDefault: "always" }),
               ),
             )

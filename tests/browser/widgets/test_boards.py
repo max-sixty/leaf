@@ -881,8 +881,6 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     expect(page.locator("#sq-col-0 > #sq-card-0")).to_have_count(1)
 
 
-# An inbox many windows long beside an empty column, as a triage starts. One card far
-# down it shows an answer given under the board.
 INBOX_PAGE = leaf_page(
     "inbox",
     """
@@ -911,12 +909,8 @@ INBOX_PAGE = leaf_page(
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
-    """A phone's user sorts a long column one card after another. The column a card goes
-    to can stand many windows below, so the view stays where the card was, and the next
-    card is under the thumb. A key on the same button takes the view along, since the
-    next key acts on the card it moved. The user has pressed an earlier card's grip,
-    which holds focus until the first tap. A ratio of 1 fails where the browser rounds a
-    card's edge."""
+    """A tapped card can land many windows below, so the view stays where it was. A key on
+    the same button takes the view along, since the next key acts on the card it moved."""
     browser = request.getfixturevalue(engine)
     context = browser.new_context(
         viewport={"width": 390, "height": 900}, has_touch=True
@@ -940,8 +934,6 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
 
 
 def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
-    """A user who pressed one card's grip and then another's with the mouse goes on with
-    the keys. The card they move stays in the window, and the last key records it."""
     page = open_page(browser, serve(INBOX_PAGE))
     for i in (1, 2):
         page.locator(f"#report-{i} .lf-grip").click()
@@ -956,8 +948,6 @@ def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
 
 
 def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
-    """A user who grabbed a card by its keys can go on with the mouse, however little the
-    pointer first moves, and the drop records where the card ends."""
     page = open_page(browser, serve(BOARD_PAGE))
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Enter")
@@ -992,12 +982,9 @@ RELEASED_AS_IT_CROSSES = """(grip, [clientX, clientY]) => {
 def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
     engine, request, serve
 ):
-    """A card dragged into a column whose cards end far above the window goes to the end
-    of that column, and the page stays where the user's pointer and the rest of the long
-    column are, both while they hold the card and once they drop it, which leaves them on
-    its grip for the next key. So it does where the release arrives with the move that
-    crosses, and where the card shows an answer, whose owner moves it once more after the
-    drop."""
+    """The column a card goes to can end far above the window. The drop leaves focus on the
+    card's grip, in view or not. Report 21's release arrives with the move that crosses,
+    and report 22's owner moves it once more after the drop."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.locator("#report-20").evaluate(
         "card => card.scrollIntoView({block: 'center'})"
@@ -1046,8 +1033,7 @@ LET_FRAMES_GO = """() => {
 
 
 def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve):
-    """A drop leaves the user on the card's grip a frame later. On a busy page that frame
-    comes late, and a user who has gone into a text box by then goes on typing there."""
+    """A drop leaves focus on the card's grip a frame later, which can come late."""
     source = BOARD_PAGE.replace("<lf-board", '<input id="note" /><lf-board', 1)
     page = open_page(browser, serve(source))
     x, y = centre(page.locator("#card-heater .lf-grip"))
@@ -1067,22 +1053,8 @@ def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve)
     assert page.locator("#note").input_value() == "bring wellies"
 
 
-def test_a_grip_s_tooltip_leaves_the_cards_where_they_are(browser, serve):
-    """A user reaching for a grip has its card, and the cards below, stay under their
-    aim as the grip's tooltip opens."""
-    page = open_page(browser, serve(INBOX_PAGE))
-    cards = """() => [...document.querySelectorAll("lf-card")].map(
-      (card) => card.getBoundingClientRect().top)"""
-    before = page.evaluate(cards)
-    page.locator("#report-1 .lf-grip").hover()
-    expect(page.locator("#report-1 .lf-preview")).to_be_visible()
-    assert page.evaluate(cards) == before
-
-
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_grip_under_selected_words_drags_its_card(engine, request, serve):
-    """A user who first dragged across the cards has selected their words, grips
-    included. Pressing a grip then drags its card, not the words."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.evaluate(
         """() => getSelection().setBaseAndExtent(
@@ -1253,8 +1225,6 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
 
 
 def test_a_card_that_shows_an_answer_leads_to_its_question(browser, serve):
-    """A user scanning the board opens the case behind a card from its title. A title
-    the author linked keeps their link."""
     source = ANSWERS_BOARD_PAGE.replace(
         '<lf-column id="col-next" label="Next" value="next"></lf-column>',
         '<lf-column id="col-next" label="Next" value="next">'

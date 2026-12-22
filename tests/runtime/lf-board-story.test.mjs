@@ -15,7 +15,7 @@ import {
   ChooseShown,
   Follow,
   KeepPointer,
-  LeaveGrip,
+  LeaveCards,
   Rest,
   StandOnGrip,
 } from "../../packages/default/widgets/lf-board.js";
@@ -97,7 +97,7 @@ const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = nul
   const dragged = Boolean(s.model.drag?.pointer);
   s.send(BoardMessage.MovedPointer({ at: point }));
   if (!s.model.drag?.pointer) return s;
-  if (!dragged) s.resolve(LeaveGrip, Component.noop);
+  if (!dragged) s.resolve(LeaveCards, Component.noop);
   const { placement } = s.model.drag;
   s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
   if (s.model.drag.placement !== placement) s.resolve(KeepPointer, Component.noop);
@@ -309,6 +309,26 @@ test("a drag that ends where it began records nothing, and a cancelled one puts 
     release(s);
   }));
 
+test("a second drag begun before the first drop's frame keeps the keys off the first card", () =>
+  tell({}, (s) => {
+    s.send(press("heater"));
+    pointer(s, at(0, 40));
+    s.send(BoardMessage.CancelledPointer())
+      .resolve(Announce, Component.noop)
+      .keepPending(StandOnGrip);
+    s.send(press("baffle"));
+    assert.deepEqual(pointer(s, at(0, 40)).pending, []);
+  }));
+
+test("a tap on a phone's button takes focus off the board, then moves the card", () =>
+  tell({}, (s) => {
+    const to = { card: "heater", column: "done" };
+    s.send(BoardMessage.TappedDestination(to))
+      .expectExact(LeaveCards.make())
+      .resolve(LeaveCards, Component.noop)
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
+  }));
+
 test("a drag of the grabbed card carries its steps into one move; a press on another lets the grab go", () =>
   tell({}, (s) => {
     grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
@@ -418,7 +438,7 @@ test("board card placement and drag/press invariants hold across every gesture i
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],
-      [LeaveGrip, { success: () => [Component.noop] }],
+      [LeaveCards, { success: () => [Component.noop] }],
       [KeepPointer, { success: () => [Component.noop] }],
       [StandOnGrip, { success: () => [Component.noop] }],
       [

@@ -56,15 +56,10 @@
  *   document's scrollers, not a panel's shadow tree, where the slot follows at the next
  *   move or frame.
  * - The hold and a keyboard grab's end as focus leaves are Subscriptions that stand
- *   while the Model holds a card. So is Escape while a pointer drags one, which the
- *   document hears, since the dragged card holds no focus (`LeaveGrip`).
+ *   while the Model holds a card.
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
  *   still under way, and brings a moved card the user is on into view where it lands.
- *   Keys act on the card they move, so the view goes with it. A card a pointer drags, or
- *   a tap on a phone's button moves, holds no focus as it moves, so the view stays at the
- *   card the user takes next: on a stacked board the one they moved can land many screens
- *   away.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
@@ -367,27 +362,15 @@ export const Follow = Command.make(
     }),
 );
 
-/** Takes focus off `card`'s grip as a pointer starts to drag it, so the page holds still
- *  as the card moves: `MoveCards` brings a moved card that holds focus into view, and
- *  Chromium scrolls to one by itself (browser-support.md, "State-preserving content
- *  reordering"). `StandOnGrip` puts the focus back. */
-export const LeaveGrip = Command.make(
-  "BoardLeaveGrip",
-  { args: { card: Schema.String } },
-  ({ card }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
-      if (host) gripOf(host, card)?.blur();
-      return Component.noop;
-    }),
+export const LeaveCards = Command.make("BoardLeaveCards", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
+    host?.querySelector             (":focus")?.blur();
+    return Component.noop;
+  }),
 );
 
-/** Puts the user back on `card`'s grip once a pointer has let it go, so the next key acts
- *  on the card they moved. It waits for the next frame, since a card that moves while it
- *  holds focus takes the page along. By then the board has drawn the drop, and has moved a
- *  card with `for` to where its owner's answer puts it. A user who has gone elsewhere by
- *  then, such as into a text box, stays there. */
 export const StandOnGrip = Command.make(
   "BoardStandOnGrip",
   { args: { card: Schema.String } },
@@ -405,10 +388,6 @@ export const StandOnGrip = Command.make(
     }),
 );
 
-/** Gives a dragging pointer back to `card`'s grip, which hears the drag, once the board
- *  has moved the card: WebKit's move ends the grip's capture (browser-support.md,
- *  "State-preserving content reordering"). It runs in the draw's own task, so no release
- *  comes between. */
 export const KeepPointer = Command.make(
   "BoardKeepPointer",
   { args: { card: Schema.String, pointer: Schema.Number } },
@@ -417,6 +396,8 @@ export const KeepPointer = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
       const grip = host && gripOf(host, card);
+      // WebKit's move ends the capture (browser-support.md, "State-preserving content
+      // reordering").
       if (grip && !grip.hasPointerCapture(pointer)) grip.setPointerCapture(pointer);
       return Component.noop;
     }),
@@ -764,9 +745,7 @@ function drop(
   return send($, columns, cards, released, drag.card, drag.from.column, to, drag);
 }
 
-// The card held, returned to where it was picked up. A pointer's drag puts the user back
-// on its grip, where Escape on a grabbed card leaves them; focus leaving takes no one
-// back.
+// The card held, returned to where it was picked up.
 function cancel($      , cards                     , next                 = released) {
   const { drag } = $.model;
   if (!drag) return $.evolve(next);
@@ -898,16 +877,16 @@ export const Board = Html.component({
     choices: {},
     rtl: false,
   }),
-  // While the user holds a card, their hand on the board; while a keyboard grab holds
-  // one, focus leaving its grip; while a pointer drags one, Escape, scrolls under it, and
-  // frames scrolling at an edge.
   subscriptions: ({ model }) => [
     model.drag !== null && Holding,
     model.drag !== null && model.drag.pointer === null && LeavingGrip,
     model.drag?.pointer &&
       HtmlSubscription.onDocument(
         "keydown",
-        ({ key }) => (key === "Escape" ? BoardMessage.PressedCancel() : undefined),
+        ({ key, defaultPrevented }) =>
+          key === "Escape" && !defaultPrevented
+            ? BoardMessage.PressedCancel()
+            : undefined,
         { capture: true, preventDefault: true },
       ),
     model.drag?.pointer &&
@@ -1035,7 +1014,8 @@ export const Board = Html.component({
         pointer: { at, hand: press.hand, edge: false },
       };
       return $.evolve({ press: null, drag: dragging })
-        .run(LeaveGrip.make({ card: held.card }))
+        .run(Command.interrupt(StandOnGrip))
+        .run(LeaveCards.make())
         .run(following($, dragging, at));
     },
     Followed: ($, { to, edge }) => {
@@ -1082,6 +1062,8 @@ export const Board = Html.component({
       }
       return $.model.press ? $.evolve({ press: null }) : $.model;
     },
+    TappedDestination: ($, press) =>
+      $.run(LeaveCards.make().pipe(Command.as(BoardMessage.PressedDestination(press)))),
     // A phone's button moves the card to the end of the column it names.
     PressedDestination: ($, { card, column }) => {
       const { props, model } = $;

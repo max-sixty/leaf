@@ -1065,7 +1065,7 @@ def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve)
         page.evaluate(LET_FRAMES_GO)
     rendered(page)
     page.keyboard.type("wellies")
-    expect(page.locator("#note")).to_have_value("bring wellies")
+    assert page.locator("#note").input_value() == "bring wellies"
 
 
 ANSWERS_BOARD_PAGE = leaf_page(

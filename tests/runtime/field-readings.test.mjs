@@ -75,6 +75,18 @@ test("a press stands at the end where a key of its runs, or where it acts from a
   assert.equal(readField(facts({ notice })).end, null);
 });
 
+// Standing words carry their separator for what follows them; where nothing does, as
+// while a newer version waits and the status with it, the last ends without it, and
+// where words selected on the page follow, the separator stands between them.
+test("the field's standing words end where nothing follows them", () => {
+  const ready = { standing: () => [leafSays("v4 is ready · ")], status: () => [] };
+  assert.equal(said(facts(ready)), "v4 is ready");
+  assert.equal(
+    said(facts({ ...ready, selected: "the queue fills" })),
+    "v4 is ready · “the queue fills”",
+  );
+});
+
 test("something of the user's takes the status's place while it stands, in order", () => {
   const ahead = [];
   const cleared = { ...everything };

@@ -87,6 +87,7 @@
  * whatever the field says, and the live region still hears what passes. */
 import {
   leafSays,
+  saidBy,
   wordsText,
   COMMENT_HINT,
   type Said,
@@ -281,7 +282,8 @@ export function readField(f: FieldFacts) {
     if (said === null) continue;
     const leads = typeof reading.lead === "function" ? reading.lead(f) : reading.lead;
     const lead = leads === "standing" ? f.standing() : [];
-    const words = [...lead, ...[said].flat()];
+    const after = [said].flat();
+    const words = after.length ? [...lead, ...after] : endingHere(lead);
     const end = endOf(reading, f, words);
     return {
       says: reading.says,
@@ -295,6 +297,16 @@ export function readField(f: FieldFacts) {
   }
   throw new Error("No reading claimed the field");
 }
+
+// Where nothing follows the words that lead a reading, as while a newer version waits
+// and the status with it (panel/field.ts, `pageWaits`), the last of them ends there,
+// without the separator it carries for what follows.
+const endingHere = (lead: readonly WordPart[]): readonly WordPart[] => {
+  const last = lead.at(-1);
+  return last !== undefined && typeof last === "object" && "voice" in last
+    ? [...lead.slice(0, -1), saidBy(last.voice, last.text.replace(/ · $/, ""))]
+    : lead;
+};
 
 /** What the field's end offers, by the header's order (`end`). */
 function endOf(

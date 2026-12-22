@@ -697,7 +697,8 @@ diff --git a/README.md b/README.md
 
     # Give the page a key to fold the file without moving focus to the summary
     # as a pointer press would. The fold can blur the editor before the outlet
-    # goes. When the file opens again the user is still editing the same words.
+    # goes. The box stays in the window with the words while its line isn't drawn, and
+    # when the file opens again the user is still editing them beside it.
     summary.evaluate("""summary => {
       document.addEventListener('keydown', event => {
         event.preventDefault();
@@ -707,7 +708,7 @@ diff --git a/README.md b/README.md
     }""")
     page.keyboard.press("F9")
     expect(anchored_comment_box_outlet).to_have_count(0)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_in_viewport()
     expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "Review the whole added line."
     )

@@ -67,27 +67,18 @@ heading. Remove those marks in the next revision you hand over.
 ## Keep the current page current
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It keeps open
-only what that reader needs for the current work, however true the rest remains, and
-shows each result on something that still exists. The rest goes, such as a concluded
-run, a superseded section or material about something since removed, or is collapsed
-where the current work still rests on it. Restructuring the page is an ordinary
-revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
-so a passage you keep keeps its id wherever it moves, and moving it needs neither a
-suggestion nor `restated`.
+goal: the page is the one you would write now for a reader arriving now. That reader
+needs one line from a finished step or an answered question, its outcome. Move any fact
+the open work rests on into that work, then delete the rest, including what earlier
+revisions folded away or put in a tab. The event log and earlier revisions keep it, and
+text left out of sight on the page still has to be kept true.
+
+Restructuring the page is an ordinary revision. Threads and user state follow ids
+(`page-authoring.md`, "Stable anchors"), so a passage you keep keeps its id wherever it
+moves, and moving it needs neither a suggestion nor `restated`.
 
 When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
 anchors", says where the thread goes and how to move it onto the passage's replacement.
-
-A work list shows unfinished items. When an item of a plan, backlog or list of
-problems is done, cut it down to its outcome and move it to the finished work,
-collapsed after the open work, such as a `<details>` at the bottom or a separate tab.
-On a long-running page such as an ongoing queue or dashboard, drop older finished
-items from `index.html` once the reader no longer needs them rather than letting
-retired widgets accumulate there; the event log and earlier revisions preserve their
-history, and a summary count on the live page is enough.
-A widget that tracks completion itself, such as a board or task list, keeps its
-members. Keep deferred work in the list with enough context to resume it.
 
 A summary you keep on the page, such as its lede or a tab's summary, says in a
 sentence or two where the work stands now, and leaves each detail to the part of the
@@ -99,11 +90,8 @@ easy to find"), so a summary need not carry the news.
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.
 Anything the choice sets in motion that hasn't happened yet reads as decided, not
-under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them (`page-authoring.md`,
-"Reading cost"); retire the superseded interaction as finished work. Pose anything
-still worth asking as a new decision with new ids. Use `$restated` to ask about the
-decision again.
+under way. Pose anything still worth asking as a new decision with new ids. Use
+`$restated` to ask about the decision again.
 Keep a section open while the user is still commenting there.
 
 The user reads threads to find out how their input was addressed. When a revision

@@ -128,13 +128,10 @@ work as it now stands. Each time the work moves on, as when the user redirects i
 work lands, a decision is acted on or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
-its outcome out of the way.
-Keep open only the material a reader arriving now needs for the work as it now
-stands, however true the rest remains, and show each result on something that still
-exists. Material about something since removed goes, and earlier context the current
-work still rests on is collapsed (`references/authoring-revisions.md`, "Keep the
-current page current"). Stamp
+decisions you have acted on become settled records, and finished work is cut to a line
+of outcome (`references/authoring-revisions.md`, "Keep the current page current"). Keep only
+the material a reader arriving now needs for the work as it now stands, however true
+the rest remains, and show each result on something that still exists. Stamp
 checkpoints and end the page as `references/page-checkpoints.md` says.
 
 ## Stay responsive

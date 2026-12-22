@@ -74,8 +74,7 @@ class OpenTransaction(Protocol):
     @property
     def events(self) -> list: ...
 
-    def _append_record(self, event: dict) -> dict: ...
-    def _append_records(self, events: list[dict]) -> list[dict]: ...
+    def _append_records(self, records: list[dict]) -> list[dict]: ...
 
 
 def event_record_error(contract: dict, event: dict) -> Finding | None:
@@ -938,9 +937,7 @@ def voiced(event: dict) -> dict:
     return {"kind": event["kind"], "author": "agent", **message_identity(), **event}
 
 
-def append_admitted(
-    page: OpenTransaction, event: dict, *, view=None
-) -> tuple[dict, bool]:
+def append_admitted(page: OpenTransaction, event: dict) -> tuple[dict, bool]:
     """Admit one event and append it, under the page transaction's log lease; the
     record, and whether this call appended it.
 
@@ -959,45 +956,30 @@ def append_admitted(
     # later identical message has a fresh attempt and is a second event.
     if accepted := matching_attempt(page.events, event):
         return accepted, False
-    if refusal := write_refusal(page.page_dir):
-        raise EventRefused(refusal, event)
-    record = page._append_record(
-        admitted_event(
-            view if view is not None else PageView(page.page_dir), page.events, event
-        )
-    )
+    [record] = append_all_admitted(page, [event])
     return record, True
 
 
-def admitted_all(view, events: list[dict], commands: list[dict]) -> list[dict]:
-    """Admit `commands` in order, each against the log as the ones before it leave it;
-    their records, written nowhere yet. An event keeps the `id` it names, so a later
-    one in `commands` can name it."""
-    trial = list(events)
-    records = []
-    for command in map(voiced, commands):
-        # A retry the trial already holds appends nothing, and one whose attempt
-        # names another payload is refused here, before anything is written.
-        if (accepted := matching_attempt(trial, command)) is not None:
-            records.append(accepted)
-            continue
-        seq = trial[-1]["seq"] + 1 if trial else 1
-        record = {"ts": now_iso(), **admitted_event(view, trial, command), "seq": seq}
-        trial.append(record)
-        records.append(record)
-    return records
-
-
-def append_all_admitted(
-    page: OpenTransaction, events: list[dict], *, view=None
-) -> list[dict]:
-    """Admit `events` (`admitted_all`), then append them in one write; their records.
+def append_all_admitted(page: OpenTransaction, events: list[dict]) -> list[dict]:
+    """Admit `events` (`admitted_events`) and append them in one write; their records.
     A refusal of any appends none, so a command that writes several events writes all
     of them or none."""
     if refusal := write_refusal(page.page_dir):
         raise EventRefused(refusal, events[0])
-    view = view if view is not None else PageView(page.page_dir)
-    return page._append_records(admitted_all(view, page.events, events))
+    return page._append_records(
+        admitted_events(PageView(page.page_dir), page.events, events)
+    )
+
+
+def admitted_events(view, log: list[dict], events: list[dict]) -> list[dict]:
+    """The records `events` become, each admitted against `log` as the ones before it
+    leave it, and stamped as the append stamps it. An event keeps the `id` it names,
+    so a later one can name it."""
+    trial = list(log)
+    for event in events:
+        record = {"ts": now_iso(), **admitted_event(view, trial, voiced(event))}
+        trial.append({**record, "seq": trial[-1]["seq"] + 1 if trial else 1})
+    return trial[len(log) :]
 
 
 def hand_over(page: OpenTransaction) -> dict:

@@ -184,7 +184,7 @@ the thread if it doesn't show them once either (`anchor_capture.capture_anchor`,
 `unplaced-quote`). Words an element draws from a source's value, as a bound file's
 preview does, are read from the value (`anchor_capture.value_copies`). A revision
 moves an open thread to its element where that reading finds its quote in the
-predecessor and not in the candidate (`source_history.revision_reanchors`). A change to
+predecessor and not in the candidate (`source_history.revision_moves`). A change to
 data makes no revision and moves nothing, so `page check` and each reply advise of each
 open thread on a user's selection in data that the changed data no longer holds
 (`source.dropped_quotes`).

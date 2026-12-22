@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import time
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
@@ -32,7 +31,6 @@ from leaf.source.revision_artifact import (
     artifact_name,
     capture_artifact,
     capture_local_resource,
-    executable_identity,
     read_artifact,
     read_revision,
 )
@@ -201,7 +199,7 @@ def capture_page_snapshot(
         revision,
         list(events),
         url=url,
-        executable=executable_identity(document, json.loads(selected.manifest)),
+        executable=selected.executable,
         activated_at=activated_at,
     )
     files_reading = hashlib.sha256(

@@ -413,9 +413,11 @@ def build_threads(
             put.append((thread, e, False))
             rewrites.setdefault(e["message"], []).append(e["id"])
         closures.step(put, out)
-        # The threads whose words the revision this event puts live dropped.
+        # Where the revision this event puts live leaves each thread whose words it
+        # dropped. A thread whose opening comment was since taken back stands nowhere.
         for moved, anchor in e.get("moved", {}).items():
-            threads[moved]["anchor"] = anchor
+            if thread := threads.get(moved):
+                thread["anchor"] = anchor
         # An event the user withdrew settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:

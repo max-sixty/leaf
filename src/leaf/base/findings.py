@@ -2028,12 +2028,6 @@ _TEXT = {
     "css-import": _captured(
         lambda v: "CSS @import requires a stylesheet with CSS MIME type"
     ),
-    "revision-unstored": _captured(
-        lambda v: (
-            f"Leaf couldn't save this version ({v['error']}); the page still "
-            "shows the last one"
-        )
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"

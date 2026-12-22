@@ -141,43 +141,38 @@ def end_last_line(f) -> None:
             f.flush()
 
 
-def append_events_unlocked(
-    f,
-    appended: list[dict],
-    events: list[dict],
-    *,
-    context: Callable[[dict], dict | None],
+def append_records_unlocked(
+    f, records: list[dict], events: list[dict], context: Callable[[dict], dict | None]
 ) -> list[dict]:
-    """Append `appended` in one write, each with the session `context` gives it, while
-    the caller holds this log file's exclusive lease.
+    """Append `records`, each with its `id` and `ts`, in one write, storing beside each
+    the session `context` gives it, while the caller holds this log file's exclusive
+    lease.
 
     Attempt identity is the append door's (`event_contracts.append_admitted`): it
     reads the log under this same lease before its gates, so two server threads
     cannot both observe an attempt's absence and append it twice."""
+    if taken := logged_ids(events) & {record["id"] for record in records}:
+        raise ValueError(f"event ids already exist: {sorted(taken)}")
     end_last_line(f)
     f.seek(0)
-    seq = f.read().count(b"\n")
-    lines, records = [], []
-    for event in appended:
-        if "id" not in event:
-            event["id"] = new_event_id(events)
-        elif event["id"] in logged_ids(events):
-            raise ValueError(f"event id {event['id']!r} already exists")
-        event.setdefault("ts", now_iso())
-        stored = {key: value for key, value in event.items() if key != "seq"}
-        if (session := context(event)) is not None:
+    before = f.read().count(b"\n")
+    lines = []
+    for record in records:
+        stored = {key: value for key, value in record.items() if key != "seq"}
+        if (session := context(record)) is not None:
             stored["context"] = session
         lines.append(jsonl_line(stored) + "\n")
-        records.append({**event, "seq": seq + len(lines)})
     f.write("".join(lines).encode())
     # To the platter before the caller is told it landed: an event is a
     # decision, the sender's 200 (or a CLI exit 0) is the claim it is kept,
     # and events are rare enough that a flush per append costs nothing.
     f.flush()
     os.fsync(f.fileno())
-    # The record as every reader reads it back: seq is its line number, which the
+    # The records as every reader reads them back: seq is the line number, which the
     # stored line does not carry.
-    return records
+    return [
+        {**record, "seq": seq} for seq, record in enumerate(records, start=before + 1)
+    ]
 
 
 def initialized(page_dir: Path) -> bool:
@@ -233,9 +228,12 @@ def append_event(page_dir: Path, event: dict) -> dict:
     with flocked(log) as f:
         f.seek(0)
         events = _parse_events(f.read())
-        return append_events_unlocked(
-            f, [event], events, context=lambda e: session_context(e.get("session"))
-        )[0]
+        event.setdefault("id", new_event_id(events))
+        event.setdefault("ts", now_iso())
+        [record] = append_records_unlocked(
+            f, [event], events, lambda e: session_context(e.get("session"))
+        )
+        return record
 
 
 def follow_events(page_dir: Path, after: int) -> Iterator[dict]:

@@ -661,15 +661,14 @@ def handoff_page(page_dir: Path) -> dict:
     caller can repair it with `page init`)."""
     from leaf.records.activity import answer_command
     from leaf.records.event_contracts import write_refusal
-    from leaf.records.revisioning import activate_source
+    from leaf.records.revisioning import activated_page
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
         owed = context.work.answers

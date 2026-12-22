@@ -51,7 +51,7 @@ from leaf.records.document_reading import DocumentReading
 from leaf.records.event_facts import EventFacts
 from leaf.records.page_data import page_data_binding_inventory
 from leaf.records.render_reading import drawn_visuals
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.stamping import authored_digest, authored_files, authored_roots
 from leaf.records.transaction import PageTransaction, held_pages, unacknowledged
 from leaf.records.work import page_subject
@@ -115,8 +115,7 @@ def cmd_page_state(
             "--all applies only to whole-page state; omit it when naming a thread or widget"
         )
     undrawn_revision: int | None = None
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         state = page_state(
             page_dir,
             page.events,

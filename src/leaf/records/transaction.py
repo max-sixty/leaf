@@ -8,8 +8,9 @@ order against every other. What may be appended under the lease is
 The acknowledgement cursor (`acknowledged`) is read from the log under it.
 
 Cold harness hooks ask which pages a session holds (`held_pages`), and Codex's tool
-hook opens a transaction after every tool call, so process inspection (`harness`),
-page-event semantics (`activity`) are imported only in the functions that use them."""
+hook opens a transaction after every tool call, so process inspection (`harness`)
+and page-event semantics (`activity`) are imported only in the functions that use
+them."""
 
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ from leaf.base.service import (
 from leaf.base.sessions import session_lock_path
 from leaf.base.state import EVENTS_FILE, flocked, replace_bytes
 from leaf.log.event_log import (
-    append_events_unlocked,
+    append_records_unlocked,
     end_last_line,
     initialized,
     session_context,
@@ -193,24 +194,19 @@ class PageTransaction:
             self._events = read_events(self.page_dir)
         return self._events
 
-    def _append_record(self, event: dict) -> dict:
-        """Write one admitted record under this transaction's log lease.
+    def _append_records(self, records: list[dict]) -> list[dict]:
+        """Write admitted records in one write under this transaction's log lease.
 
         The lease is this class's to hold, so the write is this class's to make;
-        what makes a record admissible is not. `event_contracts.append_admitted`
-        is the one caller — every writer reaches the log through that door, and
-        nothing else here may append."""
-        return self._append_records([event])[0]
-
-    def _append_records(self, events: list[dict]) -> list[dict]:
-        """`_append_record` for several, in one write, less those the log holds."""
-        held = {event["id"] for event in self.events}
+        what makes a record admissible is not. Every record comes from
+        `event_contracts.admitted_events`, through `append_all_admitted` or an
+        activation (`revision_activation`), and nothing else here may append."""
         try:
-            return append_events_unlocked(
+            return append_records_unlocked(
                 self._log,
-                [event for event in events if event.get("id") not in held],
+                records,
                 self.events,
-                context=lambda event: session_context(event.get("session"), self.claim),
+                lambda record: session_context(record.get("session"), self.claim),
             )
         finally:
             self._events = None

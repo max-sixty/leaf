@@ -102,7 +102,7 @@ def write_live_shell(
         write(Path("versions") / version_name(version), documents[versions[version]])
     for revision in list_revisions(page_dir):
         write(
-            Path("revisions") / revision_name(page_dir, revision) + ".html",
+            Path("revisions") / f"{revision_name(page_dir, revision)}.html",
             documents[revision],
         )
 

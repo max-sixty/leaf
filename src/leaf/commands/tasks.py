@@ -3,7 +3,7 @@
 `later`, `on_hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
 Each status but `running` is the state or outcome it writes (`records.tasks`).
 `cmd_show` reads one task from the active revision. Each write activates
-the saved source (`revisioning.activate_source`), then appends through the
+the saved source (`revisioning.activated_page`), then appends through the
 append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `records.tasks`' and
@@ -21,9 +21,8 @@ from leaf.base.leases import contract_writer
 from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.tasks import PAGE_SUBJECT, start_event, task_fields
-from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import collapse
 
@@ -48,8 +47,7 @@ def cmd_create(
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
     questions (`widget:<id>`) gated off On Me until this task ends. A thread
     attachment supplies discussion context without making a reply complete the task."""
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, _activation):
         named = (
             {"kind": "page"}
             if subject == PAGE_SUBJECT
@@ -138,8 +136,7 @@ def cmd_status(
       `done` — settle the task a press on a page widget opened, with optional `text`
       as `detail`.
     """
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, _activation):
         if status == "running":
             assert text is not None
             return take_in_hand(page, item, text, message_identity())
@@ -181,8 +178,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
             return {**step, "title": collapse(step["title"])}
         return step
 
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, _activation):
         listed = steps if isinstance(steps, list) else []
         tasks: list[dict] = []
         for step in filter(opens, listed):

@@ -1,13 +1,7 @@
 """Stamping the saved source as the next version.
 
-A stamp of the source in place checks it before taking the page transaction, so
-a state read that activates the same save meanwhile never waits on that check,
-and holds the transaction only to confirm and activate. Under it the stamp
-compares the page's source and history readings with those it took before
-checking (`page_inputs.source_readings`, the readings activation keys
-on). A write that lands during the check moves a reading, so equal readings mean
-the check read what the transaction now holds; when one moved, the stamp checks
-again (`revisioning.checked_page`).
+A stamp of the source in place checks it before taking the page transaction, as a
+state read does (`revisioning.check_ahead`), and holds the transaction only to activate.
 
 An authored replacement supplies HTML and its complete page-owned resource tree.
 Installing, validating, stamping and restoring a refused replacement share the
@@ -31,14 +25,13 @@ from leaf.log.projection import (
     page_reading,
 )
 from leaf.records.authored_checks.admission import checked_text
-from leaf.records.authored_checks.source import check_source
+from leaf.records.authored_checks.source import SourceCheck
 from leaf.records.revision_activation import (
     activate_checked_event,
     planned_activation,
 )
-from leaf.records.revisioning import checked_page, hold_activated
+from leaf.records.revisioning import check_ahead, checked_source, hold_activated
 from leaf.records.transaction import PageTransaction
-from leaf.source.page_inputs import source_readings
 
 
 def authored_roots(page: Path) -> list[Path]:
@@ -117,7 +110,7 @@ def replaced_authored_files(
         raise
 
 
-def _stamp_reading(events: list, checked, revision: int):
+def _stamp_reading(events: list, checked: SourceCheck, revision: int):
     if existing := stamped_version(events, revision):
         raise Refused(f"revision r{revision} is already stamped as v{existing}")
     registry = checked.registry
@@ -158,9 +151,10 @@ def _stamp_event(
     return event
 
 
-def _stamp_locked(page_dir: Path, page, source: str, checked, body: str) -> dict:
-    """Map `checked`, a check of what `page`'s transaction holds, to a version.
-    `source` is the source reading taken before that check."""
+def _stamp_locked(page: PageTransaction, body: str) -> dict:
+    """Map the saved source, as `page`'s transaction holds it, to a version."""
+    page_dir = page.page_dir
+    source, checked = checked_source(page_dir)
     if checked.errors:
         raise Refused(
             f"refusing to stamp index.html: {'; '.join(map(str, checked.errors))}"
@@ -174,8 +168,6 @@ def _stamp_locked(page_dir: Path, page, source: str, checked, body: str) -> dict
     stamps = [event for event in events if event["kind"] == "version"]
     version = max((event["version"] for event in stamps), default=0) + 1
     event = _stamp_event(body, version, revision, settled_reports)
-    # Stamp-specific refusals precede activation, which admits this `version`
-    # event and every anchor move it requires before the revision marker.
     accepted = activate_checked_event(page, checked, event)
     hold_activated(page_dir, source, activation)
     return accepted
@@ -194,8 +186,9 @@ def cmd_stamp(
     no longer has that digest."""
     body = checked_text(page_dir, text)
     if replace is None:
-        with checked_page(page_dir) as (page, source, checked):
-            return _stamp_locked(page_dir, page, source, checked, body)
+        check_ahead(page_dir)
+        with PageTransaction(page_dir) as page:
+            return _stamp_locked(page, body)
     candidate, digest = replace
     incoming = authored_files(*authored_roots(candidate))
     with PageTransaction(page_dir) as page:
@@ -203,6 +196,4 @@ def cmd_stamp(
         if authored_digest(previous) != digest:
             raise Refused("authored inputs changed; reconcile them before retrying")
         with replaced_authored_files(page_dir, incoming, previous):
-            source = source_readings(page_dir)[0]
-            checked = check_source(page_dir, page.events)
-            return _stamp_locked(page_dir, page, source, checked, body)
+            return _stamp_locked(page, body)

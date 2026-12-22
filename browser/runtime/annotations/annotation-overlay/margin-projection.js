@@ -380,9 +380,8 @@ export function createMarginProjection({
     }),
   );
 
-  // The rail's own controls, one Atom for each by its row and id (`entry|id`), which
-  // the control's Mount sets as it draws it or lets it go, and the card's opener reads
-  // (`openerControl`).
+  // The rail's own controls, by row and id, as each one's Mount draws or lets it go,
+  // which the card's opener reads (`openerControl`).
   const drawnControl = Atom.family((_key        ) =>
     Atom.make                    (null).pipe(Atom.keepAlive),
   );
@@ -453,9 +452,7 @@ export function createMarginProjection({
   });
   const preview = () => card.element;
   const previewOpen = card.isOpen;
-  // The row the pointer is over and the control under it there, which the row's own
-  // pointer events write (`follow`) and a keyboard arrival in a cluster lets go of
-  // (`onEnterCluster`); the trace reads it (`trace`).
+  // The row the pointer is over and the control under it there.
   const pointer = createStateAtom                                           (null, {
     equals: sameFields,
   });
@@ -943,10 +940,8 @@ export function createMarginProjection({
   // The keyboard arrival waiting for its margin row to show (`accompany`).
   const awaitingRow = createStateAtom                (null);
   // The opener the card hung from as the card was last moved or followed its thread
-  // (`followCard`), which the next move reads to tell whether the user stood on it and
-  // whether the control it hangs from changed, through a draw that replaced the
-  // control's node: a control by its row and id, or a widget's mark by its outlet. The
-  // margin sets it as the card moves (`syncOpener`).
+  // (`followCard`), by row and id or by a widget's mark's outlet, so the next move can
+  // tell whether the user stood on it and whether a draw replaced it.
 
 
 
@@ -982,11 +977,9 @@ export function createMarginProjection({
   }
 
   // The trace round the target of the row under the pointer, else the one the user is
-  // in, else the card's, with the change a Change entry there outlines; read through
-  // `get`, so it follows each of those, the inventory and where the user is, as drawn.
-  // It marks `surface` where the entry names one, as an entry about a part of a picture
-  // names the surface its anchor resolved to (features/annotation-inventory.js,
-  // `entryPart`). The margin's layer paints it (`follows`).
+  // in, else the card's, with the change a Change entry there outlines. It marks
+  // `surface` where the entry names one, as an entry about a part of a picture names
+  // the surface its anchor resolved to (features/annotation-inventory.js, `entryPart`).
 
 
 
@@ -1071,9 +1064,8 @@ export function createMarginProjection({
       change,
     };
   }).pipe(Atom.withEquality(sameFields));
-  // Paints the trace: a target that is itself a part a visual lists, as a
-  // contribution's on a diagram's node is, takes the surface the visual lists for it
-  // (state/visual-parts.js).
+  // A target that is itself a part a visual lists, as a contribution's on a diagram's
+  // node is, takes the surface the visual lists for it (state/visual-parts.js).
   const paintTraceOf = ({ target, surface, comment }       ) => {
     const part =
       target && !surface ? visualAt(target, { unclaimed: false })?.part : null;
@@ -1842,12 +1834,10 @@ export function createMarginProjection({
         roving.noteRowsChanged();
       }
 
-      // The card's place as the inventory changes: how the inventory stands for the card's
-      // thread (margin-place.js, `readCard`), read from what the rail is about to draw
-      // before it draws it, which the thread opening chooses from (records/thread/
-      // destination.js, `entriesChanged`), and the place and landing that choice leaves
-      // (`placeCard`). Where it lands the user on the control the card hangs from, the row
-      // that draws it does (margin-rail.js, `landing`).
+      // The card's place as the inventory changes, read from what the rail is about to
+      // draw before it draws it, for the opening's choice (records/thread/destination.js,
+      // `entriesChanged`). Where it lands the user on the control the card hangs from,
+      // the row that draws it does (margin-rail.js, `landing`).
       function followCard() {
         const room = windowHoldsCard();
         const prevIntent = card.intent();
@@ -2078,7 +2068,6 @@ export function createMarginProjection({
     accompanied: accompaniedThreadHere,
     stands: standsCard,
     standsFor: entryThread,
-    // The widget's `<ThreadMark />` the card hangs from, where one stands for its thread.
     openMark: (get          ) => {
       const shown = card.selection(get);
       return shown ? entryMarkOutlet(shown.entry) : null;

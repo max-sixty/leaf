@@ -214,25 +214,20 @@ export function advanceCardIntent(
   };
 }
 
-/** Where the card would stand for one thread of the new inventory: its entry, the
- *  place it moves to there, whether that is another entry than the card stood at, and
- *  the control it would hang from (`controlFor`). */
+/** Where the card would stand for one thread of the new inventory, and whether that
+ *  is another entry than it stood at (`moved`). */
 
 
 
 
 
 
-/** How the margin's new inventory stands for the card's thread (`readCard`): what the
- *  opening reads of it to choose what becomes of the thread (records/thread/destination.js,
- *  `entriesChanged`), and where the card would stand (`at`): at the thread's own entry,
- *  else, once the inventory no longer holds the thread, as once it is resolved, withdrawn
- *  or seated in a widget, at the next thread at its place. */
+/** How the margin's new inventory stands for the card's thread, for the opening's
+ *  choice (`entries`), and where the card would stand (`at`): at the thread's own entry,
+ *  else at the next thread at its place. */
 
 
-/** Reads how the margin's new inventory stands for the card's place `prev`: where its
- *  thread stands now, else the next thread at the same place (`advanceCardIntent`), with
- *  the control the card would hang from, read before the rail draws it (`controlFor`). */
+/** Reads it for the card's place `prev`, before the rail draws the new inventory. */
 export function readCard({
   prev,
   posture,

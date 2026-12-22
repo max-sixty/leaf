@@ -239,8 +239,7 @@ function readFloatingEditor() {
     editing ? "" : null,
   );
 }
-/** Says on the root whether the user is in an editor a floating box holds, as where the
- *  user is moves, for as long as the floating boxes' owner stands (header). */
+/** Follows where the user is for as long as the floating boxes' owner stands. */
 export const floatingEditorFollows = Layer.effectDiscard(
   registered(() => onCurrentLocation(readFloatingEditor)),
 );

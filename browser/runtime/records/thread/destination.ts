@@ -357,18 +357,14 @@ export const leave = (key: string) => {
   if (now?.key === key && now.at !== "primary") handOn();
   else release(key);
 };
-/** How a margin entry stands for the card hanging from it: from its control
- *  ("ready"), from a control a fold hides ("needs-unfold"), or with no control showing
- *  ("unavailable"). */
+/** How a margin entry's control stands for the card: showing, behind a fold, or
+ *  absent. */
 export type ControlState = "ready" | "needs-unfold" | "unavailable";
-/** How the margin's entries stand for the thread its card holds, as they change
- *  (`entriesChanged`), read off the new entries by the margin
- *  (annotations/annotation-overlay/margin-place.js, `readCard`): the thread's own entry
- *  (`here`), or "gone" once the entries no longer hold the thread, as once it is
- *  resolved, withdrawn or seated in a widget; whether the window holds a card (`room`);
- *  whether the user stood in the card (`inCard`); and the thread the card would step on
- *  to at the gone thread's place, with how its entry stands and whether it is another
- *  entry than the thread's (`next`). */
+/** How the margin's entries stand for the thread its card holds, as the margin reads
+ *  them (margin-place.js, `readCard`): the thread's own entry (`here`), "gone" once
+ *  they no longer hold the thread; whether the window holds a card (`room`); whether
+ *  the user stood in the card (`inCard`); and the next thread at the gone thread's
+ *  place, and whether its entry is another (`next`). */
 export type CardEntries = {
   readonly here: ControlState | "gone";
   readonly room: boolean;
@@ -379,21 +375,15 @@ export type CardEntries = {
     readonly moved: boolean;
   } | null;
 };
-/** What the opening does with the thread the card holds as the margin's entries change:
- *  the card keeps it; lets it go where the reading of where it is drawn puts it, a seat
- *  or the floating panel, open (`yield`); it closes; or the opening steps on to the
- *  next thread at its place (`advance`). */
+/** What the opening does with the card's thread: the card keeps it, lets it go open
+ *  where the reading puts it (`yield`), closes it, or steps on to the next thread at
+ *  its place. */
 export type CardChoice = "keep" | "yield" | "close" | "advance";
 /** The opening's choice for the thread the card holds, from how the margin's entries
- *  stand for it (`CardEntries`) and the thread as the log reads it (`thread`, none once
- *  it has left the log), and whether a reply is being written in it (`editing`). A
- *  thread whose entry stands stays, unless the window holds no card, which lets it go
- *  open, or its entry shows no control, which closes it. One whose entry is gone goes
- *  open to the widget seating it; an unresolved one, or one being written in, goes open
- *  where the reading puts it while the user is in the card or writing, and closes
- *  otherwise; and a resolved or withdrawn one steps on to the next thread at its place,
- *  as Resolve does, where the card can hang from it, or closes. A step that a fold
- *  would show waits for the margin to unfold it (`keep`). */
+ *  stand for it, the thread as the log reads it (none once it has left the log), and
+ *  whether a reply is being written in it. A resolved or withdrawn thread steps on to
+ *  the next thread at its place, as Resolve does; one being written in, or still open
+ *  with the user in the card, stays open where the reading puts it. */
 export const cardChoice = (
   entries: CardEntries,
   thread: { readonly resolved: boolean; readonly seated: boolean } | null,
@@ -412,9 +402,8 @@ export const cardChoice = (
   return next.state === "needs-unfold" ? "keep" : "advance";
 };
 /** The margin's entries changed under the thread `key` its card holds: the opening
- *  makes its choice (`cardChoice`), closing the thread or stepping on to the next one
- *  with the reader the user asked for, in the margin's own batch, so the entries and the
- *  opening commit together; the margin draws the result. */
+ *  applies its choice in the margin's own batch, so the entries and the opening commit
+ *  together, and steps on with the reader the user asked for. */
 export const entriesChanged = (key: string, entries: CardEntries): CardChoice => {
   const thread = threadNamed(key, readAtom(threadStateAtom));
   const choice = cardChoice(

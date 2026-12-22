@@ -209,8 +209,7 @@ export function createMarginRoving({
     const at = focused(get);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
-  // The marker focus stood on as the stop was last read, which a move of focus onto
-  // another marker reads the stop again for (`followStop`).
+  // The marker focus stood on as the stop was last read.
   const rovedRow = createStateAtom<HTMLElement | null>(null);
   function syncRoving() {
     const roved = focusedRow();

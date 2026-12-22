@@ -152,11 +152,12 @@
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,
-   `placement`), and the card asks this one, as it decides whether news waits, whether growth at the thread's end
-   moves what the user is on (`FloatingThread`, `endNewsMoves`). Landing, Send and stepping may move the reading;
-   keepThreadLanding retains their destination through fitting until a newer reading
-   gesture or an answer ends that authority. Size is fitted before paint, so a sent reply
-   does not grow twice. Margin location and its keyboard ladder own dismissal and target
+   `placement`), and the card asks this one, as it decides whether news waits, whether
+   growth at the thread's end moves what the user is on (`FloatingThread`,
+   `endNewsMoves`). Landing, Send and stepping may move the reading; keepThreadLanding
+   retains their destination through fitting until a newer reading gesture or an
+   answer ends that authority. Size is fitted before paint, so a sent reply does not
+   grow twice. Margin location and its keyboard ladder own dismissal and target
    landing; the card keeps Send's focus on the thread that received it. */
 import {
   Atom,
@@ -555,9 +556,7 @@ export function createMarginCard({
   };
   // The card's placement as it last landed (`CardMount`): the request it answers, the
   // latest as it began, the thread it stands for and on which side; none while the
-  // card stands for no thread. Each landing is a value of its own, which the card's
-  // thread takes as the card standing at its size (card.ts, `FloatingThread`) and asks
-  // as it decides whether news at its end waits (`endNewsMoves`).
+  // card stands for no thread. Each landing is a value of its own.
   const landed = createStateAtom<{
     readonly request: PlaceRequest;
     readonly key: string;
@@ -723,8 +722,7 @@ export function createMarginCard({
   // the draw that changed what the card shows commits, as its args reach it. Routes,
   // the margin's layout and the page's geometry ask it to place again (`requested`),
   // and so do its face resizing, the user moving into or out of its reply and typing
-  // there, and its grip. Each landing reports the card's placement, with the request
-  // it answers (`landed`).
+  // there, and its grip.
   const PlaceArgs = Schema.Struct({
     thread: Schema.NullOr(Schema.String),
     entry: Schema.NullOr(Schema.String),
@@ -1739,9 +1737,8 @@ export function createMarginCard({
     };
     if (sameThread) holdReading(selectedKey);
     else held.set(null);
-    // The route's own request, asked before the draw that changes what the card shows,
-    // which places the card for it; a card staying at its row places at once, once the
-    // margin has readied its control (below).
+    // The route's own request, asked before the draw that places the card for it; a
+    // card staying at its row places at once, once the margin has readied its control.
     const stays = sameThread && prevIntent?.entryKey === entry.key;
     const request = stays ? null : ask("next");
     preparing.set(true);
@@ -1765,9 +1762,9 @@ export function createMarginCard({
       liveControl.checkVisibility()
     )
       focusDestination(liveControl, "return");
-    // The card stands once a placement for the route's request has stood it beside its
-    // row, which may be a row the margin has yet to draw (`CardMount`); a thread the
-    // reading doesn't put in the card never stands there.
+    // The card stands once its placement has stood it beside its row, which may be a
+    // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
+    // the card never stands there.
     if (placedNow()?.threadKey !== selectedKey) return Promise.resolve(false);
     return answered(request ?? ask("now"), selectedKey);
   }

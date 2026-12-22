@@ -96,6 +96,7 @@ def widget_facts(
     spec = entry["verbs"].get(value) or {}
     if (
         "answer" in meaning
+        and meaning["depends"] == [widget]
         and event["verb"] != value
         and spec.get("unit") == "widget"
         and (spec.get("record") or {}).get("kind") == "attribute"

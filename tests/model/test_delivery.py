@@ -2180,6 +2180,46 @@ def test_a_move_into_an_untitled_list_names_it_by_its_words():
     assert [event["facts"]["says"] for event in log] == [{"a": "One"}, {"a": "One"}]
 
 
+def test_an_option_of_the_users_own_keeps_its_words_as_the_question_is_asked_again():
+    """A version that rewrites an option the user left asks again with their pick kept.
+    Adding an option there, with that pick standing, answers the question, and both the
+    option and the pick of it go by the words the user typed."""
+
+    def page(restated):
+        return (
+            '<lf-group id="q" label="Which?"><lf-options id="choice">'
+            f'<lf-option id="a">One</lf-option><lf-option id="b"{restated}>Two</lf-option>'
+            "</lf-options></lf-group>"
+        )
+
+    act = {"kind": "action", "widget": "choice", "answered": True}
+    own = "choice-option-1"
+    log = model._fold(
+        {1: page(""), 2: page(" restated")},
+        [
+            {**act, "revision": 1, "verb": "choose", "detail": {"value": ["a"]}},
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+                "restated": ["b"],
+            },
+            {
+                **act,
+                "revision": 2,
+                "verb": "add",
+                "detail": {"option": own, "text": "Neither"},
+            },
+            {**act, "revision": 2, "verb": "choose", "detail": {"value": [own]}},
+        ],
+    ).events
+    added, picked = log[-2:]
+    assert "answer" in added["meaning"]
+    assert action(added) == {"form": "add", "words": "Neither"}
+    assert action(picked) == {"form": "choice", "chosen": ["Neither"]}
+
+
 CHANGED_PAGE = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>').replace(
     "</section>",
     '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft>'

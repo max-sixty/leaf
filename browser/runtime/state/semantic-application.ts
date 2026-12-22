@@ -1001,7 +1001,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        closed,
+        closed: closed && SENDING.has(entry.state),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };

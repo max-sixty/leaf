@@ -19,7 +19,7 @@ import {
 import { capitalized } from "../lib/words.js";
 import { readAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
-import { pageClosedAtom } from "../state/semantic-state.js";
+import { pageClosedAtom, reachAtom } from "../state/semantic-state.js";
 import { isReaction } from "../state/thread/model.js";
 import {
   ServerClient,
@@ -303,9 +303,13 @@ export class Delivery extends Context.Service                           ()(
           errors,
           runDrain,
         });
-        // A closed page's gestures wait in this document alone, so leaving it asks first.
+        // While the server is out of reach, gestures wait in this document alone, so
+        // leaving it asks first.
         const onBeforeUnload = (event                   ) => {
-          if (readAtom(pageClosedAtom) && options.ledger.nextSending())
+          if (
+            readAtom(reachAtom).reach === "unreachable" &&
+            options.ledger.nextSending()
+          )
             event.preventDefault();
         };
         addEventListener("beforeunload", onBeforeUnload);

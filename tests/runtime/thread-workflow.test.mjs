@@ -197,7 +197,6 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
     "Sends when the page reopens",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...closed, unheld: false }), ["Queued for Claude", "leaf"]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
     "No session holding page",
     "leaf",

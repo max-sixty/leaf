@@ -523,17 +523,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "text": "STATUSWORD",
         },
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [
-                {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": own_task["id"]},
-            ],
-        },
-    )
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
@@ -550,7 +539,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "TITLEWORD",
         "TODOWORD",
         "STATUSWORD",
-        "PLANWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.

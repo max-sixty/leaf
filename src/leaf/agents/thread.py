@@ -316,6 +316,7 @@ def cmd_comment(
     *,
     title: str | None = None,
     question: bool = False,
+    parent_task: str | None = None,
     drawn: Drawn | None = None,
     check: MessageCheck | None = None,
 ) -> dict:
@@ -328,7 +329,8 @@ def cmd_comment(
     so a quote is met here the way it would land there, and a `--part` is checked
     against what the page drew (`anchor_capture.drawn_part`). A quote is stored as
     given, and the record carries the note on where the page shows it where the file's
-    reading doesn't find its words once (`unplaced-quote`).
+    reading doesn't find its words once (`unplaced-quote`). `parent_task` names the own
+    task the question it asks is a step of (`goals`).
 
     A part in a visual no render reading of the revision read needs the drawn page,
     which the command draws and passes back as `drawn` (`render_check.drawn_anchor`),
@@ -352,6 +354,7 @@ def cmd_comment(
             part,
             title=title,
             question=question,
+            parent_task=parent_task,
             drawn=drawn,
         )
     note(*found)
@@ -368,6 +371,7 @@ def open_thread(
     *,
     title: str | None = None,
     question: bool = False,
+    parent_task: str | None = None,
     identity: dict | None = None,
     drawn: Drawn | None = None,
 ) -> tuple[dict, list[Finding]]:
@@ -403,6 +407,8 @@ def open_thread(
     }
     if question and asking is None:
         event["question"] = True
+    if parent_task is not None:
+        event["parent_task"] = parent_task
     if anchor:
         event["anchor"] = anchor
     if title is not None:
@@ -594,6 +600,7 @@ def post_reply(
     running: str | None = None,
     resolve: bool = False,
     question: bool | list[str] = False,
+    parent_task: str | None = None,
     ephemeral: bool = False,
     quote: str = "",
     element: str = "",
@@ -658,7 +665,8 @@ def post_reply(
     ``waiting_on`` names what that work waits on (`tasks`).
     ``gates`` names widget question ids (`widget:<id>`) gated off On Me
     until the task ends. ``running`` starts the newly opened task atomically
-    in the same transaction with that status line.
+    in the same transaction with that status line. ``parent_task`` names the own task
+    that this one, or the question the reply asks, is a step of (`goals`).
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
     `--question`, `--task`, `--ephemeral`, or an asking widget).
@@ -749,6 +757,7 @@ def post_reply(
             validate_source=validate_source,
             task_spec=task_spec,
             explicit_question=question,
+            parent_task=parent_task,
             ephemeral=ephemeral,
             quote=quote,
             element=element,
@@ -1021,6 +1030,7 @@ def _compose_and_append(
     part: str,
     detach: bool,
     choices_owed: bool,
+    parent_task: str | None = None,
     resolve: bool = False,
     running: str | None = None,
     drawn: Drawn | None = None,
@@ -1211,6 +1221,8 @@ def _compose_and_append(
         event["question"] = effective_question
     if task_spec:
         event["task"] = task_spec
+    if parent_task is not None:
+        event["parent_task"] = parent_task
     if attempt is not None:
         event["attempt"] = attempt
     if failure is not None:

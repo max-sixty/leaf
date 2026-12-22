@@ -3,7 +3,7 @@
 Work has two sides. A question is on the user: what a widget or an agent's message asks
 them (`questions`). A task is on the agent: what an update the user handed over opened,
 or what the agent opened itself (`tasks`). Every question and task, every update's
-delivery (`workflows`), every plan step, and each thread say where they stand in the
+delivery (`workflows`), and each thread say where they stand in the
 same fields, and no surface reads another vocabulary for them:
 
 - `next_actor`: whose turn it is, `user` or `agent`, or None once nobody owes one.

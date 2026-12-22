@@ -8,11 +8,11 @@ A saved page becomes a live version when its event lands on the page's log, and 
 
 **The user's messages while a save is checked.** Every command that puts a save live checks it before opening the page's transaction. If only the log moved meanwhile, the check made again reads no document. How long another process waited for the page while a tab's read took a save live (middle of five, worst):
 
-| Page | Before | After |
-|---|---|---|
-| 15 KB | LW15 |
-| 70 KB | LW70 |
-| 285 KB | LW285 |
+| Page   | Before | After |
+| ------ | ------ | ----- |
+| 15 KB  | LW15   |
+| 70 KB  | LW70   |
+| 285 KB | LW285  |
 
 **Behavior that changes**
 

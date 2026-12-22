@@ -1073,8 +1073,8 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
-def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, serve):
-    """The agent's first plan that names a question groups On Me by its goals, where it
+def test_the_agent_s_first_goal_regroups_on_me_and_moves_no_card_read(browser, serve):
+    """The first question the agent asks under a goal groups On Me by goal, where it
     grouped by place. The reader did not ask for that, so the card they read stays where
     it stood on screen. Their own choice of a grouping shows the list from its top."""
     page = open_page(browser, serve(WALKED_PAGE))
@@ -1085,14 +1085,18 @@ def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, s
     read = on_card(page, "widget:pick-5")
     view.evaluate("view => { view.scrollTop = 298; }")
     before = read.bounding_box()
-    steps = [
-        {"depth": 0, "title": "Settle the release"},
-        {"depth": 1, "item": "widget:pick-2"},
-    ]
-    planned = CliRunner().invoke(
-        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
+
+    def opened(*args) -> str:
+        made = CliRunner().invoke(cli_model.cli, [args[0], "create", *args[1:]])
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    page_dir = str(serve.page_dir)
+    goal = opened("task", page_dir, "page", "--title", "Settle the release")
+    opened(
+        *("thread", page_dir, "--title", "Release day", "--question"),
+        *("--parent", goal, "--text", "Which day?"),
     )
-    assert planned.exit_code == 0, planned.output
     told(page)
     expect(chooser).to_have_value("plan")
     expect(view.locator(".lf-rows-head").first).to_contain_text("Settle the release")
@@ -1704,20 +1708,30 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(agent).to_contain_text("Checking access")
 
 
-def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries."""
+def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A dependency can cross goal boundaries, and what the
+    page asks, which stands under no goal, shows after them."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
     page.get_by_role("tab", name="By goal").click()
     plan = page.locator("lf-work-plan")
-    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
-    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
-    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
-        "Who gets the new index"
+    expect(plan.locator(".lf-plan-heading")).to_have_text(
+        [
+            re.compile("^Check the new index.*1 of 3 done$"),
+            re.compile("^Draft the release note.*0 of 1 done.*Later$"),
+            "Outside the plan",
+        ]
     )
-    expect(plan).to_contain_text("2 of 3 done")
-    note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
+    checks, note, outside = plan.locator(".lf-plan-section").all()
+    expect(checks.locator(".lf-plan-title")).to_have_text(
+        [
+            re.compile("^Replay last week"),
+            re.compile("^Check access"),
+            re.compile("^Test the rollback alert"),
+        ]
+    )
+    expect(outside.locator(".lf-plan-title")).to_have_count(4)
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1736,7 +1750,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(plan).to_contain_text("1 of 3 done")
+    expect(checks).to_contain_text("2 of 3 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")

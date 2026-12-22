@@ -40,9 +40,9 @@ from leaf.log.projection import (
 from leaf.log.questions import questions_in_words
 from leaf.log.thread_context import thread_names
 from leaf.records.event_meaning import AdmissionReadings, admit_widget_event
+from leaf.records.goals import parent_task_error
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
-from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
@@ -783,16 +783,8 @@ def admission_error(
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
         or task_error(event, readings)
-        or _plan_error(event, readings)
+        or parent_task_error(event, readings)
     )
-
-
-def _plan_error(event: dict, readings) -> Finding | None:
-    """A plan's outline nests one level at a time and names only items the page
-    holds (`plans.plan_error`)."""
-    if event["kind"] != "plan":
-        return None
-    return plan_error(event, readings.log.own_tasks, readings.work.plan_ids)
 
 
 def _activation_error(view, event: dict) -> Finding | None:

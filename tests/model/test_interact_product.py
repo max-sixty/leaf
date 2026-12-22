@@ -913,11 +913,6 @@ def test_a_body_comes_from_text_a_file_or_stdin(page_dir, tmp_path):
         "thread_title"
     ]
 
-    planned = leaf(
-        "task", "plan", page_dir, "--text", '[{"depth": 0, "task": "Check the rows"}]'
-    )
-    assert planned.exit_code == 0, planned.output
-
 
 def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     """Several worker sessions report to one page. Each agent-authored event

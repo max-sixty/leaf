@@ -235,8 +235,9 @@
   }
 
   async function staticDocument() {
-    // The page's runtime module, by the name the export's import map gives it.
+    // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
+    const { shutForm } = await import("leaf:/runtime/lib/copied-forms.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
@@ -263,6 +264,7 @@
         "script, noscript, link[rel~=modulepreload]",
       ))
         node.remove();
+      for (const form of tree.querySelectorAll("form")) shutForm(form);
       for (const media of tree.querySelectorAll("video, audio"))
         media.setAttribute("controls", "");
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);

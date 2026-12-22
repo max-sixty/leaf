@@ -178,10 +178,10 @@ function readStateEffectWith({
 }
 
 // Start the page's first read without leaving a rejection unobserved while widget
-// startup continues. The result is still applied through readAndApply, at the boundary
-// that has captured the upgraded authored state. A malformed answer therefore remains a
-// startup fault; buffering changes when the network work runs, not what its answer
-// means. Initial presentation waits for this answer, or its bounded offline result.
+// startup continues. The feed applies the result through readAndApply once the page's
+// startup starts it (page-startup.js), as it applies any later answer, so buffering
+// changes when the network work runs, not what its answer means. Initial presentation
+// waits for this answer, or its bounded offline result.
 export function beginRead(
   ctx: Context.Context<DocumentConfig | HttpClient.HttpClient | ServerClient | Traffic>,
 ): Promise<BufferedRead> {
@@ -403,9 +403,8 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
 
         function startFeed(initialRead: Promise<BufferedRead> = buffer()) {
           if (disposed) return;
-          // Upgrade has already opened reading and commenting. The first presentation
-          // follows the phase the answers leave (page-startup.js), and elapsed time cannot
-          // turn an unanswered read offline.
+          // The first presentation follows the phase the answers leave (page-startup.js),
+          // and elapsed time cannot turn an unanswered read offline.
           const readFirst = async () => {
             try {
               await readAndApply(initialRead);

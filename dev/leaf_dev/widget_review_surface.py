@@ -21,7 +21,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.log.event_log import read_events
-from leaf.source.package_lint import local_package_dirs
+from leaf.source.package_lint import local_packages
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import settle
 from leaf_dev.serving import ServedPage
@@ -41,9 +41,10 @@ VISIBLE_ANCHORED_COMMENT_BOX = ".lf-anchored-comment-box-draft:visible"
 
 def _uses_threads_api(page: Path) -> list[str]:
     sources = [
-        js.read_text(encoding="utf-8", errors="replace")
-        for pkg in local_package_dirs(page)
-        for js in sorted(pkg.glob("widgets/*.js"))
+        data.decode("utf-8", errors="replace")
+        for package in local_packages(page)
+        for path, data in package.under("widgets").items()
+        if path.endswith(".js")
     ]
     combined = "\n".join(sources)
     missing = []

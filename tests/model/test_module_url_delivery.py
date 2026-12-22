@@ -20,6 +20,7 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
         None,
         frozenset(),
         MappingProxyType({}),
+        (),
     )
     layer = {
         path: Resource(data.encode(), "application/javascript")

@@ -102,6 +102,7 @@ from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.render_check.command import browser_check
@@ -1445,6 +1446,39 @@ def test_a_tab_on_a_re_vendored_page_hears_news_in_its_own_layer(page_dir):
         current = news_layer(replaced.origin)
     assert stale == first_layer
     assert current != first_layer
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
+    page_dir, installed
+):
+    """A package removed under a running server stops new documents, and the tab the
+    user already has open goes on sending what they say."""
+    _select_another_layer(page_dir)
+    package = page_dir / schema_model.PACKAGES_DIR / "extra"
+    if installed:
+        packages_model.cmd_package_install(page_dir.parent / "extra")
+        vendoring_model.cmd_init(page_dir, (*page_packages(), "extra"))
+        package = (machine_model.package_store() / "names" / "extra").resolve()
+    assert revisioning_model.activate_source(page_dir).error is None
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        state = json.loads(fetch(f"{server.origin}/api/state")[1])
+        shutil.rmtree(package)
+
+        said = {
+            "kind": "comment",
+            "text": "Still here",
+            "revision": state["active"]["revision"],
+            "attempt": "3b8f0c1e-5d0a-4c55-9a53-0f2f6f4b7c11",
+        }
+        status, answer = fetch(
+            f"{server.origin}/api/event",
+            data=json.dumps(said).encode(),
+            layer=state["layer"]["identity"],
+        )
+        assert (status, json.loads(answer)["ok"]) == (200, True)
+        assert fetch(f"{server.origin}/api/state")[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Still here"
 
 
 def test_a_state_answer_speaks_the_layer_of_the_revision_it_read(page_dir):

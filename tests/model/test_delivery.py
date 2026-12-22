@@ -28,6 +28,7 @@ from interact_support import (
     printed,
     receive_through,
     record_pick_revision,
+    response_reference,
     served_thread,
     serving,
     stamp,
@@ -36,6 +37,7 @@ from interact_support import (
     thread_records,
     woken,
 )
+from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
@@ -44,6 +46,7 @@ from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.action_words import action
+from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
@@ -167,6 +170,36 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     assert active and [batch["handling"][ref] for ref in shown["handling"]] == [
         c["text"] for c in active
     ]
+
+
+def test_a_packages_clause_reads_the_answer_as_its_delivery_carries_it(
+    tmp_path, monkeypatch
+):
+    """A clause's `when` may test any field the envelope declares, an owed answer's
+    `ref` among them."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "told").mkdir()
+    clause = {
+        "when": {
+            "required": ["answer"],
+            "properties": {"answer": {"required": ["ref"]}},
+        },
+        "text": "Keep the reference.",
+    }
+    (tmp_path / "told" / "registry.json").write_text(
+        json.dumps({"$events": {"handling": {"comment": [clause]}}})
+    )
+    page_dir = tmp_path / "asked"
+    vendoring_model.cmd_init(page_dir, ("./told",))
+    (page_dir / "index.html").write_text(leaf_page("Release", "<p>Ship it.</p>"))
+    stamp_version(page_dir)
+    comment = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Why?"}
+    )
+    [batch] = freeze_events(page_dir, [comment])["batches"]
+    [event] = batch["events"]
+    assert event["answer"]["ref"]
+    assert clause["text"] in [batch["handling"][ref] for ref in event["handling"]]
 
 
 def test_delivery_without_a_layer_has_no_handling(page_dir):
@@ -1424,6 +1457,70 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
         "widget:rename",
     ]
     assert "discussed" not in delivered("aside")[1]
+
+
+def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_dir):
+    """A thread on a page's decision can hold choices the agent sent there. The user's
+    reply, their rewrite of it and their pick on one of those choices each hold the
+    thread's open decisions off On Me until the agent answers, so each names them."""
+    source = PAGE.replace(
+        "</section>",
+        '</section><lf-group id="ship-ask"><h2>Ship on Friday?</h2>'
+        '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>'
+        '<lf-option id="hold">Keep it private</lf-option></lf-options></lf-group>',
+    )
+    (page_dir / "index.html").write_text(source)
+    stamp_version(page_dir)
+    claim_page(page_dir)
+
+    def user(event):
+        return append_command(page_dir, {"author": "user", "revision": 1, **event})
+
+    def discussed(event):
+        [batch] = freeze_events(page_dir, [event])["batches"]
+        return [decision["id"] for decision in batch["events"][0]["discussed"]]
+
+    comment = user(
+        {"kind": "comment", "text": "To whom?", "anchor": {"element": "permit"}}
+    )
+    answered = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, comment["id"]),
+        "--question",
+        "--text",
+        "That depends on two things.\n\n"
+        '<lf-group id="store-ask" label="Which store?"><lf-options id="store">'
+        '<lf-option id="own">Its own</lf-option>'
+        '<lf-option id="shared">The shared one</lf-option></lf-options></lf-group>'
+        '<lf-group id="queue-ask" label="Which queue?"><lf-options id="queue">'
+        '<lf-option id="fast">Fast</lf-option>'
+        '<lf-option id="slow">Slow</lf-option></lf-options></lf-group>',
+    )
+    assert answered.exit_code == 0, answered.output
+    held = ["widget:permit", "widget:store", "widget:queue"]
+    reply = user({"kind": "reply", "parent": comment["id"], "text": "Its own."})
+    assert discussed(reply) == held
+    edit = append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": reply["id"],
+            "text": "Its own, I think.",
+        },
+    )
+    assert discussed(edit) == held
+    pick = user(
+        {
+            "kind": "action",
+            "widget": "store",
+            "verb": "choose",
+            "detail": {"value": ["own"]},
+            "answered": True,
+        }
+    )
+    assert discussed(pick) == ["widget:permit", "widget:queue"]
 
 
 def test_a_message_on_a_playground_carries_the_settings_it_showed(

@@ -71,13 +71,13 @@ delivery:
           If the event asks for work, first post one line in its thread before any
           other command, even a read: `leaf thread reply <answer.ref> --ephemeral
           --text "<what you will do>"`. Then update the page with what shows the
-          result and answer with `leaf thread reply <answer.ref> <declaration> --file
-          reply.md`: what changed and where it shows, in a sentence or two (or answer
-          at once if no work is needed). The reply checks your saved source and
-          activates it before posting. The declaration says whose turn your answer
-          leaves, which completing what was asked doesn't settle. `--question` when
-          it is the user's (a decision, something to try or review before deciding,
-          or an answer or permission) — puts the reply on On Me even where the decision
+          result and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
+          what changed and where it shows, in a sentence or two (or answer at once
+          if no work is needed). The reply checks your saved source and activates
+          it before posting. The declaration says whose turn your answer leaves,
+          which completing what was asked doesn't settle. `--question` when it is
+          the user's (a decision, something to try or review before deciding, or
+          an answer or permission) — puts the reply on On Me even where the decision
           itself is already there. When choices are listable, put them in an asking
           widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
           choice so the user answers with a press (`references/threads.md`, "Ask
@@ -110,9 +110,9 @@ delivery:
             kind: thread
             id: event-2
           threads: [event-2]
-          handling: [h1, h2, h3, h4]
           answer:
             kind: reply
             parent: event-9
             responds: event-9
             ref: <delivery>:0:event-9
+          handling: [h1, h2, h3, h4]

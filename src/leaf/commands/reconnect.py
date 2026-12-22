@@ -64,7 +64,7 @@ from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import ServerChanging
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import (
     claim_is_active,
     claim_records,
@@ -74,6 +74,7 @@ from leaf.base.service import (
     prepare_claim,
 )
 from leaf.log.event_log import initialized
+from leaf.records.transaction import reading_page
 
 
 def serve_again(

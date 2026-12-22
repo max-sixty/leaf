@@ -501,6 +501,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
     ["* *e*", "*e*"],
     ["> * **b** w", "**b**"],
     ["> * a\n>   *e*", "*e*"],
+    ["__init__ and **b** in a__b__c", "**b**"],
   ]) {
     const emphasis = placedMarkdownTokens(source).find(({ token }) =>
       /^(em|strong)_open$/.test(token.type),

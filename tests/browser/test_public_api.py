@@ -4,7 +4,12 @@ import json
 
 import pytest
 from in_page import landing, public_api, widget_preparation
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import (
+    SHADOW_STAGE,
+    SHADOW_STAGE_MODULE,
+    WIDGET_FIXTURES,
+    add_test_widget,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page
@@ -268,19 +273,6 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     wait_until_ready(page)
     assert page.locator("#proof").text_content() == "Drawn."
     assert not widget_preparation.drawings_pending(page, "proof")
-
-
-# A widget that moves its authored children into its declared shadow tree as it mounts.
-SHADOW_STAGE = {
-    "lf-shadow-stage": {
-        "description": "A widget that stages its authored children in a shadow tree.",
-        "attributes": {"properties": {}, "required": ["id"]},
-        "content": "markup",
-        "shadow": True,
-        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
-    }
-}
-SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 
 
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):

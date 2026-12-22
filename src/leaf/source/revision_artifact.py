@@ -687,7 +687,7 @@ def _read_stored(page_dir: Path, name: str, path: Path) -> bytes:
     """What the revision the log names `name` holds in the file `path`. A page without
     it, as one copied without its `revisions/`, is unreadable rather than gone, which is
     how a reader of all a session's pages takes a missing file
-    (`refusals.reading_page`)."""
+    (`transaction.reading_page`)."""
     _refuse_outside(page_dir, name, [path])
     try:
         return path.read_bytes()

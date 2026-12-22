@@ -39,10 +39,11 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.event_reader import read_events
-from leaf.base.refusals import Refused, reading_page
+from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
 from leaf.base.server import preview_metadata
 from leaf.log.observation_log import append_observations
+from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
     assets_root,

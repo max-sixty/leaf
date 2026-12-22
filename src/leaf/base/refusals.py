@@ -16,9 +16,6 @@ print the same shape.
 Imports nothing from Leaf, so the lowest module can raise it.
 """
 
-import traceback
-from collections.abc import Generator
-from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -46,47 +43,34 @@ class Refused(Exception):
 
 
 class PageUnreadable(Refused):
-    """A page this Leaf can't read, as an update that changed how an event is logged
-    leaves one an earlier Leaf wrote: a log line of a shape this Leaf doesn't
-    expect, which fails the reading (`reading_page`), or what renewal finds
-    (`vendoring._refuse_unreadable`). A reader of all the session's
-    pages skips this one, so the hooks, the watch and the pages follower keep
-    running for the others, and the prompt hook names it to the agent.
+    """A page this Leaf can't read. Either one of its packages broke after `page init`
+    (`damaged`), or its log holds what this Leaf doesn't expect, as an update that
+    changed how an event is logged leaves a page an earlier Leaf wrote: a line of
+    another shape, which fails the reading (`transaction.reading_page`), or what renewal
+    finds (`vendoring._refuse_unreadable`). A reader of all the session's pages skips
+    this one, so the hooks, the watch and the pages follower keep running for the others,
+    and the prompt hook names it to the agent. Its log keeps the user's input, which the
+    next hook that can read the page hands over.
 
-    The agent makes the page again in the same place because a tab knows its page by
-    directory and port (`http_assets.page_scope`), so one left open reloads onto the new
-    page and links to it still open. Moving the directory is enough to end the server,
-    which finds no `service.json` there (`server_lifetime.service_ended`)."""
+    The agent makes a page an earlier Leaf wrote again in the same place because a tab
+    knows its page by directory and port (`http_assets.page_scope`), so one left open
+    reloads onto the new page and links to it still open. Moving the directory is enough
+    to end the server, which finds no `service.json` there
+    (`server_lifetime.service_ended`)."""
 
-    def __init__(self, reason: str, page_dir: Path | None = None):
-        page = str(page_dir) if page_dir is not None else "<page>"
-        super().__init__(
-            f"Leaf can't read the page: {reason}. "
-            f"`leaf page events {page}` still prints its log. "
-            "If an earlier Leaf wrote the page, make it again at the address the user "
-            f"has, restating what its log leaves open. Move {page} to an unused name, "
-            f"which ends its server. Write the page at {page}, with the old "
+    def __init__(self, reason: str, page_dir: Path, *, damaged: bool = False):
+        repair = (
+            "The next hook after the repair hands over what the user said there."
+            if damaged
+            else "If an earlier Leaf wrote the page, make it again at the address the "
+            f"user has, restating what its log leaves open. Move {page_dir} to an unused "
+            f"name, which ends its server. Write the page at {page_dir}, with the old "
             "`drafts@*.json` copied in, since it holds words the user hasn't sent. Then "
-            f"run `leaf server start {page} --port PORT`, with the port in the old "
+            f"run `leaf server start {page_dir} --port PORT`, with the port in the old "
             "`service@*.json`."
         )
-
-
-@contextmanager
-def reading_page(page_dir: Path | None = None) -> Generator[None]:
-    """Refuse the page a reader of all the session's pages reads in this block as
-    unreadable (`PageUnreadable`) where the reading fails, whichever of its readings
-    fails. A refusal, or a page whose files went while it was read, passes as it
-    came."""
-    try:
-        yield
-    except (Refused, FileNotFoundError):
-        raise
-    except Exception as error:
-        frames = traceback.extract_tb(error.__traceback__)
-        at = (
-            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
+        super().__init__(
+            f"Leaf can't read the page: {reason}. "
+            f"`leaf page events {page_dir}` still prints its log. {repair}"
         )
-        raise PageUnreadable(
-            f"{type(error).__name__}: {error}{at}", page_dir
-        ) from error
+        self.page_dir = page_dir

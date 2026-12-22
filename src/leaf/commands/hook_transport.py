@@ -163,7 +163,7 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.sessions import (
@@ -178,7 +178,7 @@ from leaf.base.sessions import (
 )
 from leaf.base.state import flocked
 from leaf.log.observation_log import note_pages
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
@@ -524,7 +524,7 @@ def pick_up_acknowledged(
             continue
         try:
             with (
-                reading_page(),
+                reading_page(plan.page),
                 PageTransaction(plan.page, deadline=deadline) as page,
                 flocked(session_lock_path(session_id), deadline=deadline),
             ):

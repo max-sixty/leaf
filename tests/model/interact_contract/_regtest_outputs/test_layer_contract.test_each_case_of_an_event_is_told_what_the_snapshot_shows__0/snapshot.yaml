@@ -103,25 +103,24 @@
 #              any other command, even a read: `leaf thread reply <answer.ref>
 #              --ephemeral --text "<what you will do>"`. Then update the page with
 #              what shows the result and answer with `leaf thread reply <answer.ref>
-#              <declaration> --file reply.md`: what changed and where it shows, in a
-#              sentence or two (or answer at once if no work is needed). The reply
-#              checks your saved source and activates it before posting. The
-#              declaration says whose turn your answer leaves, which completing what
-#              was asked doesn't settle. `--question` when it is the user's (a
-#              decision, something to try or review before deciding, or an answer or
-#              permission) — puts the reply on On Me even where the decision itself is
-#              already there. When choices are listable, put them in an asking widget
-#              such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-#              choice so the user answers with a press (`references/threads.md`, "Ask
-#              for a pick"). `--task "<what you owe>"` when it is yours beyond this
-#              turn, with `--running "<line>"` to start now, `--later` for deferred
-#              work, or `--on-hold "<what>"` if blocked externally. Where either
-#              belongs to a larger task of yours, name that task with `--parent
-#              <task>`. `--done` when nobody has a next move, or `--no-reply` (no
-#              text) to settle quietly as for 👍 or "thanks!". The user closes the
-#              thread, so add `--resolve` with either only where they asked you to,
-#              another clause says to, or nothing they could say would change the
-#              outcome.
+#              <declaration> <<'EOF'`: what changed and where it shows, in a sentence
+#              or two (or answer at once if no work is needed). The reply checks your
+#              saved source and activates it before posting. The declaration says
+#              whose turn your answer leaves, which completing what was asked doesn't
+#              settle. `--question` when it is the user's (a decision, something to
+#              try or review before deciding, or an answer or permission) — puts the
+#              reply on On Me even where the decision itself is already there. When
+#              choices are listable, put them in an asking widget such as `<lf-options
+#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+#              with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours beyond this turn, with `--running
+#              "<line>"` to start now, `--later` for deferred work, or `--on-hold
+#              "<what>"` if blocked externally. Where either belongs to a larger task
+#              of yours, name that task with `--parent <task>`. `--done` when nobody
+#              has a next move, or `--no-reply` (no text) to settle quietly as for 👍
+#              or "thanks!". The user closes the thread, so add `--resolve` with
+#              either only where they asked you to, another clause says to, or nothing
+#              they could say would change the outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
@@ -158,7 +157,7 @@
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
 #    from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
 #    said of the section the anchor names, which reaches the agent only as a
-#    whole-section thread's `about`. These fields are added: `seq`, `subject`, `threads`, `handling` and `answer`.
+#    whole-section thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -196,7 +195,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
 #            },
 #            "events": [
@@ -220,16 +219,16 @@
 #                "threads": [
 #                  "1946b466"
 #                ],
-#                "handling": [
-#                  "h1",
-#                  "h2"
-#                ],
 #                "answer": {
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
 #                  "ref": "e8417b8a:0:1946b466"
-#                }
+#                },
+#                "handling": [
+#                  "h1",
+#                  "h2"
+#                ]
 #              }
 #            ]
 #          }
@@ -277,7 +276,7 @@
 #              If the event asks for work, first post one line in its thread before any
 #              other command, even a read: `leaf thread reply <answer.ref> --ephemeral
 #              --text "<what you will do>"`. Then update the page with what shows the result
-#              and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+#              and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
 #              what changed and where it shows, in a sentence or two (or answer at once
 #              if no work is needed). The reply checks your saved source and activates
 #              it before posting. The declaration says whose turn your answer leaves, which
@@ -318,7 +317,7 @@ comment:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -358,7 +357,7 @@ comment on a decision:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -412,7 +411,7 @@ comment on the page, written while slides showed:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -464,7 +463,7 @@ comment with a drawing:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -505,7 +504,7 @@ comment with a pasted image:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -546,7 +545,7 @@ comment on a page with a held task:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -601,7 +600,7 @@ suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -649,7 +648,7 @@ design comment:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -700,7 +699,7 @@ comment with unsent widget work:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -749,7 +748,7 @@ reaction on the page:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -789,7 +788,7 @@ reply:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -829,7 +828,7 @@ reply in an untitled thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -873,7 +872,7 @@ reply with a pasted image:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -922,7 +921,7 @@ reply in a long thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -972,7 +971,7 @@ reply in words to a choice the agent sent:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1027,7 +1026,7 @@ reply in words that answered the agent's question:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1081,7 +1080,7 @@ reply with unsent widget work:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1133,7 +1132,7 @@ reaction on a message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1179,7 +1178,7 @@ rewritten message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1223,7 +1222,7 @@ deleted message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1278,7 +1277,7 @@ rewritten message in a summarized thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1338,7 +1337,7 @@ rewritten message with unsent widget work:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1389,7 +1388,7 @@ rewritten suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1434,7 +1433,7 @@ deleted suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
@@ -1658,7 +1657,7 @@ pick inside a thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
-        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which

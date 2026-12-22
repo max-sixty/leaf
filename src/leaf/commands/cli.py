@@ -1819,6 +1819,7 @@ def thread_reply(
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
+    from leaf.agents.delivery import ANSWER_REF
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
 
@@ -1909,6 +1910,11 @@ def thread_reply(
             )
     options |= {"done": done, "no_reply": no_reply}
     if message is not None:
+        for argument, extra in ((destination, message), (message, destination)):
+            if ANSWER_REF.fullmatch(argument):
+                raise click.UsageError(
+                    f"{argument} is the whole address of an answer, so leave out {extra!r}"
+                )
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(
             lambda drawn: post_reply(

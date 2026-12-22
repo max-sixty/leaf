@@ -135,7 +135,7 @@ def hosted_follower(
         harness,
         page_dir,
         thread_id,
-        prepared.payload["id"],
+        prepared.payload,
         tuple(
             event["id"]
             for batch in prepared.payload["batches"]

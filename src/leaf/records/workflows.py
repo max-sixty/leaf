@@ -27,8 +27,8 @@ settled, and emits two readings of them, each the one home of its facts:
   `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
   Map and a thread's receipt show. `task` names the task it serves, or is
-  null for an update that owes nothing. `activity`
-  gives the answer it owes a ref once the page's owner has been handed it.
+  null for an update that owes nothing. `activity` gives the answer it owes a ref once
+  the page's owner has been handed it.
 
 A task exists only for an update an operation names: the newest input the agent owes
 an answer in a thread, the newest unsettled press the agent owes on a page widget, an

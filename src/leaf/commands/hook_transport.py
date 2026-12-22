@@ -51,7 +51,8 @@ recorded: an inline batch left unrecorded would stay pending, and every later ho
 offer it again as new. A batch can still be refused, as when the page changed hands after
 `read_plans` read it, and its input stays pending for whoever holds the page. A
 delivery whose context the harness wouldn't show the model whole goes as a pointer
-(`Harness.fits_hook_context`), as does one the hook recorded none of; `leaf delivery read` confirms it. A pointer never follows a recorded batch, whose
+(`Harness.fits_hook_context`), as does one the hook recorded none of; `leaf delivery
+read` confirms it. A pointer never follows a recorded batch, whose
 opened pickup would read as handed into the turn, and under Pi as received, though
 the model read none of it. Only a delivery is measured, with the lines that go beside
 it. The lines a hook prints without one, or beside a pointer, such as what the agent
@@ -75,8 +76,8 @@ folds its pages only for input past a cursor (`new_input`), a status check comin
 due or a line Leaf queued for the agent (`step_waits`). Under Claude Code the session's
 pages follower asks that as its pages change, and the module runs the hook only on a
 yes (`hooks.cmd_pages`). This module imports the page
-model only where a hook folds a page. An update the cursor has passed that its owner has not been
-handed (`delivery.deliverable`) reaches the turn only where a hook folds
+model only where a hook folds a page. An update the cursor has passed that its owner
+has not been handed (`delivery.deliverable`) reaches the turn only where a hook folds
 the pages:
 
 - a boundary with new input or a queued line beside it;

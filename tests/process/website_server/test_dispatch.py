@@ -551,7 +551,7 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
 
         def recv(self, timeout):
             # The agent answers with `leaf thread reply`, and then its turn completes.
-            answer_as_the_agent(follow.delivery_id, "Deployment verified.")
+            answer_as_the_agent(follow.delivery["id"], "Deployment verified.")
             return json.dumps(
                 {
                     "method": "turn/completed",

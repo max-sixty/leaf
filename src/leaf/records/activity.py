@@ -590,7 +590,7 @@ def canonical_activity(
     `task`, whether a harness queue holds it (`queued`) and, as `answer`, the
     operation that answers it (`tasks.answer_address`), with the `ref` to answer at
     (`tasks.answer_ref`) once the page's owner has been handed the update: its newest
-    opened pickup is the owner's. `on_it` are the waiting turns a progress message of the
+    pickup is the owner's. `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `undelivered` where no turn has

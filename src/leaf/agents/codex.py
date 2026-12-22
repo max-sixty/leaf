@@ -131,8 +131,8 @@ def needs_turn(
 
 
 def waiting_delivery(session_id: str) -> dict | None:
-    """Record a delivery of what waits on every page the session holds, or None where none of it
-    should start a turn (`needs_turn`)."""
+    """Record a delivery of what waits on every page the session holds, or None where
+    none of it should start a turn (`needs_turn`)."""
     batches = []
     wakes = False
     for page_dir in held_pages(session_id):
@@ -234,7 +234,8 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
 
 
 def delivery_owed_updates(payload: dict) -> list[dict]:
-    """Every update in one delivery that is owed an answer, whatever answer it takes."""
+    """Every update in one delivery that owed an answer when it was made, whatever answer
+    it takes."""
     return [
         {"page": batch["page"], "responds": event["id"]}
         for batch in payload["batches"]

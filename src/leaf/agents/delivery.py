@@ -636,7 +636,7 @@ def record_pickup(
     Queued and opened are transport evidence, not authored work claims. A
     queued transition may therefore be followed by an opened transition for the
     same events, while a retry of the same transition appends nothing. One the page's
-    other owner has recorded since is recorded again, since the newest `opened` pickup
+    other owner has recorded since is recorded again, since the newest pickup
     says who holds the update (`activity.canonical_activity`).
     """
     claim = page.claim

@@ -674,6 +674,7 @@ def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
     grip.evaluate(FINGER, False)
     rendered(page)
     expect(page.locator(".lf-lift")).to_have_count(0)
+    expect(grip).not_to_be_focused()
     grip.dispatch_event(
         "pointerup", {"pointerId": 7, "pointerType": "touch", "isPrimary": True}
     )

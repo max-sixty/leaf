@@ -433,9 +433,9 @@ SHORT_SUGGESTION = leaf_page(
 """,
 )
 # Every animation the page starts, held at time zero so a test can read it rather than
-# race it. What it catches is every `Element.animate` call: `motion()`'s folds and the
-# board's FLIP, each started synchronously inside the gesture that causes it, and the
-# floating panel's own motion. CSS animations run outside it and are never seen.
+# race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
+# started synchronously inside the gesture that causes it, and the floating panel's own
+# motion. CSS animations run outside it and are never seen.
 # Installed before anything runs, so the first frame is already held.
 #
 # `__lfHeld` is what is still held, which is what a test asks it: a count is "the gesture
@@ -446,7 +446,7 @@ SHORT_SUGGESTION = leaf_page(
 # rewind a finished motion into the middle of a move the page has made. So a motion drops out of the list when it finishes. Cancelling
 # is the other way to end one, and it stays: `motion()` cancels its own last frame after
 # the caller's cleanup, and a cancelled motion is the positive control for a gesture the
-# page took back, which the board's refusal case reads out of this list by play state.
+# page took back.
 HOLD_MOTION = """
   window.__lfHeld = [];
   const inner = Element.prototype.animate;

@@ -63,7 +63,6 @@ lf-board {
   margin: 14px 0;
   align-items: stretch;
   overflow-x: auto;
-  isolation: isolate;
   anchor-name: --lf-board;
   anchor-scope: --lf-board;
   scroll-snap-type: inline proximity;
@@ -251,8 +250,11 @@ lf-card.lf-lift {
   border: 1px dashed var(--lf-accent);
 }
 /* Where a held card would land: its column, and a line in the gap beside the card it
-   lands next to. The column says it alone where that line is out of view, as at the end
-   of a short column beside a long one. */
+   lands next to. */
+lf-board:has(> .lf-lands-in) {
+  position: relative;
+  z-index: 1;
+}
 lf-column.lf-lands-in {
   anchor-name: --lf-lands;
 }

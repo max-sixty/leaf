@@ -1,8 +1,8 @@
 /* Compiled from lf-board.ts by build/typescript.mjs; edit that file. */ /* lf-board: the one widget the user edits directly, with every move sharing one send
  * path and one gesture gate. The user moves a card by its grip. While a pointer, a
  * finger or a pen drags it no card moves: the held one stays in its place with a dashed
- * border, its name follows the pointer, and its column and a line mark where it would
- * land (`Drag.to`, board.css). Phones show each card's other columns as
+ * border, its name and the place it would land follow the pointer, and its column and a
+ * line mark that place (`Drag.to`, board.css). Phones show each card's other columns as
  * direct move buttons instead: the board stacks its columns there (board.css), so
  * another column is a long drag away, and the buttons name every destination where the
  * card is. The grip is a press, so the keyboard path needs no pointer: Enter grabs,
@@ -762,10 +762,10 @@ export const Board = Html.component({
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
       if (!card) return $.model;
-      if (event._tag === "Dropped" && drag.to) return drop($, columns, cards, drag);
       if (event._tag === "Dropped" || event._tag === "Cancelled") {
-        // The keys may have moved the card before the pointer took it.
-        const to = slotOf(drag.placement, drag.card) ;
+        // A pointer that puts the card nowhere new leaves it where the keys had put it.
+        const picked = slotOf(drag.placement, drag.card) ;
+        const to = (event._tag === "Dropped" && drag.to) || picked;
         return sameSlot(drag.from, to)
           ? cancel($)
           : drop($, columns, cards, { ...drag, to });
@@ -891,6 +891,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
         void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
       let rested = 0;
       let moved = 0;
+      let dragging = false;
       const heard = listenEvents       ((_send, signal) => {
         host.addEventListener(
           "pointerdown",
@@ -915,10 +916,11 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
       ).pipe(
         Stream.runForEach((event) =>
           Effect.sync(() => {
-            if (event._tag === "Started" && moved < rested) {
-              refuse();
-              return;
+            if (event._tag === "Started") {
+              dragging = moved >= rested;
+              if (!dragging) refuse();
             }
+            if (!dragging) return;
             Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
             if (event._tag === "Started")
               host.querySelector             (".lf-grip:focus")?.blur();

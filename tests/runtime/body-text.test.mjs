@@ -81,7 +81,6 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
     Array.from({ length: 600 }, (_, i) => `**word${i}**`).join(" "),
     "# Heading\n\n- **first**\n- `word300` and [a link](https://example.com)\n\n> final words",
     "A **bold &amp; repeated word300** and `one & two`.",
-    "__init__ and **word300** in a__b__c.",
     "- [x] **word300**\n- [ ] Next",
     "https://example.com before reader@example.com and word300.",
     "`AGENTS.md` and example.com before **word300** and https://AGENTS.md.",
@@ -502,6 +501,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
     ["* *e*", "*e*"],
     ["> * **b** w", "**b**"],
     ["> * a\n>   *e*", "*e*"],
+    ["__init__ and **b** in a__b__c", "**b**"],
   ]) {
     const emphasis = placedMarkdownTokens(source).find(({ token }) =>
       /^(em|strong)_open$/.test(token.type),

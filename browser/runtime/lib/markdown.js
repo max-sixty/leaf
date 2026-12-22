@@ -66,7 +66,8 @@ import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 // message's one way to write code, and the words on its opening line are that code's
 // first line, unless one word names the language of the code below (`fence_words`). A
 // message's line also says by its own start which block it opens or stands in
-// (`line_start`).
+// (`line_start`). Two or more underscores together are words, so a name such as
+// `__init__` stays as typed, and only `**` makes bold (`underscores`).
 // A Markdown file reads as CommonMark and GitHub render a file: a soft line break is a
 // space, since a file's lines wrap for its editor rather than its reader, four spaces
 // after a blank line open code, and a line of `=` or `-` underlines a heading. A Markdown
@@ -960,8 +961,6 @@ export function makeMarkdown(message         , html          = false) {
         if (opening) opening[2] = opening[1] + token.markup.length;
       }
     });
-    // Two or more underscores together are words, so a name such as `__init__` stays as
-    // typed. `**` alone makes bold.
     markdown.inline.ruler.before("emphasis", "underscores", (state, silent) => {
       if (silent || !state.src.startsWith("__", state.pos)) return false;
       const { length } = state.scanDelims(state.pos, false);

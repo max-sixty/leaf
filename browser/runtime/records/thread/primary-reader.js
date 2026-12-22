@@ -165,14 +165,14 @@ export const readerPartsAtom = Atom.family((widget        ) =>
 // whether the view draws a reply part of the thread.
 const partStateAtom = Atom.family(
   ([widget, outlet, thread]                                   ) =>
-  Atom.make((get) => {
-    const { idle, notice, replies } = get(readerPartsAtom(widget));
-    return {
-      draws: !idle.has(outlet),
-      notice: notice.get(thread) === outlet,
-      replies: replies.has(thread),
-    };
-  }).pipe(Atom.withEquality(sameFields)),
+    Atom.make((get) => {
+      const { idle, notice, replies } = get(readerPartsAtom(widget));
+      return {
+        draws: !idle.has(outlet),
+        notice: notice.get(thread) === outlet,
+        replies: replies.has(thread),
+      };
+    }).pipe(Atom.withEquality(sameFields)),
 );
 const PartState = UiAtom.family(partStateAtom, { name: "ThreadPart.state" });
 
@@ -411,8 +411,7 @@ export const ReaderPart = Html.component({
   reads: {
     part: {
       provider: PartState,
-      select: (_model, { widget, outlet, thread }) =>
-        [widget, outlet, thread]         ,
+      select: (_model, { widget, outlet, thread }) => [widget, outlet, thread]         ,
     },
   },
 }).make({

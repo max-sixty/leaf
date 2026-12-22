@@ -804,17 +804,18 @@ def test_stating_this_machine_takes_a_running_server_off_the_network(page_dir):
         hosting_model.cmd_stop(page_dir)
 
 
-def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
+def test_an_update_in_place_leaves_the_page_working_until_the_next_prompt_moves_it(
     page_dir, tmp_path
 ):
-    """Replacing a plugin directory in place (as Codex and Antigravity updates
-    do) restarts a `--host` (`bind="::"`) server onto the new copy at its
-    recorded URL, even when the server was started from that deleted directory and
-    a client holds a keep-alive connection open across the restart."""
+    """Codex, Pi and Antigravity replace the plugin directory a page's server runs from.
+    The server goes on taking comments, and the session's next prompt, run by the new
+    copy, carries them and restarts the server there at its recorded URL, for a `--host`
+    (`bind="::"`) server too and while a tab holds a connection open."""
     stamp_version(page_dir)
     session_env = harness_model.scrubbed_environment() | {
-        "CLAUDE_CODE_SESSION_ID": "in-place-swap",
-        "CLAUDE_PID": str(os.getpid()),
+        "PI_SESSION_ID": "in-place-swap",
+        "LEAF_PI_PID": str(os.getpid()),
+        "LEAF_PI_WATCH": "1",
     }
     plugin_dir = tmp_path / "plugins" / "leaf"
     install_payload(plugin_dir)
@@ -858,12 +859,36 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
         replacement.rename(plugin_dir)
         shutil.rmtree(previous)
 
+        origin = url.partition("/?t=")[0]
+        status, body = fetch(
+            f"{origin}/api/event",
+            data=json.dumps(
+                {"kind": "comment", "revision": 1, "text": "Sent after the update"}
+            ).encode(),
+            token=url.partition("/?t=")[2],
+        )
+        assert status == 200, body
+        assert server_model.running_server(page_dir) == before
+
+        prompted = subprocess.run(
+            [str(plugin_dir / "bin" / "leaf"), "hook", "--harness", "pi"],
+            input=json.dumps(
+                {"hook_event_name": "UserPromptSubmit", "session_id": "in-place-swap"}
+            ),
+            env=session_env,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert prompted.returncode == 0, prompted.stderr
+        assert "Sent after the update" in prompted.stdout
         after = wait_for(
             lambda: server_model.running_server(page_dir),
             lambda running: bool(
                 running and running["server_id"] != before["server_id"]
             ),
-            failure="in-place plugin update did not restart the page server",
+            failure="the next prompt did not move the page server to the new copy",
         )
         assert after["url"] == url
         state_url = parts._replace(path="/api/state").geturl()

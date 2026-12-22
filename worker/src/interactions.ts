@@ -5,7 +5,8 @@
  * (`interactionBatch`), so both doors take the same batches, and one that fails is
  * refused whole. The record then holds what that schema's `kept` list names, as a
  * page's own trace does on a user's machine (`observation_log.kept`). A sample's
- * capability and document identity are logged only as support handles.
+ * capability and document identity are logged only as support handles, and the user
+ * agent is left to Cloudflare's own record of the request.
  */
 
 import * as Option from "effect/Option";
@@ -93,8 +94,10 @@ export function projectInteractionBatch(value: unknown): InteractionProjection |
     tab,
     entries: entries.map(
       ({ observed_at, monotonic_ms, sequence, visibility, type, ...open }) => {
-        const { sample, document, ...held } = (kept(batchSchema.$defs.kept, open) ??
-          {}) as { sample?: string; document?: string };
+        const { sample, document, userAgent, ...held } = (kept(
+          batchSchema.$defs.kept,
+          open,
+        ) ?? {}) as { sample?: string; document?: string; userAgent?: string };
         return {
           observed_at,
           monotonic_ms,

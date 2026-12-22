@@ -417,13 +417,14 @@ entries and 128 KiB of JSON, which leaves room for request metadata under Cloudf
 [256 KiB log
 limit](https://developers.cloudflare.com/workers/platform/limits/#log-size).
 The `kept` list in `src/leaf/log/interaction-batch.schema.json` says exactly which
-fields a record keeps, here and in a page's trace on a user's machine.
+fields a record keeps, here and in a page's trace on a user's machine. The Worker leaves
+out the user agent, which [Cloudflare's own record](#browser-evidence) holds.
 
 A record carries the session `reference`, page `route`, site `release`, the `tab` id,
 and the ordered interaction metadata: event type, browser `observed_at` and
 `monotonic_ms`, sequence, visibility, pointer coordinates, element tags, per-tab node
-ids, command ids and bindings, the browser's user agent as a tab starts, and response
-kinds and statuses. The Cloudflare record supplies receipt time. Timing entries retain generated input/reply
+ids, command ids and bindings, and response kinds and statuses. The Cloudflare record
+supplies receipt time. Timing entries retain generated input/reply
 identities, command attempts, presentation kind and surface without message text.
 Sample lifecycle entries keep their phase, host, allocation and
 revisions, elapsed time, admission status, reload flag, retirement reason, release

@@ -841,6 +841,7 @@ describe("product-site delivery", () => {
           clipboard: "clipboard-secret",
           label: "label-secret",
           error: "error-secret",
+          userAgent: "agent-secret",
           json: "json-secret",
           arbitrarySecret: "arbitrary-secret",
         },

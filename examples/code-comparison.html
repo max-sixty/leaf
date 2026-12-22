@@ -194,8 +194,7 @@
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
                         <lf-code id="compact-built-code" hi="2-4">
-                          <pre><code class="language-javascript">
-export function releaseLabel(service, checks) {
+                          <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
   return `${service} (${state}): ${detail}`;
@@ -240,8 +239,7 @@ export function releaseLabels(releases) {
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
                         <lf-code id="wrapped-built-code" hi="2-4">
-                          <pre><code class="language-javascript">
-export function releaseLabel(service, checks) {
+                          <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
   return `${service} (${state}): ${detail}`;
@@ -307,8 +305,7 @@ export function releaseLabels(releases) {
                   Code sample
                 </h3>
                 <lf-code id="target-built-code" hi="2">
-                  <pre><code class="language-javascript">
-export const summarize = checks =>
+                  <pre><code class="language-javascript">export const summarize = checks =>
   `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;</code></pre>
                 </lf-code>
               </section>

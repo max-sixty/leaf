@@ -13,7 +13,6 @@
      open view or row. */
 import {
   panelAtom,
-  panelRestAtom,
   panelRow,
   panelSearch,
   panelShows,
@@ -215,8 +214,7 @@ export function createPanelKeys(
   // already folds it, so the menu leaves the row out. A listener hears the panel go, or
   // come back, which nothing else says to them.
   function page(get          )        {
-    const { anchored, canClose, folded: rowFolded } = panelRow(get);
-    const folded = anchored ? rowFolded : get(panelRestAtom) === "mark";
+    const { anchored, canClose, folded } = panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),
@@ -342,7 +340,7 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node         ) {
-    if (readAtom(panelRestAtom) === "mark") return;
+    if (panelRow().folded) return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setPanelRest("mark");

@@ -14,7 +14,7 @@ action still in force, and where the two differ the page shows the user's action
 
 Read the author instructions for the page's packages and the widgets you are revising
 (`page-authoring.md`, "Read the page reference"). They own how each widget keeps the
-user's answer and presents it after you have acted on it.
+user's answer and presents it once the question is settled.
 
 ## Stamp several authored files together
 
@@ -39,11 +39,18 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 ## Honor user state
 
 The event log is the only store of the user's choices, added options, edits, moves and
-suggestion outcomes, so leave them out of the markup. Once you have acted on one, update
-the page as the widget's instructions describe, such as marking a decided `lf-options`
-`settled` or folding a decided suggestion into prose. Keep the ids of the content you
-retain, and the meaning of what the user decided. To ask again about a decision, follow
-the registry's `$restated`.
+suggestion outcomes, so leave them out of the markup.
+
+An answered question stops asking at once and shows the answer, and what came of it joins
+when the work lands. The user's own press on a widget does the first part. Where they
+answered in words, as in chat or another thread, the question asks until a revision
+settles it, so save that revision before you start the work: settle the widget as its
+instructions describe, and say beside it that the work is still to come.
+
+Once you have acted on an answer, say beside it what you did, and settle a widget the user
+pressed, or fold a decided suggestion into prose. Keep the ids of the content you retain,
+and the meaning of what the user decided. To ask again about a decision, follow the
+registry's `$restated`.
 
 ## Make changes easy to find
 
@@ -83,10 +90,8 @@ rather than adding the latest change to it, and remove what no longer holds. The
 learns what changed from your reply and the marks beside the change ("Make changes
 easy to find"), so a summary need not carry the news.
 
-A decision the user answered and you have acted on becomes a record. Present it as
-the widget's instructions describe, and say beside it what you did about the choice.
-Anything the choice sets in motion that hasn't happened yet reads as decided, not
-under way. Keep the result and its evidence
+An answered decision is a record ("Honor user state"). Anything it sets in motion that
+hasn't happened yet reads as decided, not under way. Keep the result and its evidence
 in the current reading flow while the reader still needs them (`page-authoring.md`,
 "Reading cost"); retire the superseded interaction as finished work. Pose anything
 still worth asking as a new decision with new ids. Use `$restated` to ask about the

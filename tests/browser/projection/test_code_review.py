@@ -315,7 +315,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
     page = open_page(browser, url)
     widget = page.locator("#calls")
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "2 changed roots · 2 added · 2 removed · 6 items"
+        "2 call trees · 2 added · 2 removed · 6 items"
     )
     paths = [entry["tree"]["file"] for entry in capture["trees"]]
     assert page.locator("#patch .lf-diff-head .lf-diff-base").all_inner_texts() == [

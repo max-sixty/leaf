@@ -224,9 +224,7 @@ export function threadLeading(thread              , agent        ) {
       state: record.state,
       word:
         record.source.kind === "update"
-          ? leafSays(
-              workflow?.subject.kind === "thread" ? "Send it again" : "Try it again",
-            )
+          ? leafSays("Send it again")
           : agentSays("Your turn"),
       workflow,
       since: null,

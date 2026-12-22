@@ -748,8 +748,8 @@ const Model = Schema.Struct({
   defaults: Configuration,
   pending: Configuration,
   editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-  // Locally edited fields/slices retained until the server admits them: `true` means
-  // unsent (waiting to commit), `false` means sent (in flight or kept after a refusal).
+  // The names whose values are the person's and not on the log: `false` once sent (in
+  // flight or kept after a refusal), otherwise `true`, in an explorer for good.
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
   authoredInstruction: Schema.String,

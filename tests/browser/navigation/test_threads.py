@@ -36,10 +36,12 @@ from render_harness import (
     panel_settled,
     panel_view,
     primed,
+    refuse,
     resized,
     round_trip,
     scroll_settled,
     sending,
+    watched,
     write,
 )
 
@@ -824,9 +826,8 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
           window.lfAfterPress = null;
           window.lfPageTrip = [];
           document.addEventListener('scroll', () => lfPageTrip.push(scrollY));
-          // The runtime answers the key on the document, so this listener on the
-          // window reads the press's task once the walk has.
-          window.addEventListener('keydown', () => {
+          // The walk runs in the press's own task, so the next frame shows what it did.
+          window.addEventListener('keydown', () => requestAnimationFrame(() => {
             window.lfAfterPress = {
               page: document.scrollingElement.scrollTop,
               rail: document.querySelector('#rail').scrollLeft,
@@ -834,14 +835,13 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
               localXFits: document.querySelector('#local').scrollWidth
                 <= document.querySelector('#local').clientWidth,
             };
-          });
+          }), {capture: true, once: true});
         }"""
     )
 
     page.keyboard.press("t")
     page.wait_for_function("() => window.lfAfterPress !== null")
     immediate = page.evaluate("() => window.lfAfterPress")
-    assert immediate["page"] == 0, immediate
     assert immediate["rail"] > 0, (
         f"the passage stayed beyond its own horizontal scroller: {immediate}"
     )
@@ -865,7 +865,10 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     )
     scroll_settled(page)
     trip = page.evaluate("lfPageTrip")
-    assert trip and trip[-1] > 0 and trip == sorted(trip), trip
+    assert trip and trip[-1] > immediate["page"] and trip == sorted(trip), (
+        trip,
+        immediate,
+    )
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 
@@ -2126,8 +2129,19 @@ def test_back_and_forward_show_the_thread_each_entry_names(request, serve, engin
 
 def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
     page = open_page(browser, thread_url(thread_page(serve), "missing1"))
-    expect(page.locator(".lf-live")).to_contain_text("Thread missing1 is unavailable")
+    expect(page.locator(".lf-live")).to_contain_text("This page has no such thread")
     expect(page.locator(".lf-page-thread")).to_have_count(0)
+
+
+def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
+    """A link to a thread the page holds, opened while the server refuses the page's
+    reading, doesn't say the page has no such thread."""
+    page = browser.new_page()
+    watched(page)
+    page.route("**/api/state*", refuse)
+    page.goto(thread_url(thread_page(serve), "general1"), wait_until="load")
+    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+    expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
 
 
 def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve):

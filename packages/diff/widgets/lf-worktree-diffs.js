@@ -110,7 +110,7 @@ export const WorktreeDiffs = Html.component({
             h.span
               .class("lf-worktree-unavailable")
               .attr("hidden", knownCount === memberCount ? "" : undefined)
-              .children(`${memberCount - knownCount} unavailable`),
+              .children(`${memberCount - knownCount} not counted`),
           ),
         WorktreeSummaryScope(h, {
           key: "worktrees",

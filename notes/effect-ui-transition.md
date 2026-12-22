@@ -349,7 +349,7 @@ The landings, in order:
   two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, the primary's open controller, the panel's and
   margin's location keepers with `patchLocations`, `continueReply` and
   `replyDestination`, the panel's reading landing, and the primary reader's own roots.
-- **3d. Margin overlay: done (#PR).** As its entries change, the margin reads how they
+- **3d. Margin overlay: done (#10675).** As its entries change, the margin reads how they
   stand for the card's thread (`margin-place.ts`, `readCard`), the opening chooses
   whether the thread stays, goes open elsewhere, closes or steps on
   (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that

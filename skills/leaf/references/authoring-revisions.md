@@ -1,10 +1,10 @@
 # Live revisions and user state
 
-## Read before editing
+## What the file doesn't show
 
-Run `leaf page state <page>` and read it beside the active revision's HTML, the file
-`active.file` names. The HTML is what you wrote; `state` lists, by widget, each user
-action still in force, and where the two differ the page shows the user's action.
+The HTML is what you wrote. `leaf page state <page>` lists, by widget, each user action
+still in force, and where the two differ the page shows the user's action. Read it before
+you change a widget the user has acted in:
 
 - `source.live` is false where `index.html` differs from the live revision, and
   `source.error` says why. Reconcile the two by id and content before editing. Where the
@@ -12,9 +12,8 @@ action still in force, and where the two differ the page shows the user's action
 - `data_bindings` names each data source and the widgets that read it (`leaf data set`
   changes a stored one's value), and `files` each file bound with `leaf file bind`.
 
-Read the author instructions for the page's packages and the widgets you are revising
-(`leaf page reference <page> <name>`). They own how each widget keeps the
-user's answer and presents it after you have acted on it.
+`leaf page reference <page> <name>` says how a widget keeps the user's answer and presents
+it after you have acted on it.
 
 ## Stamp several authored files together
 
@@ -47,9 +46,8 @@ the registry's `$restated`.
 
 ## Make changes easy to find
 
-Before handing over a changed page, compare it with the last revision the user saw and
-mark each significant addition, such as a `.lf-tag` reading "new" beside a new section's
-heading. Remove those marks in the next revision you hand over.
+Mark each significant addition since the user last looked, such as a `.lf-tag` reading
+"new" beside a new section's heading, and remove the marks in the next revision.
 
 ## Keep the current page current
 
@@ -79,23 +77,16 @@ members. Keep deferred work in the list with enough context to resume it.
 A summary you keep on the page, such as its lede or a tab's summary, says in a
 sentence or two where the work stands now, and leaves each detail to the part of the
 page that shows it. Each time the work moves on, rewrite it from the current state
-rather than adding the latest change to it, and remove what no longer holds. The user
-learns what changed from your reply and the marks beside the change ("Make changes
-easy to find"), so a summary need not carry the news.
+rather than adding the news to it.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.
 Anything the choice sets in motion that hasn't happened yet reads as decided, not
-under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them; retire the superseded interaction as finished work. Pose anything
+under way. Keep the result and its evidence in the current reading flow while the reader
+still needs them, and retire the superseded interaction as finished work. Pose anything
 still worth asking as a new decision with new ids. Use `$restated` to ask about the
 decision again.
 Keep a section open while the user is still commenting there.
 
-The user reads threads to find out how their input was addressed. When a revision
-resolves the question or completes the work discussed in an open thread, reply there
-with the result and where the page shows it, so the thread is not left looking
-unanswered.
-
-Before handing the page back, check that its status, open tasks and outstanding work
-agree with what you tell the user.
+When a revision completes what an open thread discusses, reply there with the result and
+where the page shows it, so the thread doesn't look unanswered.

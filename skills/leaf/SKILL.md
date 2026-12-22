@@ -35,6 +35,15 @@ $ARGUMENTS
    user's answers through Leaf and leaves the design alone. Open that file only then, since
    an author who has read it designs for Leaf, and the user gets a worse page.
 
-For input from a page that is already on Leaf, read `references/conversation-loop.md` and
-`references/harnesses.md` before your first answer, and `references/threads.md` for a
-message.
+5. **Change it by saving it.** For what the user asks next, edit `<page>/index.html`
+   itself, and tell them once it is saved. Their open tab shows each save, keeping their
+   place and typed words. A change to the page's script starts it afresh, and any other
+   save is drawn under the running script. Once your turn ends, Leaf loads the page in a
+   browser of its own, and wakes you with what fails there or in the user's tab. So a
+   change of words, figures or data needs no copy, check or reading first. Look at the page
+   again where the change could upset its layout, and work on a copy, as `put-on-leaf.md`
+   has it, only to rewrite how the script works or how the page takes answers.
+
+Input from the page arrives with the command that answers it. Read `references/threads.md`
+to open a thread or ask something in one, `references/conversation-loop.md` for work that
+outlasts your turn, and `references/harnesses.md` where a sandbox blocks `leaf`.

@@ -100,5 +100,5 @@ Resume a page from one session only:
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it.
 2. Read `leaf page state <page>` and the file `active.file` names
-   (`authoring-revisions.md`, "Read before editing").
+   (`authoring-revisions.md`, "What the file doesn't show").
 3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

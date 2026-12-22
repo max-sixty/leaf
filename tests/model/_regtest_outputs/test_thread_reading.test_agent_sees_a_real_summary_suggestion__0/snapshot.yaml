@@ -75,13 +75,15 @@ delivery:
           Then save the page's change and answer in one command, `<save> && leaf
           thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that
           fails posts nothing (`set -e` isn't enough): what changed and where it
-          shows, in a sentence or two. The reply checks your saved source and activates
-          it before posting, so a change made this way needs no task. If it asks
-          a question or raises an objection, whatever else it asks, read what answers
-          it, then answer before you write any edit, with a command that only replies:
-          the user sees nothing until the whole command is written. Declare the
-          edit they asked for or your answer calls for, as when the page had it
-          wrong or should have told them, with `--task "<the edit>" --running "<line>"`,
+          shows, in a sentence or two. Where the edit rewrote the words the thread
+          is on, give their new place with `--quote "<the new words>"`, or the reply
+          is refused. The reply checks your saved source and activates it before
+          posting, so a change made this way needs no task. If it asks a question
+          or raises an objection, whatever else it asks, read what answers it, then
+          answer before you write any edit, with a command that only replies: the
+          user sees nothing until the whole command is written. Declare the edit
+          they asked for or your answer calls for, as when the page had it wrong
+          or should have told them, with `--task "<the edit>" --running "<line>"`,
           even when the reply also asks them to choose. Make the edit in your next
           command, `<save> && leaf task status <page> <reply-id> done`, which checks
           the save as the reply does. Anything else a change needs comes after the

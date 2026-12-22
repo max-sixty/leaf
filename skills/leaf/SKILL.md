@@ -178,21 +178,20 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
 ## When the user writes back
 
-**Answer in words before you edit.** As soon as you know something they asked about, say it
-where they wrote, before you write the edit: the answer to a question, whether an objection
-holds, or what a change they asked for turns up, such as the new count. In chat, that is text
-ahead of your next command. Then save the edit as soon as it is written. Tests and further
-digging come after that, and only where they could change what you gave them. Input from the
-page comes with its `handling`, which says how to answer it. They have the page open, so end
-the turn with its address and a line on what neither it nor your first words say.
+**Answer a comment before you edit.** What the user does on the page reaches you with its
+`handling`, which says how to answer it. As soon as you know something a comment asks about,
+say it in its thread: the answer to a question, whether an objection holds, or what a change
+they asked for turns up, such as the new count.
 
-**Change the page by saving it.** Edit `<page>/index.html` itself: while you try a change on a
-copy, they have the old page. A save keeps the user's place and the words and picks they
-haven't sent, so a change of words, figures or data needs no check or reading first. Look at
-the page again only where you rebuilt something they look at, such as a chart or a table.
-However they ask, change what they asked for and leave everything else where it was,
-including the options they could still pick. Where the change has to move something else, say
-what you moved.
+**Change the page by saving it.** Edit `<page>/index.html` itself, and save as soon as the
+edit is written: while you try it on a copy, they have the old page. A save keeps the user's
+place and the words and picks they haven't sent, so a change of words, figures or data needs
+no check or reading first. Look at the page again only where you rebuilt something they look
+at, such as a chart or a table. Tests and further digging come after the save, and only where
+they could change what you gave them. However they ask, change what they asked for and leave
+everything else where it was, including the options they could still pick. Where the change
+has to move something else, say what you moved. They have the page open, so end the turn with
+its address and a line on what it doesn't say.
 
 **Once they answer in chat, a comment or a form's note,** an approval included, first say
 what they decided, in your reply and on the page, its opening included, so that it no longer

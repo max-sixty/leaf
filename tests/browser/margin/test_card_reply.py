@@ -796,7 +796,9 @@ def test_the_answer_to_a_comment_sent_low_in_the_window_shows_whole(browser, ser
     transcript = card.locator(".lf-thread-transcript")
 
     def shows_whole(words):
-        message = transcript.locator(".lf-msg", has_text=words)
+        # The agent's progress draws as the thread's working message, its answer as
+        # a message (transcript.js).
+        message = transcript.locator(".lf-msg, .lf-thread-working", has_text=words)
         expect(message).to_be_visible()
         rendered(page)
         expect(card.locator(".lf-new-reply")).to_have_count(0)

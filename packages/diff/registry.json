@@ -4,7 +4,7 @@
       "unified-diff": {
         "description": "A unified patch, either as one text value or as a file manifest holding each file's patch.",
         "instructions": {
-          "producer": "Pipe the exact Git patch, with Git's default `a/` and `b/` prefixes, through this package's producer script into the source:\n\n```bash\ngit diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set \"$PAGE\" <source-id>\n```\n\nThe script keys each file by its destination path and, when run in the repository, includes each modified file's preimage so `lf-diff` can expand hidden lines. A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
+          "producer": "Pipe the exact Git patch, with Git's default `a/` and `b/` prefixes, through this package's producer script into the source:\n\n```bash\ngit diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> <source-id>\n```\n\nThe script keys each file by its destination path and, when run in the repository, includes each modified file's preimage so `lf-diff` can expand hidden lines. A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
         },
         "records": {
           "items": "files",
@@ -43,7 +43,7 @@
       "calldiff": {
         "description": "CallDiff's native JSON diff result, including trees, statuses and optional source coordinates.",
         "instructions": {
-          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set \"$PAGE\" <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
+          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set <page> <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
         },
         "schema": {
           "type": "object",

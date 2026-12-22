@@ -22,6 +22,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused } from "../../dom/focus.js";
 import { takesLetters } from "../../dom/focus-targets.js";
+import { placeBox } from "../../dom/geometry.js";
 import {
   clearSelection,
   pageRange,
@@ -82,18 +83,16 @@ const offered = createStateAtom               (null);
  *  (panel/field.js), or null. */
 export const offeredWords                              = offered;
 /** Whether the panel's field offers words to a finger, which has no other way to comment
- *  on them, so a folded panel unfolds while it does (panel/panel-state.js, `unfoldsToOffer`). */
+ *  on them. */
 export const offersToFinger = (get          ) =>
   get(offeredWords.atom) !== null && coarsePointer.matches;
 /** Where the words selected on the page stand in the window, or null while none are. */
 export const selectedBox = () => {
   const selection = pageSelection();
-  return selection && pageRange(selection).getBoundingClientRect();
+  return selection && placeBox(pageRange(selection));
 };
-/** Lets go of the words offered to a finger, as folding the panel does, since they would
- *  unfold it again. */
+/** Lets go of the selected words and their offer. */
 export const letGoOfOffer = () => {
-  if (!offered.peek() || !coarsePointer.matches) return;
   clearSelection(pageSelection());
   offered.set(null);
 };

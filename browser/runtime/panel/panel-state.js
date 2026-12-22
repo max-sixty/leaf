@@ -651,23 +651,24 @@ export const panelSearch = (get           = readAtom)             =>
       : get(panelAtom).searching && panelShows("threads", get)
         ? "threads"
         : "";
-// Whether a folded panel unfolds to offer a finger the words it selects. The row opens on
-// the Leaf icon's own line, or above or below a seated icon, so it stays folded for words
-// within its reach there, which it would cover with the handles being dragged; a press on
-// the Leaf icon unfolds it for those. Decided as the words are offered, so no scroll
-// folds or unfolds it.
-const ROW_REACH = 64;
-const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get)) return false;
+// Room under or over the words for the handles a finger drags, and with it the row and
+// its gap where it opens above or below a seated Leaf icon rather than on the icon's line.
+const HANDLE_REACH = 32;
+const SEATED_REACH = HANDLE_REACH + 62;
+/** Whether a folded panel would unfold now to offer a finger the words it selects: not
+ *  where the row would cover them, nor with a draft in the field, however tall. A press
+ *  on the Leaf icon unfolds it for those. */
+export const wouldUnfoldToOffer = (get           = readAtom) => {
+  if (!offersToFinger(get) || hasFieldDraft(get)) return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();
-  return !(
-    leaf &&
-    words &&
-    words.bottom > leaf.top - ROW_REACH &&
-    words.top < leaf.bottom + ROW_REACH
-  );
-});
+  if (!leaf || !words) return true;
+  const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
+  return words.bottom <= leaf.top - reach || words.top >= leaf.bottom + reach;
+};
+// Read again as words are offered rather than as they scroll, so the row doesn't come and
+// go under a scroll.
+const unfoldsToOffer = Atom.make(wouldUnfoldToOffer);
 export const panelRow = (get           = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";

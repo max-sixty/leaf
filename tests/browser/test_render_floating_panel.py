@@ -5603,7 +5603,8 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
     """Words at the window's foot, where the row would open over them and the handles
-    being dragged, leave the panel folded, and a press on the Leaf icon offers them."""
+    being dragged, leave the panel folded. A press on the Leaf icon offers them, and
+    folding the panel again keeps them selected."""
     lines = "".join(f'<p id="line-{i}">Harbour note {i}.</p>' for i in range(60))
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
@@ -5622,13 +5623,15 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
         """top => scrollBy({
           top: document.querySelector('#line-30').getBoundingClientRect().top - top,
           behavior: 'instant' })""",
-        panel.bounding_box()["y"],
+        # Just clear of the row, where its handles are not.
+        panel.bounding_box()["y"] - words.bounding_box()["height"] - 8,
     )
     scroll_settled(page)
 
     words.tap()
     rendered(page)
     assert page.evaluate("getSelection().toString()") == "Harbour note 30."
+    expect(selection_field(page)).to_have_count(1)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     page.locator(".lf-fp-leaf").tap()
@@ -5636,6 +5639,43 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
     expect(selection_field(page)).to_have_attribute(
         "placeholder", "Comment on “Harbour note 30.”"
     )
+
+    panel_menu(page, touch=True).locator(
+        '[data-lf-row="command:panel.floating.fold"]'
+    ).tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate("getSelection().toString()") == "Harbour note 30."
+
+
+def test_a_folded_draft_stays_folded_as_a_finger_selects_words(browser, serve):
+    """The row unfolds as tall as the draft in its field, so with one it stays folded
+    rather than open over the words."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    html = leaf_page("harbour", '<p id="passage">Harbour note.</p>', layout=None)
+    page = open_page(browser, serve(html), context=context)
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(".lf-fp-leaf").tap()
+    field(page).tap()
+    page.keyboard.type("Ask about the tide")
+    panel_menu(page, touch=True).locator(
+        '[data-lf-row="command:panel.floating.fold"]'
+    ).tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    passage = page.locator("#passage")
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    passage.evaluate(
+        "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+    )
+    passage.tap()
+    rendered(page)
+    expect(selection_field(page)).to_have_count(1)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
 
 
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):

@@ -60,6 +60,7 @@ import {
   restPanel,
   restSeated,
   viewStands,
+  wouldUnfoldToOffer,
 } from "./panel-state.js";
 import { inPanel, panelNodes, shownView, until, viewStanding } from "./panel-nodes.js";
 
@@ -297,7 +298,8 @@ export function setPanelRest(rest            ) {
   // keeps them on the Leaf icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
-    if (rest === "mark") letGoOfOffer();
+    // Words that would unfold the panel again go with the fold.
+    if (rest === "mark" && wouldUnfoldToOffer()) letGoOfOffer();
     restPanel(rest);
     restRoutes(rest);
   });

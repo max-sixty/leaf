@@ -629,9 +629,16 @@ svg:where(:not([data-lf-icon])),
 video {
   max-width: 100%;
 }
-/* Counted outside the width, an image's border would run past a column it fills. */
-img {
-  box-sizing: border-box;
+/* Counted outside the width, an image's border would run past a column it fills. Firefox
+ * is left out: it counts the border into the shape it holds for an image still loading,
+ * so the image would grow as it loads (browser/browser-support.md, "A framed image's
+ * room in Firefox"). `max-width: stretch` would hold a frame inside the column in every
+ * engine, but it draws an image in a table cell, a flex item or an inline block at its
+ * file's full width, or at none in WebKit. */
+@supports not (-moz-appearance: none) {
+  img {
+    box-sizing: border-box;
+  }
 }
 img:where(:not([height]:not([width]))),
 svg:where(:not([data-lf-icon])),

@@ -42,16 +42,17 @@ const MAX_OVERFLOWING = 3;
 // The deepest drawn page elements reaching farthest past the root scrollport's
 // scrollable edge (at scroll position zero), skipping elements clipped horizontally
 // by an ancestor, fixed to the viewport, or inside an SVG (whose overflow is ink-only
-// and does not expand `scrollWidth`). An element inside a box that stands out as far, and
-// that `misplaced` already names, is left out: the author hears of the box once, with its
-// remedy. Null where that accounts for every element. Called only when
+// and does not expand `scrollWidth`). What reaches no further than the edge of a box
+// around it that a finding already names (`misplacements`) is left out, since that box's
+// remedy brings it in. Text running past the box's own edge stays, as the remedy leaves
+// it there. Null where the named boxes account for every element. Called only when
 // `rootOverflow() > 0`.
 /**
  * @param {Element[]} drawn
- * @param {ReturnType<typeof misplacements>} misplaced
+ * @param {Element[]} named
  * @returns {{at: string, past: number}[] | null}
  */
-function overflowCulprits(drawn, misplaced) {
+function overflowCulprits(drawn, named) {
   const rtl = getComputedStyle(pageScroller).direction === "rtl";
   const scrollLeft = pageScroller.scrollLeft;
   const edge = rtl ? -scrollLeft : pageScroller.clientWidth - scrollLeft;
@@ -80,7 +81,7 @@ function overflowCulprits(drawn, misplaced) {
     skip.set(el, out);
     return out;
   };
-  /** @type {{el: Element, past: number, innerPast: number}[]} */
+  /** @type {{el: Element, past: number, boxFar: number, innerPast: number}[]} */
   const hits = [];
   for (const el of drawn) {
     if (el === pageScroller || !inPage(el) || excluded(el)) continue;
@@ -106,7 +107,12 @@ function overflowCulprits(drawn, misplaced) {
     const inset = rtl
       ? parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
       : parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
-    hits.push({ el, past, innerPast: Math.round(Math.max(boxFar - inset, textFar)) });
+    hits.push({
+      el,
+      past,
+      boxFar,
+      innerPast: Math.round(Math.max(boxFar - inset, textFar)),
+    });
   }
   /** @type {Map<Element, number>} */
   const deepest = new Map();
@@ -119,12 +125,11 @@ function overflowCulprits(drawn, misplaced) {
   const leaves = hits
     .filter(({ el, innerPast }) => (deepest.get(el) ?? -Infinity) < innerPast - 1)
     .sort((a, b) => b.past - a.past);
-  const reaches = new Map(hits.map(({ el, past }) => [el, past]));
-  const named = misplaced.flatMap((found) => ("past" in found ? [found.el] : []));
+  const edges = new Map(hits.map(({ el, boxFar }) => [el, boxFar]));
   const unnamed = leaves.filter(
     ({ el, past }) =>
       !named.some(
-        (box) => renderedUnder(el, box) && (reaches.get(box) ?? -Infinity) >= past - 1,
+        (box) => renderedUnder(el, box) && (edges.get(box) ?? -Infinity) >= past - 1,
       ),
   );
   if (leaves.length && !unnamed.length) return null;
@@ -154,12 +159,12 @@ function overflowCulprits(drawn, misplaced) {
 export function geometryReading(open) {
   const drawn = drawnPage();
   const overflow = rootOverflow();
-  const misplaced = misplacements();
-  const widest = overflow > 0 ? overflowCulprits(drawn, misplaced) : null;
+  const { found: misplaced, named } = misplacements();
+  const widest = overflow > 0 ? overflowCulprits(drawn, named) : null;
   return {
     overflow,
     ...(widest ? { widest } : {}),
-    misplaced: withoutElements(misplaced),
+    misplaced,
     contained: containedSpace(),
     arrangement: arrangedBoxes(open),
     labels: shrunkLabelReading(drawn),
@@ -490,8 +495,9 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
 // catches undeclared text nodes under widget chrome. `misplacedBoxes` asks each container's
 // actual overflow behavior. Do not exempt a box merely because an ancestor declares
 // `overflow`.
-export const misplacedBoxes = () => withoutElements(misplacements());
+export const misplacedBoxes = () => misplacements().found;
 
+// Those findings, and the boxes they say stand past an edge (`overflowCulprits`).
 function misplacements() {
   // shownBand is the runtime's own: what a container lets the user see of what it
   // holds, or nothing where it shows all of it. Imported rather than restated, so the
@@ -500,7 +506,7 @@ function misplacements() {
   // (`trappedMargins`, framing.js, reads `contain` for the neighbouring question:
   // which margins a formatting context keeps in.)
   const main = layoutBox();
-  if (!main) return [];
+  if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));
   const rectOf = memo((el) => el.getBoundingClientRect());
   const visible = memo((el) => el.checkVisibility());
@@ -739,11 +745,15 @@ function misplacements() {
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
   /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, frame?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
-  /** @type {(Misplacement & {el: Element, code: string, at: string, place: ReturnType<typeof place>})[]} */
+  /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
+  /** @type {Element[]} */
+  const standingOut = [];
   /** @param {Element} el @param {string} code @param {Misplacement} values */
-  const report = (el, code, values) =>
-    found.push({ el, code, at: at(el), place: place(el), ...values });
+  const report = (el, code, values) => {
+    found.push({ code, at: at(el), place: place(el), ...values });
+    if ("past" in values) standingOut.push(el);
+  };
   // A box the page's source didn't write is a module's, so the remedy for it is the
   // package's (`built`): the page's own scroll class names the page's boxes only. With
   // no version source to read, every box counts as the page's.
@@ -925,15 +935,11 @@ function misplacements() {
         : 0;
     if (across || down) report(el, "clipped-content", { across, down, ...built(el) });
   }
-  return found;
-}
-
-// One finding per fault where two elements share a name, as their words would be.
-/** @param {ReturnType<typeof misplacements>} found */
-function withoutElements(found) {
+  // One finding per fault where two elements share a name, as their words would be.
   const seen = new Set();
-  return found.flatMap(({ el: _el, place, ...finding }) => {
+  const distinct = found.filter(({ place: _place, ...finding }) => {
     const key = JSON.stringify(finding);
-    return seen.has(key) || !seen.add(key) ? [] : [{ ...finding, place }];
+    return !seen.has(key) && seen.add(key);
   });
+  return { found: distinct, named: standingOut };
 }

@@ -349,8 +349,8 @@ def _render_revision_attempt(
     scrolling sideways, content set past the column and out into the margin, and
     whether a drawing's fit to its box shrinks its labels past reading. That pass
     reports each native flex/grid
-    arrangement change. Console warnings are advice wherever they
-    are read. No failures is a pass.
+    arrangement change. Console warnings are advice wherever they are read. No failures
+    is a pass.
 
     The geometry has one reading (`readings.swept_faults`), reported by the runs of
     widths each fault stands across. It reads the geometry first at the size the page

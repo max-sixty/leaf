@@ -1247,29 +1247,32 @@ SAMPLE_FAULT = (
 )
 
 
-def test_a_label_that_names_no_field_is_reported(browser, serve):
-    """A label whose `for` names no field, or that has no `for` and holds none, focuses
-    nothing when it is pressed and gives the field no name, and looks right on the page.
-    A label that reaches its field either
-    way is left alone, and so is a field with neither an id nor a name, which a reader
-    never notices."""
+def test_a_label_that_labels_no_control_is_reported(browser, serve):
+    """A shown label whose `for` names no control, or that has no `for` and holds none,
+    looks right on the page and labels nothing. One that reaches its control either way
+    is left alone, as is one the page hides, and one an `aria-labelledby` names, such as
+    a custom listbox's visible name."""
     source = leaf_page(
         "Labels",
         """<h1>Labels</h1>
 <label id="astray" for="email-field">Email</label><input id="email">
 <label id="beside">Fax</label><input id="fax">
-<label id="by-name" for="phone">Phone</label><input id="phone-field" name="phone">
 <label for="city">City</label><input id="city">
-<label>Country <input></label>""",
+<label>Country <input></label>
+<label hidden>Unused</label>
+<label style="visibility: hidden">Unseen</label>
+<label id="size-name">Size</label>
+<div role="listbox" aria-labelledby="other size-name" tabindex="0"></div>""",
     )
     page = open_page(browser, serve(source))
-    assert render_probes_model.evaluate_probe(page, "deadLabels") == [
+    found = render_probes_model.evaluate_probe(page, "deadLabels")
+    assert found == [
         {"code": "dead-label", "at": "<label id=astray>", "words": "Email"},
         {"code": "dead-label", "at": "<label id=beside>", "words": "Fax"},
-        {"code": "dead-label", "at": "<label id=by-name>", "words": "Phone"},
     ]
-    page.locator("#astray").click()
-    expect(page.locator("#email")).not_to_be_focused()
+    assert str(Finding.read(found[0])) == (
+        '<label id=astray> says "Email" but labels no control'
+    )
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
@@ -4597,6 +4600,38 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
         ], rtl_reading["widest"]
 
 
+def test_text_past_a_misplaced_box_is_a_finding_of_its_own(browser, serve):
+    """A box wider than a phone's column explains the page's scroll as far as its own
+    edge. Unwrapped text that runs on past it still takes the page out once the box
+    fits, so the page is said to scroll there too, by as far as the text reaches."""
+    line = "unbroken-overflow-token-" * 6
+    source = leaf_page(
+        "Text past its box",
+        f'<h1>Text past its box</h1><p id="line">{line}</p>',
+        head="<style>#line { white-space: nowrap; width: 700px; }</style>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+
+    def reading():
+        return render_probes_model.evaluate_probe(page, "geometryReading", [])
+
+    both = reading()
+    assert [(f["code"], f["at"]) for f in both["misplaced"]] == [
+        ("past-column", "<p id=line>")
+    ]
+    assert [w["at"] for w in both["widest"]] == ["<p id=line>"], both
+    page.locator("#line").evaluate("(line) => { line.style.width = 'auto'; }")
+    fitted = reading()
+    assert not fitted["misplaced"], fitted
+    assert fitted["widest"] == both["widest"]
+    page.locator("#line").evaluate(
+        "(line) => { line.style.cssText = 'width: 700px; white-space: normal;'; }"
+    )
+    box = reading()
+    assert box["misplaced"] and "widest" not in box, box
+
+
 def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve):
     """The other half of the exemption above, put back as a bug: a control the widget
     hangs out of the flow is answered for, and one standing in the flow is an element in the margin
@@ -4625,65 +4660,6 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
         for f in covered
         if {f["at"], f["under"]} == {"<p id=under>", "<span id=over>"}
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
-
-
-def test_a_sticky_bar_that_hides_more_than_it_leaves_is_one_finding(browser, serve):
-    """A sticky bar with a solid ground hides the lines beneath it until they scroll
-    out, which a header or a totals row does by design. One that hides more of the box
-    than it leaves shows the reader itself instead, so its author hears that once, with
-    how many lines it hides and how much room is left. With no solid ground both texts
-    are drawn at once, and each pair is named. Across windows the finding speaks for the
-    one that leaves least, which needn't be the narrowest."""
-    lines = "".join(f"<p>Line {n} of the ticket.</p>" for n in range(1, 41))
-    source = leaf_page(
-        "Sticky bar",
-        f"""<div id="port"><div id="head">Ticket</div>{lines}
-<div id="bar"><p>Which answer?</p></div></div>""",
-        head="""<style>
-#port { height: 200px; overflow: auto; }
-#port p, #port div { margin: 0; padding: 0; font-size: 16px; line-height: 20px; }
-#head { position: sticky; inset-block-start: 0; height: 20px; background: white; }
-#bar { position: sticky; inset-block-end: 0; }
-@media (900px < width < 1100px) { #bar.taller { height: 170px !important; } }
-</style>""",
-    )
-    page = open_page(browser, serve(source))
-
-    def covered(height, ground):
-        page.evaluate(
-            """([height, ground]) => {
-              const bar = document.getElementById("bar");
-              bar.style.height = `${height}px`;
-              bar.style.background = ground;
-            }""",
-            [height, ground],
-        )
-        found = render_probes_model.evaluate_probe(page, "coveredWords")
-        return [{k: v for k, v in f.items() if k != "place"} for f in found]
-
-    bar = {"code": "bar-over-words", "at": "<div id=bar>", "height": 200}
-    assert covered(60, "white") == []
-    assert covered(170, "white") == [
-        bar | {"lines": 9, "words": "Line 1 of the ticket.", "room": 30}
-    ]
-    for ground in ("transparent", "rgb(255 255 255 / 80%)"):
-        assert [f["code"] for f in covered(60, ground)] == ["covered-words"], ground
-    # Words that spill out of a bar print through the page's.
-    page.evaluate("document.getElementById('head').style.height = '4px'")
-    assert [f["code"] for f in covered(60, "white")] == ["covered-words"]
-    page.evaluate("document.getElementById('head').style.height = ''")
-    # A box further down the page than the window reads the same.
-    page.evaluate("document.getElementById('port').style.marginTop = '2000px'")
-    assert [f["code"] for f in covered(170, "white")] == ["bar-over-words"]
-    page.evaluate("document.getElementById('port').style.marginTop = ''")
-
-    covered(120, "white")
-    page.evaluate("document.getElementById('bar').classList.add('taller')")
-    swept = render_check_readings.swept_faults(
-        render_check_readings.sweep(page, [1200, 1000, 800], [])
-    )
-    [found] = [f for f in swept if f.code == "bar-over-words"]
-    assert (found.widths, found.values["room"]) == ((800, 1200), 30), swept
 
 
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(

@@ -199,11 +199,14 @@ export function unmarkableElements() {
   return found;
 }
 
-// Each label of the page's that reaches no field, by its `for` or by holding one. It
-// looks right, and nothing else says that pressing it does nothing.
+// Each label the page shows that labels no control, by its `for` or by holding one. One
+// that an `aria-labelledby` names does its work that way, as a custom listbox's does.
 export const deadLabels = () =>
   [...document.querySelectorAll("label")].flatMap((label) =>
-    !label.control && inPage(label)
+    !label.control &&
+    inPage(label) &&
+    label.checkVisibility({ visibilityProperty: true }) &&
+    !document.querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`)
       ? [{ code: "dead-label", at: at(label), words: label.textContent?.trim() }]
       : [],
   );

@@ -703,14 +703,18 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
+# What names the block beside it, and what draws nothing of its own.
+NAMING_TAGS = HEADINGS | {"hgroup", "header", "figcaption"}
+UNDRAWN_TAGS = {"script", "source", "style", "template"}
+
+
 def _holds_only(parent, child) -> bool:
     """Whether `parent` shows nothing beside `child` but the heading or caption that
     names it."""
     return all(
         node is child
         or (
-            node.tag
-            in {*HEADINGS, "hgroup", "figcaption", "script", "style", "template"}
+            node.tag in NAMING_TAGS | UNDRAWN_TAGS
             if isinstance(node, turbohtml.Element)
             else not (isinstance(node, turbohtml.Text) and node.data.strip())
         )
@@ -766,11 +770,10 @@ class Authoring:
         # (`AUTHORED_ALLOCATIONS`).
         self.authored_allocations = []
         self.title = ""  # what <title> says, for the transcript's heading
-        # {tag, line, under, holds, lone} per id-less pointable block, where under is the
+        # {tag, line, under, holds} per id-less pointable block, where under is the
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
-        # land, holds says something inside it takes an aim: a whole block that
-        # lands there too, or an element with an id of its own, and lone says that
-        # ancestor holds nothing else but the block's heading or caption (`_holds_only`).
+        # land, and holds says something inside it takes an aim: a whole block that
+        # lands there too, or an element with an id of its own.
         self.bare_blocks = []
         self._bare_wholes = {}  # each whole block's record, by where it starts
         # (tag, line, markers) per element wearing a data-lf-* attribute or lf-* class
@@ -966,7 +969,9 @@ class Authoring:
         to the id its aim lands on, each whole block around it learns that it holds
         another, as it does from an element inside it that has an id. A whole block
         whose own attributes mark it as decoration, `aria-hidden` as an icon carries
-        or an image's empty `alt`, is nothing a reader points at."""
+        or an image's empty `alt`, is nothing a reader points at. A block alone with its
+        heading or caption in the element with that id (`_holds_only`) needs none of its
+        own, except a section with a heading, whose link needs one."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
         if not (named or whole or element.tag in SECTION_TAGS):
@@ -974,7 +979,11 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under, lone, inside = None, True, element
+        titles = element.tag in SECTION_TAGS and any(
+            isinstance(node, turbohtml.Element) and node.tag in HEADINGS | {"hgroup"}
+            for node in element.children
+        )
+        under, lone, inside = None, not titles, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
@@ -987,15 +996,9 @@ class Authoring:
                 holder = self._bare_wholes.get(_start(ancestor))
                 if holder:
                     holder["holds"] = True
-        if named:
+        if named or (under and lone):
             return
-        block = {
-            "tag": element.tag,
-            "line": line,
-            "under": under,
-            "holds": False,
-            "lone": under is not None and lone,
-        }
+        block = {"tag": element.tag, "line": line, "under": under, "holds": False}
         self.bare_blocks.append(block)
         if whole:
             self._bare_wholes[_start(element)] = block

@@ -401,6 +401,43 @@ def test_without_uv_a_harness_hears_why_from_its_hooks(without_uv):
     assert len(said) == 4 and set(said.values()) == {(0, "", "")}
 
 
+def test_a_command_says_that_it_starts_the_first_download(tmp_path):
+    """uv is silent through a download that can outlast an agent's limit on a command,
+    so the command says what it waits on, until the environment stands. What a harness
+    runs says nothing, since it reads the output of its own launches."""
+    project = tmp_path / "plugin"
+    (project / "bin").mkdir(parents=True)
+    shutil.copy(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
+    (project / "pyproject.toml").touch()
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\n")
+    uv.chmod(0o755)
+    cleanup_model.state_home()  # Leaf has run here before, from another copy.
+
+    def said(*arguments):
+        ran = subprocess.run(
+            [str(project / "bin/leaf"), *arguments],
+            input="{}",
+            env=os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (ran.returncode, ran.stdout) == (0, "")
+        return ran.stderr
+
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for launch in (hook, (*hook, "--pages"), ("session-end",), ("mcp",)):
+        assert said(*launch) == ""
+    assert "downloads Leaf's environment" in said("page", "list")
+    built = project / ".venv/bin/leaf"
+    built.parent.mkdir(parents=True)
+    built.write_text("")
+    built.chmod(0o755)
+    assert said("page", "list") == ""
+
+
 def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
     """UV_PROJECT_ENVIRONMENT names the user's project's environment, which Leaf
     neither builds in nor hides from what it starts, such as a session that runs uv in

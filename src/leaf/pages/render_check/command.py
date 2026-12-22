@@ -137,7 +137,7 @@ def _launch(read, engine):
         except Exception as error:
             # Playwright raises bare Exception on driver EOF, and what the driver said
             # went to this command's stderr: often a system library its Node needs and
-            # few distributions install, such as libatomic.
+            # the machine lacks, as many Linux servers and containers do libatomic.
             asked = subprocess.run(
                 [sys.executable, "-m", "playwright", "--version"],
                 capture_output=True,

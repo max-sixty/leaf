@@ -64,6 +64,8 @@
 # it exits at once, and leaves that first run to the pages follower, which holds up
 # nothing, Codex's MCP server, and the agent's own commands. A claim made in that
 # session opens its own turn (`sessions.ensure_session`), as after any missed hook.
+# A command that starts the download says so, since `-q` keeps uv silent through
+# minutes that can outlast an agent's limit on a command.
 #
 # Claude Code's sandbox refuses what a command needs, so where it confines this
 # one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
@@ -100,8 +102,12 @@ if [ -z "$uv" ]; then
     exit 127
 fi
 case "$*" in
-"hook "*" --pages") ;;
+"hook "*" --pages" | session-end | mcp) ;;
 "hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+*)
+    [ -x "$root/.venv/bin/leaf" ] ||
+        echo "leaf: the first run downloads Leaf's environment, which can take minutes on a slow line" >&2
+    ;;
 esac
 set -- python -P -m leaf "$@"
 if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then

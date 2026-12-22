@@ -312,9 +312,8 @@ label.retry-line {
   color: var(--lf-ink);
   font: 0.78125rem / 1.5 var(--lf-mono);
   /* Torn along the foot, as a slip leaves its pad. */
-  mask:
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% /
-      calc(2 * var(--tear)) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% /
+    calc(2 * var(--tear)) 100%;
 
   & > dl {
     display: grid;

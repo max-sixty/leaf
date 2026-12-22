@@ -499,8 +499,7 @@ anchored comment box unstyled and as tall as the window, and took the padding fr
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
   for it write the longhands.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
-  window**, from Safari 18.2. The anchored comment box is a flex column
-  (`annotation-chrome.css`).
+  window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. A message's gaps
   are spelled out by count instead (`rendered.css`), and a block's anchor name is written
   into its style (`records/block-controls.ts`).

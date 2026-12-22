@@ -2604,9 +2604,13 @@ describe("website page agent", () => {
       now.mockReturnValue(0);
       const { ctx, session } = await startedSession(storage);
       const page = "https://leaf.page/examples/triage-board";
-      for (const path of ["news", "state"]) {
-        now.mockReturnValue(3 * minute);
-        await session.fetch(new Request(`${page}/api/${path}`));
+      now.mockReturnValue(3 * minute);
+      for (const [path, method] of [
+        ["news", "GET"],
+        ["state", "GET"],
+        ["reader", "POST"],
+      ]) {
+        await session.fetch(new Request(`${page}/api/${path}`, { method }));
         expect(await storage.getAlarm()).toBe(10 * minute);
       }
       now.mockReturnValue(4 * minute);

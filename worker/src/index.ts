@@ -476,9 +476,8 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   private async forward(request: Request): Promise<Response> {
-    // A tab nobody is using still asks for news and state.
-    const { pathname } = new URL(request.url);
-    if (request.method !== "GET" || !/\/api\/(news|state)$/.test(pathname))
+    // A tab sends these with nobody using it.
+    if (!/\/api\/(news|reader|state)$/.test(new URL(request.url).pathname))
       await this.stay();
     // A connection lost while the container starts or restarts says nothing about
     // the request, so a request Python answers the same way twice gets one more

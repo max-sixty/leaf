@@ -15,7 +15,7 @@ holder in `HOLDERS` if its holder isn't there yet.
 The cases stand on a page for each Layout their holders need (`LAYOUTS`), with the
 column narrowed and the workspace too, so a box and its holder's edges fit one tile.
 The command builds each page from this working tree, and with `--base` from the merge
-base with `main` (or REF) too (`leaf_dev.arms.choose_arms`), and opens it on each arm
+base (or REF) too (`leaf_dev.arms.choose_arms`), and opens it on each arm
 through `leaf_dev.visits`. Each mark is put on its box by the reader's input alone,
 read and captured, and taken off before the next. What the gallery reports beside each
 capture is measured in the tab, against the box that draws the mark, which is the

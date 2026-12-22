@@ -24,6 +24,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    available_loopback_port,
     claim_page,
     continued,
     declare_work,
@@ -31,6 +32,7 @@ from interact_support import (
     delivered_ref,
     drop_claim,
     entered_contexts,
+    fixture_service,
     freeze_events,
     fresh_process,
     handed_over,
@@ -3048,6 +3050,25 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     assert str(claimed) not in capsys.readouterr().out
+
+
+def test_a_page_an_update_left_unreadable_is_named_once_with_its_server_down(
+    claimed, capsys
+):
+    """The prompt that would start the page's server again finds it can't read the
+    page, and so does the reading of the session's pages after it. The agent hears of
+    the page once."""
+    said_on_a_version_the_log_lacks(claimed)
+    fixture_service(claimed, available_loopback_port(), "session")
+
+    hooks_model.cmd_hook(
+        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    )
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    assert context.count("Leaf can't read the page") == 1
+    assert server_model.running_server(claimed) is None
 
 
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(

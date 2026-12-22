@@ -63,7 +63,7 @@ from leaf.base.detached import StillStarting
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import ServerChanging
-from leaf.base.refusals import Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.service import (
     claim_is_active,
     claim_records,
@@ -138,6 +138,10 @@ def serve_again(
             except (StillStarting, ServerChanging):
                 # It comes up by itself, or whatever holds the page's serving lock,
                 # such as the session's watch, is bringing it up.
+                pass
+            except PageUnreadable:
+                # The hook names each such page the session holds
+                # (`hook_transport.read_plans`).
                 pass
             except Refused as error:
                 refused(page_dir, error)

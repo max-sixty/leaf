@@ -1028,6 +1028,14 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
         gc.collect()
         return sum(held() is not None for held in composed)
 
+    def save(page, version):
+        (page / "index.html").write_text(
+            "<!doctype html><html><head><title>t</title></head>"
+            f"<body><main><p>The {version} version.</p></main></body></html>"
+        )
+        activation = activate_source(page)
+        assert activation.error is None, activation.error
+
     monkeypatch.setattr(artifact_model, "_compose_revision", watched)
     pages = [tmp_path / f"page-{n}" for n in range(3)]
     for page in pages:
@@ -1035,12 +1043,7 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
         made = CliRunner().invoke(cli_model.cli, ["page", "init", str(page)])
         assert made.exit_code == 0, made.output
         for version in ("first", "second"):
-            (page / "index.html").write_text(
-                "<!doctype html><html><head><title>t</title></head>"
-                f"<body><main><p>The {version} version.</p></main></body></html>"
-            )
-            activation = activate_source(page)
-            assert activation.error is None, activation.error
+            save(page, version)
     vocabularies = set()
     for page in pages:
         record = registry_storage.layer_record(page)
@@ -1057,10 +1060,13 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
     assert kept() == len(pages)
 
     # A process that forgets the tree it read (`layer.forget_layers`) reads the
-    # page's revisions over the layer it composes again.
+    # page's revisions over the layer it composes again. The page's last check holds
+    # the revision it was made against until the next save is checked.
     before = vocabulary(pages[0], 1)
     layer_model.forget_layers()
     assert vocabulary(pages[0], 1) is not before
+    del before
+    save(pages[0], "third")
     assert kept() == len(pages)
 
     for n in range(page_memory.PageMemories.LIMIT):

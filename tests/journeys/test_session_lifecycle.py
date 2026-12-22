@@ -44,6 +44,7 @@ from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
+from leaf.records.revisioning import activate_source
 from leaf.source.registry import storage as registry_storage
 
 
@@ -351,6 +352,7 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
         sessions_model.end_harness_instance("s1")
     port = available_loopback_port()
     fixture_service(page_dir, port, "session")
+    activate_source(page_dir)
     left = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Still there?"}
     )

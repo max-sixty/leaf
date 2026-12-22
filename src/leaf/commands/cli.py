@@ -872,7 +872,8 @@ def stamp(
 @click.option(
     "--draft",
     is_flag=True,
-    help="export the saved source, which goes live but isn't stamped",
+    help="export the saved source, as the page now shows it, without stamping it; a "
+    "save not yet live goes live",
 )
 @click.option(
     "--runtime",
@@ -1400,13 +1401,14 @@ def start(
 ) -> dict:
     """Start a page's server in the background and print its `url`.
 
-    A page already served keeps its server and URL, unless another Leaf started the
-    server, or --host, --port or --lifetime persistent changes how it is served.
+    A page already served keeps its URL unless --host or --port changes it. Its server
+    restarts only where one of those or --lifetime persistent changes how it serves, or
+    where another Leaf started it.
 
     This session claims the page as `leaf page claim` does, taking it from a session that
     holds it, and the same counts and `source_error` are printed. With --lifetime
-    persistent it takes no claim, and the updates on a page no session holds reach
-    none; a claim it already has stands.
+    persistent it takes no claim, so also run `leaf page claim` for the page's updates to
+    reach you. A claim it already has stands until `leaf page release`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
@@ -1919,10 +1921,11 @@ def thread_edit(
 def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in.
 
-    This ends the questions asked in it, as where the user answered one elsewhere, and any
-    answer you owe there. The user ordinarily closes a thread; the Leaf skill's
-    references/threads.md, "Keeping a thread current", says when you may. To add a last word
-    in the same step, use `leaf thread reply --resolve`.
+    This takes the questions asked in it off On Me, as where the user answered one
+    elsewhere, and drops any answer you owe there; reopening the thread brings them back.
+    The user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
+    thread current", says when you may. To add a last word in the same step, use `leaf
+    thread reply --resolve` instead.
     """
     from leaf.agents.thread import cmd_resolve
 

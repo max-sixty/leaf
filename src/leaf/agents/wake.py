@@ -219,7 +219,6 @@ def left_line(page: PageTransaction, left: Left) -> str:
         )
         said.append(
             quoted_input(
-                page.page_dir,
                 page.events,
                 [event for event in page.events if event["id"] in inputs],
             )
@@ -235,7 +234,7 @@ def left_line(page: PageTransaction, left: Left) -> str:
 def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
     opens carries: what the user said or chose in it (`delivery.quoted_input`)."""
-    quoted = quoted_input(page.page_dir, page.events, inputs)
+    quoted = quoted_input(page.events, inputs)
     return f"{page.page_dir} has new input, which arrives with this message. {quoted}".rstrip()
 
 

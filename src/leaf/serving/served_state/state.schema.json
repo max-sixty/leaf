@@ -217,7 +217,7 @@
           "anyOf": [{ "$ref": "#/$defs/Browser" }, { "type": "null" }]
         },
         "events": {
-          "description": "The events of the log a tab reads, as logged (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
+          "description": "The events of the log a tab reads, as logged but for the `facts` only the server reads (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
           "type": "array",
           "items": { "$ref": "#/$defs/Event" }
         },
@@ -745,7 +745,7 @@
       "additionalProperties": false
     },
     "ActionWords": {
-      "description": "What an action did, in its record form's terms and its own document's words (`action_words.ActionWords.action`).",
+      "description": "What an action did, in its record form's terms and its own document's words (`action_words.action`).",
       "type": "object",
       "properties": {
         "form": {

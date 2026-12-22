@@ -276,7 +276,7 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
     command = {
         key: value
         for key, value in action.items()
-        if key not in {"meaning", "attention"}
+        if key not in {"meaning", "facts", "attention"}
     }
     with pytest.raises(events_model.EventRefused) as refused:
         event_contracts_model.admitted_event(page, [], {**command, "revision": 2})

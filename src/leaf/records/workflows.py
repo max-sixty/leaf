@@ -78,6 +78,7 @@ from typing import NamedTuple
 
 from leaf.base import standing
 from leaf.base.standing import collection
+from leaf.log.action_words import unsent
 from leaf.log.events import (
     event_coordinate,
     exchange,
@@ -121,7 +122,7 @@ def attention_reading(readings) -> dict:
         for projection in ([page.projection] if page is not None else [])
         + [thread.projection]
         for source, spec in projection.actions.values()
-        if source["author"] == "user" and not spec.get("unsent")
+        if source["author"] == "user" and not unsent(source)
     ]
     return {
         "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
@@ -464,7 +465,7 @@ def handed_over(
         if document is None:
             continue
         for coordinate, (source, spec) in document.projection.actions.items():
-            if source["author"] != "user" or spec.get("unsent"):
+            if source["author"] != "user" or unsent(source):
                 continue
             key = coordinate[:2]
             if key not in actions or source["seq"] > actions[key][0]["seq"]:

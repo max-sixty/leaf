@@ -862,14 +862,11 @@ def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
         tmp_path,
         f"[ -e '{started}' ] || {{ touch '{started}'; exec sleep 60; }}\n",
     )
-    # A clock twenty times as fast runs the hook's 20 s out in one.
-    options = {"pluginRoot": str(tmp_path), "clockRate": 20}
-    driven = ClaudeCode(spawn, f"cc-{ending}", options)
+    driven = ClaudeCode(spawn, f"cc-{ending}", {"pluginRoot": str(tmp_path)})
     prompt = {"text": "hi"}
     driven.send({"emit": "prompt.submit", "e": prompt})
     wait_for(started.exists, bool, failure="Leaf's prompt hook never started")
-    if ending == "cancelled":
-        driven.send({"cancel": True})
+    driven.send({"cancel": True} if ending == "cancelled" else {"elapse": 20_000})
     assert driven.read() == {"event": "prompt.submit", "result": prompt}
     assert driven.debug.get(timeout=STATED_TIMEOUT).startswith(
         "Leaf's UserPromptSubmit hook was cancelled: "
@@ -963,6 +960,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
     # The first follower lists the page and ends to be renewed; the next stays.
     launcher.write_text(
         "#!/bin/sh\n"
+        '[ "$1" = session-end ] && exit 0\n'
         f"echo started >> {starts}\n"
         f"echo '{json.dumps({'pages': [page], 'do': []})}'\n"
         f'[ "$(wc -l < {starts})" -gt 1 ] && exec sleep 60\n'

@@ -936,6 +936,18 @@ def test_opening_a_draft_moves_nothing_after_it(engine, request, serve):
         expect(draft.locator("leaf-text")).to_have_count(0)
 
 
+def compose(page, words):
+    """Put `words` in as an input method does."""
+    if page.context.browser.browser_type.name == "chromium":
+        session = page.context.new_cdp_session(page)
+        end = {"selectionStart": len(words), "selectionEnd": len(words)}
+        session.send("Input.imeSetComposition", {"text": words, **end})
+        session.send("Input.insertText", {"text": words})
+    else:
+        # Firefox's driver inserts text as a composition.
+        page.keyboard.insert_text(words)
+
+
 CELLS = r"""| Step | Owner | Day |
 | --- | --- | --- |
 | Thaw | Bo | noon \| |
@@ -980,6 +992,9 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
             page.keyboard.press("End")
             page.keyboard.type(" at noon")
             stands("| Monday |", "| Monday at noon |")
+            page.keyboard.press("Space")
+            compose(page, "正午")
+            stands("| Monday at noon |", "| Monday at noon 正午 |")
             page.keyboard.press("Home")
             for _ in "Freeze":
                 page.keyboard.press("ArrowRight")
@@ -2612,16 +2627,7 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     write(editor, "Alpha.\n\nBravo.")
     editor.evaluate("field => field.setSelectionRange(7, 7)")
     editor.press("Enter")
-    if browser.browser_type.name == "chromium":
-        session = page.context.new_cdp_session(page)
-        session.send(
-            "Input.imeSetComposition",
-            {"text": "x", "selectionStart": 1, "selectionEnd": 1},
-        )
-        session.send("Input.insertText", {"text": "x"})
-    else:
-        # Firefox's driver inserts text as a composition.
-        page.keyboard.insert_text("x")
+    compose(page, "x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 

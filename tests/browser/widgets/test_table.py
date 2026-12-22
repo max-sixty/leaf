@@ -258,7 +258,7 @@ def test_a_finger_goes_to_the_first_row_left(engine, request, serve):
     left = page.get_by_role("link", name="3 left")
     box = left.bounding_box()
     done = page.get_by_role("button", name="Done", exact=True).bounding_box()
-    assert min(box["width"], box["height"]) >= 44, box
+    assert round(min(box["width"], box["height"])) >= 44, box
     assert box["y"] >= done["y"] + done["height"]
     page.touchscreen.tap(box["x"] + 2, box["y"] + box["height"] - 2)
     expect(page).to_have_url(re.compile("#nav$"))

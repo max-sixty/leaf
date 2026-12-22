@@ -114,9 +114,9 @@ then on the page, so end the turn in chat with a line.
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
 no copy, check or reading first. Look at the page again where it could upset the layout.
-However they ask, change what they asked for and leave everything else where it was: the
-other choices, and the alternatives to the one they changed. Where the change has to move
-something else, say what you moved.
+However they ask, change what they asked for and leave everything else where it was,
+including the options they could still pick. Where the change has to move something else,
+say what you moved.
 
 **Once they answer in chat or a comment,** an approval included, first say what they
 decided, in your reply and on the page, so that it no longer reads as waiting for them.

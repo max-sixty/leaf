@@ -518,7 +518,7 @@ def a_hosted_file_editor(page_dir, tmp_path, monkeypatch):
             def save():
                 body = {"revision": revision, "text": "Reader saved words.\n"}
                 try:
-                    return 200, post(url, body, {"Origin": address})[0]
+                    return 200, post(url, body)[0]
                 except urllib.error.HTTPError as error:
                     return error.code, error.read()
 

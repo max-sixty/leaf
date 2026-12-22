@@ -4,7 +4,7 @@
     <title>Review an instruction change: what waits for the maintainer</title>
     <meta
       name="description"
-      content="One section of Leaf's agent instructions, changed by two pull requests: what agents did differently in an eval, and each edit as a prose diff beside the request, review comment or eval answer that caused it."
+      content="Did editing an AGENTS.md change what the agents do? Test scores before and after two edits, and the reason for each one."
     />
     <style>
       /* Each edit: the diff keeps the column's edges, and its cards hang in the empty
@@ -341,9 +341,9 @@
         >
           <article class="layout-column" id="guidance-effect">
             <p class="lf-lede" id="guidance-lede">
-              Two pull requests changed “The maintainer decides”, the section of Leaf's
-              root <code>AGENTS.md</code> that tells coding agents which calls wait for
-              the maintainer, Max.
+              Leaf is mostly written by coding agents, and one section of its
+              <code>AGENTS.md</code> says which changes they must hold for its
+              maintainer, Max. Two pull requests changed that section.
               <a href="https://github.com/max-sixty/leaf/pull/7184">#7184</a> added
               three kinds of change that wait for him, such as a new keyboard shortcut.
               <a href="https://github.com/max-sixty/leaf/pull/7215">#7215</a> put back a
@@ -353,10 +353,9 @@
             <section id="guidance-results">
               <h2>What agents do under each text</h2>
               <p>
-                Leaf's root-guidance eval gives an agent only the root instructions and
-                one situation, and a judge checks the answer against what the maintainer
-                decided. Each cell counts the samples in which the agent did what the
-                maintainer decided, for the section's text at that point.
+                Each test gives an agent the instructions and one situation from a real
+                pull request, and asks what it would do. A cell counts the answers that
+                matched what Max decided.
               </p>
               <table class="results" id="results-table">
                 <thead>

@@ -13,9 +13,9 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
 from render_harness import (
+    hold_time_at,
     open_page,
     page_registry,
-    refuse,
     sending,
     stamp_page,
     told,
@@ -43,11 +43,8 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     refreshed_at = (start - timedelta(seconds=5)).isoformat()
     reported_at = start.isoformat()
     monkeypatch.setattr("leaf.log.event_log.now_iso", lambda: reported_at)
-    monkeypatch.setattr(
-        "leaf.serving.served_state.context.now_iso", lambda: reported_at
-    )
     context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.clock.set_fixed_time(start)
+    hold_time_at(context.clock, monkeypatch, start)
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)), context=context)
     # The status is part of the summary's hit area, including at phone widths.
     # A native form output here consumes activation instead of opening details.
@@ -113,11 +110,10 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     expect(report).to_contain_text("Expanded report.")
     expect(latest).to_be_disabled()
 
-    # Finish the input rendering before advancing only the clock. The newly revealed
-    # age advances while the native details stays open.
+    # Finish the input rendering before advancing the clock. The newly revealed age
+    # advances while the native details stays open.
     page.evaluate("() => window.lfShiftsJudged()")
-    page.route("**/api/state*", refuse)
-    page.clock.set_fixed_time(start + timedelta(minutes=5))
+    hold_time_at(page.clock, monkeypatch, start + timedelta(minutes=5))
     ticked(page)
     ticked(page)
     expect(observed).to_have_text("5m ago")

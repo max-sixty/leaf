@@ -3070,6 +3070,17 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
+def hold_time_at(clock, monkeypatch, moment):
+    """Hold the browser's time and the page server's at `moment` (a timezone-aware
+    datetime), with the page's timers left on real time. The page's clock follows the
+    server's time, which each state reading carries (runtime/state/clock.ts), so a
+    test that moved only the browser's time would have the next reading set the
+    page's clock back. `clock` is a page's or a context's."""
+    now = moment.isoformat(timespec="milliseconds")
+    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    clock.set_fixed_time(moment)
+
+
 # The kit's waits before a resting pointer opens a tooltip or a card, and before one
 # that left closes it, which `Tooltip` and `PreviewCard` state as their defaults and
 # Leaf's own (runtime/annotations/previews.js) match.

@@ -496,13 +496,16 @@
         <p id="machine-update">
           To update Leaf in Claude Code, run
           <code>claude plugin update leaf@leaf</code>, then
-          <code>/reload-plugins</code> in an open session. After an update, Codex asks
-          you to trust Leaf’s hooks again.
+          <code>/reload-plugins</code> in an open session. In Codex, run
+          <code>git -C ~/.codex/leaf pull && codex plugin add leaf@leaf</code>, start
+          Codex again and choose “Trust all and continue”.
         </p>
         <p id="machine-removal">
           To remove it, run <code>/plugin uninstall leaf@leaf</code> in Claude Code,
-          <code>codex plugin remove leaf@leaf</code>,
-          <code>agy plugin uninstall leaf</code> or
+          <code
+            >codex plugin remove leaf@leaf && codex plugin marketplace remove leaf && rm
+            -rf ~/.codex/leaf</code
+          >, <code>agy plugin uninstall leaf</code> or
           <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages stay on disk
           until you delete the folder that holds them.
         </p>

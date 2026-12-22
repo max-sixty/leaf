@@ -224,7 +224,7 @@ def pair(output, context: dict) -> dict:
             handovers=comparison_handovers(samples, comparison),
             harness=context["config"].get("harness") or CodexHarness.name,
             model=context["config"].get("model"),
-            hide_session_chrome=single_turn,
+            hide_session_chrome=False,
         ),
         lambda verdict: (
             f"{verdict['status']}: "

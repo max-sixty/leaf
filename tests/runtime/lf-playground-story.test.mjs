@@ -737,6 +737,45 @@ test("an explorer keeps what the user set, records none of it, and lets go of wh
   }).pipe(Effect.scoped, Effect.runSync));
 
 for (const explore of [true, false])
+  test(`a Scene control keeps what the user set, and none of it is recorded, ${explore ? "in an explorer" : "in a playground that sends"}`, () =>
+    Effect.gen(function* () {
+      const children = (zoom) =>
+        parseChildren(`
+          <form method="dialog">
+            <select name="theme"><option>light</option><option>dark</option></select>
+            <input type="number" name="zoom" value="${zoom}">
+            <input name="gone" value="">
+          </form>
+          <aside><input name="title" value="Field note"></aside>
+          <lf-playground-output>Build it.</lf-playground-output>
+        `);
+      const s = yield* Story.make(Playground, {
+        ...props(verbs(), children("100")),
+        attrs: { id: "settings", ...(explore && { explore: "" }) },
+        kept: { unsent: { "scene:theme": "dark", "scene:retired": "Words" } },
+      });
+      assert.deepEqual(s.model.localValues, { theme: "dark" });
+      assert.deepEqual(s.model.pending, {});
+      s.send(Message.EditedLocal({ name: "zoom", value: 50 }));
+      const unsent = { "scene:theme": "dark", "scene:zoom": 50 };
+      assert.deepEqual(command(s, "leaf/Kept.set").args.value, unsent);
+      settleKept(s);
+      s.props((current) => ({ ...current, kept: { unsent } }));
+      s.send(Message.ReadTune());
+      s.send(Message.Ended());
+      s.send(Message.Reset());
+      assert.ok(!names(s).includes("leaf/RecordAction"));
+      assert.deepEqual(s.model.localValues, { theme: "dark", zoom: 50 });
+      // The author writes the zoom the user set, so it is the author's from here on.
+      s.props((current) => ({ ...current, children: children("50") }));
+      s.send(Message.ReadTune());
+      assert.deepEqual(command(s, "leaf/Kept.set").args.value, {
+        "scene:theme": "dark",
+      });
+      settle(s);
+    }).pipe(Effect.scoped, Effect.runSync));
+
+for (const explore of [true, false])
   test(`kept edits return to the fields that still take them ${explore ? "in an explorer" : "in a playground that sends"}`, () =>
     Effect.gen(function* () {
       const s = yield* Story.make(Playground, {

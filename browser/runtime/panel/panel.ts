@@ -49,7 +49,13 @@
  *   mode owns the
  *   row while it stands, on the page and in a thread alike: the field's mode chip names it
  *   beside its ✕ in a word ("Draw", "Go to"; its scope's `says`), as a search's chip
- *   names its scope beside its own ✕ (`modeName`), and the field takes no words
+ *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
+ *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
+ *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
+ *   the fold, since its hints show it (`panelRow`). The menu opens over a mode and
+ *   gives it back on Escape; while it stands its search holds the field, and the
+ *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
+ *   menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
@@ -449,6 +455,11 @@ const WatchLeafIcon = Mount.make(
 /** What the panel's view and the Leaf icon draw by and act by (`createPanel`). */
 export type PanelDrawing = ReturnType<typeof panelCore>["drawing"];
 
+// Whether the row's ✕ is the standing mode's while `search` holds the field: with no
+// search, or under the menu, whose search has no ✕ of its own (`fieldExit`). Threads'
+// search and page search each put their own ✕ there.
+const modeOwnsExit = (search: SearchMode) => !search || search === "menu";
+
 function panelCore({
   threadActions,
   registerChromeThreadPresentation,
@@ -495,11 +506,10 @@ function panelCore({
     const state = get(panelAtom);
     const top = state.trail.at(-1) ?? null;
     const search = panelSearch(get);
-    const searchLabel = `Search ${search}`;
     const words = hasFieldDraft(get);
     const reading = get(field.reading);
     const selection = !search && reading.says === "selection" && words;
-    const { anchored, folded } = panelRow(get);
+    const { anchored, held, folded } = panelRow(get);
     const statusModel = panelStatus(get);
     const exit = fieldExit(get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
@@ -509,12 +519,12 @@ function panelCore({
     // it keeps its room, so the search press beside it stays under the pointer.
     const closeAtFoot = Boolean(top && ON_VIEW.has(top.view));
     // A mode's ✕ in the row has the mode's name beside it, as a search's has its
-    // scope, read from the dispatcher as the ✕ is (`fieldExit`).
-    const modeName = exit && !search ? modeSays(get) : null;
-    const mode = search
-      ? { kind: "search" as const, scope: search }
-      : modeName
-        ? { kind: "text" as const, text: modeName }
+    // scope, read from the dispatcher as the ✕ is (`fieldExit`), under the menu too.
+    const modeName = exit && modeOwnsExit(search) ? modeSays(get) : null;
+    const mode = modeName
+      ? { kind: "text" as const, text: modeName }
+      : search
+        ? { kind: "search" as const, scope: search }
         : selection
           ? { kind: "text" as const, text: "Selection" }
           : null;
@@ -530,7 +540,9 @@ function panelCore({
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: !anchored && get(boxPointerAtom) === "corner",
+      // The fold's corner mark, offered where the fold runs: not while a page mode holds
+      // the row up (keys.js, the fold's row).
+      corner: !anchored && !held && get(boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
@@ -554,11 +566,8 @@ function panelCore({
       query: state.query,
       queryEdit: state.queryEdit,
       mode,
-      modePreview: search
-        ? searchLabel
-        : selection && !modeName
-          ? wordsText(reading.words)
-          : null,
+      // The selected words, over the chip that names the selection.
+      modePreview: selection && !modeName ? wordsText(reading.words) : null,
       exit: exit && { label: exit.label, disabled: exit.disabled },
       leaf: leaf.face(get),
       badges: {
@@ -920,13 +929,13 @@ function panelCore({
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
-    // Leaf icon, and nothing while a search holds the field. Read from the dispatcher, as
-    // `modeSays` is, so it answers in the task that arms a mode, before the row
-    // draws it. Go-to, itself a mode, leaves these controls out of its map
-    // (page-keys/go-to-sequence.js), since each would only end it.
+    // Leaf icon, and nothing while a search's own ✕ stands there (`modeOwnsExit`). Read
+    // from the dispatcher, as `modeSays` is, so it answers in the task that arms a mode,
+    // before the row draws it. Go-to, itself a mode, leaves these controls out of its
+    // map (page-keys/go-to-sequence.js), since each would only end it.
     heldByMode: (element: Element) =>
       modeSays(readAtom) !== null &&
-      !panelSearch() &&
+      modeOwnsExit(panelSearch()) &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,
     putThreadAway: (list: RecordList | null, from: string | null) => {
@@ -1077,6 +1086,7 @@ export function createPanel(options: PanelOptions) {
         ? el.children(
             h.span
               .class("lf-chrome lf-fp-seat")
+              .attr("data-lf-cleared", panel.badges.cleared ? "" : undefined)
               .onMount(KeepChromeKeys())
               .children(
                 panelLeafView(h, {

@@ -29,7 +29,7 @@ const sheets = loadSheets();
 
 export const chromeSheet = sheets.chrome;
 
-// The chrome sheet's shared vocabulary: every class a rule outside its `@scope (.lf-chrome)`
+// The chrome sheet's shared vocabulary: every class a rule outside its `:where(.lf-chrome)`
 // block names, and so every class with which that sheet reaches an element in the page,
 // apart from the guard's pattern for a control wearing any class of Leaf's
 // (chrome-guard.css).

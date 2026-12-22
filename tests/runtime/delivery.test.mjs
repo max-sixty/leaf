@@ -10,7 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState } from "../served.mjs";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
 
@@ -27,6 +27,8 @@ const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
+const { createCommandDispatch } = await import("/runtime/records/pending/dispatch.js");
+const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -267,6 +269,60 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
 
   assert.equal((await first.answer).attempt, first.event.attempt);
   assert.equal((await second.answer).attempt, second.event.attempt);
+});
+
+test("a send while the server can't be reached waits without an error", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "unreachable" });
+  let calls = 0;
+  let handle;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    calls += 1;
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    return accepts(handle.event.attempt);
+  });
+  handle = ledger.enqueue({ kind: "comment", text: "while offline" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(calls, 1);
+      assert.deepEqual(readAtom(errorsAtom), []);
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.equal((await handle.answer).attempt, handle.event.attempt);
+  applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
+});
+
+test("a notice says what waits for the server, where no message draws its receipt", (t) => {
+  const { delivery } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  const held = servedState({ taken: ++seq, reading: `held-${seq}` });
+  held.browser.views[1].thread.threads = [
+    servedThread([servedMessage("asked", { kind: "comment" })]),
+  ];
+  applicationState.adopt(held);
+  applicationState.setReach({ reach: "unreachable" });
+  t.after(() =>
+    applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
+  );
+  const dispatch = createCommandDispatch();
+  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
+  const notices = (event) => {
+    const before = readAtom(noticeReadingAtom);
+    void dispatch.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
+    return readAtom(noticeReadingAtom) !== before;
+  };
+  assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);
+  assert.equal(notices({ kind: "reply", parent: "asked", text: "Yes" }), false);
+  assert.equal(notices({ kind: "reply", parent: "asked", emoji: "👍" }), true);
+  assert.equal(notices({ kind: "resolve", thread: "asked" }), true);
 });
 
 test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {

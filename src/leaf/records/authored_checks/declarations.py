@@ -9,13 +9,14 @@ packages it selects, and `page check` for a page's own declarations. Composition
 itself, which every reader of a page runs, reports nothing.
 """
 
-from pathlib import Path
+from collections.abc import Sequence
 
 from leaf.base.findings import Finding
 from leaf.records.markup_checks.instances import markup_findings
+from leaf.source.package import Package
 from leaf.source.registry.contract import (
     is_element_name,
-    read_registry_declarations,
+    package_declarations,
     registry_finding,
 )
 from leaf.source.registry.layer import kernel_fact_advice
@@ -24,17 +25,16 @@ from leaf.source.registry.widgets import widget_advice
 from leaf.source.structure import SourceDocument
 
 
-def layer_advice(roots: list[Path], registry: dict) -> list[Finding]:
-    """What each of `roots`, a layer's packages, advises of its own `registry.json`
+def layer_advice(packages: Sequence[Package], registry: dict) -> list[Finding]:
+    """What each of a layer's `packages` advises of its own `registry.json`
     (`declaration_advice`), in `registry`, the stamped vocabulary they compose. A
-    page's own declarations are not among `roots`: its check reads them
+    page's own declarations are not among them: its check reads them
     (`source.source_advice`)."""
     return [
         finding
-        for root in roots
-        if (path := root / "registry.json").is_file()
+        for package in packages
         for finding in declaration_advice(
-            read_registry_declarations(path) or {}, registry, path
+            package_declarations(package), registry, package.root / "registry.json"
         )
     ]
 

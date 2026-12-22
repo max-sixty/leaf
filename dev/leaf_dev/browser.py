@@ -677,7 +677,7 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
         press(page.locator(".lf-fp-close"))
         expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     if host.get_attribute("data-lf-rest") == "mark":
-        key = LEAF if isinstance(page, FrameLocator) else "body"
+        key = "body" if isinstance(page, Page) else LEAF
         page.locator(key).press(".")
         expect(host).to_have_attribute("data-lf-rest", "row")
 

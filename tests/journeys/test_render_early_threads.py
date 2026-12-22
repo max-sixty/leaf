@@ -241,6 +241,7 @@ def test_an_early_touch_comment_returns_its_words_when_delivery_is_refused(
             else route.continue_()
         ),
     )
+    page.locator(".lf-fp-leaf").tap()
     editor = page.locator('.lf-fp-field leaf-text[name="comment"]')
     editor.tap()
     words = "A comment sent from the cold touch page."

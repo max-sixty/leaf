@@ -425,12 +425,7 @@ without one before the transition is called complete.
 
 - **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
   `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them. One such bug stands:
-  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
-  `StaticRange`s over its slots' text when its children or outcome change
-  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
-  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
-  on those option labels only until something repaints them.
+  state alone unless a concrete user bug requires changing them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** In Effect
   4.2.1 an Atom built with `Atom.runtime` can follow a stream query via
   `changes(args)`, but it can skip intermediate values in a chunk and does not guarantee

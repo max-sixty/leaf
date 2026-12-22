@@ -5,6 +5,15 @@
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
+/* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
+ * and its words inherit it, because the age's own shadow tree must hold no sheet. Chromium
+ * before 161.0.8208 lays a row out in its old place, or ends the tab, when `moveBefore`
+ * moves the row while a shadow tree inside it that has a sheet of its own is still owed a
+ * style update. A folded row holding an age, whose words a reading has just rewritten, is
+ * such a row. */
+lf-age {
+  white-space: nowrap;
+}
 /* Words for a user listening, silent on screen: real text, the one thing every
    screen reader announces in every mode, clipped to nothing where paint already says
    the same fact to the eye (renderQuiet, lf-code's highlighted lines). Worn with

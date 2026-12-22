@@ -2,7 +2,9 @@
 says of itself."""
 
 SNAP = """async () => {
-  const m = await import('/runtime/check-api.js');
+  // A document whose modules are on a dead connection never gets this one.
+  const m = await Promise.race([import('/runtime/check-api.js'), new Promise((_, no) =>
+    setTimeout(() => no(new Error('the page has not loaded its modules')), 5000))]);
   const a = m.readApplication();
   const auth = a.authoritative;
   const words = (id) => document.getElementById(id);

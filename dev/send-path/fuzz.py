@@ -95,6 +95,7 @@ class Run:
         self.closed = []
         self.faulted = False
         self.down = False
+        self.updated = False
 
     def made(self, home):
         import os
@@ -269,10 +270,18 @@ class Run:
         self.proxy.heal()
         self.faulted = False
 
+    def start(self):
+        """The server back, with `--updates` under an updated Leaf the first time."""
+        updates = self.args.updates and not self.updated
+        if updates:
+            self.updated = True
+            self.leaf.update()
+        self.say("server up", "under an updated Leaf" if updates else "")
+        self.leaf.start()
+
     def server(self):
         if self.down:
-            self.say("server up")
-            self.leaf.start()
+            self.start()
             self.down = False
             return
         how = self.random.choice([signal.SIGTERM, signal.SIGKILL])
@@ -280,8 +289,7 @@ class Run:
         self.leaf.stop(how)
         if self.random.random() < 0.6:
             time.sleep(self.random.choice([0, 0.5, 3]))
-            self.say("server up")
-            self.leaf.start()
+            self.start()
         else:
             self.down = True
 
@@ -393,7 +401,7 @@ class Run:
                     self.fault(tab)
                 elif roll < 0.77:
                     self.heal()
-                elif roll < 0.84:
+                elif roll < (0.88 if self.args.updates else 0.84):
                     self.server()
                 elif roll < 0.92:
                     self.agent()
@@ -511,6 +519,7 @@ def main():
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--patience", type=float, default=45)
     parser.add_argument("--no-hang", action="store_true")
+    parser.add_argument("--updates", action="store_true", help="restart once under an updated Leaf")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--out", default=str(Path(os.environ.get("OFFLOAD_OUT", tempfile.gettempdir())) / "runs.jsonl"))
     args = parser.parse_args()

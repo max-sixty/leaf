@@ -658,8 +658,7 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
   const offers = offersToFinger(get);
-  const folded =
-    get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
+  const folded = get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored

@@ -7,20 +7,20 @@ visit with nothing stored, up to six passages spread down each page.
 24 other pages (16 examples, all 8 pages in `docs/`, the home page included) offer
 every passage (144 of 144).
 
-| Page | Passages with no offer | Layout it names | Offer shows after tapping the icon | Linked from |
-|---|---|---|---|---|
-| `examples/alert-review.html` | 5 of 5 | `layout-workspace` | yes, under On Me, which the tap opens | - |
-| `examples/code-comparison.html` | 6 of 6 | `layout-workspace` | yes, under On Me, which the tap opens | - |
-| `examples/data-explorer.html` | 5 of 5 | no Layout named | yes, in the unfolded bar | home page |
-| `examples/deploy-config.html` | 6 of 6 | `layout-workspace` | yes, in the unfolded bar | - |
-| `examples/live-progress.html` | 6 of 6 | no Layout named | yes, under On Me, which the tap opens | home page |
-| `examples/motion-playground.html` | 6 of 6 | no Layout named | yes, under On Me, which the tap opens | - |
-| `examples/notification-playground.html` | 6 of 6 | `layout-workspace` | yes, under On Me, which the tap opens | home page and README |
-| `examples/orders-store.html` | 6 of 6 | no Layout named | yes, under On Me, which the tap opens | - |
-| `examples/rust-sort.html` | 6 of 6 | `layout-workspace` | yes, in the unfolded bar | - |
-| `examples/shadow-scale.html` | 4 of 4 | `layout-workspace` | yes, under On Me, which the tap opens | - |
-| `examples/triage-board.html` | 6 of 6 | no Layout named | yes, in the unfolded bar | - |
-| `examples/wt-merge.html` | 6 of 6 | `layout-workspace` | yes, in the unfolded bar | README |
+| Page                                    | Passages with no offer | Layout it names    | Offer shows after tapping the icon    | Linked from          |
+| --------------------------------------- | ---------------------- | ------------------ | ------------------------------------- | -------------------- |
+| `examples/alert-review.html`            | 5 of 5                 | `layout-workspace` | yes, under On Me, which the tap opens | -                    |
+| `examples/code-comparison.html`         | 6 of 6                 | `layout-workspace` | yes, under On Me, which the tap opens | -                    |
+| `examples/data-explorer.html`           | 5 of 5                 | no Layout named    | yes, in the unfolded bar              | home page            |
+| `examples/deploy-config.html`           | 6 of 6                 | `layout-workspace` | yes, in the unfolded bar              | -                    |
+| `examples/live-progress.html`           | 6 of 6                 | no Layout named    | yes, under On Me, which the tap opens | home page            |
+| `examples/motion-playground.html`       | 6 of 6                 | no Layout named    | yes, under On Me, which the tap opens | -                    |
+| `examples/notification-playground.html` | 6 of 6                 | `layout-workspace` | yes, under On Me, which the tap opens | home page and README |
+| `examples/orders-store.html`            | 6 of 6                 | no Layout named    | yes, under On Me, which the tap opens | -                    |
+| `examples/rust-sort.html`               | 6 of 6                 | `layout-workspace` | yes, in the unfolded bar              | -                    |
+| `examples/shadow-scale.html`            | 4 of 4                 | `layout-workspace` | yes, under On Me, which the tap opens | -                    |
+| `examples/triage-board.html`            | 6 of 6                 | no Layout named    | yes, in the unfolded bar              | -                    |
+| `examples/wt-merge.html`                | 6 of 6                 | `layout-workspace` | yes, in the unfolded bar              | README               |
 
 The home page and the README also link `examples/pr-walkthrough.html`, which offers
 (the home page links data-explorer, notification-playground, live-progress and

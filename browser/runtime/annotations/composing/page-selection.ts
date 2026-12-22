@@ -83,12 +83,12 @@ const offered = createStateAtom<Quoted | null>(null);
 export const offeredWords: StateReading<Quoted | null> = offered;
 /** Whether the panel's field offers words to a finger, which has no other way to comment
  *  on them, so a folded panel unfolds while it does (panel/panel-state.js, `panelRow`). */
-export const offersToFinger = (get: AtomRead = readAtom) =>
+export const offersToFinger = (get: AtomRead) =>
   get(offeredWords.atom) !== null && coarsePointer.matches;
 /** Lets go of the words offered to a finger, as folding the panel does, since they would
  *  unfold it again. */
 export const letGoOfOffer = () => {
-  if (!offersToFinger()) return;
+  if (!offered.peek() || !coarsePointer.matches) return;
   clearSelection(pageSelection());
   offered.set(null);
 };

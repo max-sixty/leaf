@@ -28,16 +28,12 @@
    - the aim with select mode, drawing and Design mode, and page geometry with Design
      mode (`refreshAim`, `pageShifted`; `selectMode`, `designMode`): where the aim's
      paint stands as a mode changes or the page moves, and the mode a press is handed
-     to. Whether a mode stands each reads from its owner (dom/page-modes.js);
-   - anchor travel and the thread destinations (`threadFocusTarget`;
-     `scrollToThread`, `revealThread`, `arrive`): a thread's opening and where it is
-     drawn (records/thread/destination.js), with travel's landing issued as a Command;
-   - anchor travel and the floating panel, through Resume writing and the On Me walk
-     (`clearFor`; `arriveEditor`, `arrive`): where travel lands, which the panel gives
-     way to;
-   - the margin's overlay and the floating panel (`openInPanel`; the panel's Show on
-     page through the destinations): the choice of threads in the panel
-     (records/thread/threads-in-panel.js) and the thread's opening.
+     to. Whether a mode stands each reads from its owner (dom/page-modes.js).
+
+   The thread opening and anchor travel come first, since every other owner opens and
+   lands threads through them, and they reach none made after them: the readers and the
+   surfaces over the page supply themselves to them as they stand
+   (records/thread/destination.js; features/anchor-travel.js).
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
@@ -465,7 +461,7 @@ function createApplication({
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
-    openInPanel: (id) => floatingPanel.openThread(id),
+    openInPanel: (id) => anchorTravel.moveThread(id, "panel"),
     drawn: threadDestinations.drawn,
     opening: threadDestinations,
     supplyFocus: anchorTravel.supplyFocus,
@@ -701,6 +697,7 @@ function createApplication({
     withdraw: undo.withdraw,
     threadOpening: threadDestinations,
     showElement: anchorTravel.showElement,
+    moveThread: anchorTravel.moveThread,
     supplyClearance: anchorTravel.supplyClearance,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),

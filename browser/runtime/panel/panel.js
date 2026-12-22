@@ -420,6 +420,7 @@ const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 
 
 
+
 const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
 
 // Registers the Leaf icon's seat with the panel and says whether the panel stands open
@@ -462,6 +463,7 @@ function panelCore({
   withdraw,
   threadOpening,
   showElement,
+  moveThread,
   supplyClearance,
   resumeDraft,
   messageCommands,
@@ -474,6 +476,7 @@ function panelCore({
     registerChromeThreadPresentation,
     threadOpening,
     showElement,
+    moveThread,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -908,7 +911,6 @@ function panelCore({
     yieldToMode,
     pageComment: field.pageComment,
     showForSample: thread.showForSample,
-    openThread: thread.openThread,
     showTask: onLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows

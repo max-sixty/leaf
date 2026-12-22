@@ -408,10 +408,11 @@ export type PanelOptions = {
     ReturnType<typeof createThreadDestinations>,
     "drawn" | "record" | "showsOnPage"
   >;
-  // Show in message, which anchor travel runs (features/thread-routes.js), and where the
-  // panel says it puts itself away under an arrival, while its box stands
-  // (features/anchor-travel.js, `supplyClearance`).
+  // Show in message and Show on page, which anchor travel runs
+  // (features/thread-routes.js), and where the panel says it puts itself away under an
+  // arrival, while its box stands (features/anchor-travel.js, `supplyClearance`).
   showElement: ShowElement;
+  moveThread: ReturnType<typeof createAnchorTravel>["moveThread"];
   supplyClearance: ReturnType<typeof createAnchorTravel>["supplyClearance"];
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
@@ -462,6 +463,7 @@ function panelCore({
   withdraw,
   threadOpening,
   showElement,
+  moveThread,
   supplyClearance,
   resumeDraft,
   messageCommands,
@@ -474,6 +476,7 @@ function panelCore({
     registerChromeThreadPresentation,
     threadOpening,
     showElement,
+    moveThread,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -908,7 +911,6 @@ function panelCore({
     yieldToMode,
     pageComment: field.pageComment,
     showForSample: thread.showForSample,
-    openThread: thread.openThread,
     showTask: onLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows

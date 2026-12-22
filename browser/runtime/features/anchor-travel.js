@@ -850,6 +850,7 @@ export function createAnchorTravel({
     navigateToDatum,
     openPageThread: threads.openPageThread,
     showElement: threads.showElement,
+    moveThread: threads.moveThread,
     focusForNavigation,
     supplyClearance: supplied(clearance),
     supplyFocus: supplied(marginFocus),

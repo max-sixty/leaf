@@ -47,7 +47,6 @@ import { currentLocationIn, focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { reveal } from "../dom/widget-elements.js";
 
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
@@ -60,7 +59,6 @@ import { ON_CARD } from "../records/questions/view-elements.js";
 
 
 
-import { openingPart } from "../records/thread/focus.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { PANEL, showHeld } from "../records/thread/held-news.js";
@@ -72,7 +70,6 @@ import {
 } from "../records/thread/selectors.js";
 import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
 import {
-  chooseThreadsInPanel,
   threadsInPanel,
   BESIDE_PASSAGES,
   wouldChoose,
@@ -139,8 +136,11 @@ export function createPanelThread({
   registerChromeThreadPresentation,
   threadOpening,
   showElement,
+  moveThread,
   firstUnread,
 }
+
+
 
 
 
@@ -383,55 +383,6 @@ export function createPanelThread({
     return opened;
   }
 
-  // A margin card's Open in panel hands its thread here, where a long thread reads
-  // wider than in the card's room beside the column (margin-card.js). It chooses
-  // this panel for the threads after it, offering this thread's Show on page back, and
-  // asks for the thread here with the choice, so the reading moves it as the user's
-  // act, not Leaf's, and the card goes as the panel takes it. It then lands the user by
-  // the route every opening takes (records/thread/destination.js).
-  function openThread(id        ) {
-    const thread = threadByKey(id, readAtom(threadStateAtom));
-    if (!thread) return;
-    const { key } = thread;
-    Atom.batch(() => {
-      chooseThreadsInPanel(true, () => showOnPage(key));
-      threadOpening.record(key, "primary");
-    });
-    void threadActions.open(key, {
-      part: openingPart({ moved: key }),
-      travel: false,
-      intent: retainUserIntent(),
-    });
-  }
-
-  // A thread's Show on page. On a window wide enough for cards it chooses them for the
-  // threads after this one too, which its tooltip says, offering this thread's Open in
-  // panel back, and the route then opens this one in its card; on a narrower one it
-  // leaves the choice as it stood.
-  function showOnPage(key        ) {
-    const thread = threadByKey(key, readAtom(threadStateAtom));
-    if (!thread) return;
-    chooseThreadsInPanel(false, () => openThread(key));
-    // The words come into view in the press's own task, so a widget hiding them, as a
-    // diff's file filter does, gives them up to this press rather than after the
-    // route's awaits (dom/widget-elements.js, `reveal`).
-    const intent = retainUserIntent();
-    const place = placedThread(readAtom, thread.id)?.place;
-    if (place) reveal(place, intent);
-    // The route reads where the user is before anything moves, so Back returns to this
-    // view, then draws the thread on the page, and this view goes once the user has
-    // landed there, the reply box the field drew handed to the page's drawing. Where the
-    // page draws no view of the thread, as a phone-width window does, it lands on the
-    // thread's place (records/thread/destination.js, `reader: "page"`) and the thread
-    // closes, keeping its reply's words as a close does. A route that lands nowhere
-    // leaves the view where the user was.
-    void threadActions.open(key, {
-      part: openingPart({ moved: key }),
-      intent,
-      reader: "page",
-    });
-  }
-
   // A thread arriving in the view, which the reading of where the open thread is drawn
   // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
   // own act does (`showThread`), opens as any view does (`transition`), once per
@@ -613,7 +564,7 @@ export function createPanelThread({
     if (!thread) return;
     const target = placedThread(readAtom, thread.id)?.messageTarget;
     if (target) void showElement(target, retainUserIntent());
-    else showOnPage(thread.key);
+    else moveThread(thread.key, "page");
   }
   return {
     head,
@@ -627,7 +578,6 @@ export function createPanelThread({
     hasPrimaryReader: () => presentation?.primary !== false,
     showThread,
     showForSample,
-    openThread,
     bind,
   };
 }

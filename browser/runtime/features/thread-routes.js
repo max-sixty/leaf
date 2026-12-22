@@ -110,6 +110,7 @@ import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { openingPart, threadIn } from "../records/thread/focus.js";
+import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
 import { showHeld } from "../records/thread/held-news.js";
 import { openMessageEditIn } from "../records/thread/message-edit.js";
 import { seatedThreadsAtom,                } from "../records/thread/outlets.js";
@@ -1057,9 +1058,43 @@ export function createThreadRoutes(
       },
     );
 
+  // The two presses that move a thread between its card and the floating panel, and
+  // choose where the threads after it open (threads-in-panel.js): a card's Open in
+  // panel, which asks for the thread in the primary with the choice, so the reading
+  // moves it as the user's act and the card goes as the panel takes it; and the panel's
+  // Show on page, which on a window wide enough for cards chooses them, and brings the
+  // thread's words into view in the press's own task, so a widget hiding them, as a
+  // diff's file filter does, gives them up to this press rather than after the route's
+  // awaits (dom/widget-elements.js, `reveal`). Each offers the other back in the
+  // choice's notice, and lands the user by the route every opening takes, in the reply
+  // where they were writing it (focus.js, `openingPart`). Where the page draws no view
+  // of the thread, as a phone-width window does, Show on page lands on the thread's
+  // place (`reader: "page"`) and the thread closes, keeping its reply's words as a
+  // close does; a route that lands nowhere leaves the user where they were.
+  function moveThread(id        , to                  ) {
+    const thread = threadNamed(id, readAtom(threadStateAtom));
+    if (!thread) return;
+    const { key } = thread;
+    const part = openingPart({ moved: key });
+    const intent = retainUserIntent();
+    if (to === "panel") {
+      Atom.batch(() => {
+        chooseThreadsInPanel(true, () => moveThread(key, "page"));
+        opening.record(key, "primary");
+      });
+      void openPageThread(thread.id, { part, travel: false, intent });
+      return;
+    }
+    chooseThreadsInPanel(false, () => moveThread(key, "panel"));
+    const place = opening.placedAt(readAtom, thread.id)?.place;
+    if (place) reveal(place, intent);
+    void openPageThread(thread.id, { part, intent, reader: "page" });
+  }
+
   return {
     openPageThread,
     showElement,
+    moveThread,
     // The passive moves and Go-to's way back to the last thread, for as long as the
     // document's root stands.
     layer: Layer.merge(passiveMoves, Layer.effectDiscard(registered(declareReturnKeys))),

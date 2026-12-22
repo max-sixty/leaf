@@ -15,6 +15,7 @@ const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js"
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
+const { threadRouter } = await import("./thread-router.mjs");
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -472,17 +473,14 @@ test("superseding a blocked primary destination completes its prior navigation",
           destination: () => null,
         },
       };
-      const router = createThreadDestinations({
-        placeFirst: () => {},
-        placedAt: () => null,
-      });
-      const detach = router.attachPrimary(primary);
+      const router = threadRouter({ placedAt: () => null });
+      router.attachPrimary(primary);
       const firstNavigation = router.openPageThread(id, { focus: false });
       await reached.promise;
       await router.openPageThread(id, { focus: false });
       const result = await firstNavigation;
       blocked.resolve();
-      detach();
+      router.end();
       workspace.remove();
       return result === null;
     })(),
@@ -534,11 +532,7 @@ async function placingRouter({
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: passage }),
-  });
+  const router = threadRouter({ placedAt: () => ({ place: passage }) });
   router.attachPrimary(primary);
   router.supplyCard({
     open: (id, { reader }) => {
@@ -563,6 +557,7 @@ async function placingRouter({
   const handedOn = () => router.handedOn(readAtom);
   const end = () => {
     stop();
+    router.end();
     workspace.remove();
     card.remove();
     passage.remove();
@@ -792,11 +787,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     },
   };
   const opened = [];
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: passage }),
-  });
+  const router = threadRouter({ placedAt: () => ({ place: passage }) });
   router.attachPrimary(primary);
   router.supplyCard({
     open: (id, { reader }) => {
@@ -827,6 +818,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     assert.equal(await moving, card);
     assert.equal(router.handedOn(readAtom), router.drawn(readAtom));
   } finally {
+    router.end();
     workspace.remove();
     card.remove();
     passage.remove();
@@ -860,11 +852,7 @@ test("a primary reader returning a thenable is drawn in before its destination i
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => null,
-  });
+  const router = threadRouter({ placedAt: () => null });
   router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
@@ -873,6 +861,7 @@ test("a primary reader returning a thenable is drawn in before its destination i
   layoutReady.resolve();
   assert.equal(await opening, view);
   assert.equal(events[1], "destination");
+  router.end();
   workspace.remove();
 });
 
@@ -899,11 +888,7 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => null,
-  });
+  const router = threadRouter({ placedAt: () => null });
   const detach = router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
@@ -912,6 +897,7 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
   assert.equal(aborted, true);
   assert.equal(await opening, null);
   blocked.resolve();
+  router.end();
   workspace.remove();
 });
 

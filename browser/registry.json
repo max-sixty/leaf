@@ -11,7 +11,7 @@
   },
   ".layout-workspace": {
     "description": "On `main`, a screen that fills the window, for a tool or a board whose regions each scroll: an optional one-row `header`, one body, and an optional `footer`. The regions reach the window’s foot whatever they hold, so a page with less to show wants a grid of your own on `main` instead. In a narrow or short window it scrolls as a page.",
-    "instructions": "The body is one pane, one widget, or your own grid of panes. A pane’s `footer` stays in view while its body scrolls. In a laptop’s window, 720px tall, the decision or the current state should show without scrolling.",
+    "instructions": "The body is one pane, one widget, or your own grid of panes. A pane’s `footer` stays in view while its body scrolls. In a laptop’s window, 720px tall, the decision or the current state should show without scrolling: a decision with short options takes least from the regions as one row, `across`, in the workspace’s `footer`.",
     "example": "<main class=\"layout-workspace\">\n  <header><h1>Nightly import</h1> <span class=\"lf-tag warn\">2 files held</span></header>\n  <div id=\"regions\">\n    <lf-pane id=\"files\" label=\"Files\">…</lf-pane>\n    <lf-pane id=\"file-log\" label=\"Log\">…</lf-pane>\n  </div>\n</main>\n<style>\n  #regions { display: grid; grid-template-columns: minmax(16rem, 1fr) 2fr; }\n  @container (width < 44rem) { #regions { grid-template-columns: 1fr; } }\n</style>"
   },
   "[data-bound]": {

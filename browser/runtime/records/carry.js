@@ -477,8 +477,9 @@ export const fieldFor = (record            , was          )                 => {
           ) ?? []),
         ];
   const same = (node                ) => {
-    const now = node && takesWords(node) ? identity(node) : null;
-    return now?.id === id && now?.widget === widget && now?.field === field;
+    if (!node || !takesWords(node)) return false;
+    const now = identity(node);
+    return now.id === id && now.widget === widget && now.field === field;
   };
   return letGo(record) ? null : (found.find(same) ?? null);
 };

@@ -111,7 +111,7 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { keepTyped, restoreCarry } from "../records/carry.js";
+import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
 
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
@@ -126,9 +126,10 @@ import { arrivedControls, pendingRestoration, retarget } from "../records/histor
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
-import { readAtom, stateOf } from "../base/state-atom.js";
+import {                readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
+import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 
 
@@ -1002,7 +1003,9 @@ export function createVersionContinuity({
     landAutofocus,
     releaseInitialFocus,
     wasDraftOpened,
+    get,
   }
+
 
 
 
@@ -1132,7 +1135,7 @@ export function createVersionContinuity({
         Boolean(fragmentTarget(url.hash)),
         currentRevision,
         false,
-      ) && Boolean(focused(readAtom)?.matches("[autofocus]"));
+      ) && Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
@@ -1157,19 +1160,17 @@ export function createVersionContinuity({
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
+    const control = (record                          ) =>
+      "words" in record
+        ? fieldFor(get(applicationState.atom), record)
+        : elementById(record.id, pageDocument());
     const first = new Map(
-      (initialCarry ?? []).map((record) => [
-        record,
-        "id" in record ? elementById(record.id, pageDocument()) : null,
-      ]),
+      (initialCarry ?? []).map((record) => [record, control(record)]),
     );
     const unchanged = (records                                       ) =>
       records.filter(
         (record) =>
-          !("id" in record) ||
-          ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && edited(node),
-          ),
+          ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
     const restoreArrived = () => {
       if (initialCarry)
@@ -1204,14 +1205,12 @@ export function createVersionContinuity({
         // none that can hold them, join the page's own draft, unless the user has typed
         // there since (records/carry.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
+        const root = get(applicationState.atom);
         keepOnPage(
+          root,
           unchanged(initialCarry ?? []).filter(
             (record)                       =>
-              "words" in record &&
-              !keepTyped(
-                record.words,
-                record.id === undefined ? null : elementById(record.id, pageDocument()),
-              ),
+              "words" in record && !keepTyped(record.words, fieldFor(root, record)),
           ),
         );
         owesWords = false;

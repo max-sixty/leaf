@@ -4,8 +4,8 @@
  *
  * Block marks show which blocks changed; a change is a hunk of the block diff as
  * the page shows it, its run of changed blocks and the base blocks it took out
- * (`changeRuns`), which a reader counts and visits. A base is a stamped version,
- * the one a Compare names.
+ * (`changeRuns`), which a reader counts and visits. A base is the one a Compare names, a
+ * stamped version or the draft of the user's last visit.
  *
  * "Changes since vN": blocks whose text isn't present in the base version are marked,
  * each with a bar beside it, and a gap where blocks were taken out with a short one
@@ -69,17 +69,19 @@ import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
-import type { ServedReading, ServedViewResponse } from "../../types/contract.js";
+import type { ServedRevision, ServedViewResponse } from "../../types/contract.js";
 import type { ProjectionEntry } from "../../types/domain.js";
 
-/** A comparison's base, built from a stamped version's entry: the revision the page is
- *  compared with, its document's address, and its name in what the comparison says. */
-export const revisionBase = ({
-  revision,
-  version,
-  url,
-}: ServedReading["versions"][number]) =>
-  Object.freeze({ revision, url, name: `v${version}` });
+/** A revision a comparison can start from: a stamped version, or a draft the user saw,
+ *  which `visit` names by when. */
+export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> & {
+  visit?: "your last visit" | "an earlier visit";
+};
+
+/** A comparison's base: the revision the page is compared with, its document's address,
+ *  and its name in what the comparison says. */
+export const revisionBase = ({ revision, version, url, visit }: BaseRevision) =>
+  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
 
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 

@@ -146,6 +146,11 @@ import {
   paintedSource,
 } from "./version-comparison.js";
 
+
+
+
+
+
 import { createVersionContinuity } from "./version-continuity.js";
 
 
@@ -333,9 +338,16 @@ function activateHead(
   return new Set(next);
 }
 
-// A stamped version's entry, as the accepted application reading lists it.
-const stamped = (version        ) =>
-  runtime.versions.find((candidate) => candidate.version === version);
+// The version the user last saw, or the draft they left where no version is that old, as
+// their arrival found it (host/since-seen.js).
+const lastSeen = createStateAtom                     (null);
+export const lastSeenAtom = lastSeen.atom;
+export const sawLast = (base                     ) => {
+  lastSeen.set(base);
+};
+// A row of Versions older than the one shown, by its revision.
+const listed = (revision        ) =>
+  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
@@ -635,12 +647,11 @@ export const endComparison = ({ spoken = true }                       = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
+// A press names one listed revision, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
 // opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-export const pressComparison = (version               ) => {
-  if (version === null) return;
-  const entry = stamped(version);
+export const pressComparison = (revision        ) => {
+  const entry = listed(revision);
   if (!entry) return;
   return readAtom(selectedBaseAtom)?.revision === entry.revision
     ? endComparison()
@@ -702,14 +713,15 @@ const latestAsked = createStateAtom(false);
 export function showLatest() {
   if (!runtime.active) return;
   if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
-  else if (!runtime.showsActive) latestAsked.set(true);
+  // A reload onto a new Leaf that waits for the user brings the latest page with it.
+  else if (!getService(ServerClient).takeReload() && !runtime.showsActive)
+    latestAsked.set(true);
 }
 
 // A stamped version is historical and always pins. The active working document owns
 // the live root, whether or not that revision has already received a stamp.
-function goVersion(version        ) {
-  if (version === runtime.currentStamp) return;
-  const target = stamped(version);
+function goVersion(revision        ) {
+  const target = listed(revision);
   if (!target) return;
   const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");
@@ -719,13 +731,13 @@ function goVersion(version        ) {
 /** Show the version a Versions row names: the one shown ends any comparison, the live
  *  latest installs or opens, and any other opens pinned. */
 export function showVersion(
-  entry                                                                         ,
+  entry                                                                   ,
 ) {
   if (entry.current) {
     endComparison();
     if (entry.active && !LIVE_ROOT) showLatest();
   } else if (entry.active) showLatest();
-  else if (entry.version !== null) goVersion(entry.version);
+  else goVersion(entry.revision);
 }
 
 // ---------- live revisions ----------

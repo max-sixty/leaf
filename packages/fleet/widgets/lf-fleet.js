@@ -2423,7 +2423,7 @@ const Fleet = Html.component({
                           .attr(
                             "title",
                             onMe.stranded
-                              ? `${onMe.count} On Me (not on this page)`
+                              ? `${onMe.count} On Me (no agent)`
                               : `${onMe.count} On Me`,
                           )
                           .children(String(onMe.count))

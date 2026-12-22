@@ -116,6 +116,7 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
+  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -348,10 +349,10 @@ test("renders Versions view inline and emits its events directly", () =>
       s.expectMount(PresentView({ opening: "2", route: "versions" }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.version", { version: 1, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 1, current: false, active: false }],
       ]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { revision: 1 }]]);
     },
   ));
 
@@ -1024,10 +1025,10 @@ test("Versions' digits, `l` and `v` run what a click on its rows runs, `v` for t
         at: { row: "version:1", tab: null, view: false, notice: false, rtl: false },
       });
       assert.deepEqual(pressed(VERSIONS_COMPARE_COMMAND, "v"), [
-        ["FloatingPanel.compare", { version: 1 }],
+        ["FloatingPanel.compare", { revision: 1 }],
       ]);
       assert.deepEqual(pressed("panel.floating.versions.pick", "2"), [
-        ["FloatingPanel.version", { version: 2, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 2, current: false, active: false }],
       ]);
       assert.deepEqual(pressed(LATEST_VERSION_COMMAND, "l"), [
         ["FloatingPanel.latest", {}],

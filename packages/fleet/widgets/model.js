@@ -28,7 +28,7 @@
  * The standing words are Fleet Hub's, which match the floating panel's status
  * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
- * band of unheld pages keeps the glossary's "not on this page" and stays folded until
+ * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
  * nothing needs attention).
  *
@@ -324,7 +324,7 @@ export function describeStanding(page                )           {
     dated: false,
   });
 
-  if (act.presence === "gone") return said("detached", "Not on this page right now");
+  if (act.presence === "gone") return said("detached", "No agent on the page");
   if (isTerminalBlocked(page)) {
     return said("terminal", "Question waiting in the terminal");
   }
@@ -623,7 +623,7 @@ export function buildRailSections(
       count: attention.count + urgent.length,
     });
     add("working", "Running", banded("working"));
-    add("stranded", "Open · not on this page", {
+    add("stranded", "Open · no agent", {
       ...banded("stranded"),
       toggleId: "stranded",
       open: searching || options.strandedOpen,
@@ -795,7 +795,7 @@ export function priorityCounter(page           )                         {
     return {
       kind: stranded ? "stranded" : "onme",
       text: String(onUser),
-      title: stranded ? `${onUser} On Me (not on this page)` : `${onUser} On Me`,
+      title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
     };
   }
   return null;

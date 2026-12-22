@@ -89,8 +89,8 @@
 #              the change into the page as the Leaf skill's
 #              `references/extending-leaf.md` says, and note the package change on the
 #              stamp. A fix to Leaf itself is the user's to raise; offer to file it
-#              (conversation-loop.md, "Preferences and problems"). Your reply names the stamped
-#              version that carries the fix.
+#              (conversation-loop.md, "Preferences and problems"). Your reply names
+#              the stamped version that carries the fix.
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
 #        text: The user wrote this while unsubmitted widget work stood on the page:
@@ -623,8 +623,8 @@ design comment:
         for a wider fix, change the package and take the change into the page as
         the Leaf skill's `references/extending-leaf.md` says, and note the package
         change on the stamp. A fix to Leaf itself is the user's to raise; offer
-        to file it (conversation-loop.md, "Preferences and problems"). Your reply names the
-        stamped version that carries the fix.
+        to file it (conversation-loop.md, "Preferences and problems"). Your reply
+        names the stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral

@@ -564,7 +564,7 @@ def _plan_page(
     _refuse_package_target(page_dir, inputs)
     roots = checked_layer_inputs(inputs)
     _refuse_input_destination_overlap(roots, page_dir.resolve())
-    composition = compose_layer(roots)
+    composition = compose_layer(roots, shipped=False)
     from leaf.records.authored_checks.declarations import layer_advice
 
     # Named by the packages the selection names, before any copy into the page.

@@ -139,7 +139,7 @@ def test_a_sample_its_server_no_longer_holds_comes_back_at_the_next_touch(
     _expect_sample_ready(sample)
     with page.expect_response(lambda answer: "/api/event" in answer.url and answer.ok):
         child.locator("#red").click()
-    consume_browser_errors(page, lambda problem: "404" in problem)
+    consume_browser_errors(page, "404")
 
 
 def test_full_view_keeps_the_sample_s_room_in_the_page(browser, serve):

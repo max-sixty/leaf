@@ -178,7 +178,9 @@ declare global {
  * deploy's object starts runs that deploy's image. The object restarts on the deployed
  * code at the deploy (`code_update_strategy`), and its first request afterwards stops
  * a container still running the previous image, cutting off an agent turn running
- * then. The maintainer chose this over letting that container run until it idles. The
+ * then, whose comment the next container takes up again (`take_up` in
+ * `worker/leaf_website/server.py`). The maintainer chose this over letting that
+ * container run until it idles. The
  * previous image's server and the deployed Worker share no version for what they send
  * each other, so its saves could fail with no reload to rescue the visitor; a page the
  * deploy added is one the previous image doesn't have; and an open tab keeps its
@@ -1051,10 +1053,8 @@ export default {
         agentLog("event_accepted", params, {
           durationMs: Date.now() - requestStarted,
         });
-        // Accepted page events are already durable; active Codex turn identity
-        // belongs to the running process.
-        // TODO: a dispatch does not yet survive its container (issue #4080,
-        // "Make a leaf.page dispatch survive its container").
+        // A dispatch ends with its container. The next one takes up what the page is
+        // still owed (`take_up` in `worker/leaf_website/server.py`).
         await dispatchAgentTask(env, params);
       }
     };

@@ -1,19 +1,22 @@
-"""What a hosted turn hands on when it ends: the next owed move it reaches, and the
-failure answers for moves a continuation could not start."""
+"""What a hosted turn hands on when it ends, and a container that goes to the next: the
+next owed move it reaches, and the failure answers for moves a continuation could not
+start."""
 
 import json
 import os
+import threading
 from types import SimpleNamespace
 
 import pytest
+from interact_support import STATED_TIMEOUT, owed_answers
 from interact_support import append_carried_log_record as append_event
-from interact_support import owed_answers
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf_website import server as website_server
+from process.website_server import accept_in_turn
 
 
 def unfollowed_turn(harness, page_dir, *, following=None, event_ids=("first-event",)):
@@ -266,3 +269,47 @@ def test_an_ending_on_an_unopenable_page_still_answers_every_move(
     ]
     assert {answer["failure"] for answer in answers} == {"startup_failed"}
     assert owed_answers(page_dir) == []
+
+
+def test_a_restored_page_starts_an_update_once_and_fails_it_the_next_time(
+    page_dir, tmp_path, monkeypatch
+):
+    """A container's turn had the comment, says the log it left, and nothing else of that
+    container is in the next one. That one starts the comment, once the page store holds
+    that it has, and the one after says no answer is coming."""
+    comment = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+    )
+    prepared = website_server.prepare_codex_delivery(
+        page_dir, website_server.website_harness("hosted-thread", os.getpid())
+    )
+    accept_in_turn(prepared, "hosted-thread")
+    assert website_server.pending_agent_inputs(page_dir) == {
+        comment["id"]: "hosted-thread"
+    }
+    steps = []
+
+    def restored(container):
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / container))
+        harness = website_server.WebsiteCodexHarness("codex")
+        monkeypatch.setattr(
+            harness, "attach", lambda _, event: steps.append(event) or "hosted-thread"
+        )
+        harness.take_up(page_dir, lambda: steps.append("stored"))
+        for thread in threading.enumerate():
+            if thread.name == "leaf-take-up":
+                thread.join(STATED_TIMEOUT)
+
+    restored("second")
+    assert steps == ["stored", comment["id"]]
+    assert [answer["input"] for answer in owed_answers(page_dir)] == [comment["id"]]
+
+    steps.clear()
+    restored("third")
+    assert steps == ["stored"]
+    [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (answer["responds"], answer["failure"]) == (comment["id"], "turn_failed")
+
+    steps.clear()
+    restored("fourth")
+    assert steps == []

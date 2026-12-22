@@ -87,7 +87,7 @@ const story = (state, body) =>
   }).pipe(Effect.scoped, Effect.runSync);
 
 // The form sent by its first button, every field enabled.
-const sent = Message.Submitted({ left: [], button: 0 });
+const sent = Message.Submitted({ left: [], button: 0, says: "Use it" });
 
 const names = (s) => s.pending.map(({ command }) => command.name);
 const command = (s, name) => {
@@ -170,18 +170,11 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("sending the choice in force again records nothing, and an answer is withdrawn by its words", () => {
+test("sending the choice in force again records nothing", () => {
   const values = { title: "Field note", tone: "quiet" };
-  const choose = { values, says: { act: "Hold it" } };
-  story(verbs({ choose, undoable: true }), (s) => {
+  story(verbs({ choose: { values }, undoable: true }), (s) => {
     s.send(sent);
     assert.deepEqual(names(s), []);
-    s.send(Message.Withdrew());
-    assert.deepEqual(command(s, "leaf/RecordAction").args, {
-      verb: "choose",
-      detail: {},
-      says: "Withdrew “Hold it”",
-    });
   });
 });
 
@@ -278,7 +271,7 @@ test("a choice records what the form sends: its enabled fields, the button press
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a button keeps its words, an answer reads pressed, and a note says where an action stands", () => {
+test("a button keeps its words, an answer reads pressed, and a note says where the choice stands", () => {
   const start = (values, buttons) => {
     const s = HtmlScene.start(
       Playground,
@@ -294,30 +287,31 @@ test("a button keeps its words, an answer reads pressed, and a note says where a
   };
   const answers = `<button name="plan" value="solo">Solo</button>
     <button name="plan" value="team">Team</button>`;
-  for (const seats of ["3", "9"]) {
-    const s = start({ seats, plan: "team" }, answers);
-    s.expect(Locator.attr("value", "team")).toHaveAttribute("aria-pressed", "true");
-    s.expect(Locator.attr("value", "solo")).toHaveAttribute("aria-pressed", "false");
-    s.expect(Locator.className("lf-playground-note")).toHaveCount(
-      seats === "3" ? 0 : 1,
-    );
-  }
-  start({ seats: "9", plan: "team" }, answers)
-    .expect(Locator.className("lf-playground-note"))
-    .toHaveText("Not sent yet. Press “Team” again to send.");
-  const action = "<button>Use it</button>";
   for (const [seats, stands] of [
     ["3", "✓ Sent to Claude"],
     ["9", "Changes not sent to Claude yet"],
-  ]) {
-    const s = start({ seats }, action);
-    s.expect(Locator.tag("button")).toHaveText("Use it");
-    s.expect(Locator.className("lf-playground-note")).toHaveCount(0);
-    s.send(
-      Message.ReadWords({ instruction: "", showsOutput: false, labels: ["Use it"] }),
-    );
-    s.expect(Locator.className("lf-playground-note")).toHaveText(stands);
-  }
+  ])
+    for (const [values, buttons, words] of [
+      [{ plan: "team" }, answers, "Team"],
+      [{}, "<button>Use it</button>", "Use it"],
+    ]) {
+      const s = start({ seats, ...values }, buttons);
+      const standing = Locator.attr(
+        "data-lf-playground-submit",
+        seats === "3" ? "chosen" : "edited",
+      );
+      s.expect(standing).toHaveText(words);
+      if (values.plan) {
+        s.expect(standing).toHaveAttribute("aria-pressed", "true");
+        s.expect(Locator.attr("value", "solo")).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+      }
+      s.expect(Locator.className("lf-playground-note")).toHaveCount(0);
+      s.send(Message.ReadWords({ instruction: "", showsOutput: false, labels: [] }));
+      s.expect(Locator.className("lf-playground-note")).toHaveText(stands);
+    }
 });
 
 test("a refused tune keeps edited values across intervening clicks and consecutive edits without retry loops, and clears Kept once admitted", () =>

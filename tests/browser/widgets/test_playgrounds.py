@@ -1482,7 +1482,6 @@ PLAIN_PAGE = """<!doctype html><html lang="en"><head><title>Studio plan</title>
   };
   form.addEventListener("input", draw);
   form.addEventListener("reset", () => setTimeout(draw));
-  form.addEventListener("submit", (event) => event.preventDefault());
   draw();
 </script></body></html>"""
 
@@ -1490,8 +1489,8 @@ PLAIN_PAGE = """<!doctype html><html lang="en"><head><title>Studio plan</title>
 def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     """A plain page wrapped in a playground keeps its layout and script. Its form is sent
     by any of its own submit buttons as the browser decides. Each has a name, so it is an
-    answer: it keeps its words and its box, reads pressed while it stands, and pressed
-    again leaves no answer, whichever stood before."""
+    answer: it keeps its words and its box, reads pressed while it stands, and gives way to
+    the other answer pressed after it."""
     url = serve(PLAIN_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#plan")
@@ -1549,11 +1548,11 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(form.locator("output")).to_have_text("4 seats")
     expect(team).to_have_attribute("aria-pressed", "true")
 
-    # Words typed after the answer aren't sent with it. The answer stands, the box they
-    # are in says so and what sends them, and nothing moves.
+    # Words typed after the answer aren't sent with it. The answer stands, its button says
+    # so, and nothing moves.
     note, where = page.locator(".lf-playground-note"), solo.bounding_box()
     email.fill("grace@example.com")
-    expect(note).to_have_text("Not sent yet. Press “Choose Team” again to send.")
+    expect(note).to_have_text("Changes not sent to Claude yet")
     assert solo.bounding_box() == where
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("ada@example.com")
@@ -1561,7 +1560,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     with sending(page, "the newer words"):
         team.click()
-    expect(note).to_have_count(0)
+    expect(note).to_have_text("✓ Sent to Claude")
     detail = actions(serve.page_dir)[-1]["detail"]
     assert detail["values"]["email"] == "grace@example.com"
 
@@ -1571,12 +1570,9 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(solo).to_have_attribute("aria-pressed", "true")
     expect(team).to_have_attribute("aria-pressed", "false")
     assert not on_lists.on_lists(page)["onUser"]
-    with sending(page, "no answer"):
-        solo.click()
+    undo(page)
+    expect(team).to_have_attribute("aria-pressed", "true")
     expect(solo).to_have_attribute("aria-pressed", "false")
-    expect(team).to_have_attribute("aria-pressed", "false")
-    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
-    assert len(on_lists.on_lists(page)["onUser"]) == 1
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
@@ -1759,58 +1755,40 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     assert actions(serve.page_dir)[-1]["detail"]["values"]["pounds"] == 3500
 
 
-def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
-    """`requestSubmit()` on `change` sends a note typed after an answer with that answer.
-    With none pressed yet it sends nothing, and one the user withdrew stays withdrawn."""
+def test_a_double_press_sends_once_and_leaves_the_answer_standing(browser, serve):
+    page = open_page(
+        browser, serve(TICKET_PAGE.replace("<button>Send", '<button name="act">Send'))
+    )
+    send = page.get_by_role("button", name="Send it")
+    with sending(page, "the answer"):
+        send.dblclick()
+    round_trip(page)
+    expect(send).to_have_attribute("aria-pressed", "true")
+    assert [event["verb"] for event in actions(serve.page_dir)] == ["choose"]
+
+
+@pytest.mark.parametrize("hears", ["document.querySelector('form')", "document"])
+def test_the_pages_own_submit_handler_can_hold_the_form_back(browser, serve, hears):
     page = open_page(
         browser,
         serve(
             TICKET_PAGE.replace(
-                "<button>Send it</button>",
-                '<button name="act" value="fix">Fix</button>'
-                '<button name="act" value="close">Close</button>',
-            ).replace(
                 "</body>",
-                """<script>
-  const form = document.getElementById("ticket-form");
-  form.addEventListener("change", (event) => {
-    if (event.isTrusted) form.requestSubmit();
-  });
-</script></body>""",
+                f"""<script>{hears}.addEventListener("submit", (event) => {{
+  if (!event.target.elements.note.value) event.preventDefault();
+}});</script></body>""",
             )
         ),
     )
-    note, fix = page.get_by_label("Note"), page.get_by_role("button", name="Fix")
-
-    def chosen():
-        return [
-            (values.get("act"), values.get("note"))
-            for event in actions(serve.page_dir)
-            if event["verb"] == "choose"
-            for values in [event["detail"].get("values", {})]
-        ]
-
-    note.fill("Ask first")
-    with sending(page, "the words alone"):
-        page.keyboard.press("Tab")
-    assert chosen() == []
-    with sending(page, "the answer"):
-        fix.click()
-    note.fill("Ask them first")
-    with sending(page, "the newer note"):
-        page.keyboard.press("Tab")
-    assert chosen() == [("fix", "Ask first"), ("fix", "Ask them first")]
-    page.reload()
-    wait_until_ready(page)
-    expect(fix).to_have_attribute("aria-pressed", "true")
-    with sending(page, "the withdrawal"):
-        fix.click()
-    page.reload()
-    wait_until_ready(page)
-    expect(note).to_have_value("Ask them first")
-    expect(fix).to_have_attribute("aria-pressed", "false")
+    url = page.url
+    page.get_by_role("button", name="Send it").click()
     round_trip(page)
-    assert chosen()[2:] == [(None, None)]
+    assert not actions(serve.page_dir)
+    page.get_by_label("Note").fill("It rains")
+    with sending(page, "the form"):
+        page.get_by_role("button", name="Send it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"]["note"] == "It rains"
+    assert page.url == url
 
 
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
@@ -1857,27 +1835,25 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
     expect(card).to_have_count(4)
     assert (offered("budget").count(), offered("survey").count()) == (0, 0)
 
-    # A digit gives the answer the page's own button gives, and takes it back. A press on
-    # an answer gives it too, and the card then takes it back with its Undo.
+    # A digit gives the answer the page's own button gives, as a press on it does, and the
+    # card then takes it back with its Undo.
     third = page.locator('#ticket [value="escalate"]')
-
-    def give(press, detail):
-        with sending(page, "the third answer" if detail else "its withdrawal"):
-            press()
-        assert actions(serve.page_dir)[-1]["detail"] == detail
-        expect(third).to_have_attribute("aria-pressed", str(bool(detail)).lower())
-        assert len(on_lists.on_lists(page)["onUser"]) == (3 if detail else 4)
-
     answer = {"values": {"note": "", "act": "escalate"}, "says": {"act": "Escalate"}}
-    offered("ticket").nth(0).focus()
-    give(lambda: page.keyboard.press("3"), answer)
-    expect(card.filter(has_text="The ticket?")).to_contain_text("Escalate")
-    give(lambda: page.keyboard.press("3"), {})
-    give(lambda: offered("ticket").nth(2).click(), answer)
-    with sending(page, "the undo"):
-        card.filter(has_text="The ticket?").get_by_role("button", name="Undo").click()
-    expect(third).to_have_attribute("aria-pressed", "false")
-    expect(offered("ticket")).to_have_count(4)
+    for press in (
+        lambda: (offered("ticket").nth(0).focus(), page.keyboard.press("3")),
+        lambda: offered("ticket").nth(2).click(),
+    ):
+        with sending(page, "the third answer"):
+            press()
+        assert actions(serve.page_dir)[-1]["detail"] == answer
+        expect(third).to_have_attribute("aria-pressed", "true")
+        assert len(on_lists.on_lists(page)["onUser"]) == 3
+        ticket = card.filter(has_text="The ticket?")
+        expect(ticket).to_contain_text("Escalate")
+        with sending(page, "the undo"):
+            ticket.get_by_role("button", name="Undo").click()
+        expect(third).to_have_attribute("aria-pressed", "false")
+        expect(offered("ticket")).to_have_count(4)
 
     # On the page the digit gives the answer beside the settings it goes with.
     page.keyboard.press("Escape")
@@ -1942,10 +1918,6 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     expect(row).to_contain_text("1")
     expect(row).to_contain_text("Swap for potatoes")
     page.keyboard.press("Escape")
-    with sending(page, "its withdrawal"):
-        monday.click()
-    undo(page)
-    expect(says).to_contain_text("Undone: Withdrew “Swap for rice”")
     undo(page)
     expect(says).to_contain_text("Undone: Chose “Swap for rice”")
 
@@ -1987,7 +1959,10 @@ def test_an_action_says_on_its_edge_where_the_choice_stands(browser, serve, sent
     expect(note).to_have_count(0)
     for press, stands in (
         (save.click, "✓ Sent to Claude"),
-        (lambda: page.get_by_label("Size", exact=True).fill("4"), "Changes not sent to Claude yet"),
+        (
+            lambda: page.get_by_label("Size", exact=True).fill("4"),
+            "Changes not sent to Claude yet",
+        ),
         (save.click, "✓ Sent to Claude"),
     ):
         press()

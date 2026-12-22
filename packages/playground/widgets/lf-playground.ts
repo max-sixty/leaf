@@ -14,17 +14,15 @@
  * `<lf-playground>` draws no box (`display: contents`), and the author's nodes are drawn
  * where they wrote them, so the page keeps its layout. `controls` opts into Leaf's
  * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
- * - A submit button keeps its words, which On Me, the undo notice and the record call it by
- *   as the page shows them (`labelOn`). One with a `name` is an answer: it reads pressed
- *   while its value is the choice in force, and a second press takes that back. Once a setting
- *   has moved on, a note over that field's edge says to press it again. One with no name
- *   is an action, which sends the settings again once they have moved on. The user takes
- *   its choice back with Undo, as any gesture (⌘Z, On Me).
+ * - A submit button sends the form, and pressed again with nothing changed it does nothing.
+ *   Undo takes a choice back, as it does any gesture. The button keeps its words, which On
+ *   Me, the undo notice and the record call an answer by, and one with a `name` reads
+ *   pressed while its value is the choice in force.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset straight after it cleared the form. Otherwise it resets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
  *   the value sent beside each one that has changed since. Where the page shows no such
- *   words, a note over an action's edge says it.
+ *   words, a note on the button's edge says it.
  *
  * - Fields, buttons and presets are read from Source, so the first draw is right.
  * - Each value stands on `<lf-playground>` (`data-lf-playground-field-*` and
@@ -665,15 +663,11 @@ function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   return reading && "action" in reading ? reading : null;
 }
 
-const answersIn = (says: unknown) =>
-  isRecord(says) ? Object.values(says).map(String) : [];
-
 // The choice in force, or null where the newest one holds no values, as one withdrawn does.
 function recordedChoice(state: WidgetState | undefined) {
   const choice = verbOf(state, "choose");
   if (!choice?.action || !isRecord(choice.detail.values)) return null;
-  const { values, says } = choice.detail;
-  return { values: values as Configuration, says: answersIn(says)[0] };
+  return { values: choice.detail.values as Configuration };
 }
 
 function tuneValues(state: WidgetState | undefined) {
@@ -702,10 +696,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Submitted: {
     left: Schema.Array(Schema.String),
     button: Schema.Number,
-    says: Schema.optional(Schema.String),
+    says: Schema.String,
   },
   WasReset: { names: Schema.Array(Schema.String) },
-  Withdrew: {},
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
   // The keys for a submit button and Reset, and an answer given from On Me, which act on
@@ -940,7 +933,7 @@ function standingChoice(props: Props, model: Model, forms: ParsedForms) {
   if (!recorded) return null;
   const { values } = recorded;
   return {
-    ...recorded,
+    values,
     chosen: fields.every(
       ({ name, sent }) =>
         !sent || !Object.hasOwn(values, name) || same(values[name], model.values[name]),
@@ -1166,9 +1159,8 @@ const hearing = (
               },
               { signal },
             );
-          // An answer that stands is taken back by its button, not sent again. The
-          // browser also presses the first one for Enter in a field, with no click count
-          // and focus still in the field, which sends the answer that stands again.
+          // The browser presses the first submit button for Enter in a field, with no
+          // click count and focus still in the field. An answer that stands is sent instead.
           host.addEventListener(
             "click",
             (event) => {
@@ -1180,45 +1172,40 @@ const hearing = (
                 send(Message.WentBack({ names: namesIn(host, back.form) }));
                 return;
               }
-              const button = submitsOf(host).find((each) => each.contains(target));
-              if (!button) return;
               const at = document.activeElement;
-              const entered =
-                button === submitOf(host) &&
-                event.isTrusted &&
-                event.detail === 0 &&
-                at !== button &&
-                at instanceof HTMLInputElement &&
-                inControls(host, at);
               const standing = submitsOf(host).find((each) =>
                 each.getAttribute(STANDING),
               );
               if (
-                entered
-                  ? !standing
-                  : !button.name || button.getAttribute(STANDING) !== "chosen"
+                !standing ||
+                target !== submitOf(host) ||
+                !event.isTrusted ||
+                event.detail !== 0 ||
+                at === target ||
+                !(at instanceof HTMLInputElement) ||
+                !inControls(host, at)
               )
                 return;
               event.preventDefault();
-              if (entered) button.form?.requestSubmit(standing);
-              else send(Message.Withdrew());
+              standing.form?.requestSubmit(standing);
             },
             { signal },
           );
-          host.addEventListener(
+          // Heard at the root, so the page's own handlers have had their say.
+          host.getRootNode().addEventListener(
             "submit",
             (event) => {
               const form = ownForm(event);
-              if (!form) return;
-              const button = submitsOf(host).findIndex(
-                (each) => each === event.submitter,
+              if (!form || event.defaultPrevented) return;
+              const { submitter } = event as SubmitEvent;
+              const submits = submitsOf(host);
+              const button = submits.findIndex((each) =>
+                submitter ? each === submitter : each.form === form && !each.name,
               );
-              const sending = event.submitter
-                ? button >= 0
-                : submitOf(host)?.form === form;
+              const pressed = submits[button];
               // A dialog's form closes it; any other would leave the page.
-              if (sending || form.method !== "dialog") event.preventDefault();
-              if (!sending) return;
+              if (pressed || form.method !== "dialog") event.preventDefault();
+              if (!pressed) return;
               send(
                 Message.Submitted({
                   left: [...fieldControls(host)].flatMap(([name, controls]) =>
@@ -1227,7 +1214,7 @@ const hearing = (
                       : [],
                   ),
                   button,
-                  ...(button >= 0 && { says: labelOn(submitsOf(host)[button]!) }),
+                  says: labelOn(pressed),
                 }),
               );
             },
@@ -1740,16 +1727,12 @@ export const Playground = Html.component({
       const { props, model } = $;
       const forms = parseForms(props);
       const standing = standingChoice(props, model, forms);
-      // A page script that sends the form presses no button (`requestSubmit()`), so the
-      // answer that stands is sent again with it, and with none standing there is none.
-      const pressed = forms.submits[button] ?? standing?.button;
-      const unanswered = !pressed && forms.submits.every(({ attrs }) => attrs.name);
+      const pressed = forms.submits[button];
       const again = standing?.chosen && standing.button === pressed;
-      if (again || unanswered || !verbOf(props.state, "choose")?.available) return $;
+      if (again || !pressed || !verbOf(props.state, "choose")?.available) return $;
       const { retained, commands } = commit(props, model);
       const names = sentNames(props).filter((name) => !left.includes(name));
-      const { name, value = "" } = pressed?.attrs ?? {};
-      const answer = says ?? standing?.says ?? value;
+      const { name, value = "" } = pressed.attrs;
       return $.evolve({ retained, cleared: null }).run(
         ...commands,
         RecordAction.make({
@@ -1759,23 +1742,10 @@ export const Playground = Html.component({
               ...picked(model.values, names),
               ...(name && { [name]: value }),
             },
-            ...(name && { says: { [name]: answer } }),
+            ...(name && { says: { [name]: says } }),
             ...(model.instruction && { instruction: model.instruction }),
           },
-          says: name ? `Chose “${answer}”` : `Sent ${named(props)}`,
-        }).pipe(Command.asNoop),
-      );
-    },
-    // Withdraws the choice outright, where the undo key steps back to the one before.
-    Withdrew: ($) => {
-      const { props, model } = $;
-      const standing = standingChoice(props, model, parseForms(props));
-      if (!standing || !verbOf(props.state, "choose")?.available) return $;
-      return $.run(
-        RecordAction.make({
-          verb: "choose",
-          detail: {},
-          says: `Withdrew “${standing.says}”`,
+          says: name ? `Chose “${says}”` : `Sent ${named(props)}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -1837,15 +1807,10 @@ export const Playground = Html.component({
     // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
       refused && !chosen
-        ? { words: `Can’t send: ${refused}`, at: "--lf-playground-submit" }
-        : answer && !chosen
-          ? {
-              words: `Not sent yet. Press “${labelOf(answer)}” again to send.`,
-              at: "--lf-playground-changed",
-            }
-          : standing && (refused || !answer) && !model.showsOutput
-            ? { words: stands, at: "--lf-playground-submit" }
-            : null;
+        ? `Can’t send: ${refused}`
+        : standing && !model.showsOutput
+          ? stands
+          : null;
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
@@ -1871,10 +1836,7 @@ export const Playground = Html.component({
               title: labelOf(node),
               chosen: standsOn(node) !== null,
               when: ready,
-              message:
-                answers && standsOn(node) === "chosen"
-                  ? Message.Withdrew()
-                  : Message.PressedSubmit({ button }),
+              message: Message.PressedSubmit({ button }),
             };
           }),
           {
@@ -1991,7 +1953,8 @@ export const Playground = Html.component({
                       }
                       return drawSource(h, node, {
                         attrs: {
-                          [STANDING]: refused ? "refused" : (standsOn(node) ?? ""),
+                          [STANDING]:
+                            standsOn(node) ?? (refused && !standing ? "refused" : ""),
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
                             : undefined,
@@ -2005,8 +1968,7 @@ export const Playground = Html.component({
                     ? h.span
                         .class("lf-playground-note")
                         .attr("data-lf-gen", "1")
-                        .style({ positionAnchor: note.at })
-                        .children(note.words)
+                        .children(note)
                     : null,
                 ]),
             }),
@@ -2042,16 +2004,17 @@ export default defineWidget("lf-playground", Playground, {
   kept: ["unsent"],
   answered: (state: WidgetState) => recordedChoice(state) !== null,
   answerWords(value: unknown) {
-    if (!isRecord(value) || !isRecord(value.values)) return "Withdrawn";
-    const { values, says, instruction } = value;
+    if (!isRecord(value) || !isRecord(value.values)) return "";
+    const { values, instruction } = value;
+    const says = isRecord(value.says) ? value.says : {};
     const sent =
       typeof instruction === "string"
         ? instruction
         : Object.entries(values as Configuration)
             .map(([name, item]) => [name, words(item, ", ")] as const)
-            .filter(([name, said]) => said && !(isRecord(says) && name in says))
+            .filter(([name, said]) => said && !(name in says))
             .map(([name, said]) => `${name}: ${said}`)
             .join(", ");
-    return [...answersIn(says), sent].filter(Boolean).join(" · ");
+    return [...Object.values(says), sent].filter(Boolean).join(" · ");
   },
 });

@@ -4,7 +4,7 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
-  anchor-scope: --lf-playground-submit, --lf-playground-changed;
+  anchor-scope: --lf-playground-submit;
 }
 
 /* The words a reset button shows in place of its own, over the room of those it may show. */
@@ -74,17 +74,15 @@ lf-playground {
   background: color-mix(in srgb, var(--lf-ok) 14%, var(--lf-card));
 }
 /* A field the user has changed since they sent the choice. */
-[data-lf-playground-changed]:not([type="hidden"]) {
-  anchor-name: --lf-playground-changed;
-}
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What a button's own words leave unsaid, over the lower edge of what it is about and
- * within the window, so it moves nothing on the page. */
+/* What a button's own words leave unsaid, over its lower edge and within the window, so
+ * it moves nothing on the page. */
 .lf-playground-note {
   position: absolute;
+  position-anchor: --lf-playground-submit;
   inset: anchor(bottom) var(--lf-sp-2) auto;
   justify-self: anchor-center;
   translate: 0 -30%;
@@ -99,7 +97,7 @@ lf-playground {
   font: var(--lf-font-small);
   pointer-events: none;
 }
-lf-playground [data-lf-playground-submit] {
+lf-playground [data-lf-playground-submit]:not([data-lf-playground-submit=""]) {
   anchor-name: --lf-playground-submit;
 }
 

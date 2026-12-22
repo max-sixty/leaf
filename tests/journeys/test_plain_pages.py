@@ -55,7 +55,7 @@ from pathlib import Path
 import pytest
 from render_harness import ROOT
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.version import render_revision

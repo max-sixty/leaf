@@ -149,6 +149,7 @@ from leaf.agents.delivery import (
     delivery_pointer_xml,
     inline_delivery,
 )
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
@@ -159,7 +160,6 @@ from leaf.base.server import running_server
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
-from leaf.log.event_log import read_events
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,

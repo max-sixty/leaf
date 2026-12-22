@@ -22,15 +22,15 @@ In the page directory:
   request for `/page/…` answers from the revision its document's address names, or from
   the active one for the document at the page root (`http_routes._serve_page_file`).
 
-- `revisions/rN-H.html` — the marker of one revision, where N is the order of activation
-  and H the start of its manifest's digest. `revisions/rN-H/` beside it holds what the
-  author owns in that revision, and is complete on disk before the marker appears, so
-  nobody finds half a revision. It holds neither the runtime nor the layer that the
-  selected packages make: the Leaf serving the page supplies both
-  ([layer-registry.md](layer-registry.md)). Nothing under `revisions/` is ever written
-  in place, because these bundles share files by hard link. On a filesystem without hard
-  links, each has its own copy (`revision_artifact.py`). A save that changes nothing
-  makes no new revision.
+- `revisions/` — what the author of each revision wrote, one file per distinct content,
+  named by the SHA-256 of its bytes, and one manifest per revision, `H.json`, which
+  names the document, the file at each path and the packages the page selected
+  (`revision_artifact.py`). The log says which revisions there are: an event puts one
+  live by naming it `rN-H` ([events.md](events.md), "Revisions"). Its files are durable
+  before that event, and nothing changes or removes one. A file no event leads to is
+  left from an activation that never landed and means nothing. The Leaf serving the page
+  supplies the runtime and the layer ([layer-registry.md](layer-registry.md)). A save
+  that changes nothing makes no new revision.
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session
@@ -157,15 +157,10 @@ protocol").
 
 The page's root serves the active revision. Revision and version addresses go through
 the same delivery, and all name the root as canonical (`revision_delivery.py`). When a
-new revision goes live, an open tab patches its document if the manifest's `executable`
+new revision goes live, an open tab patches its document if the revision's `executable`
 digest is unchanged. It reloads if the digest differs, as it does after a change to a
 script or to the layer selection (`revision_artifact.py`). `features/version.js` decides
 which widgets a patch keeps.
-
-An activation that also changes the log stages its bundle, names the bundle in the first
-event it appends, and writes the revision's marker last. If it is interrupted, the next
-transaction on the page finishes it before anyone else reads the page
-(`revision_activation.py`).
 
 ## Page state
 

@@ -71,6 +71,7 @@ from interact_support import (
     served_state_error,
     serving,
     stamp_version,
+    starting_sockets,
     state_json,
     stored_file,
     wait_for,
@@ -403,6 +404,13 @@ def test_a_served_page_keeps_browser_state_under_its_directory(server, page_dir)
     )
 
 
+def sample_log(child):
+    """What a sample's log holds beside the event that put its one revision live."""
+    status, raw = fetch(child.rstrip("/") + "/api/events")
+    assert status == 200, raw
+    return [event for event in json.loads(raw) if event["kind"] != "activation"]
+
+
 @pytest.mark.parametrize("generated", [False, True])
 def test_samples_use_captured_resources_and_independent_event_logs(
     server, page_dir, monkeypatch, generated
@@ -471,7 +479,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert trace.read_bytes() == before_housekeeping
     status, raw = fetch(child + "/api/state")
     assert status == 200, raw
-    assert json.loads(fetch(child + "/api/events")[1]) == []
+    assert sample_log(child) == []
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
@@ -496,8 +504,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         ).encode(),
     )
     assert status == 200, answer
-    _, raw = fetch(child + "/api/events")
-    assert len(json.loads(raw)) == 1
+    assert len(sample_log(child)) == 1
     assert event_model.read_events(page_dir) == parent_before
     if generated:
         # Invalid new output cannot replace an already working child, and receives
@@ -523,7 +530,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     serve_file = FileResponse.__call__
 
     async def release_before_file_read(response, *args):
-        if Path(response.path).name == "pixel.png":
+        if Path(response.path).suffix == ".png":
             released = await anyio.to_thread.run_sync(
                 lambda: fetch(child + "/api/release", data=b"{}")
             )
@@ -582,14 +589,18 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             # parent's lease. A parent update can commit before they finish.
             allocating.wait(timeout=STATED_TIMEOUT)
             with transaction_model.PageTransaction(page_dir) as page:
-                page._append_record(
-                    {
-                        "kind": "reply",
-                        "author": "user",
-                        "revision": 1,
-                        "parent": "aabb0011",
-                        "text": "After capture",
-                    }
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0012",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "reply",
+                            "author": "user",
+                            "revision": 1,
+                            "parent": "aabb0011",
+                            "text": "After capture",
+                        }
+                    ]
                 )
         finally:
             release.set()
@@ -600,8 +611,7 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             children.append(server + json.loads(raw)["url"])
     assert children[0] != children[1]
     for child in children:
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == ["Before allocation"]
+        assert [event["text"] for event in sample_log(child)] == ["Before allocation"]
 
 
 def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
@@ -622,8 +632,7 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
             f"{server}/api/samples", data=b'{"template":"' + template + b'"}'
         )
         assert status == 200, raw
-        log = fetch(server + json.loads(raw)["url"] + "api/events")[1]
-        assert json.loads(log) == []
+        assert sample_log(server + json.loads(raw)["url"]) == []
     for identity, text in (
         ("aabb0011", "Selected thread"),
         ("aabb0022", "Outside thread"),
@@ -657,9 +666,7 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
         assert status == 200, raw
         child = server + json.loads(raw)["url"].rstrip("/")
         children.append(child)
-        status, raw = fetch(child + "/api/events")
-        assert status == 200, raw
-        assert [event["text"] for event in json.loads(raw)] == [
+        assert [event["text"] for event in sample_log(child)] == [
             "Selected thread",
             'Seeded reply\n\n<lf-code id="seed-code">\n<pre><code class="language-python">print("seed")</code></pre></lf-code>',
         ]
@@ -721,8 +728,7 @@ def test_a_message_sample_starts_from_its_message_html(server, page_dir):
         assert status == 200, body
         child = server + body["url"]
         assert heading in fetch(child)[1]
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == texts
+        assert [event["text"] for event in sample_log(child)] == texts
     status, body = allocate({"template": "fixture-practice"})
     assert status == 400 and "unknown sample template" in body["error"]
     status, body = allocate({"template": "fixture-practice", "message": "aabb0011"})
@@ -824,8 +830,7 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
             == snapshot.context.stored_data()["sources"]["builds"]
         )
         assert state["data"]["sources"]["builds"]["value"] == ["checked"]
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == ["Frozen seed"]
+        assert [event["text"] for event in sample_log(child)] == ["Frozen seed"]
         for path in ("/api/event", "/api/media"):
             assert fetch(preview.origin + path, data=b"{}")[0] == 403
         assert (
@@ -1468,6 +1473,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
 ):
     before = json.loads(fetch(f"{server}/api/state")[1])
     assert before["active"]["revision"] == 1
+    logged = event_model.read_events(page_dir)
 
     (page_dir / "index.html").write_text(PAGE.replace("</section>", ""))
     rejected = json.loads(fetch(f"{server}/api/state")[1])
@@ -1483,7 +1489,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
     assert "refusing to stamp" in stamp.output
     assert files_model.list_revisions(page_dir) == [1]
     assert live_versions(page_dir) == []
-    assert event_model.read_events(page_dir) == []
+    assert event_model.read_events(page_dir) == logged
 
     (page_dir / "index.html").write_text(
         PAGE.replace("<title>t</title>", "<title>Recovered</title>")
@@ -1716,7 +1722,7 @@ def test_a_page_serves_one_document_at_each_of_its_three_addresses(server, page_
     for address in (
         "/",
         "/versions/v1.html",
-        f"/revisions/{files_model.revision_path(page_dir, revision).name}",
+        f"/revisions/{files_model.revision_name(page_dir, revision)}.html",
     ):
         status, body = fetch(server + address)
         assert status == 200, address
@@ -1749,7 +1755,7 @@ def test_state_and_delivery_agree_on_a_revisions_executable_identity(server, pag
     captured = artifact_model.read_artifact(page_dir, active["revision"])
     assert active["executable"] == captured.executable
     revision_address = (
-        f"/revisions/{files_model.revision_path(page_dir, active['revision']).name}"
+        f"/revisions/{files_model.revision_name(page_dir, active['revision'])}.html"
     )
     for address in ("/", "/versions/v1.html", revision_address):
         assert meta(captured.executable) in delivered(address), address
@@ -1808,7 +1814,7 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     revision executes under here, such as one from another runtime."""
     media = media_model.cmd_media(page_dir, [example_media() / "051bee487bfb5d13.png"])
     stamp_version(page_dir)
-    revision = "/revisions/" + files_model.revision_path(page_dir, 1).stem
+    revision = "/revisions/" + files_model.revision_name(page_dir, 1)
     root = revision_root(page_dir, 1)
 
     def cache_control(path):
@@ -1890,7 +1896,7 @@ def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
     def read(document, path="/page/data.json"):
         return fetch(server + path, headers={"Referer": server + document})
 
-    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    revision = f"/revisions/{files_model.revision_name(page_dir, 1)}.html"
     assert files_model.latest_revision(page_dir) == 2
     assert read("/") == (200, b'"second"')
     assert read("/versions/v1.html") == (200, b'"first"')
@@ -1975,8 +1981,6 @@ def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
     )
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 2
-    files_model.revision_path(page_dir, 1).unlink()
-    assert live_versions(page_dir) == []
     status, body = fetch(f"{server}/api/event", data=json.dumps(first).encode())
     assert status == 200
     assert (
@@ -2387,8 +2391,6 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
 
 
 def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
-    for path in (page_dir / "revisions").glob("*.html"):
-        path.unlink()
     (page_dir / "index.html").unlink()
 
     status, body = fetch(f"{server}/api/view?revision=1&through_seq=0")
@@ -2618,16 +2620,12 @@ def test_a_refusal_from_corrupt_page_state_is_an_answered_fault(server, page_dir
     """A helper the server shares with the command line refuses corrupt state
     rather than exiting, so the request boundary answers it like any fault."""
     stamp_version(page_dir)
-    revisions = page_dir / "revisions"
-    [marker] = revisions.glob("r1-*.html")
-    duplicate = revisions / "r1-0000000000000000"
-    shutil.copytree(marker.with_suffix(""), duplicate)
-    duplicate.with_suffix(".html").write_bytes(marker.read_bytes())
-    status, body = fetch(f"{server}/api/state")
+    name = files_model.revision_name(page_dir, 1)
+    shutil.rmtree(page_dir / "revisions")
+    with fresh_process():
+        status, body = fetch(f"{server}/api/state")
     assert status == 500
-    assert json.loads(body) == {
-        "error": "Refused: more than one immutable revision has the same order"
-    }
+    assert f"it lacks the files of {name}" in json.loads(body)["error"]
 
 
 def test_server_validates_an_action_against_its_version_and_widget(server, page_dir):
@@ -2895,7 +2893,7 @@ def test_event_ids_are_unique_within_the_log_whatever_the_mint_returns(
 
     assert widths == [4, 4, 4]
     assert (first["id"], second["id"]) == ("aaaaaaaa", "bbbbbbbb")
-    with pytest.raises(ValueError, match=r"event id .* already exists"):
+    with pytest.raises(ValueError, match=r"event ids already exist"):
         append_carried_log_record(
             page_dir,
             {"id": first["id"], "kind": "comment", "author": "user", "text": "third"},
@@ -3667,35 +3665,41 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
     ]
 
 
-def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
-    """A full disk takes part of an append and refuses the rest. The page still opens
-    while the disk is full, since reading it writes nothing, and the same words sent
-    again once there is room land once. A limit on the file's size stands for the
+def test_a_page_opens_on_the_full_disk_that_refused_an_append(page_dir):
+    """A full disk takes part of an append and refuses the rest, which leaves the log as
+    it was. The page still opens while the disk is full, since reading it writes
+    nothing, and the same words sent again once there is room land once. A limit on the file's size stands for the
     disk: it cuts a write short the same way."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
     )
     log = page_dir / "events.jsonl"
-    sent = {"kind": "comment", "author": "user", "text": "words " * 40}
+    sent = {
+        "id": "aabb0011",
+        "ts": "2026-12-21T00:00:00Z",
+        "kind": "comment",
+        "author": "user",
+        "text": "words " * 40,
+    }
 
     def send():
         with transaction_model.PageTransaction(page_dir) as page:
-            page._append_record(dict(sent))
+            page._append_records([sent])
 
     def texts():
         with transaction_model.PageTransaction(page_dir) as page:
             return [event["text"] for event in page.events]
 
     unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
-    full = log.stat().st_size + 50
+    before = log.read_bytes()
+    full = len(before) + 50
     resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
     try:
         with pytest.raises(OSError):
             send()
-        torn = log.read_bytes()
-        assert len(torn) == full, "the disk took part of the append"
+        assert log.read_bytes() == before
         assert texts() == ["before"]
-        assert log.read_bytes() == torn
+        assert log.read_bytes() == before
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
     send()
@@ -3724,10 +3728,11 @@ def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):
         assert event_model.matching_attempt(page.events, torn) == {**torn, "seq": 2}
 
 
-def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
+def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
     page_dir, monkeypatch
 ):
-    """A writer can fail after durable bytes land; the transaction must read them."""
+    """The writer is told its records didn't land, so none stands for a retry to
+    repeat, though the disk took every byte."""
     real_fsync = event_model.os.fsync
 
     def sync_then_fail(fd):
@@ -3739,12 +3744,19 @@ def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
         with monkeypatch.context() as patch:
             patch.setattr(event_model.os, "fsync", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
-                page._append_record(
-                    {"kind": "comment", "author": "user", "text": "landed"}
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0011",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "comment",
+                            "author": "user",
+                            "text": "landed",
+                        }
+                    ]
                 )
-        assert [(event["text"], event["seq"]) for event in page.events] == [
-            ("landed", 1)
-        ]
+        assert page.events == []
+    assert (page_dir / "events.jsonl").read_bytes() == b""
 
 
 def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
@@ -4167,7 +4179,7 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
             "files": [{"key": "a.py", "patch": "old"}]
         }
         assert fetch(f"{server.origin}/")[0] == 200
-        assert fetch(f"{server.origin}{snapshot.context.versions[0]['url']}")[0] == 200
+        assert fetch(f"{server.origin}/versions/v1.html")[0] == 200
         assert active is not None
         revision_url = "/revisions/" + snapshot.revision_names[active["revision"]]
         assert fetch(f"{server.origin}{revision_url}")[0] == 200
@@ -4248,7 +4260,7 @@ def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir
     # and the versions stamped by then.
     then = snapshot.through(picked["seq"]).context
     assert then.events[-1]["id"] == picked["id"]
-    assert [version["version"] for version in then.versions] == [1]
+    assert list(files_model.version_revisions(then.events)) == [1]
     assert then.active is not None
     assert then.active["version"] is None
     assert then.active is not None
@@ -4758,7 +4770,7 @@ def test_a_private_lease_is_not_reported_as_a_serving_server(page_dir, monkeypat
 
 
 def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -4769,7 +4781,7 @@ def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -5444,7 +5456,7 @@ def test_the_live_document_keeps_its_revision_and_version_in_one_transaction(
                 stamping_model.cmd_stamp(page_dir, "Concurrent publication")
             return answer
 
-    monkeypatch.setattr(served_service, "PageTransaction", ConcurrentPublication)
+    monkeypatch.setattr(revisioning_model, "PageTransaction", ConcurrentPublication)
     status, body = fetch(f"{server}/")
     assert status == 200
     document = body.decode()
@@ -5603,7 +5615,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
         # Each fresh practice page stamps its omitted fixture times at setup.
         return [
             {key: value for key, value in event.items() if key != "ts"}
-            for event in json.loads(fetch(child + "api/events")[1])
+            for event in sample_log(child)
         ]
 
     first = allocate("first")
@@ -5661,12 +5673,8 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
 
     outer = allocate(server + "/", "outer")
     inner = allocate(outer, "inner")
-    assert [event["text"] for event in json.loads(fetch(outer + "api/events")[1])] == [
-        "Outer fixture"
-    ]
-    assert [event["text"] for event in json.loads(fetch(inner + "api/events")[1])] == [
-        "Nested fixture"
-    ]
+    assert [event["text"] for event in sample_log(outer)] == ["Outer fixture"]
+    assert [event["text"] for event in sample_log(inner)] == ["Nested fixture"]
     assert event_model.read_events(page_dir) == parent_before
 
 

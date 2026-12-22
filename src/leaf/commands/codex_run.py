@@ -62,7 +62,7 @@ from leaf.base.leases import (
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.sessions import note_dialog, session_record, turn_open
-from leaf.base.state import flocked, launcher
+from leaf.base.state import flocked, flocked_for_start, launcher
 from leaf.commands.session import PageTick, Watch, read_watch_pass
 from leaf.records.transaction import held_pages
 
@@ -113,8 +113,10 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
             )
 
         check_queue_command(codex_path)
-        if handshake is not None and not handshake.announce():
-            return 1
+        if handshake is not None:
+            if not handshake.announce():
+                return 1
+            handshake.stands()
         failures = 0
         while True:
             if copy.replaced():
@@ -185,12 +187,12 @@ def _hand_over(harness: Harness, codex_path: str, resources: ExitStack) -> int:
     start_lock = adapter_start_lock_path(harness.session)
     failures = 0
     while held_pages(harness.session):
-        with flocked(start_lock):
+        with flocked_for_start(start_lock) as lock:
             resources.close()
             if adapter_is_live(harness.session) or wait_is_live(None, harness.session):
                 return 0
             try:
-                start_adapter(harness, codex_path, launcher().resolve())
+                start_adapter(harness, codex_path, launcher().resolve(), lock)
                 return 0
             except (Refused, OSError) as error:
                 failures += 1

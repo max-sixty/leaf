@@ -58,6 +58,7 @@ from leaf.records.transaction import PageTransaction, held_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
+    from leaf.pages.hosting import PageStart
     from leaf.records.work_state import WorkState
 
 # How often a watch rechecks a live page's server. It is also the longest a watch goes
@@ -130,9 +131,13 @@ def step_revival(
     return PageRevival("healthy", next_check), True
 
 
-def revival_outcome(state: PageRevival, *, started: bool) -> PageRevival:
-    """Record the outcome of one server revival attempt."""
-    return PageRevival("revived_once" if started else "lost", state.check_at)
+def revival_outcome(state: PageRevival, started: "PageStart | None") -> PageRevival:
+    """Record the outcome of one server revival attempt. One that found the page
+    served again, as after waiting for a `page init` to replace its server, revived
+    nothing."""
+    if started is None:
+        return PageRevival("lost", state.check_at)
+    return PageRevival("revived_once" if started.fresh else "healthy", state.check_at)
 
 
 class Watch:
@@ -148,8 +153,7 @@ class Watch:
     `owned` is ownership/lifetime; `lost` separately says the server is
     down with nothing left to bring it back: never served, or dead after a
     revival that did not hold. A stopped service is not lost: `server stop` is
-    the agent's own choice, and `page init` stops a served page to re-initialize it and
-    starts it again, so the wait watches a disabled service without reviving it.
+    the agent's own choice, so the wait watches a disabled service without reviving it.
 
     Between passes native subscriptions follow this session's claim partition,
     canonical targets (including prepared claims), lifecycle, and each page a pass
@@ -358,7 +362,7 @@ class Watch:
                 started = None
             key = str(page_dir)
             self._revival[key] = revival_outcome(
-                self._revival.get(key, PageRevival()), started=bool(started)
+                self._revival.get(key, PageRevival()), started
             )
 
             # Ownership or status may have changed while the service transition

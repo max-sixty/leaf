@@ -13,7 +13,6 @@ import shutil
 import signal
 import subprocess
 import threading
-import traceback
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -85,10 +84,8 @@ from leaf.records.authored_checks.documents import message_markup_findings
 from leaf.records.authored_checks.source import check_source
 from leaf.records.authored_checks.source_history import predecessor_reading
 from leaf.serving import revision_delivery as revision_delivery_model
-from leaf.serving import samples as samples_model
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
-from leaf.source import capture_refusals as capture_refusals_model
 from leaf.source import data as data_model
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import passages as passages_model
@@ -341,44 +338,6 @@ def test_a_revision_captures_the_complete_dependency_graph(page_dir):
     assert historical.resources["/page/value.js"].data == b"export const value = 1;"
 
 
-def test_a_sample_child_stages_its_revision_without_fsync(page_dir, monkeypatch):
-    """A sample's child lives only in this server, so nothing reads its revision
-    after a crash and staging it pays for no fsync, while a page's own revision
-    is still made durable."""
-    template = (
-        '<template id="practice" data-sample><h1>Practice</h1>'
-        "<p>Child text.</p></template>"
-    )
-    (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
-    synced = []
-    fsync = os.fsync
-
-    def recording(descriptor):
-        if any(
-            frame.filename.endswith("revision_artifact.py")
-            for frame in traceback.extract_stack()
-        ):
-            synced.append(descriptor)
-        return fsync(descriptor)
-
-    monkeypatch.setattr(os, "fsync", recording)
-    parent = revisioning_model.activate_source(page_dir)
-    assert parent.error is None, parent.error
-    assert synced, "a page's own revision is made durable"
-
-    synced.clear()
-    assert parent.revision is not None
-    artifact = artifact_model.read_artifact(page_dir, parent.revision)
-    document = artifact_model.read_revision(page_dir, parent.revision).document
-    samples = samples_model.Samples()
-    identity = samples.create(
-        page_dir, artifact, document, [], {"sources": {}}, "practice", None, None
-    )
-    child = samples.pages[identity].directory
-    assert files_model.latest_revision(child) == 1
-    assert synced == []
-
-
 def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
     """Page code fetches files by URLs it computes, which no capture can read, so a
     revision holds all of `page/`, each typed as an ordinary site would serve it.
@@ -503,73 +462,6 @@ def test_invalid_dependencies_leave_the_previous_revision_active(page_dir, tmp_p
         assert files_model.latest_revision(page_dir) == previous
         _, findings = check_findings(page_dir)
         assert [finding.code for finding in findings] == [code], source
-
-
-def test_an_interrupted_capture_never_publishes_a_partial_revision(
-    page_dir, monkeypatch
-):
-    initial = revisioning_model.activate_source(page_dir)
-    assert initial.error is None and initial.revision == 1
-    previous = files_model.latest_revision(page_dir)
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
-    )
-    replace = artifact_model.os.replace
-
-    def interrupt_commit(source, destination):
-        raise OSError("interrupted before the activation marker")
-
-    monkeypatch.setattr(artifact_model.os, "replace", interrupt_commit)
-    with pytest.raises(OSError, match="activation marker"):
-        revisioning_model.activate_source(page_dir)
-    assert files_model.latest_revision(page_dir) == previous
-    assert previous is not None
-    assert artifact_model.read_artifact(page_dir, previous).html == PAGE.encode()
-
-    monkeypatch.setattr(artifact_model.os, "replace", replace)
-    recovered = revisioning_model.activate_source(page_dir)
-    assert recovered.error is None and recovered.revision == previous + 1
-    assert recovered.revision is not None
-    assert (
-        artifact_model.read_artifact(page_dir, recovered.revision).html
-        == (page_dir / "index.html").read_bytes()
-    )
-
-
-def _replace_manifest(page_dir, revision):
-    manifest_path = (
-        files_model.revision_path(page_dir, revision).with_suffix("") / "manifest.json"
-    )
-    manifest = json.loads(manifest_path.read_text())
-    manifest["executable"] = "Replaced"
-    files_model.replace_files(
-        [(manifest_path, json.dumps(manifest, sort_keys=True).encode(), False)]
-    )
-
-
-def test_artifact_read_refuses_a_replaced_immutable_manifest(page_dir):
-    activated = revisioning_model.activate_source(page_dir)
-    assert activated.error is None and activated.revision == 1
-    revision = files_model.latest_revision(page_dir)
-    _replace_manifest(page_dir, revision)
-
-    with pytest.raises(capture_refusals_model.ArtifactError) as refused:
-        assert revision is not None
-        artifact_model.read_artifact(page_dir, revision)
-    assert [finding.code for finding in refused.value.findings] == ["manifest-digest"]
-
-
-def test_artifact_cache_holds_a_bundle_by_its_content_addressed_path(page_dir):
-    """A revision's name carries its manifest's digest, so a held bundle is read
-    once; a later change to its files is not reread."""
-    activated = revisioning_model.activate_source(page_dir)
-    assert activated.error is None and activated.revision == 1
-    revision = files_model.latest_revision(page_dir)
-    assert revision is not None
-    first = artifact_model.read_artifact(page_dir, revision)
-    _replace_manifest(page_dir, revision)
-
-    assert artifact_model.read_artifact(page_dir, revision) is first
 
 
 def test_stylesheet_dependencies_obey_the_same_capture_boundary(page_dir):
@@ -1592,22 +1484,6 @@ def test_thread_read_reads_message_construction(page_dir):
     assert drawn_message["drawing"] == drawing
     refused = leaf("page", "state", page_dir, "missing")
     assert refused.exit_code != 0 and "names no thread or widget" in refused.output
-
-
-def test_version_descriptors_select_only_available_stamped_revisions():
-    """Public history orders stamps and excludes a note whose revision is absent."""
-    events = [
-        {"kind": "version", "version": revision, "revision": revision}
-        for revision in (4, 2, 3, 1)
-    ]
-    assert files_model.version_descriptors(events, {1, 2, 3}) == [
-        {
-            "version": revision,
-            "revision": revision,
-            "url": f"/versions/v{revision}.html",
-        }
-        for revision in range(1, 4)
-    ]
 
 
 def test_check_admits_noscript_while_keeping_its_words_unquotable(page_dir):
@@ -2671,18 +2547,18 @@ def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
     _tasks_version(page_dir, "review")
     at_commit = threading.Event()
     resume = threading.Event()
-    original_append_record = transaction_model.PageTransaction._append_record
+    original_append_records = transaction_model.PageTransaction._append_records
 
-    def held_append_record(page, event):
-        if event.get("kind") == "version" and event.get("version") == 2:
+    def held_append_records(page, records):
+        if records[0].get("version") == 2:
             at_commit.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "the report did not enter the publish gap"
             )
-        return original_append_record(page, event)
+        return original_append_records(page, records)
 
     monkeypatch.setattr(
-        transaction_model.PageTransaction, "_append_record", held_append_record
+        transaction_model.PageTransaction, "_append_records", held_append_records
     )
     with ThreadPoolExecutor(max_workers=2) as executor:
         publishing = executor.submit(stamping_model.cmd_stamp, page_dir, "absorb")
@@ -2733,7 +2609,7 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
     )
     entered = threading.Event()
     release = threading.Event()
-    original = stamping_model.check_source
+    original = revisioning_model.check_source
 
     def paused_check(*args, **kwargs):
         checked = original(*args, **kwargs)
@@ -2742,7 +2618,7 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
             assert release.wait(STATED_TIMEOUT), "the stamp's check was never released"
         return checked
 
-    monkeypatch.setattr(stamping_model, "check_source", paused_check)
+    monkeypatch.setattr(revisioning_model, "check_source", paused_check)
     failures = []
 
     def run_stamp():
@@ -2800,7 +2676,7 @@ def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_d
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", '<p id="arriving-message">New paragraph.</p></main>')
     )
-    original = stamping_model.read_events
+    original = revisioning_model.read_events
     arrived = False
 
     def read_then_append(path):
@@ -2819,7 +2695,7 @@ def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_d
             )
         return events
 
-    monkeypatch.setattr(stamping_model, "read_events", read_then_append)
+    monkeypatch.setattr(revisioning_model, "read_events", read_then_append)
     with pytest.raises(Refused, match="arriving-message"):
         stamping_model.cmd_stamp(page_dir, "next")
     assert (
@@ -2836,12 +2712,12 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
     (page_dir / "index.html").write_text(
         html.replace("<title>t</title>", "<title>next</title>")
     )
-    original = stamping_model.check_source
+    original = revisioning_model.check_source
     moved = []
 
     def moving_check(*args, **kwargs):
         checked = original(*args, **kwargs)
-        if len(moved) < stamping_model.UNLOCKED_CHECKS:
+        if len(moved) < revisioning_model.CHECKS_AHEAD:
             moved.append(
                 append_command(
                     page_dir,
@@ -2858,7 +2734,7 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
             )
         return checked
 
-    monkeypatch.setattr(stamping_model, "check_source", moving_check)
+    monkeypatch.setattr(revisioning_model, "check_source", moving_check)
     note = stamping_model.cmd_stamp(page_dir, "next")
 
     assert (note["version"], note["revision"]) == (2, 2)
@@ -2880,7 +2756,9 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
         {"version": 1, "revision": 1, "url": "/versions/v1.html"}
     ]
     assert state["active"]["revision"] == 1 and state["active"]["version"] == 1
-    assert state["active"]["file"].startswith("revisions/r1-")
+    assert (
+        page_dir / state["active"]["file"]
+    ).read_bytes() == artifact_model.read_artifact(page_dir, 1).html
     assert {
         "file": "index.html",
         "live": True,
@@ -3254,7 +3132,7 @@ def test_a_source_can_change_contract_without_an_immutable_document(page_dir):
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
     page_data_model.cmd_data_clear(page_dir, "project-feed")
     for revision in files_model.list_revisions(page_dir):
-        files_model.revision_path(page_dir, revision).unlink()
+        artifact_model.revision_path(page_dir, revision).unlink()
 
     def declare(registry):
         registry["$data"]["contracts"]["other-rows"] = {
@@ -3965,8 +3843,12 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
 
 
 def test_page_state_before_first_stamp(page_dir):
-    """An unstamped draft is still the live reading and has no stamped version."""
+    """An unstamped draft is still the live reading and has no stamped version. The log
+    records the page's first revision as it does any other, dated as it went live."""
     state = state_json(page_dir)
+    [first] = events_model.read_events(page_dir)
+    assert (first["kind"], first["revision"]) == ("activation", 1)
+    assert first["ts"] == state["active"]["activated_at"]
     assert state["versions"] == []
     assert state["active"]["revision"] == 1
     assert state["active"]["version"] is None
@@ -4363,7 +4245,7 @@ def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
         assert activated.revision is not None
         reading = artifact_model.read_revision(page_dir, activated.revision)
         assert reading.document.data == data
-        assert predecessor_reading(page_dir, data, events, checked.artifact).unchanged
+        assert predecessor_reading(page_dir, checked.artifact).unchanged
 
 
 def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monkeypatch):
@@ -4390,7 +4272,7 @@ def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monke
     monkeypatch.setattr(reading_model, "page_passages", counted)
     assert activated.revision is not None
     reading = artifact_model.read_revision(page_dir, activated.revision)
-    marker = files_model.revision_path(page_dir, activated.revision)
+    marker = artifact_model.revision_path(page_dir, activated.revision)
     assert reading.document.data == marker.read_bytes()
     assert b"\r\n" in reading.document.data
     assert reading.spoken
@@ -4409,7 +4291,7 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
         )
         assert revisioning_model.activate_source(page_dir).error is None
     revisions = files_model.list_revisions(page_dir)
-    size = files_model.revision_path(page_dir, revisions[-1]).stat().st_size
+    size = artifact_model.revision_path(page_dir, revisions[-1]).stat().st_size
     monkeypatch.setattr(artifact_model._Readings, "BUDGET", 2 * size + size // 2)
     with fresh_process():
         readings = [artifact_model.read_revision(page_dir, r) for r in revisions]
@@ -4417,7 +4299,7 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
         assert kept.size == 0
         for reading in readings:
             assert reading.document
-        assert [held[1] for held in kept.held.values()] == readings[-2:]
+        assert [held[0] for held in kept.held.values()] == readings[-2:]
         assert kept.size <= kept.BUDGET
         # Reading an evicted revision again takes a fresh reading, and one still
         # held answers with the same object.
@@ -4426,19 +4308,14 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
 
 
 def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
-    """Every new process checks the source before it reads state, and reading
-    each earlier revision for data bindings was most of what that check cost on a
-    long page. A conflicting binding lies within one document, and every revision
-    and logged fragment was refused for one as it entered, so the check reads the
-    candidate's bindings alone."""
+    """Every new process checks the source before it reads state. An unchanged save
+    names the live revision by its digest, so the check parses no revision, however
+    many the page has."""
     for edit in range(4):
         (page_dir / "index.html").write_text(
             PAGE.replace("</main>", f"<p>edit {edit}</p></main>")
         )
         assert revisioning_model.activate_source(page_dir).error is None
-    revision_2 = files_model.latest_revision(page_dir)
-    assert revision_2 is not None
-    active = files_model.revision_path(page_dir, revision_2)
     parsed = []
     native = artifact_model.SourceDocument
     monkeypatch.setattr(
@@ -4449,7 +4326,7 @@ def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
     with fresh_process():
         activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and not activated.created, activated
-    assert parsed == [active.read_text()]
+    assert parsed == []
 
 
 def withdrawn_after_three_versions(page_dir) -> Path:
@@ -4467,7 +4344,7 @@ def withdrawn_after_three_versions(page_dir) -> Path:
         assert activated.error is None, activated.error
     revision = files_model.latest_revision(page_dir)
     assert revision is not None
-    return files_model.revision_path(page_dir, revision)
+    return artifact_model.revision_path(page_dir, revision)
 
 
 def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):

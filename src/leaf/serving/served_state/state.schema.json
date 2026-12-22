@@ -1426,11 +1426,10 @@
       "additionalProperties": false
     },
     "Anchor": {
-      "description": "Where a thread stands on the page, as a comment, reply or reanchor names it, or null.",
+      "description": "Where a thread stands on the page, as a comment, reply or revision places it, or null.",
       "anyOf": [
         { "$ref": "leaf:event/comment#/properties/anchor" },
-        { "$ref": "leaf:event/reply#/properties/anchor" },
-        { "$ref": "leaf:event/reanchor#/properties/anchor" }
+        { "$ref": "leaf:event/reply#/properties/anchor" }
       ]
     },
     "MessageEdited": {

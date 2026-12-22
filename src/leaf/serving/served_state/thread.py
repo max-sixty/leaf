@@ -101,7 +101,8 @@ def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:
         ends = progress_ends(thread, owed[0]["seq"] if owed else None, runs)
         messages = [
             {
-                **_named(message),
+                # Where its revision moved threads is each moved thread's `anchor`.
+                **{k: v for k, v in _named(message).items() if k != "moved"},
                 **({"html": True} if message["id"] in fragments else {}),
                 "content_version": content_version(message),
                 **(

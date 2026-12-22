@@ -12,7 +12,7 @@ from leaf.agents import instructions as instructions_model
 from leaf.agents import page_repair as page_repair_model
 from leaf.agents import turn_end_check as turn_end_check_model
 from leaf.base import sessions as sessions_model
-from leaf.base.files import require_revision, revision_path
+from leaf.base.files import require_revision
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
@@ -23,6 +23,7 @@ from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records.revisioning import activate_source
+from leaf.source.revision_artifact import revision_path
 
 
 def hook(capsys, event: str, prompt_id: str = "p1") -> str:

@@ -36,7 +36,7 @@ from pathlib import Path
 
 from interact_support import ModelPage, model_layer, served_state_error, served_thread
 
-from leaf.base.files import document_descriptor, version_descriptors
+from leaf.base.files import document_descriptor
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.event_contracts import admitted_event
@@ -336,7 +336,6 @@ def _fold(
         registry=registry,
         stored_data=lambda: data,
         bound_files=dict,
-        versions=tuple(version_descriptors(log, parsed)),
         presence=presence or UNCLAIMED,
         now=NOW,
         taken=float(len(log) + 1),

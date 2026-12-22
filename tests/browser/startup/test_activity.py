@@ -29,7 +29,6 @@ from render_harness import (
     write,
 )
 
-from leaf.base import sessions as sessions_model
 from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -221,10 +220,10 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
         "No session holding page"
     )
 
-    # Claiming the page transitions both the panel status and the receipt in place,
-    # where the session's hooks carry it what the user sends.
-    sessions_model.record_hook_seen("s")
-    record_claim(d, id="s", pid=os.getpid(), agent="Claude")
+    # Claiming the page transitions both the panel status and the receipt in place. The
+    # claimant is a session whose Leaf hooks have run (`HOOKED_SESSIONS`), as a real
+    # claimant's have, so Leaf can bring it the comment and the page stops asking.
+    record_claim(d)
     told(page)
     expect(panel).not_to_have_attribute("data-lf-asks", "")
     expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("Queued for Claude")

@@ -87,13 +87,18 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     if not places_judged_widget(document, artifact.registry):
         return
     from leaf.pages.page_snapshot import capture_page_snapshot
-    from leaf.pages.render_check.command import browser_check
+    from leaf.pages.render_check.command import (
+        browser_check,
+        starting_browser,
+        user_engine,
+    )
 
     revision = (latest_revision(page_dir) or 0) + 1
     snapshot = capture_page_snapshot(
         page_dir, document, revision, url="/", artifact=artifact, log=[]
     )
-    ran = browser_check(page_dir, snapshot, render=False, screens=False)
+    with starting_browser(user_engine(page_dir)) as run:
+        ran = browser_check(page_dir, snapshot, run, render=False, screens=False)
     # What explains a failure without deciding one, such as a request that failed,
     # and a run the browser couldn't finish, which posts the message as a host with
     # no browser does, go beside the result.

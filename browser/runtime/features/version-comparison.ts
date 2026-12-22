@@ -130,10 +130,8 @@ const diffOpaqueSel = () =>
 // Use the same boundary for comparison keys, stored words and inline ranges.
 // The child has its own identity and binding key in diffBlocks below.
 const comparisonTextNodes = (root: Element, opaque: string = diffOpaqueSel()) =>
-  textNodesUnder(
-    root,
-    "wrote",
-    (child) => child.matches(`script, style, noscript, ${opaque}`),
+  textNodesUnder(root, "wrote", (child) =>
+    child.matches(`script, style, noscript, ${opaque}`),
   );
 const comparisonWords = (root: Element, opaque?: string) =>
   quoteFrom(comparisonTextNodes(root, opaque));

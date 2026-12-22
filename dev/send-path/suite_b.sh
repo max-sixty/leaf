@@ -1,0 +1,6 @@
+export LEAF_ROOT=$PWD PYTHONDONTWRITEBYTECODE=1
+echo "######## CASES chromium"; bash dev/send-path/arms.sh half_open update_drops_queue two_tabs_send_one_draft status_while_sending send_with_a_reload_owed_slow send_with_a_reload_owed_failing sent_then_waiting attempt_across_revisions null_answer_during_update pick_as_the_reload_navigates refused_by_the_layer slow_send_as_news_returns odd_json > $OFFLOAD_OUT/cases-chromium.txt 2>&1; grep '^main:\|^reviewed:\|^head:' $OFFLOAD_OUT/cases-chromium.txt
+LEAF_TREE=/tmp/leaf-main .venv/bin/python dev/send-path/pictures.py $OFFLOAD_OUT/before.png; .venv/bin/python dev/send-path/pictures.py $OFFLOAD_OUT/after.png
+echo "######## CASES firefox"; bash dev/send-path/arms.sh --engine firefox half_open update_drops_queue two_tabs_send_one_draft status_while_sending send_with_a_reload_owed_slow send_with_a_reload_owed_failing sent_then_waiting null_answer_during_update slow_send_as_news_returns > $OFFLOAD_OUT/cases-firefox.txt 2>&1; grep '^main:\|^reviewed:\|^head:' $OFFLOAD_OUT/cases-firefox.txt
+echo "######## FUZZ chromium"; bash dev/send-path/fuzz.sh chromium 400-409 410-419 440-449 450-459 600-609u 610-619u
+echo "######## FUZZ firefox"; rm -f $OFFLOAD_OUT/ff; mkdir $OFFLOAD_OUT/ff; OFFLOAD_OUT=$OFFLOAD_OUT/ff bash dev/send-path/fuzz.sh firefox 500-507 508-514 620-627u 628-634u

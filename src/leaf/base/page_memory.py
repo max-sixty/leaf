@@ -12,7 +12,7 @@ dropped, but for the activation answer the last rule names:
   beside the layer's vocabulary and made again once another replaces it
   (`revision_artifact._Revisions`). A reading of the log, which only grows, is kept
   beside the place in the log it read to, and reads on from there
-  (`event_log.read_events`). The newest fold of the log beside a stored revision is
+  (`event_reader.read_events`). The newest fold of the log beside a stored revision is
   kept beside that revision, its vocabulary and the place in the log it read to,
   and made again once any of them moves (`work_reading.page_work`).
 - A reading keyed by a name that never changes meaning is kept as it was made: a

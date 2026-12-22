@@ -13,7 +13,7 @@ A process keeps the newest reading of a page's log beside a stored revision
 (`page_work`), so one log costs one fold however many of its readers ask, admission
 included (`event_contracts.admitted_event`). Every reader of the page in the process
 shares a kept reading, so none may change one in place, as none may change an event
-(`event_log.read_events`).
+(`event_reader.read_events`).
 """
 
 from collections.abc import Callable
@@ -214,7 +214,7 @@ class _Newest:
     The revision is held by its name rather than by its reading, which the page's
     memory may drop and read again (`revision_artifact._Readings`). A log
     only grows, and every reader of it in the process shares its events
-    (`event_log.read_events`), so the event before the newest names the rest of the
+    (`event_reader.read_events`), so the event before the newest names the rest of the
     log by identity. The newest event is compared by content: admission folds the
     log with the record it expects to append (`event_contracts.admitted_event`), and
     the readers after the append read the record appended back from the file. The

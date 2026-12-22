@@ -1,8 +1,8 @@
-"""Append-only event storage, application readings, locking, and attempt identity.
+"""Append-only event storage, locking, attempt identity, and following a log.
 
 Stored events carry private native session context. It shares the event's durable
-append and is stripped from application readings, returned records and attempt
-comparisons.
+append and is stripped from application readings (`event_reader`), returned records and
+attempt comparisons.
 """
 
 import json

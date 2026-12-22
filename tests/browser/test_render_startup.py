@@ -1,7 +1,6 @@
 "A tab finds its server again after the server restarts."
 
 import re
-import subprocess
 from urllib.parse import urlsplit
 
 import pytest
@@ -165,20 +164,21 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
 
 
 @pytest.mark.parametrize("watched", [True, False], ids=["watched", "hidden"])
-def test_a_page_whose_session_ended_keeps_what_the_user_did(browser, serve, watched):
+def test_a_page_whose_session_ended_keeps_what_the_user_did(
+    browser, serve, dead_pid, watched
+):
     """A tab whose session ended says, once its server stops, how to get the page back,
     whether it read that the session had ended or was hidden behind the terminal and
     couldn't. A pick made then says that this tab keeps it, and a comment's receipt that
     it sends when the page is back, with no error and no title on its way. Both reach
     the log once a server answers again."""
     url = serve(QUESTION_PAGE)
-    with subprocess.Popen(["sleep", "600"]) as session:
-        record_claim(serve.page_dir, pid=session.pid)
-        page = open_page(browser, url)
-        port = serve.httpd.server_address[1]
-        if not watched:
-            page.evaluate(SHOW_AS, "hidden")
-        session.kill()
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
+    port = serve.httpd.server_address[1]
+    if not watched:
+        page.evaluate(SHOW_AS, "hidden")
+    record_claim(serve.page_dir, pid=dead_pid)
     if watched:
         told(page)
         expect(panel_field(page)).to_have_attribute(

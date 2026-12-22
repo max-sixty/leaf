@@ -73,12 +73,18 @@ A browser run needs a browser on the host, and Leaf never downloads one. Where t
 none, every browser check is skipped with a note and changes no exit status, since the
 page reports the same errors whenever a browser draws it.
 
-**Page code.** Plain `page check` also runs the page once in a browser if it carries
-code of its own, or places a widget that draws a data body or page media or holds native
-controls, which only the widget's module can judge (`source/browser_judged.py`). It
-fails on whatever the runtime would post as an `error` event. A message whose markup
-places such a widget is run the same way before it posts, and before the command takes
-the page's lock.
+**Page code, and the page's picture.** Plain `page check` also runs every page once in a
+browser, at its reader's window, and fails on whatever the runtime would post as an
+`error` event. The same run saves one picture, the window as the page opens
+(`screens.save_opening`). Most faults a reader meets first, such as a chart with no line,
+break no rule that a check states, and the author sees them there before serving the
+page. A message that places a widget only its module can judge
+(`source/browser_judged.py`) is run the same way, with no picture, before it posts and
+before the command takes the page's lock.
+
+A gate that fails leaves the later ones to run wherever the page can still be drawn, so
+one check names every fault it can see. It stops at the markup only where the page can't
+be captured or never gets ready.
 
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the

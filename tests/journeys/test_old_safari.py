@@ -32,6 +32,7 @@ PRESSED = (
     "drawing-comment",  # a comment on a drawing, in the gallery of widgets
     "walkthrough-diff-comment",  # a comment on a diff's line
     "plan-card-reply-long",  # a long reply in a thread
+    "thread-choice-hints-card",  # a choice asked in a thread
     "plan-more",  # the menu
     "ship-threads",  # Threads
     "hub-choice-answered",  # a choice answered

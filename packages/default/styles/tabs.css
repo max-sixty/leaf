@@ -494,7 +494,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     /* A side list (`list="side"`, lf-tabs.js) draws each
      * row as below: its name, then its diff or search chip and status, with the
      * summary and answer lines under them. The
-     * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
+     * keyboard rings the whole row, inside its edge, as a list's row is (tokens.css,
      * "Where it stands"): round the name alone, the ring ran over the summary under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;

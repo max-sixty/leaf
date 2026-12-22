@@ -4159,7 +4159,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     while a surface standing over it claims every key, as Go-to does. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
-    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    modifier observer (lib/keys.js, `watchModifier`), which the aim uses, is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint

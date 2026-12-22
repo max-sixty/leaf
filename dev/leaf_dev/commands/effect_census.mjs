@@ -225,21 +225,6 @@ for (const file of modules) {
     (node.type === "CallExpression" && canonical(node.callee) === "AtomRegistry.make");
 
   const registries = new Set();
-  // State handles (`createStateAtom`, `stateOf`, base/state-atom.js), whose `peek` reads
-  // the atom's value from the document's registry as `readAtom` does.
-  const handles = new Set();
-  walk(program, (node) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init?.type === "CallExpression" &&
-      /^(createStateAtom|stateOf)$/.test(canonical(node.init.callee))
-    )
-      handles.add(node.id);
-  });
-  const isHandle = (node) =>
-    node.type === "Identifier" &&
-    !!referenceOf(node)?.resolved?.identifiers.some((id) => handles.has(id));
   walk(program, (node) => {
     const [bound, sourceNode] =
       node.type === "VariableDeclarator"
@@ -298,7 +283,13 @@ for (const file of modules) {
     const registryUse =
       node.type === "MemberExpression" &&
       !node.computed &&
-      ((isHandle(node.object) && node.property.name === "peek" && "atom-read") ||
+      // A `peek()` call reads a state's value from the document's registry as
+      // `readAtom` does: in the runtime every `peek` is a state handle's or reading's
+      // (base/state-atom.js), the application's state or a store over an atom.
+      ((node.property.name === "peek" &&
+        node.parent.type === "CallExpression" &&
+        node.parent.callee === node &&
+        "atom-read") ||
         (isRegistry(node.object) &&
           (node.property.name === "get"
             ? "atom-read"

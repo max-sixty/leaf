@@ -17,8 +17,10 @@ Imperative bridges:
   selection outside an Effect owner (`Html.component`, `Component.*`, `Mount.*`,
   `Command.*`, `Subscription.*`, `Layer.*`, `*.toLayer`). A registry yielded from
   `AtomRegistry.AtomRegistry` inside an `Effect` is excluded.
-- `atom-read`: `readAtom`, `.get` on an imperative atom registry, or `.peek` on a state
-  handle (`createStateAtom`, `stateOf`) outside an Effect owner.
+- `atom-read`: `readAtom`, `.get` on an imperative atom registry, or a `.peek()` call,
+  which in the runtime always reads a state's value from the registry (a
+  `createStateAtom` or `stateOf` handle, a `StateReading`, the application's state or a
+  store over an atom), outside an Effect owner.
 - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
   `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
   `askWidget(..., null)`).

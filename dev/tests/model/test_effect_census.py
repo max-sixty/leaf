@@ -129,8 +129,6 @@ export const bump = invalidation();
 const held = createStateAtom(0);
 export const peeked = () => held.peek();
 export const PeekedInMount = Mount.make("PeekedInMount", {}, (node) => held.peek() + node.childElementCount);
-const lookalike = { peek: () => 1 };
-export const notPeeked = () => lookalike.peek();
 export const RefSchema = elementRef();
 export const FnSchema = strictRef((v): v is () => void => typeof v === "function");
 """
@@ -172,8 +170,8 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
     # Counts the seven imperative bridges and two anti-idioms across browser/ and
-    # packages/*/widgets/, a state handle's `peek` among the atom reads. Plain module
-    # state, a `peek` on anything but a state handle, DOM reads/writes, stateful Mounts that
+    # packages/*/widgets/, a `peek()` call among the atom reads. Plain module state,
+    # DOM reads/writes, stateful Mounts that
     # use their element, `invalidation()` calls, `app.mountChrome()` method calls,
     # open events (`lf-startup-fault`, `lf-error`), shadowed parameters, and `typeof`
     # queries are ignored.

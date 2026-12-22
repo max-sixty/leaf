@@ -41,15 +41,14 @@ def needs_browser(document: SourceDocument, artifact: RevisionArtifact) -> bool:
     ]
     if any(script_kind(script["attrs"]) in {"module", "classic"} for script in scripts):
         return True
-    return places_judged_widget(document, artifact)
+    return places_judged_widget(document, artifact.registry)
 
 
-def places_judged_widget(document: SourceDocument, artifact: RevisionArtifact) -> bool:
+def places_judged_widget(document: SourceDocument, registry: dict) -> bool:
     """Whether the document places a widget whose module reads what no static check
     has: a page widget's own code, a data widget's body, the page media its
     attributes name, or the native controls it holds. A widget the document never places
     never loads."""
-    registry = artifact.registry
     modules = registry[MODULES]
     if any(
         getattr(around, "tag", None) in modules

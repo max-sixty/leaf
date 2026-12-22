@@ -1850,10 +1850,10 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a phone the Choices bar switches to a vertical column (stacking controls that fit
-    # side-by-side in a row) without letting its `Choices` heading push the controls out
-    # of view.
-    resized(page, 390, 844)
+    # On a large phone the deck is wider than a right rail's, and still switches to a
+    # vertical column (stacking controls that fit side-by-side in a row) without letting its
+    # `Choices` heading push the controls out of view.
+    resized(page, 430, 932)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
     walk_box = page.locator("#walk").bounding_box()
     compact_box = page.locator("#compact-opt").bounding_box()

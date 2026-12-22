@@ -59,10 +59,10 @@ def test_a_native_control_in_a_widget_needs_a_browser(controls, judged):
     together, so any of them sends the page to the browser: a slider that lacks its
     `name`, and an `<output for>` left with no field, as much as a field written right.
     The same control outside a widget is the page's own."""
-    artifact = SimpleNamespace(registry=model_layer("playground"))
+    registry = model_layer("playground")
 
     def judges(markup):
-        return places_judged_widget(SourceDocument(markup), artifact)
+        return places_judged_widget(SourceDocument(markup), registry)
 
     aside = f"<aside><p>{controls}</p></aside>"
     assert judges(f'<lf-playground id="pg">{aside}</lf-playground>') is judged

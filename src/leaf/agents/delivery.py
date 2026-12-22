@@ -619,11 +619,7 @@ def batch_data(
     facts = EventFacts(page_dir, durable)(batch)
     answers = work.answer_by_input
     questions = durable.questions["all"]
-    settled = (
-        settled_by_message(questions)
-        if any(_users_reply_in_a_thread(event) for event in batch)
-        else {}
-    )
+    settled = settled_by_message(questions)
     about = (
         waiting_about(questions, durable.threads, durable.within)
         if any(event["kind"] == "action" for event in batch)

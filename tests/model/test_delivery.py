@@ -710,7 +710,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     # The line that wakes the session quotes the pick in the same words.
     assert (
         delivery_model.quoted_input(
-            page_dir, events_model.read_events(page_dir), [chose]
+            events_model.read_events(page_dir), [chose]
         )
         == "The user chose “Cap retries Bound retry load.”"
     )
@@ -763,7 +763,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     )
     pick = "“Cap retries Bound retry load.”"
     assert delivery_model.quoted_input(
-        page_dir, events_model.read_events(page_dir), [chose, undone, rechose]
+        events_model.read_events(page_dir), [chose, undone, rechose]
     ) == (f"The user chose {pick}; the user took back {pick}; the user chose {pick}")
 
 
@@ -777,7 +777,7 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": text}
     )
     assert delivery_model.quoted_input(
-        page_dir, events_model.read_events(page_dir), [wrote]
+        events_model.read_events(page_dir), [wrote]
     ) == (
         f"The user wrote “{request}Actually, don't merge it: I want to read the diff"
         " first.”"
@@ -808,7 +808,7 @@ def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
         page_dir, {"kind": "undo", "author": "user", "undoes": moved["id"]}
     )
     events = events_model.read_events(page_dir)
-    assert delivery_model.quoted_input(page_dir, events, [moved, undone]) == ""
+    assert delivery_model.quoted_input(events, [moved, undone]) == ""
 
 
 def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
@@ -1650,7 +1650,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
             },
         },
     )
-    viewing_comment = append_carried_log_record(
+    viewing_comment = append_command(
         page_dir,
         {
             "kind": "comment",

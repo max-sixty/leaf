@@ -94,7 +94,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
-from leaf.log import action_words as action_words_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
@@ -2174,7 +2173,6 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
         document,
         empty,
         undo_reading=undo_reading,
-        words=action_words_model.ActionWords(events, {}, {}.__getitem__),
     )
 
     # An answered reaction is the user's to take back as an unanswered one is, so the
@@ -2216,7 +2214,6 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
             document,
             empty,
             undo_reading=event_folds_model.UndoReading(log),
-            words=action_words_model.ActionWords(log, {}, {}.__getitem__),
         )
         return [(item["event"]["id"], item.get("newest", False)) for item in candidates]
 
@@ -2300,7 +2297,7 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         cleanup_model.now_iso(),
     )
     views = served_browser.browser_state(
-        readings, events, 2, {1, 2}, readings.__getitem__, work
+        readings, events, 2, {1, 2}, work
     )[0]["views"]
 
     def offered(revision):

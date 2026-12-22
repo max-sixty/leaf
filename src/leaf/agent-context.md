@@ -27,7 +27,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
   (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
   owns digest pruning, `SHOWN`, `SECTION_EXCERPT_CHARS`, and stripping internal
-  `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
+  `facts` and `meaning.state` from delivered events). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`

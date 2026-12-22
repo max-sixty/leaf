@@ -132,10 +132,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). Admission also writes an `element` field beside the anchor of each message anchored to an element and
-no datum. It holds the element's tag, name and words, cut to fit, as they stood in the
-revision the message was made on, so a thread can still name an element that a later
-revision removed.
+(`events.build_threads`). A thread can still name an element that a later revision
+removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
 `viewing`, the ids of the elements around the words and pictures on the user's screen in
@@ -254,6 +252,21 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   when the action declines what the widget proposed.
 - **`creates`** is the tag of a child the action added, which lasts as long as the
   action is in force, whether or not a revision holds it.
+
+Admission also records in `facts` what the document an event was made in said, as the
+event's revision or the message holding the widget then stood. Every description of an
+event takes its words from there, so rewording or removing an element later, or taking
+the version's files away, changes nothing the event says. The browser never receives the
+field.
+
+- On an `action` or `report`: **`says`**, the whole words of each element it names, by
+  id; **`names`**, what an element is called where that isn't in `says`; **`picked`**, on
+  the Done of a multiple choice, the options picked at that moment; and **`sent: false`**
+  where the verb records work the user hasn't sent (`$verbs.unsent`).
+- On a message or a rewrite: **`element`**, the tag, name and words, cut to fit, of the
+  element its anchor names, where it names no datum; **`names`**, the names of the
+  elements in `viewing`; and **`unsent`**, the user's unsent work on the widgets the
+  message is about, as they wrote it.
 
 ### Position moves
 

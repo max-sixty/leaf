@@ -34,7 +34,13 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from interact_support import ModelPage, model_layer, served_state_error, served_thread
+from interact_support import (
+    ModelPage,
+    model_layer,
+    over_current_words,
+    served_state_error,
+    served_thread,
+)
 
 from leaf.base.files import document_descriptor
 from leaf.log.projection import page_reading
@@ -314,7 +320,7 @@ def _fold(
                 }
             )
             continue
-        log.append(admitted_event(door, log, {**stamped, **command}))
+        log.append(admitted_event(door, log, over_current_words(log, {**stamped, **command})))
     activate(max(parsed))
     active_revision = max(parsed)
     active = document_descriptor(

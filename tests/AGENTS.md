@@ -177,8 +177,9 @@ Chromium gives, such as `devtools` or a trace, through `chromium_alone`, which s
 the test in Firefox at that reading. Start
 another browser or subprocess only when its configuration, process boundary or lifetime
 is under test, and add workers only for a measured benefit.
-Panel state lives in `localStorage` and reading position in `sessionStorage`, which a
-reload keeps, so a test of a first visit clears both; two tabs of one user share
+The reader's preferences, such as where the panel rests, live in cookies that every page
+of the host reads, and reading position in `sessionStorage`. A reload keeps both, so a
+test of a first visit clears both; two tabs of one user share
 `one_user`, and drafts live on the page's server (`stored_drafts`,
 `write_draft_elsewhere`).
 

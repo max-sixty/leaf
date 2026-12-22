@@ -566,7 +566,7 @@ export const placedBy = (
 export const inWindow = (
   el         ,
   style                      = getComputedStyle(el),
-) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor.startsWith("--");
+) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor?.startsWith("--");
 // The box a sticky box moves within, its containing block: the first box around it that
 // holds blocks, past `display: contents` and inline wrappers, or `stop` where the climb
 // reaches it first.

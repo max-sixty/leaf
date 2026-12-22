@@ -2037,7 +2037,7 @@ flowchart TD
                   <code>$.model.complete</code> on Claude Code,
                   <code>ctx.modelRegistry.streamSimple</code> on Pi (on the active
                   model), an ephemeral App Server thread on Codex, and
-                  <code>agy -p --json-schema</code> on Antigravity.
+                  <code>agy</code> on Antigravity.
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
@@ -4702,8 +4702,8 @@ EOF</code></pre>
                 <p id="titles-model">
                   <strong>Backends:</strong> Haiku via Claude Code’s live session
                   client, the active model via Pi’s extension, an ephemeral App Server
-                  request in Codex, or <code>agy -p</code> on Helium in Antigravity.
-                  While a title is on its way, the thread reads “Naming thread…”. If the
+                  request in Codex, or <code>agy</code> on Helium in Antigravity. While
+                  a title is on its way, the thread reads “Naming thread…”. If the
                   request fails, the thread takes its opening words, or the words it
                   quotes, as its title. Without a session to title it, lists show its
                   opening words and its card reads “Untitled”.
@@ -5640,10 +5640,10 @@ sequenceDiagram
                 if one does, and the id of a question it asks again, if any, such as a
                 step the user took that didn't work. It also gives notes, from which a
                 second model call, the <dfn>writer</dfn>, writes the ask's thread: the
-                question, each answer and what choosing it does, the agent's advice or
-                that it gave none, and the material the decision rests on, quoted. Where
-                the agent proposed words it hadn't yet written, the notes draft those
-                words in full.
+                question, each answer and what choosing it does, the agent's advice if
+                it gave any, and whatever else the decision rests on that the passage
+                doesn't show, quoted. Where the agent proposed words it hadn't yet
+                written, the notes draft those words in full.
               </p>
               <p id="fork-writer">
                 The writer writes each ask's title and message. It sees each ask's
@@ -5668,7 +5668,7 @@ sequenceDiagram
                   Leaf asks Opus, whatever model the session runs. The system prompt is
                   Leaf's instruction followed by the agent's paragraphs. The one message
                   holds each ask's working title, passage and notes, and the reply's
-                  JSON form. The ask here is illustrative.
+                  form. The ask here is illustrative.
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"

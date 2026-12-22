@@ -69,7 +69,7 @@ import type { Caret } from "../base/held-place.js";
 export const EntryPlaceSchema = Schema.NullOr(Schema.String);
 type EntryPlace = typeof EntryPlaceSchema.Type;
 
-export const placeHere = (): EntryPlace => window.navigation.currentEntry?.key ?? null;
+export const placeHere = (): EntryPlace => window.navigation?.currentEntry?.key ?? null;
 
 /** Hand the user on from `layer`, which the update that issued this drew closed or away,
  *  read through `get`: once that draw has committed, let go of a field in it that still
@@ -184,9 +184,11 @@ export const keepPlace = <O extends { readonly key: number }>(
           if (shown) closeNativeLayer(shown);
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
-        navigation.addEventListener("currententrychange", left);
+        navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => navigation.removeEventListener("currententrychange", left)),
+          Effect.sync(() =>
+            navigation?.removeEventListener("currententrychange", left),
+          ),
         );
         left();
         return Component.noop;

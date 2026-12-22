@@ -346,9 +346,10 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     manifest = json.loads(manifest_path.read_text())
     if published_revision:
         assert website_server.activate_source(published).revision == 1
-        manifest["pages"]["/examples/decision"]["revisions"] = [
-            revision_path(published, 1).stem
-        ]
+        manifest["pages"]["/examples/decision"].update(
+            revisions=[revision_path(published, 1).stem],
+            layer=page_layer(published, 1)["identity"],
+        )
     manifest_path.write_text(json.dumps(manifest))
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, harness)
@@ -660,9 +661,10 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     """A published revision's document loads its layer and runtime from the release
     (`_leaf-release/<release>/<page>`), which the Worker serves from the build's
     static tree. A private revision that changes only its document reuses that
-    published revision's edge tree; one that changes its page modules loads from
-    the container. The adapter also stamps `Leaf-Body-SHA256` on live non-HEAD
-    answers so the Worker can catch relay corruption."""
+    published revision's edge tree; one that changes its page modules, or whose
+    document newly names Effect UI, loads from the container. The adapter also stamps
+    `Leaf-Body-SHA256` on live non-HEAD answers so the Worker can catch relay
+    corruption."""
     stamp_version(page_dir)
     site = tmp_path / "site"
     published = site / "examples" / "decision"
@@ -673,6 +675,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/examples/decision"]
     page["revisions"] = [revision_path(published, 1).stem]
+    page["layer"] = page_layer(published, 1)["identity"]
     manifest_path.write_text(json.dumps(manifest))
     release = f"{page['assets']}/revisions/{revision_path(published, 1).stem}"
     # Revision 2 changes only the document, so its execution matches revision 1
@@ -683,7 +686,18 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         .replace("</main>", "<p>Private.</p></main>")
     )
     assert website_server.activate_source(published).revision == 2
-    # Revision 3 adds an authored script, creating a new execution that the
+    # Revision 3 changes only the document too, and imports from Effect UI, which the
+    # release left out beside revision 1.
+    unscripted = (published / "index.html").read_text()
+    (published / "index.html").write_text(
+        unscripted.replace(
+            "</head>",
+            '<script type="module">import "/vendor/effect-ui.js";</script></head>',
+        )
+    )
+    assert website_server.activate_source(published).revision == 3
+    (published / "index.html").write_text(unscripted)
+    # Revision 4 adds an authored script, creating a new execution that the
     # release never published and the container serves itself.
     (published / "page").mkdir(exist_ok=True)
     (published / "page" / "extra.js").write_text("export const extra = 1;\n")
@@ -695,8 +709,8 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
             '<script type="module" src="./page/extra.js"></script></head>',
         )
     )
-    assert website_server.activate_source(published).revision == 3
-    private = revision_path(published, 3)
+    assert website_server.activate_source(published).revision == 4
+    private = revision_path(published, 4)
 
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
@@ -711,9 +725,13 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
             f"{root}/examples/decision/revisions/{revision_path(published, 2).name}"
         )
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in rev2
+        rev3, _ = get(
+            f"{root}/examples/decision/revisions/{revision_path(published, 3).name}"
+        )
+        assert release.encode() not in rev3
         current, _ = get(f"{root}/examples/decision/")
         assert (
-            f'data-lf-entry="/examples/decision{revision_root(published, 3)}/'.encode()
+            f'data-lf-entry="/examples/decision{revision_root(published, 4)}/'.encode()
             in current
         )
         head_request = urllib.request.Request(

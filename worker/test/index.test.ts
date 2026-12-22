@@ -2920,7 +2920,11 @@ describe("website page agent", () => {
             ),
           ),
           {
-            headers: { "x-request-id": "upstream-request" },
+            headers: {
+              "x-request-id": "upstream-request",
+              "x-ratelimit-limit-tokens": "2000000",
+              "x-ratelimit-remaining-tokens": "1900000",
+            },
           },
         ),
     );
@@ -2962,6 +2966,10 @@ describe("website page agent", () => {
         requestKind: "turn",
         threadId: "app-thread",
         turnId: "app-turn",
+      });
+      expect(records[1]).toMatchObject({
+        tokenLimit: 2_000_000,
+        tokensLeft: 1_900_000,
       });
       expect(records[3]).toMatchObject({
         responseEvent: "response.output_item.added",

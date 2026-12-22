@@ -846,6 +846,57 @@ lf-trace-bookmark {
   .lf-trace-capture-footer {
     gap: var(--lf-sp-2);
   }
+  .lf-trace-evidence {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lf-trace-stage[data-lf-ready] {
+    grid-area: 2 / 1 / span 5;
+    grid-template-rows: subgrid;
+    min-block-size: 0;
+  }
+  .lf-trace-heading {
+    position: static;
+  }
+  .lf-trace-image-tools {
+    grid-row: 5;
+  }
+  .lf-trace-controls,
+  .lf-trace-bookmarks {
+    display: contents;
+  }
+  .lf-trace-choices {
+    grid-row: 1;
+    margin-block-end: var(--lf-sp-2);
+  }
+  .lf-trace-capture-footer {
+    grid-row: 7;
+  }
+  .lf-trace-options {
+    grid-row: 8;
+    justify-content: end;
+  }
+  .lf-trace-metadata {
+    grid-row: 9;
+  }
+  .lf-trace-options > .lf-rows-head {
+    display: none;
+  }
+  .lf-trace-bookmark-list {
+    grid-area: 5 / 1;
+    margin-block-start: var(--lf-sp-2);
+    max-block-size: 28svh;
+    border: 1px solid var(--lf-border);
+    overflow-y: auto;
+    --lf-holds-height: 1;
+  }
+  .lf-trace-stage .lf-trace-images {
+    contain: none;
+  }
+  .lf-trace-stage .lf-trace-image-viewport {
+    block-size: auto;
+    max-block-size: 44svh;
+  }
 }
 
 /* The image names the input its capture belongs to. */

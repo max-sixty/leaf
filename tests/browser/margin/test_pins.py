@@ -9,10 +9,12 @@ from in_page import margin_pins
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
+    append_command,
     element_declaration,
+    record_claim,
 )
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE
+from render_cases_interaction import PANEL_PAGE, live_url
 from render_harness import (
     CHROME_ROOT,
     PANEL,
@@ -122,6 +124,63 @@ def test_a_pin_stands_by_its_run_of_text_rather_than_over_it(browser, serve):
         "bottom": max(entry["bottom"] for entry in reading["entries"]),
     }
     assert pin_distance(pair, reading["parts"]) <= 12, (pair, reading["parts"])
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("direction", ["ltr", "rtl"])
+def test_a_pin_before_its_target_stands_clear_of_the_work_s_bar(
+    engine, direction, request, serve
+):
+    """A price at the end of a card's row, between a picture and a button, has room for
+    its pin only before it, on the side where the bar saying the agent is at work stands.
+    The pin stands clear of that bar and stays where it was as the work starts."""
+    source = leaf_page(
+        "Shop",
+        f'<h1 id="t">Shop</h1><section id="card" dir="{direction}">'
+        '<svg width="100%" height="80" role="img" aria-label="A mug">'
+        '<rect width="100%" height="80" fill="#9cc"/></svg>'
+        '<div class="row"><span>Mug</span><span id="price">$28</span></div>'
+        "<button>Add to basket</button></section>",
+        head="<style>#card { border: 1px solid; padding: 8px }"
+        "#card svg { display: block } #card button { width: 100%; height: 44px }"
+        ".row { display: flex; justify-content: space-between }</style>",
+        layout=None,
+    )
+    url = live_url(serve(source))
+    comment = append_command(serve.page_dir, _comment_on("price"))
+    record_claim(serve.page_dir)
+    page = open_page(request.getfixturevalue(engine), url)
+    resized(page, 390, 800)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="price"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    before = row.bounding_box()
+    price = page.locator("#price").bounding_box()
+
+    def precedes(first, second):
+        """Whether `first` stands wholly on the start side of `second`."""
+        if direction == "rtl":
+            first, second = second, first
+        return first["x"] + first["width"] <= second["x"]
+
+    assert precedes(before, price), (before, price)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "start",
+            "author": "agent",
+            "agent": "Claude",
+            "item": comment["id"],
+            "text": "Checking the price",
+        },
+    )
+    bar = page.locator('.lf-at-work-bar[data-lf-for="price"]')
+    expect(bar).to_be_visible()
+    margins_laid_out(page)
+    pin, bar = row.bounding_box(), bar.bounding_box()
+    assert bar["y"] < pin["y"] + pin["height"] and pin["y"] < bar["y"] + bar["height"]
+    assert precedes(pin, bar), (pin, bar)
+    assert pin == before
 
 
 def pin_reading(page, target):
@@ -277,8 +336,8 @@ def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, optio
 
 
 def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
-    """An option card draws its key in the seat of its own mark (options-drawn.css),
-    which a pin keeps clear of as a control, so the keys showing as focus enters the
+    """An option card draws its key on its start edge, before its mark, which a pin
+    keeps clear of as a control, so the keys showing as focus enters the
     options leave every pin where it stood and under none of them. Read as cover, a
     shown key would move each pin beside the options a few pixels whenever focus
     entered or left them."""

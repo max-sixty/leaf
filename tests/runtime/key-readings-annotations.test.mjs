@@ -18,6 +18,7 @@ import {
   OutsideScopes,
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
+import { PageNavigation } from "/runtime/host/app-services.js";
 import { drawingLayer, setDrawMode } from "/runtime/annotations/composing/drawing.js";
 import { pageModeStands } from "/runtime/dom/page-modes.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
@@ -149,7 +150,13 @@ test("the annotations toggle's words follow the layer", async (t) => {
 test("Restore selection follows the first passage remembered", (t) => {
   document.body.innerHTML = "<main><p>Alpha beta gamma</p></main>";
   const words = document.querySelector("p").firstChild;
-  hold(t, restoreSelectionLayer);
+  // The page's navigation, which restores no selection here (host/app-services.js).
+  hold(
+    t,
+    restoreSelectionLayer.pipe(
+      Layer.provide(Layer.succeed(PageNavigation, /** @type {any} */ ({}))),
+    ),
+  );
   const restores = follow((get) => pageRow(get, "selection.restore")?.does === "runs");
   pageScriptsRan.set(true);
   try {

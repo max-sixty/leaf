@@ -259,7 +259,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { entersPanel } from "../annotations/composing/box.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 import { isHTML } from "../lib/shadow-tree.js";
@@ -814,11 +813,6 @@ function panelCore({
       keys.giveWayAt(),
       followGestures(host),
       unstand,
-      // The comment box opening in its home in the row (panel-view.js) clears the row for
-      // it, where it then takes the caret.
-      documentRuntime.registry.subscribe(entersPanel, (enters) => {
-        if (enters) clearPanelRow();
-      }),
     ];
     // Where the user stood in the panel as a draw began, held across it, whether it drew
     // a new reading of the panel (`fresh`), whether it left a thread's reply for no view
@@ -1110,6 +1104,14 @@ export function createPanel(options              ) {
         Effect.gen(function* () {
           yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
+          // The comment box opening in its home in the row (panel-view.js) clears the
+          // row for it, where it then takes the caret.
+          const registry = yield* AtomRegistry.AtomRegistry;
+          yield* registered(() =>
+            registry.subscribe(entersPanel, (enters) => {
+              if (enters) clearPanelRow();
+            }),
+          );
         }),
       ),
     ),

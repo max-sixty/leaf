@@ -8,7 +8,7 @@ import "./boot.mjs";
 
 const { putAwayReactions, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
-const { standOverlay } = await import("/runtime/annotations/overlay.js");
+const { supplyMargin } = await import("/runtime/annotations/overlay.js");
 const {
   closeReactions,
   endReactions,
@@ -29,17 +29,15 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
   Effect.runSync(Layer.buildWithScope(reactionsLayer, scope));
   registry.$reactions = { emoji: ["👍"] };
   let shown = false;
-  standOverlay({
-    margin: {
-      closeCard: () => {},
-      reactionsShown: () => shown,
-      returnToCovered: () => {},
-      marginEntryContextContains: () => false,
-    },
+  const unsupply = supplyMargin({
+    closeCard: () => {},
+    reactionsShown: () => shown,
+    returnToCovered: () => {},
+    marginEntryContextContains: () => false,
   });
   t.after(() => {
     Effect.runSync(Scope.close(scope, Exit.void));
-    standOverlay(null);
+    unsupply();
     endReactions();
     pageScriptsRan.set(false);
     delete registry.$reactions;

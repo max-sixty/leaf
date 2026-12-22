@@ -184,10 +184,9 @@ declare global {
  * The object chooses its container's image when it starts one, from the Worker
  * version it runs (Durable Object scheduling, `wrangler.toml`), so every container a
  * deploy's object starts runs that deploy's image. The object restarts on the deployed
- * code at the deploy (`code_update_strategy`), and a container still running the
- * previous image goes on until the version opens (`settling`), so that an answer it is
- * writing can land. The first request after that stops it, cutting off a turn still
- * running. The maintainer chose this over letting that container run until it idles. The
+ * code at the deploy (`code_update_strategy`), and its first request afterwards stops
+ * a container still running the previous image, cutting off an agent turn running
+ * then. The maintainer chose this over letting that container run until it idles. The
  * previous image's server and the deployed Worker share no version for what they send
  * each other, so its saves could fail with no reload to rescue the visitor; a page the
  * deploy added is one the previous image doesn't have; and an open tab keeps its
@@ -228,7 +227,7 @@ export class LeafSession extends DurableObject<Env> {
    * and the object can restart on newer code while a request the handler passed is on
    * its way. */
   async pageStore(request: Request): Promise<Response> {
-    const manifest = await this.release();
+    const [manifest] = await heldReleases(this.env);
     if (request.headers.get("Leaf-Release") !== manifest.release) {
       return new Response(`the page store serves release ${manifest.release}`, {
         status: 409,
@@ -498,18 +497,6 @@ export class LeafSession extends DurableObject<Env> {
     return second.response;
   }
 
-  /** The release this object answers as: its version's own, except while a container of
-   * the release that version replaces may still run. */
-  private async release(): Promise<SiteManifest> {
-    const [own, replaced] = await heldReleases(this.env);
-    return replaced !== undefined &&
-      settling(this.env) &&
-      this.ctx.container?.running &&
-      this.ctx.storage.kv.get(CONTAINER_RELEASE) === replaced.release
-      ? replaced
-      : own;
-  }
-
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (releasedPageRoot(url.pathname) !== null)
@@ -517,7 +504,7 @@ export class LeafSession extends DurableObject<Env> {
         (await releasedFile(request, this.env)) ??
         new Response("not found", { status: 404 })
       );
-    const manifest = await this.release();
+    const [manifest] = await heldReleases(this.env);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&

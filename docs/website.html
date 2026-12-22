@@ -232,11 +232,10 @@ sequenceDiagram
             </p>
             <p id="releases-rollout">
               Each session Durable Object starts containers from its own Worker release.
-              A container of the previous release runs on for those two minutes, so an
-              answer it is writing can finish. The first request after them stops it
-              (ending any in-flight turn), and starts a fresh container on the new
-              digest. The new container restores the page and tries once more to answer
-              whatever that turn left unanswered.
+              On the first request after a deploy, it refuses any older container before
+              reads or writes, stops it (ending any in-flight turn), and starts a fresh
+              container on the new digest. The new container restores the page and tries
+              once more to answer whatever that turn left unanswered.
             </p>
             <p id="releases-deploy">
               Pushes to <code>main</code> run <code>publish-site</code>, which builds,

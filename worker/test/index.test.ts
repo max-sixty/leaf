@@ -3476,34 +3476,4 @@ describe("a deploy's first two minutes", () => {
     expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
     expect(getByName).not.toHaveBeenCalled();
   });
-
-  it("lets a container of the release it replaces run on until then", async () => {
-    const { storage, close } = sqliteStorage();
-    try {
-      const ctx = sessionContext(storage);
-      ctx.container.running = true;
-      storage.kv.put("container-release", REPLACED);
-      const object = new LeafSession(ctx as never, uploadEnvironment());
-      const news = () => object.fetch(new Request(`${board}/api/news`));
-      const saves = async () =>
-        (
-          await object.pageStore(
-            new Request("https://leaf-state.internal/records", {
-              headers: { "Leaf-Release": REPLACED },
-            }),
-          )
-        ).status;
-      afterUpload(119);
-      expect(await (await news()).text()).toBe("container");
-      expect(await saves()).toBe(200);
-      expect(ctx.container.destroy).not.toHaveBeenCalled();
-      afterUpload(120);
-      expect(await saves()).toBe(409);
-      expect(await (await news()).text()).toBe("container");
-      expect(ctx.container.destroy).toHaveBeenCalledOnce();
-      expect(storage.kv.get("container-release")).toBe(RELEASE);
-    } finally {
-      close();
-    }
-  });
 });

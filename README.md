@@ -58,13 +58,12 @@ later:
 <summary>Codex</summary>
 
 ```
-git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
-codex plugin marketplace add ~/.codex/leaf
+codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”, so that Leaf can pass on your
-comments while the agent works.
+When Codex next starts, choose “Trust all and continue”. Until you do, it doesn't pass
+your comments to the agent.
 
 </details>
 

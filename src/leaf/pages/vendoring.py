@@ -55,12 +55,13 @@ from leaf.base.schema import (
 from leaf.base.server import read_service
 from leaf.base.service import (
     claim_is_active,
+    claimant_matches,
     held_elsewhere,
     is_preview,
     page_claim,
     refuse_held,
+    refuse_past_hooks,
 )
-from leaf.base.sessions import hooks_run_here
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
@@ -144,6 +145,7 @@ def cmd_init(
                     raise
     if plan is None:
         refuse_held(page_dir, harness)
+        _refuse_held_past_hooks(page_dir, harness)
         if dry_run:
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
@@ -173,6 +175,15 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
     )
 
 
+def _refuse_held_past_hooks(page_dir: Path, harness: Harness | None) -> None:
+    """`service.refuse_past_hooks` where `harness`'s session holds the page. Any Leaf
+    changes a page nobody holds, since hooks read only the pages their session holds,
+    and a command that takes the page is refused as it prepares its claim
+    (`service.prepare_claim`)."""
+    if harness is not None and claimant_matches(page_claim(page_dir), harness):
+        refuse_past_hooks(page_dir, harness)
+
+
 def renew_layer(
     page_dir: Path,
     harness: Harness | None,
@@ -199,8 +210,10 @@ def renew_layer(
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
     first hook under this Leaf renews it. Nor does it renew a page a newer Leaf
-    initialized, which `_plan_page` refuses. A caller that holds the page's serving
-    lock already passes it as `lock` (`leases.serving_locked`). A hook passes its
+    initialized, which `_plan_page` refuses, and it raises
+    `service.refuse_past_hooks`'s refusal for a page whose session's hooks run an older
+    Leaf. A caller that holds the page's serving lock already passes it as `lock`
+    (`leases.serving_locked`). A hook passes its
     `deadline`, past which it won't wait for another change to the page's server
     (`_reinit`).
 
@@ -220,6 +233,7 @@ def renew_layer(
 
     if not renewable():
         return None
+    _refuse_held_past_hooks(page_dir, harness)
     try:
         errors, _ = _reinit(page_dir, None, harness, renewable, lock, deadline)
     except PageUnreadable:
@@ -263,19 +277,13 @@ def renew_held(
     input once the renewal lands.
 
     A page another session holds is left alone, and so is a developer preview
-    (`service.is_preview`), whose preview watcher owns its runtime and protocol,
-    and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
-    as a server another harness's copy started, replaced in place, can serve a page
-    a session of another harness took since: renewed, the page would be one its
-    session's hooks can no longer read. `lock` and a hook's `deadline` are
-    `renew_layer`'s."""
+    (`service.is_preview`), whose preview watcher owns its runtime and protocol. A
+    server another harness's copy started, replaced in place, can serve a page a
+    session of another harness took since, whose hooks run an older Leaf, so its
+    renewal is refused (`service.refuse_past_hooks`). `lock` and a hook's `deadline`
+    are `renew_layer`'s."""
     held = page_claim(page_dir)
-    if (
-        held is None
-        or held["id"] != session_id
-        or is_preview(page_dir)
-        or not hooks_run_here(session_id)
-    ):
+    if held is None or held["id"] != session_id or is_preview(page_dir):
         return None
     return renew_layer(page_dir, claim_harness(held), lock, deadline=deadline)
 

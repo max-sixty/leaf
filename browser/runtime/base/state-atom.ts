@@ -28,6 +28,9 @@ export type StateHandle<T, W = T> = Readonly<{
   peek: () => T;
   set: (next: W) => boolean;
 }>;
+/** A state atom as its readers have it: the module that makes it keeps `set`, and changes
+ *  it through operations of its own. */
+export type StateReading<T> = Pick<StateHandle<T>, "atom" | "peek">;
 export type StateAtom<T> = StateHandle<T> & Readonly<{ dispose: () => void }>;
 
 type StateOptions<T, W = T> = {

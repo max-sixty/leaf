@@ -265,7 +265,7 @@ def test_failed_delivery_preserves_the_existing_preview(
     """Failure before acceptance preserves both listener and original watcher."""
     from leaf.base.harness import session_harness
     from leaf.base.server import running_server
-    from leaf.base.service import page_claim
+    from leaf.base.service import page_claim, prepare_claim
     from leaf.pages import hosting as hosting_model
     from leaf.pages.hosting import claim_and_start, cmd_serve, cmd_stop
 
@@ -291,7 +291,14 @@ def test_failed_delivery_preserves_the_existing_preview(
                 with claim_and_start(page_dir):
                     pass
             else:
-                cmd_serve(page_dir, harness=session_harness(), acquire=True)
+                harness = session_harness()
+                assert harness is not None
+                cmd_serve(
+                    page_dir,
+                    harness=harness,
+                    acquire=True,
+                    prepared_claim=prepare_claim(harness, page_dir),
+                )
         assert page_claim(page_dir) == claim
         assert not original.ended
         assert (

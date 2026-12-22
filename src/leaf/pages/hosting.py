@@ -654,8 +654,7 @@ def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`. A page served before it is written has
-    no source to be wrong, and its `next` has the agent hand the URL over at once, since
-    an agent told so only by the skill mostly kept it for its last message.
+    no source to be wrong, and `next` asks the agent to hand the URL over at once.
 
     Updates still owed an answer are noted with the command that answers each.
     Returns an empty dict when this Leaf cannot write the page (for example,

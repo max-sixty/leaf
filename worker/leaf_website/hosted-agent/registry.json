@@ -7,33 +7,19 @@
         },
         {
           "when": {
-            "allOf": [
-              {
-                "not": {
-                  "required": ["verb"],
+            "not": {
+              "required": ["meaning"],
+              "properties": {
+                "meaning": {
+                  "required": ["scope"],
                   "properties": {
-                    "verb": {
-                      "const": "decide"
-                    }
-                  }
-                }
-              },
-              {
-                "not": {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
+                    "scope": {
+                      "const": "thread"
                     }
                   }
                 }
               }
-            ]
+            }
           },
           "text": "The log keeps this action across later revisions, so leave it out of the markup."
         },

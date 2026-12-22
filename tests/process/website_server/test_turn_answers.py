@@ -383,13 +383,13 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     assert in_turn == at_start
     answered = [clauses for name, clauses in in_turn.items() if name != "undo"]
     assert all("“On leaf.page”" in clauses[-1] for clauses in answered)
-    assert set(in_turn["suggestion"]) < set(in_turn["option"])
+    assert in_turn["suggestion"] == in_turn["option"]
 
 
 def test_the_site_changes_only_how_a_visitor_is_answered():
     """A package restates a kind's clauses as one list, so the site's lists repeat those
-    of Leaf's it keeps: each one for a particular case but the one that has a decided
-    suggestion written into the page."""
+    of Leaf's it keeps: each one for a particular case, and an action's as they would
+    read if Leaf told a decided suggestion apart from no other choice."""
     leaf = kernel_registry()["$events"]
     package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
     site = package["$events"]
@@ -397,13 +397,15 @@ def test_the_site_changes_only_how_a_visitor_is_answered():
     for shape, [own, *kept] in site["answering"].items():
         assert "“On leaf.page”" in own["text"]
         assert kept == [each for each in leaf["answering"][shape] if "when" in each]
+
     decided = {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
-    assert site["handling"] == {
-        "action": [
-            each for each in leaf["handling"]["action"] if each.get("when") != decided
-        ]
-    }
-    assert site["handling"]["action"] != leaf["handling"]["action"]
+    action = [
+        each for each in leaf["handling"]["action"] if each.get("when") != decided
+    ]
+    [apart] = [each for each in action if "allOf" in each.get("when", {})]
+    [other] = [each for each in apart["when"]["allOf"] if each != {"not": decided}]
+    action[action.index(apart)] = {**apart, "when": other}
+    assert site["handling"] == {"action": action}
 
 
 def failures(page_dir) -> list[str]:

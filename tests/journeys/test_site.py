@@ -681,6 +681,9 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
 
         for name in ("events.jsonl", schema_model.LAYER_FILE):
             assert (page_dir / name).is_file(), f"{source.name}: no {name}"
+        assert (layer_packages(page_dir) or [])[-1:] == [
+            f"./{schema_model.PACKAGES_DIR}/{Path(HOSTED_PACKAGE).name}"
+        ], source.name
         # The layer and runtime are the serving Leaf's, which the release publishes
         # beside each revision rather than the page holding them
         # (`runtime_selection`).

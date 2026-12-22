@@ -91,6 +91,7 @@ lf-text-document .lf-text-document-listing code {
 }
 lf-text-document .lf-text-document-run > * {
   position: relative;
+  unicode-bidi: plaintext;
   min-block-size: 1lh;
   padding-inline: calc((var(--lf-number-digits) + 4) * 1ch + 2px) 1ch;
   counter-increment: lf-line;

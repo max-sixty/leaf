@@ -16,7 +16,8 @@ import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
 import { createParser } from "eventsource-parser";
-import { readBoundedText, type Env } from "./index";
+import type { Env } from "./index";
+import { readBoundedText } from "./routing";
 
 interface ModelRequestFields {
   containerId: string;

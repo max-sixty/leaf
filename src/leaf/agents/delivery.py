@@ -299,9 +299,10 @@ _DELIVERED_EVENT = {
         {
             "says": described(
                 "The whole words of each element the event names, by id, as the page "
-                "it was made on wrote them, but one that encloses another it names or "
-                "that a move puts a card into. A Done has the words of the pick it "
-                "confirms, and an option the user added what they typed.",
+                "it was made on wrote them, but one that encloses another it names, "
+                "that a move puts a card into, or whose unsent settings change. A Done "
+                "has the words of the pick it confirms, and an option the user added "
+                "what they typed.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(

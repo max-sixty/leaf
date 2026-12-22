@@ -15,7 +15,8 @@ report (`widget_facts`):
   the rule the browser's `addressableName` reads off the live page.
 - An element that encloses another named one, or that a move puts a unit into, has only
   a name: its words are those of everything in it, so a list would otherwise travel
-  whole with every row pressed in it, and a column with every card moved to it.
+  whole with every row pressed in it, and a column with every card moved to it. So does
+  the widget whose unsent settings change, since each change would record all its words.
 - A child the user wrote through a `creates` verb is in no document, so it says what
   they typed.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
@@ -89,6 +90,7 @@ def widget_facts(
     before it is `projection`."""
     widget, meaning, by_id = event["widget"], event["meaning"], reading.document.by_id
     entry = reading.registry[by_id[widget]["tag"]]
+    unsent = entry["verbs"][event["verb"]].get("unsent")
     value = (entry.get("awaits") or {}).get("value")
     spec = entry["verbs"].get(value) or {}
     if (
@@ -124,10 +126,10 @@ def widget_facts(
         }
         if child := created_child(event, meaning["state"]):
             written[child[0]] = collapse(created_words(child[1]))
-        if any(i in written and i not in reading.spoken for i in depends):
+        if unsent or any(i in written and i not in reading.spoken for i in depends):
             named_only.add(widget)
         facts = _said(depends, reading, written, named_only)
-    if entry["verbs"][event["verb"]].get("unsent"):
+    if unsent:
         facts["sent"] = False
     return facts
 

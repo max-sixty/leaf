@@ -633,7 +633,7 @@ def test_a_page_directory_source_takes_its_layer_records_packages(tmp_path):
 @pytest.fixture(name="held_copy_source")
 def held_copy_source_fixture(tmp_path, monkeypatch):
     """The `index.html` of a page directory that selects a package by path, so its
-    layer record names the copy the page directory holds, `./packages/shortlist`."""
+    layer record names the copy the page directory holds, `./package-copies/shortlist`."""
     monkeypatch.chdir(ROOT)
     page = tmp_path / "page"
     selection = ["--package", "./tests/fixtures/packages/shortlist"]
@@ -653,7 +653,7 @@ def test_a_page_directory_source_builds_with_the_package_copy_it_holds(
     built = tmp_path / "built"
     prepare_page(built, read_fixture(source), leaf_in_process)
 
-    assert layer_packages(built) == ["./packages/shortlist"]
+    assert layer_packages(built) == ["./package-copies/shortlist"]
     assert load_registry(built)["lf-shortlist"] == load_registry(page)["lf-shortlist"]
 
 
@@ -671,7 +671,7 @@ def test_a_preview_reaches_a_held_package_copy_from_its_runtime(
     monkeypatch.setattr(preview, "TMP", tmp_path)
     source = held_copy_source
 
-    held = source.parent / "packages" / "shortlist"
+    held = source.parent / "package-copies" / "shortlist"
     assert preview.source_roots(source, runtime)[-1].resolve() == held
     preview.export_preview(runtime, ROOT / "bin/leaf", source, None)
     assert Path(capsys.readouterr().out.splitlines()[-1]).is_file()

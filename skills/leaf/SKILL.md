@@ -52,17 +52,17 @@ skill they name first.
 **2. Write the whole page, and look at it once.** Save `<page>/index.html`, then:
 
 ```bash
-leaf page check <page> --render
+leaf page check <page>
 ```
 
-This opens the page in a browser, prints each fault it finds, and saves screens of it
-under `browser.screens`. View the first screen at the user's window, as they would: does
-it show what they came for, and is anything missing, overlapping, badly wrapped or
-pushed off the screen? A picture shows what no check names, such as a chart with no
-line. Fix each `error` and what you saw in one edit, and serve the page in the same
-command, with no second check: once you hand the page over, Leaf checks it itself at
-other widths and in the dark scheme, and wakes you if your edit broke something.
-`advice` is yours to weigh.
+This opens the page in a browser, prints each fault it finds, and saves a picture of it
+at the user's window under `browser.screens`. View the picture as they would: does it
+show what they came for, and is anything missing, overlapping, badly wrapped or pushed
+off the screen? A picture shows what no check names, such as a chart with no line. Fix
+each `error` and what you saw in one edit, and serve the page in the same command, with
+no second check: once you hand the page over, Leaf checks it itself at other widths and
+in the dark scheme, and wakes you if your edit broke something. `advice` is yours to
+weigh.
 
 **3. Serve it and hand it over.**
 

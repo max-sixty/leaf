@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { glideTo } from "/runtime/dom/arrivals.js";
+import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
 import {
   aimScroll,
   followEnd,
@@ -206,6 +206,7 @@ test("an entry drawn during a glide keeps the reader at the end only where the g
   height += 20;
   end.check();
   assert.equal(top, 220, "u was taken back to the end");
+  finishGlides();
   end.stop();
   box.remove();
 });

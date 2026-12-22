@@ -451,14 +451,13 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
         os.utime(target, ns=(written.st_atime_ns, written.st_mtime_ns))
 
     assert moves(same_size_at_the_old_time)["value"]["text"] == "BRAVO\n"
-    try:
-        unreadable = moves(lambda: target.chmod(0))
-        assert (
-            unreadable["error"] == "Could not access the bound file: Permission denied."
-        )
-    finally:
-        target.chmod(0o644)
-    assert source()["value"]["text"] == "BRAVO\n"
+    aside = tmp_path / "aside"
+    unreadable = moves(lambda: target.rename(aside))
+    assert (
+        unreadable["error"]
+        == "Could not access the bound file: No such file or directory."
+    )
+    assert moves(lambda: aside.rename(target))["value"]["text"] == "BRAVO\n"
 
     moved = tmp_path / "moved"
 

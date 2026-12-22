@@ -3,7 +3,8 @@
 Worktrunk owns background execution and its logs; this command owns the setup
 pipeline and its success. Each run asks every installer to bring its part up to date,
 and one that finds nothing to do returns quickly, so no readiness record exists to
-invalidate.
+invalidate. A browser that can't be installed, as where the network refuses its host,
+fails setup only after every other step has run, since most work needs no browser.
 
 pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
 each of the other things two setups can both write:
@@ -67,21 +68,27 @@ def setup() -> None:
             # `playwright install` reclaims that space.
             #
             # Where CI is set, Playwright reinstalls Chrome on every run, on Linux
-            # through apt. Otherwise it installs Chrome only where the host has none,
-            # and ends the whole install at a Chrome it finds, so Chrome comes last.
-            run(
-                "env",
-                "CI=",
-                *PLAYWRIGHT,
-                "install",
-                "--no-remove",
-                *BROWSERS,
-                "chrome",
-            )
+            # through apt. Otherwise it installs Chrome only where the host has none.
+            #
+            # Playwright stops at the first browser it can't install, so each takes a
+            # run of its own.
+            install = ("env", "CI=", *PLAYWRIGHT, "install", "--no-remove")
+            missing = [
+                browser
+                for browser in (*BROWSERS, "chrome")
+                if run(*install, browser, check=False)
+            ]
         (ROOT / ".tmp").mkdir(exist_ok=True)
         with flocked(ROOT / ".tmp" / "node_modules.lock"):
             run("pnpm", "install", "--frozen-lockfile")
         click.echo(f"✓ {pinned_assets()}")
+        if missing:
+            # Prints the URLs Playwright downloads each browser from.
+            run(*PLAYWRIGHT, "install", "--dry-run", *missing, check=False)
+            raise click.ClickException(
+                f"Playwright could not install {', '.join(missing)} from the hosts "
+                "above; the rest of setup finished"
+            )
     except subprocess.CalledProcessError as error:
         raise click.ClickException(
             f"{shlex.join(error.cmd)} exited with status {error.returncode}"

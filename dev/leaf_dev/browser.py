@@ -219,7 +219,8 @@ def launch(engine: str, scheme: str = "light"):
 
 @cache
 def shell_executable() -> str:
-    """Ask the installed Playwright registry for its pinned headless shell.
+    """Where Playwright's registry keeps its pinned headless shell, installed or not:
+    a run that opens no browser needs none, and one that does fails at its launch.
 
     A subprocess works even while the caller already holds sync_playwright open.
     """
@@ -232,7 +233,7 @@ def shell_executable() -> str:
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
+                ".findExecutable('chromium-headless-shell').executablePath())"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
         ],

@@ -562,16 +562,13 @@ def test_session_review_cli_and_unreadable_page():
     state_dir = state_home().resolve()
     bad_page = state_dir / "pages" / "unreadable"
     _touch_page(bad_page, events=[], obs=[])
-    os.chmod(bad_page / "events.jsonl", 0o000)
-    try:
-        res = CliRunner().invoke(
-            cli,
-            ["session-review", "--since", "2026-01-01", "--until", "2099-01-01"],
-        )
-        assert res.exit_code == 0, res.output
-        assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
-    finally:
-        os.chmod(bad_page / "events.jsonl", 0o600)
+    (bad_page / "observations.jsonl").mkdir()
+    res = CliRunner().invoke(
+        cli,
+        ["session-review", "--since", "2026-01-01", "--until", "2099-01-01"],
+    )
+    assert res.exit_code == 0, res.output
+    assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
 
 
 def test_review_sessions_unanswered_aligns_with_thread_settlement():

@@ -166,10 +166,8 @@ import {
   TurnTab,
   UndoAnswer,
 } from "./presses.js";
-import {
-  AnchoredCommentBox,
-  CommentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
+import { CommentSeat } from "../annotations/composing/box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
 import { CommentField } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -2288,7 +2286,7 @@ export const FloatingPanelView = (
                       // The anchored comment box's home on a page that draws its own
                       // annotations (`data-annotations="page"`), where the page gives the box
                       // no seat of its own and no widget's outlet draws it
-                      // (annotations/composing/anchored-comment-box.js). While its anchored comment box is open it
+                      // (annotations/composing/box.js). While its anchored comment box is open it
                       // stands in the field's place, as each destination's own editor does
                       // there: its words go to a new thread on the passage it quotes, which
                       // the box says. The field comes back when the box closes, while a view

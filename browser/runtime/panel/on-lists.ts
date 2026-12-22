@@ -28,6 +28,7 @@ import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
 import { inlineText, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { commentOnTarget } from "../annotations/composing/box-acts.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -264,13 +265,11 @@ export function createOnLists({
   onListActions,
   withdraw,
   onMe,
-  commentOnTarget,
   hasPrimaryReader,
 }: {
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   onMe: ReturnType<typeof createOnListWalk>["onMe"];
-  commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
   hasPrimaryReader: () => boolean;
 }) {

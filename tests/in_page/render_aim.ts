@@ -48,7 +48,7 @@ export function chipTops(box: Element, by: number, frames: number) {
 /** What the arm says about the next press at `x`, `y`, in the one property on screen
  *  before the box is read: the cursor of the deepest element there, where the aim
  *  stands its hand, and whether that element is in a control, which keeps a cursor of
- *  its own (panel/page-geometry.ts). */
+ *  its own (annotations/page-geometry.ts). */
 export function cursorAt(
   x: number,
   y: number,

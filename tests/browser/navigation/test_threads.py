@@ -563,9 +563,7 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     expect_walk_position(page, "1 of 3 threads and drafts")
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")

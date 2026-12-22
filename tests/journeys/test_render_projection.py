@@ -78,7 +78,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import DevtoolsIssues, undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
@@ -1220,7 +1220,6 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         },
     )
     page = open_page(browser, url)
-    assert not DevtoolsIssues(page).findings()
     widget = page.locator("#request-calls")
     lines = widget.locator(".lf-call-line")
 

@@ -2510,7 +2510,7 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
 
     page.reload()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0")
     assert mark_shows_beside_anchored_comment_box(page), (

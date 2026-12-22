@@ -1,6 +1,6 @@
 /* Compiled from design-readings.ts by build/typescript.mjs; edit that file. */ /* Passive names and constants shared by design mode and its renderers.
  *
- * Command owners receive the live mode query from createDesignMode. These
+ * Command owners read the live mode from annotations/design-mode.js. These
  * document readings remain directly importable so a message or label renderer never
  * reaches design gestures, composition, panel sync, or page geometry.
  */

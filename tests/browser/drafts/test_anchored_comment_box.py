@@ -598,7 +598,7 @@ def test_resume_writing_beside_the_window_s_side_leaves_the_page_still(browser, 
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("but riff a bit more from here")
     page.keyboard.press("Escape")
-    expect(field).not_to_be_focused()
+    expect(field).to_be_hidden()
     rendered(page)
     before = page.evaluate("scrollY")
     page.keyboard.press("g")
@@ -932,3 +932,34 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     page.keyboard.type("z")
     assert reading()[-1]["cells"] == ["z"], reading()
     cdp.detach()
+
+
+def test_a_long_draft_reopens_where_the_user_was_in_it(browser, serve):
+    """The user puts a long draft away with the caret in view and comes back to it: the
+    field shows the same lines, with the caret and the history they left."""
+    page = open_page(browser, serve(LONG_PAGE, comments=True))
+    resized(page, 1280, 700)
+    select_words(page, "#p0")
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_visible()
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.insert_text("\n".join(f"Line {n} of the draft." for n in range(60)))
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    scroll_settled(page)
+    rendered(page)
+    stands = "field => [field.selectionStart, field.scrollTop, field.value]"
+    left = field.evaluate(stands)
+    assert left[1] > 0, "the draft is long enough to scroll its field"
+
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(field).to_be_focused()
+    scroll_settled(page)
+    rendered(page)
+    assert field.evaluate(stands) == left
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field).to_have_js_property("value", "")

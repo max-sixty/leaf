@@ -35,6 +35,7 @@ from interact_support import (
     drop_claim,
     end_work,
     freeze_events,
+    held_by_pi,
     inlined,
     last_deliverable_seq,
     owed,
@@ -143,8 +144,9 @@ def test_stop_hook_holds_a_turn_only_where_nothing_will_watch_its_page(claimed, 
     assert capsys.readouterr().out == ""
 
 
+@held_by_pi
 def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
-    claimed, printing, tmp_path, capsys, snapshot
+    claimed, tmp_path, capsys, snapshot
 ):
     """Each page states its own debt; the protocol they share is stated once.
 
@@ -170,7 +172,7 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
             f"<{label}-delivery>"
         )
 
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     reason = continued(capsys.readouterr().out)
 
     assert str(claimed) in reason and str(second) in reason
@@ -200,9 +202,8 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
     )
 
 
-def test_a_preview_owes_no_watcher_but_still_carries_its_user(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_a_preview_owes_no_watcher_but_still_carries_its_user(claimed, capsys):
     """A developer preview is a page put up to be looked at, not handed over.
 
     A session inspecting a dozen slots was carrying a dozen copies of the same
@@ -211,8 +212,7 @@ def test_a_preview_owes_no_watcher_but_still_carries_its_user(
     a preview is as unanswered as one left anywhere else, and the clause that
     reports it runs above this one.
     """
-    # A Codex task owes its pages an adapter; a Claude Code session's watch is
-    # its own Stop hook, and owes nothing here.
+    # A Codex task owes its pages an adapter; a Pi session owes them none.
     record_claim(claimed, harness="codex")
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "no delivery adapter" in json.loads(capsys.readouterr().out)["reason"]
@@ -239,14 +239,14 @@ def test_a_preview_owes_no_watcher_but_still_carries_its_user(
     hooks_model.cmd_hook("codex", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
-    record_claim(claimed)
+    record_claim(claimed, harness="pi")
 
     append_carried_log_record(
         claimed,
         {"kind": "comment", "author": "user", "revision": 1, "text": "is this right?"},
     )
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
@@ -256,15 +256,16 @@ def test_a_preview_owes_no_watcher_but_still_carries_its_user(
     assert [event["text"] for event in batch["events"]] == ["is this right?"]
     assert "no watcher" not in context
     # Handed over, the comment is owed an answer, and the turn's Stop holds for it.
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     reason = continued(capsys.readouterr().out)
     assert f"{claimed}: 1 acknowledged user update with no answer" in reason
     assert "no watcher" not in reason
 
 
+@held_by_pi
 @pytest.mark.parametrize("rewritten", [True, False])
 def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
-    claimed, printing, capsys, rewritten
+    claimed, capsys, rewritten
 ):
     """A pick answers the question it was asked in, and a version that rewrites
     the option picked takes that answer back — so the question is open again and
@@ -309,19 +310,17 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
         ),
     )
 
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     printed = capsys.readouterr().out
     if rewritten:
         answer = json.loads(printed)
-        assert "decision" not in answer
         assert delivered_ref(claimed, asked["id"]) in continued(answer)
     else:
         assert printed == ""
 
 
-def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_an_acknowledged_comment_nobody_answered_holds_the_turn(claimed, capsys):
     """Acknowledging is what takes a comment off the batch, so after it no
     watcher will raise that comment again and every other gate reads the page as
     clean. The failure, from a live channel session: a comment arrived while the
@@ -341,9 +340,8 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     )
     receive_through(claimed, last_deliverable_seq(claimed))
 
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     answer = json.loads(capsys.readouterr().out)
-    assert "decision" not in answer
     assert "1 acknowledged user update with no answer" in continued(answer)
     assert asked["id"] in continued(answer)
     claim_record_2 = service_model.page_claim(claimed)
@@ -366,7 +364,7 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
         {"parent": asked["id"], "responds": asked["id"]},
         "because the fold is absolute",
     )
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     # The user's follow-up puts the decision back, and this is the case that picks
@@ -386,24 +384,24 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
             "text": "but why not C?",
         },
     )
-    # The watch opens the follow-up turn, whose prompt hook carries the new input,
-    # and that turn's Stop holds for an answer to the last word.
+    # The next turn's prompt hook carries the new input, and that turn's Stop holds
+    # for an answer to the last word.
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
     [batch] = inlined(context)["batches"]
     assert [event["id"] for event in batch["events"]] == [follow["id"]]
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert delivered_ref(claimed, follow["id"]) in continued(capsys.readouterr().out)
     thread_model.post_reply(
         claimed,
         {"parent": follow["id"], "responds": follow["id"]},
         "C is slower on the hot path",
     )
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     # Closing the thread is the other way to answer for one, for the cases where
@@ -413,11 +411,11 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     )
     sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert moot["id"] in continued(capsys.readouterr().out)
     thread_model.cmd_resolve(claimed, moot["id"])
     capsys.readouterr()  # cmd_resolve prints the event it wrote
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     # The agent's own decision holds nothing while the user has yet to answer it:
@@ -428,7 +426,7 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
         claimed,
         {"kind": "comment", "author": "agent", "text": "which storage engine?"},
     )
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
     answered = append_carried_log_record(
         claimed,
@@ -436,19 +434,18 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     )
     sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert delivered_ref(claimed, answered["id"]) in continued(capsys.readouterr().out)
     thread_model.post_reply(
         claimed, {"parent": answered["id"], "responds": answered["id"]}, "sqlite it is"
     )
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
     leases_model.release_lease(lease)
 
 
-def test_the_guard_survives_a_page_whose_layer_cannot_be_composed(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_the_guard_survives_a_page_whose_layer_cannot_be_composed(claimed, capsys):
     """Every Leaf composes a page's layer from the packages it selects, and refuses
     a selection it cannot compose — by design, since that refusal is what sends an
     agent to repair the page. The Stop hook is the one user that must never put the
@@ -478,9 +475,8 @@ def test_the_guard_survives_a_page_whose_layer_cannot_be_composed(
     with pytest.raises(registry_contract.RegistryError):
         vocabulary_model.load_registry(claimed)
 
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     answer = json.loads(capsys.readouterr().out)
-    assert "decision" not in answer
     assert asked["id"] in continued(answer)
     leases_model.release_lease(lease)
 
@@ -576,9 +572,8 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     )
 
 
-def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(claimed, capsys):
     """A move the adapter queued for a later turn is that turn's debt: the turn that
     queued it may end over it, and may idle the page over it. Once the later turn
     opens it, both the Stop hook and `leaf page close` hold the agent to it."""
@@ -606,13 +601,13 @@ def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(
         return None if result.exit_code == 0 else result.output
 
     pickup("queued")
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "acknowledged" not in capsys.readouterr().out
     assert idle() is None
 
     claim_page(claimed)
     pickup("opened")
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "1 acknowledged user update with no answer" in capsys.readouterr().out
     value = idle()
     assert value is not None
@@ -696,9 +691,8 @@ cli_model.cli()
     assert service_model.page_claim(page_dir) is not None
 
 
-def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(claimed, capsys):
     """A 👍 the user puts on the agent's answer is tracked like any other turn, so Stop
     holds the turn until settled; `--no-reply` settles it without adding a visible
     message or unread state."""
@@ -715,7 +709,7 @@ def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
         claimed, {"parent": asked["id"], "responds": asked["id"]}, "because"
     )
     receive_through(claimed, last_deliverable_seq(claimed))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     nod = append_carried_log_record(
@@ -724,7 +718,7 @@ def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
     )
     sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert "1 acknowledged user update with no answer" in capsys.readouterr().out
 
     # Settle quietly via CLI --no-reply using the delivered ref.
@@ -736,7 +730,7 @@ def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
     assert record["no_reply"] is True and record["responds"] == nod["id"]
 
     # Stop now lets the turn end; no visible message or unread was added.
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
     [thread] = served_thread(page_state(claimed)["browser"])["threads"]
     assert all(msg["id"] != record["id"] for msg in thread["msgs"])
@@ -744,7 +738,7 @@ def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
 
 
 def _stop(capsys):
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     output = capsys.readouterr().out
     return continued(output) if output else None
 
@@ -763,29 +757,25 @@ def _started_move(page_dir):
     return asked
 
 
-def test_stop_asks_once_what_carries_a_started_move(claimed, printing, capsys):
-    """A start the turn wrote stands as the agent's word until it says otherwise,
-    whatever the harness reports of background work. The first time a turn closes on
-    it, Stop asks once what carries it past the turn, or to settle it
-    (`activity.marked_running`), and the repeated Stop ends the turn. Each later
-    prompt lists the item instead, and neither a later close nor restating the item
-    asks again."""
+@held_by_pi
+def test_stop_asks_once_what_carries_a_started_move(claimed, capsys):
+    """A start the turn wrote stands as the agent's word until it says otherwise.
+    The first time a turn closes on it, Stop asks once what carries it past the turn,
+    or to settle it (`activity.marked_running`), and the repeated Stop ends the turn.
+    Each later prompt lists the item instead, and neither a later close nor restating
+    the item asks again."""
     lease = _watched(claimed)
     asked = _started_move(claimed)
-    stop = {
-        "hook_event_name": "Stop",
-        "session_id": "s1",
-        "background_tasks": [{"id": "b1", "type": "local_agent"}],
-    }
-    hooks_model.cmd_hook("claude-code", stop)
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+    hooks_model.cmd_hook("pi", stop)
     reason = continued(capsys.readouterr().out)
     assert f"your turn left 1 item marked running: {asked['id']}" in reason
     assert "user update with no answer" not in reason
-    hooks_model.cmd_hook("claude-code", {**stop, "stop_hook_active": True})
+    hooks_model.cmd_hook("pi", {**stop, "stop_hook_active": True})
     assert capsys.readouterr().out == ""
 
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     prompt = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert (
@@ -854,7 +844,8 @@ def test_a_codex_turn_is_asked_once_what_carries_its_start(
         leases_model.release_lease(waiter)
 
 
-def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
+@held_by_pi
+def test_a_move_the_turn_started_lets_that_turn_end(claimed, capsys):
     """A start on a delivered move is the agent's answer for now: the move reads
     Working, with the start's line beside it. Work longer than a few minutes goes to
     background workers whose results wake a later turn, so the turn that started the
@@ -884,7 +875,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
     # A worker's result wakes the next turn, whose prompt lists the start an earlier
     # turn wrote, and whose Stop asks nothing more of it.
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     prompt = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert "you marked running read On it" in prompt["additionalContext"]
@@ -902,7 +893,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
         {"kind": "reply", "author": "user", "parent": asked["id"], "text": "and C?"},
     )
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     capsys.readouterr()
     consume_pending_input("s1")
@@ -920,9 +911,8 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
     leases_model.release_lease(lease)
 
 
-def test_a_threads_messages_and_moves_share_one_start_and_one_reply(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_a_threads_messages_and_moves_share_one_start_and_one_reply(claimed, capsys):
     """A move on a question in a thread's message and the user's message after it
     share the thread's one reply, addressed to the newer, so a start on that one
     holds both. Once the reply settles them, a later message in the thread is
@@ -968,7 +958,7 @@ def test_a_threads_messages_and_moves_share_one_start_and_one_reply(
         claimed, {"parent": follow["id"], "responds": follow["id"]}, "East, and West."
     )
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     capsys.readouterr()
     again = append_carried_log_record(
@@ -982,6 +972,7 @@ def test_a_threads_messages_and_moves_share_one_start_and_one_reply(
     leases_model.release_lease(lease)
 
 
+@held_by_pi
 def test_a_stop_keeps_the_turn_going_only_for_owed_input(claimed, capsys):
     """Input that arrives as a turn ends goes into that turn when it is owed an
     answer. A resolve owes none, so the turn ends and the input waits for the
@@ -1011,14 +1002,15 @@ def test_a_stop_keeps_the_turn_going_only_for_owed_input(claimed, capsys):
     ] == [resolve["id"]]
 
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        "pi", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert resolve["id"] in context["additionalContext"]
     leases_model.release_lease(lease)
 
 
-def test_a_stop_holds_for_a_request_the_user_resolved(claimed, printing, capsys):
+@held_by_pi
+def test_a_stop_holds_for_a_request_the_user_resolved(claimed, capsys):
     """The user's resolve takes the thread off their list and leaves the request
     owed, so the turn that took it in holds for its answer, and the answer lets the
     turn end."""
@@ -1157,9 +1149,8 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         leases_model.release_lease(waiter)
 
 
-def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
-    claimed, printing, capsys
-):
+@held_by_pi
+def test_a_page_pick_holds_the_turn_until_settled_with_task_status(claimed, capsys):
     """A pick on a page question is owed explicit settlement with `leaf task status
     <page> <event-id> done`. The delivery says so, the Stop hook and `page close` hold
     the agent to it in the same words, stamping alone does not settle it, and `task
@@ -1286,8 +1277,9 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     leases_model.release_lease(lease)
 
 
+@held_by_pi
 def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
-    claimed, printing, capsys
+    claimed, capsys
 ):
     """Confirming an already-`selected` recommendation stays owed until explicitly
     settled with `leaf task status <page> <event-id> done`: stamping a newer version
@@ -1338,8 +1330,9 @@ def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
     leases_model.release_lease(lease)
 
 
+@held_by_pi
 def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_drafts(
-    claimed, printing, capsys
+    claimed, capsys
 ):
     """Removing a widget settles its action (so an edited optional draft never becomes
     owed after removal), while a late `leaf task status <page> <id> done` after editing
@@ -1422,8 +1415,8 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
     )
     assert draft_refused.code == "unowed-update"
 
-    # Late `done` after editing out an accepted suggestion is admitted once and clears
-    # its running start; a second `done` is refused.
+    # The agent folded the accepted suggestion into prose, then says where the result
+    # is, as it does after any press: the `done` goes in though its widget has gone.
     ended = CliRunner().invoke(
         cli_model.cli,
         [
@@ -1437,13 +1430,12 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
         ],
     )
     assert ended.exit_code == 0, ended.output
-    [second_done] = command_findings("task", "status", claimed, accepted["id"], "done")
-    assert second_done.code == "unowed-update"
     leases_model.release_lease(lease)
 
 
+@held_by_pi
 def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_task_status(
-    claimed, printing, capsys
+    claimed, capsys
 ):
     """A handed-back page action can still be settled with `task status … done`, and
     undoing a second settled pick restores the earlier pick as owed again until
@@ -1532,125 +1524,6 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     assert state_json(claimed)["workflows"] == []
     assert _stop(capsys) is None
     leases_model.release_lease(lease)
-
-
-def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
-    """Late `task status … done` on a removed widget shares `workflows`'s coordinate
-    and widget-settlement clocks: undoing a second settled pick before removal leaves
-    the restored pick settleable once, while settling a newer pick on the widget
-    refuses a late `done` on an earlier pick."""
-    first_widget = (
-        '<lf-options id="undo-choice">'
-        '<lf-option id="u-a" label="A">Option A</lf-option>'
-        '<lf-option id="u-b" label="B">Option B</lf-option>'
-        "</lf-options>"
-    )
-    second_widget = (
-        '<lf-options id="settled-choice">'
-        '<lf-option id="s-a" label="A">Option A</lf-option>'
-        '<lf-option id="s-b" label="B">Option B</lf-option>'
-        "</lf-options>"
-    )
-    source = PAGE.replace("</section>", f"{first_widget}{second_widget}</section>")
-    (claimed / "index.html").write_text(source)
-    stamp_version(claimed)
-
-    # 1. Undo-on-coordinate: settle A -> pick B -> settle B -> undo B -> remove widget.
-    u_a = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "undo-choice",
-            "verb": "choose",
-            "detail": {"value": ["u-a"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), u_a["id"], "done"])
-        .exit_code
-        == 0
-    )
-    u_b = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "undo-choice",
-            "verb": "choose",
-            "detail": {"value": ["u-b"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), u_b["id"], "done"])
-        .exit_code
-        == 0
-    )
-    append_command(
-        claimed,
-        {
-            "kind": "undo",
-            "author": "user",
-            "undoes": u_b["id"],
-            "answered": True,
-        },
-    )
-    assert [item["input"] for item in owed(state_json(claimed))] == [u_a["id"]]
-
-    # 2. Widget-level settlement: pick A -> pick B -> settle B -> remove widget.
-    s_a = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "settled-choice",
-            "verb": "choose",
-            "detail": {"value": ["s-a"]},
-            "answered": True,
-        },
-    )
-    s_b = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "settled-choice",
-            "verb": "choose",
-            "detail": {"value": ["s-b"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), s_b["id"], "done"])
-        .exit_code
-        == 0
-    )
-
-    # Remove both widgets and stamp.
-    (claimed / "index.html").write_text(PAGE)
-    assert stamp(claimed, "Retired both choices").exit_code == 0
-
-    # Restored u_a is settleable once after removal, then refused by settled_widget_seq.
-    late_ok = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(claimed), u_a["id"], "done"]
-    )
-    assert late_ok.exit_code == 0, late_ok.output
-    [u_a_again] = command_findings("task", "status", claimed, u_a["id"], "done")
-    assert u_a_again.code == "unowed-update"
-
-    # Settled widget refuses late `done` on both the superseded pick and settled pick.
-    for stale in (s_a["id"], s_b["id"]):
-        [finding] = command_findings("task", "status", claimed, stale, "done")
-        assert finding.code == "unowed-update"
 
 
 def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(

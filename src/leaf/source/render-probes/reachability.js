@@ -1,4 +1,4 @@
-import { shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
+import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
@@ -198,6 +198,24 @@ export function unmarkableElements() {
   }
   return found;
 }
+
+export const deadLabels = () =>
+  unique(
+    [...document.querySelectorAll("label")].flatMap((label) =>
+      !label.control &&
+      inPage(label) &&
+      label.checkVisibility({ visibilityProperty: true }) &&
+      !document.querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`)
+        ? [
+            {
+              code: "dead-label",
+              at: at(label),
+              words: label.textContent?.trim().slice(0, 40),
+            },
+          ]
+        : [],
+    ),
+  );
 
 // Text nodes under widget chrome that no comment can be anchored on.
 // The .lf-ui class is the chrome face, a look — reaching for it as a general "this is

@@ -299,7 +299,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
       ],
       undefined,
     );
-    s.expect(Locator.text("Generating thread name…")).toExist();
+    s.expect(Locator.text("Naming thread…")).toExist();
 
     // Resolved is folded by default: heading stands even when folded rows are omitted.
     const toggle = s.get(Locator.attr("data-lf-band", ""));

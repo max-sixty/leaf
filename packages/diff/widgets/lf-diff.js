@@ -119,6 +119,7 @@ import {
   langForPath,
   onCurrentLocation,
   retainUserIntent,
+  scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
@@ -1953,9 +1954,21 @@ const runsPast = (part         ) => {
 };
 const PARTS = ".lf-diff-dir, .lf-diff-base";
 
-// What the files' box hears for as long as it stands: find-in-page reveals and lazy
-// path tooltips. What a datum is called and what stands for one not drawn are the
-// module's (`datumLabel`, `standIn`).
+// Scrolls the file a press on its row is about to close to where the row is pinned, so
+// the row stays there. Leaf's `holdPlace` can't: it measures before the closing fold
+// (disclosure.css) shrinks, and lands a stand-in at the reading line.
+const meetRow = (event       ) => {
+  const row = event.target instanceof Element && event.target.closest(".lf-diff-head");
+  const fold = row && row.parentElement;
+  if (!fold) return;
+  const start = fold.getBoundingClientRect().top + fold.clientTop;
+  const past = row.getBoundingClientRect().top - start;
+  if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
+};
+
+// What the files' box hears for as long as it stands: find-in-page reveals, presses on a
+// file's row and lazy path tooltips. What a datum is called and what stands for one not
+// drawn are the module's (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
@@ -1998,6 +2011,7 @@ const Connect = Mount.makeStream(
           );
         };
         body.addEventListener("beforematch", matched);
+        body.addEventListener("click", meetRow);
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
@@ -2036,6 +2050,7 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             stopStanding();
             body.removeEventListener("beforematch", matched);
+            body.removeEventListener("click", meetRow);
             body.removeEventListener("pointerenter", entered, true);
           }),
         );

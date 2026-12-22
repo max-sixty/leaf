@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever builds pages and packages.
+  Each guide has one reader. Using: the person working on a page. How it works: someone
+  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
+  Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -387,9 +388,8 @@
         <p id="extending-scope">
           The first four tabs cover writing a package. The Pages and Layout tabs cover
           what one page can hold without a package.
-          <a href="/how-it-works/">How it works</a> reads a
-          <a href="/how-it-works/#package-interface">whole widget</a> line by line, and
-          <a href="/using/">Using</a> covers working on a page.
+          <a href="/internals/#package-interface">Leaf’s internals</a> reads a whole
+          widget line by line.
         </p>
       </header>
 
@@ -612,7 +612,7 @@ packages/signoff/
             <h2>What a widget can record</h2>
             <p>
               Each act goes in the page’s
-              <a href="/how-it-works/#event-log">event log</a> under its verb’s name,
+              <a href="/internals/#event-log">event log</a> under its verb’s name,
               where the agent reads it and Undo can take it back.
             </p>
             <table id="records-table" class="site-compact">
@@ -1705,7 +1705,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               >. To ask about something that isn’t a widget, such as a paragraph or a
               chart, the agent opens a thread on it with <code>--question</code>, and
               the user’s reply answers it. Either way, the question stays on the user’s
-              <a href="/how-it-works/#progress-on-lists">On Me list</a> until it is
+              <a href="/internals/#progress-on-lists">On Me list</a> until it is
               answered.
             </p>
           </section>
@@ -2087,8 +2087,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="region-in-view-examples">
               Examples:
               <a href="/examples/live-progress/">Live progress</a>,
-              <a href="/examples/triage-board/">Triage board</a>,
-              <a href="/examples/command-hub/">Command hub</a>.
+              <a href="/examples/triage-board/">Triage board</a>.
             </p>
           </section>
           <section id="workspace">

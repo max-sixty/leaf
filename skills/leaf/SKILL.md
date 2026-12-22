@@ -61,6 +61,13 @@ For work that runs past the current turn (background work, external waits, or mu
 work that continues after the user answers), record it with tasks or a plan
 (`references/conversation-loop.md`, "When to write").
 
+Keep the page's directory where it lasts, since it holds the user's comments and
+decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at
+`~/.local/state/leaf/pages/<slug>/`. In a sandbox that can't write there, such as
+Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git deletes
+hidden files without a warning when it removes a worktree or runs `clean -x`, so first
+export or copy anything that must outlive the page's directory.
+
 Packages add themes and widgets. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
 the page, its theme first, as in
@@ -94,9 +101,12 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>` and fix every failure. A revision
-answering a user's message goes straight to the reply, which checks the saved source and
-refuses errors, since a separate check delays the answer the user is waiting for.
+Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
+picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
+they would notice there, such as an empty chart or a decision pushed out of view. A
+revision answering a user's message goes straight to the reply, which checks the saved
+source and refuses errors, since a separate check delays the answer the user is waiting
+for.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
@@ -160,9 +170,8 @@ results and work continuing beyond your turn.
 
 Run commands as `leaf` when the harness puts its launcher on `PATH`. Otherwise
 use `../../bin/leaf` from the directory holding this `SKILL.md`. If the file is
-missing, report that the plugin payload is incomplete. Pages usually live at
-`~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
-export or copy anything that must outlive the page directory.
+missing, report that the plugin payload is incomplete. Every command takes the page's
+directory explicitly.
 
 ## Follow the user's preferences
 

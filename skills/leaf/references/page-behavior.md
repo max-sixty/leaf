@@ -11,8 +11,8 @@ page.
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
 relative files inside `page/`. Every non-hidden file under `page/` is captured with each
-revision; fetch them relative to a module under `page/` (`fetch(new URL("./data.json",
-import.meta.url))`), noting that static exports cannot serve fetched files.
+revision. Any script fetches a data file there by the path the page would name it by, as
+in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
 Content- and style-only revisions update the open page in place (preserving untouched DOM
 nodes and control state); JavaScript or registry changes reload the page (preserving
@@ -93,8 +93,7 @@ When dynamic labels or preview states shift controls or trigger `preview-shift`,
 questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
-`leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
-browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
+`leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
 check --render`, which exercises every widget control (`extending-leaf.md`, "Checking

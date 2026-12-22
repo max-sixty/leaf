@@ -135,6 +135,11 @@ test("workflow words say each step of an input and why it is stalled", () => {
     "Waiting in the terminal",
     "leaf",
   ]);
+  // So does an update still on its way, which the same dialog keeps from the agent.
+  assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "terminal" })), [
+    "Waiting in the terminal",
+    "leaf",
+  ]);
   // A harness that gave up hands the update back unanswered.
   assert.deepEqual(said(workflow("failed-response", HANDED_BACK)), [
     "Not answered",

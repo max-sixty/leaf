@@ -12,12 +12,14 @@
    card holds back its own news, and a route lands in it as in any card. A message part
    is one of its thread's turns (state/thread/model.js, `turns`), drawn as On Me draws
    one (message-part.ts, `MessagePart`): its root, even a reaction, and its spoken
-   messages. A reply part is the thread's reply box. A whole thread draws every part of
-   it, so a part of a thread the view also draws whole draws nothing, and a part the
-   view offers twice draws once. Rejected: drawing a part only where no part of its
-   thread stands before it in the layout, which needed the layout's order, so a second
-   pass after the view drew; a view that offers a thread whole and a part of it at once
-   now gets the whole thread where it offers it.
+   messages. A reply part is the thread's reply box. Each part draws where the view
+   draws it, but a whole thread draws every part of it, so a part of a thread the view
+   also draws whole draws nothing. Rejected: drawing each part once, where no part of
+   its thread stands before it in the layout, which needs the layout's order: the
+   offers reach the reader a flush after the parts draw, so a duplicate drew for a frame
+   and then went, moving what stood beside it. A view that offers a thread whole and a
+   part of it at once gets the whole thread where it offers it, and one that offers a
+   part twice gets it twice.
 
    A message part offers the user's rewrite of it, and a reply part ↑ to the latest, as
    a thread card does, through the thread's rewrites over the parts the reader draws
@@ -39,7 +41,20 @@
    head keeps for it, so news arriving moves none of the head's words, else in the reply
    part. The earliest is by the thread's order rather than the view's, which a view
    laying turns out newest first sees at its foot. */
-import { Atom, Command, Component, Effect, Html, Mount, Option, Renderer, Schema, Stream, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -63,14 +78,7 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
-import {
-  PartNews,
-  PARTS,
-  placesAtom,
-  READER,
-  showHeld,
-  shownIn,
-} from "./held-news.js";
+import { PartNews, PARTS, placesAtom, READER, showHeld, shownIn } from "./held-news.js";
 import {
   drawnParts,
   MessagePart,
@@ -118,7 +126,10 @@ export const readerPartsAtom = Atom.family((widget: string) =>
     // The part that draws each thread's message, by the thread's key and the message's.
     const messages = new Map<string, Map<string, string>>();
     for (const { outlet, part, thread, message } of offers) {
-      if ((part !== "thread" && whole.has(thread)) || (part === "message" && message === null)) {
+      if (
+        (part !== "thread" && whole.has(thread)) ||
+        (part === "message" && message === null)
+      ) {
         idle.add(outlet);
         continue;
       }
@@ -142,7 +153,8 @@ export const readerPartsAtom = Atom.family((widget: string) =>
         const byMessage = messages.get(key);
         const first = byMessage && thread.turns.find(({ key }) => byMessage.has(key));
         const reply = offers.find(
-          (offer) => offer.thread === key && offer.part === "reply" && draws.has(offer.outlet),
+          (offer) =>
+            offer.thread === key && offer.part === "reply" && draws.has(offer.outlet),
         );
         const at = first ? byMessage.get(first.key) : reply?.outlet;
         if (at) notice.set(key, at);
@@ -153,9 +165,17 @@ export const readerPartsAtom = Atom.family((widget: string) =>
       parted,
       replies,
       notice,
-      signature: JSON.stringify([[...idle], [...whole], [...parted], [...replies], [...notice]]),
+      signature: JSON.stringify([
+        [...idle],
+        [...whole],
+        [...parted],
+        [...replies],
+        [...notice],
+      ]),
     };
-  }).pipe(Atom.withEquality((a: ReaderParts, b: ReaderParts) => a.signature === b.signature)),
+  }).pipe(
+    Atom.withEquality((a: ReaderParts, b: ReaderParts) => a.signature === b.signature),
+  ),
 );
 // What the part a reader's view offers as `outlet` of the thread `thread` draws, by the
 // three in JSON: whether it draws, whether it says the notice of what the thread's parts
@@ -226,7 +246,9 @@ const readerCommandsAtom = Atom.family((at: string) =>
     const view = () => elementById(widget) ?? document;
     return partCommands(getService(ThreadActions).commands, {
       messages: () => {
-        const drawn = new Set(drawnParts(view(), key).map((part) => part.dataset.lfMessage));
+        const drawn = new Set(
+          drawnParts(view(), key).map((part) => part.dataset.lfMessage),
+        );
         return (shown?.messages ?? []).filter(
           (message) => drawn.has(message.key) && !message.progress,
         );
@@ -346,7 +368,10 @@ const ReplyPart = Html.component({
         h.div
           .key("news")
           .children(
-            PartNews(h, { key: "news", props: { news: notice ? shown.news : null, thread } }),
+            PartNews(h, {
+              key: "news",
+              props: { news: notice ? shown.news : null, thread },
+            }),
           ),
       );
   },
@@ -495,7 +520,9 @@ export function readerAt(owner: Element) {
           wholeThread(card) === node ||
           threadPart(card, "reply") === node,
       ) ||
-      [...owner.querySelectorAll("[data-lf-part-of]")].some((part) => under(node, part)),
+      [...owner.querySelectorAll("[data-lf-part-of]")].some((part) =>
+        under(node, part),
+      ),
   });
 }
 /** The page's primary reader as a route reaches it (records/thread/destination.js). */

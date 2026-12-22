@@ -379,8 +379,8 @@ export const ThreadMark = Component.provide(
  *  thread draws as the thread's card (records/thread/card.js), and a message or the
  *  thread's reply box as a part of its own (records/thread/primary-reader.js,
  *  `ReaderPart`). Drawing it offers the part (records/thread/outlets.js), so a reader
- *  draws one where it shows the part now; a part of a thread it also draws whole, or a
- *  part it draws twice, draws nothing. */
+ *  draws one where it shows the part now; a part of a thread it also draws whole draws
+ *  nothing. */
 const ThreadPartNoDeps = Html.component({
   name: "leaf/ThreadPart",
   props: Schema.Struct({
@@ -520,7 +520,12 @@ const PrimaryReaderMount = Mount.makeStream(
                 told = ++tokens;
                 owed ??= claims.hold({ region: true });
                 registry.set(laidOut, false);
-                Queue.offerUnsafe(queue, { _tag: "Threads", token: told, phase, threads });
+                Queue.offerUnsafe(queue, {
+                  _tag: "Threads",
+                  token: told,
+                  phase,
+                  threads,
+                });
               },
               { immediate: true },
             ),

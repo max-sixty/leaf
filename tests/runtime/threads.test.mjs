@@ -516,7 +516,8 @@ test("PrimaryReader tells its view each thread, and an open lands once the view 
         told.threads.map(({ id }) => id),
         ["rp1", "rp2"],
       );
-      const card = (id) => el().querySelector(`.lf-page-thread[data-lf-thread="${id}"]`);
+      const card = (id) =>
+        el().querySelector(`.lf-page-thread[data-lf-thread="${id}"]`);
       assert.ok(card("rp1"), "the view's ThreadPart draws the thread's card");
       // The open resolves once the view has laid out the thread it asked for, in the
       // flush that drew its card.

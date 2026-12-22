@@ -244,7 +244,8 @@ const PartBox = Mount.make(
       let { replies, thread } = args;
       nameDrawing(node, args.scope);
       declareThreadParts(node, {
-        reply: () => (replies ? partsReply(drawingWidget(node) ?? document, thread) : null),
+        reply: () =>
+          replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
         resolution: () => null,
         move: () => null,
         whole: (part) => part,
@@ -375,7 +376,11 @@ export const MessagePart = Html.component({
  *  drawing leaves the place. Runs until its scope closes. */
 export const measuringParts = <R>(
   view: Element,
-  threads: Stream.Stream<readonly { thread: string; messages: readonly string[] }[], never, R>,
+  threads: Stream.Stream<
+    readonly { thread: string; messages: readonly string[] }[],
+    never,
+    R
+  >,
   { shows }: { shows: boolean },
 ) =>
   Effect.gen(function* () {
@@ -404,7 +409,9 @@ export const measuringParts = <R>(
       watch();
     });
     const watch = () => watchHeld([...drawing.keys()].some(held));
-    const follow = (next: readonly { thread: string; messages: readonly string[] }[]) => {
+    const follow = (
+      next: readonly { thread: string; messages: readonly string[] }[],
+    ) => {
       const now = new Map<string, Drawing>();
       for (const { thread: key, messages } of next) {
         const was = drawing.get(key);

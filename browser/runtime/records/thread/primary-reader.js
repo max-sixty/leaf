@@ -12,12 +12,14 @@
    card holds back its own news, and a route lands in it as in any card. A message part
    is one of its thread's turns (state/thread/model.js, `turns`), drawn as On Me draws
    one (message-part.ts, `MessagePart`): its root, even a reaction, and its spoken
-   messages. A reply part is the thread's reply box. A whole thread draws every part of
-   it, so a part of a thread the view also draws whole draws nothing, and a part the
-   view offers twice draws once. Rejected: drawing a part only where no part of its
-   thread stands before it in the layout, which needed the layout's order, so a second
-   pass after the view drew; a view that offers a thread whole and a part of it at once
-   now gets the whole thread where it offers it.
+   messages. A reply part is the thread's reply box. Each part draws where the view
+   draws it, but a whole thread draws every part of it, so a part of a thread the view
+   also draws whole draws nothing. Rejected: drawing each part once, where no part of
+   its thread stands before it in the layout, which needs the layout's order: the
+   offers reach the reader a flush after the parts draw, so a duplicate drew for a frame
+   and then went, moving what stood beside it. A view that offers a thread whole and a
+   part of it at once gets the whole thread where it offers it, and one that offers a
+   part twice gets it twice.
 
    A message part offers the user's rewrite of it, and a reply part ↑ to the latest, as
    a thread card does, through the thread's rewrites over the parts the reader draws

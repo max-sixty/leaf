@@ -3310,9 +3310,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
-def test_a_package_s_reply_part_alone_says_what_its_thread_s_parts_hold(
-    browser, serve
-):
+def test_a_package_s_reply_part_alone_says_what_its_thread_s_parts_hold(browser, serve):
     """A package's reader drawing a thread's reply part and none of its messages says
     what the thread's parts hold back beside the box, where a message part's head would
     say it, and a press on the notice shows it."""
@@ -3333,7 +3331,9 @@ def test_a_package_s_reply_part_alone_says_what_its_thread_s_parts_hold(
     rendered(page)
     agent_said(serve.page_dir, root, "Forty-eight hours covers the first cohort.")
     told(page)
-    notice = reader.locator(".reply-slot").get_by_role("button", name="1 new", exact=True)
+    notice = reader.locator(".reply-slot").get_by_role(
+        "button", name="1 new", exact=True
+    )
     expect(notice).to_be_visible()
     notice.click()
     expect(notice).to_have_count(0)

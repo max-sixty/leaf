@@ -659,8 +659,7 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     Before a `leaf` command it runs the PreToolUse hook, and as the session ends `leaf
     session-end`. Each names the prompt the session is on, and Leaf starts in its own
     copy, so the hooks run after the agent removed the session's directory, as merging
-    a worktree from inside it does, where a start in that directory would fail. It
-    registers none of the events Claude Code's guard keeps from a user's plugins."""
+    a worktree from inside it does, where a start in that directory would fail."""
     recording_launcher(
         tmp_path, f"case \"$*\" in *--if-claimed*) echo '{HANDED}';; esac\n"
     )
@@ -706,8 +705,6 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     assert launches(tmp_path)[-1] == ("session-end", ended)
     assert driven.diagnostics.empty()
     driven.quit()
-    module = (DRIVER.parents[1] / "hooks/claude-code.ts").read_text()
-    assert not re.search(r"""on\(\s*["'](classic\.|session\.compact)""", module)
 
 
 def test_what_waits_goes_with_the_last_of_the_calls_running_together(

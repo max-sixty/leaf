@@ -396,12 +396,14 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Waits. The page’s server stops when its session closes. A tab left
-                  open still shows the page. What you do there waits in that tab until
-                  the server is back, so keep the tab open until then, or you may lose
-                  it. Resume the session and send it any prompt: Leaf serves the page at
-                  the same address and hands over whatever is still unanswered. Another
-                  session can also take the page over.
+                  Waits. The page’s server stops when its session closes. Codex keeps
+                  a session going until it has been idle for half an hour, even once
+                  you quit the terminal, and answers you on the page meanwhile. A tab
+                  left open still shows the page. What you do there waits in that tab
+                  until the server is back, so keep the tab open until then, or you may
+                  lose it. Resume the session and send it any prompt: Leaf serves the
+                  page at the same address and hands over whatever is still unanswered.
+                  Another session can also take the page over.
                 </td>
               </tr>
             </tbody>

@@ -41,8 +41,8 @@ demo agent revises your own copy in about half a minute. The
   and your half-typed words.
 - **A page is any HTML the agent can write**, with widgets for options, charts, diffs and
   diagrams.
-- **It runs on your machine.** When you quit the agent, a page's link stops loading, and
-  the page stays on disk.
+- **It runs on your machine.** When the agent's session ends, a page's link stops loading,
+  and the page stays on disk.
 
 ## Install
 

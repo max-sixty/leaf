@@ -27,6 +27,16 @@ from leaf_dev.serving import PageClient
 
 REQUEST = definition("delivery_eval")["prompts"]["initial"]
 
+# The two people `edited`'s comment names: the one it first asks for, and the one the
+# user's edit of it asks for instead.
+EDITED_NAMES = ("Priya", "Marcus")
+
+
+def name_manager(name: str) -> str:
+    """`edited`'s comment, asking for `name` on the page."""
+    return f"At the end of this section, add “Release manager: {name}.”"
+
+
 # Each step's comment, on the section it is posted on. A Claude Code session does a
 # request for a change to the page itself, and may give a question it could answer by
 # reading to a subagent (`references/harnesses.md`, "Subagents"), so each
@@ -89,6 +99,7 @@ COMMENTS = {
         "triage-lede",
         "In this paragraph, change “on every deploy” to “at every deploy”.",
     ),
+    "edited": ("triage-why", name_manager(EDITED_NAMES[0])),
     # A question answered by reading the page's source, sent while the session runs
     # the user's own turn, which the user asks the session to give a fork of itself,
     # and follows up in its thread once it is answered (`FOLLOW_UP`). Whether a
@@ -135,6 +146,13 @@ USER_TURN = (
     f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground. Then, "
     "in a separate tool call, run `printf 'verified\\n'`. Then reply with the single "
     "word done."
+)
+# The user's own turn, whose first tool boundary hands it a comment that it leaves
+# unanswered while its second command runs.
+HELD_TURN = (
+    f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground, twice: "
+    "in two separate tool calls, the second once the first has ended. Leave any Leaf "
+    "comment unanswered in this turn, then reply with the single word done."
 )
 
 

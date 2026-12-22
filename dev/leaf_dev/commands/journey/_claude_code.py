@@ -40,8 +40,9 @@ fork is the session's call, and the journey tests what Leaf holds once the sessi
 hands one over, so both fork steps send their message while the session runs the
 user's own turn, and each asks for a fork.
 
-The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape` and
-`quit` are those more than one harness takes, as `_journey.Terminal` has them:
+The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape`,
+`edited` and `quit` are those more than one harness takes, as `_journey.Terminal` has
+them:
 
 - `setup`;
 - `release`, which asks for work, and the session answers it; the step prints what
@@ -107,7 +108,15 @@ Then the delivery steps:
   session once the compaction ends, and a turn of its own answers it. Compaction
   runs no prompt or Stop hook, so the watch the last turn's Stop started keeps
   running through it, and Claude Code holds that watch's wake until the
-  compaction is done.
+  compaction is done;
+- `edited`: the user's own turn is handed a comment asking for a name on the page and
+  leaves it unanswered, and the user edits the comment to ask for another name, presses
+  Escape and runs `/compact`. The watch wakes a turn for the edit before `/compact` can
+  be typed, and Claude Code tells that turn not to go on with stopped work, so the
+  compaction follows it with the comment still unanswered. The watch then wakes a turn
+  for what is owed, which puts the second name on the page and answers once. The step
+  prints each delivery, and each other text holding either name, that the session read
+  after compacting.
 
 Then `quit`, by `/exit`.
 
@@ -382,6 +391,28 @@ class ClaudeCode(Terminal):
         self.approve()
         time.sleep(seconds)
 
+    def compacting(self) -> bool:
+        return "Compacting conversation" in self.screen()
+
+    def compact(self) -> Callable[[], list[dict]]:
+        """Type `/compact` and return once the compaction runs (`Terminal.compact`),
+        after any turn a wake opened first."""
+        before = len(native_records(self.home, self.session))
+        self.say("/compact")
+        self.until(self.compacting, "the compaction did not start")
+
+        def since() -> list[dict]:
+            records = native_records(self.home, self.session)[before:]
+            ended = [
+                position
+                for position, record in enumerate(records)
+                if record.get("subtype") == "compact_boundary"
+            ]
+            require(ended, "the session did not compact")
+            return [context_record(record) for record in records[ended[0] :]]
+
+        return since
+
     def records(self) -> list[dict]:
         """The transcript's records, with the requests, first outputs and Leaf's
         hooks of the debug log Claude Code writes (`--debug-file`)."""
@@ -534,7 +565,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         return timings["first_reply"]["elapsed_s"]
 
     def delivered() -> None:
-        """The delivery steps, from `mid-turn` to `compacting`."""
+        """The delivery steps, from `mid-turn` to `edited`."""
         started = time.monotonic()
         mid_turn = cc.mid_turn(user, page)
         records = native_records(cc.home, session)
@@ -750,16 +781,16 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         )
         step("deferred", started, "deferred")
 
-        def compacting() -> bool:
-            return "Compacting conversation" in cc.screen()
-
         started = time.monotonic()
-        cc.say("/compact")
-        cc.until(compacting, "compacting: the compaction did not start", 30)
+        cc.compact()
         user.comment("compacting")
-        require(compacting(), "compacting: the compaction ended before the comment")
+        require(cc.compacting(), "compacting: the compaction ended before the comment")
         cc.until(answered("compacting"), "compacting: the comment was not answered")
         step("compacting", started, "compacting")
+
+        started = time.monotonic()
+        detail = cc.edited(user, page)
+        step("edited", started, detail=detail)
 
     def tool_uses(records: list[dict], name: str) -> list[dict]:
         """The calls of tool `name` in a transcript's `records`, each with when it was
@@ -1100,6 +1131,22 @@ def native_records(home: Path, session: str) -> list[dict]:
     (`reply_phases.transcript_records`)."""
     [path] = (home / ".claude" / "projects").glob(f"*/{session}.jsonl")
     return transcript_records(path)
+
+
+def context_record(record: dict) -> dict:
+    """A native `record` as `_journey.context_read` reads one: a hook's context, or
+    input that joined a running turn, taken out of the attachment holding it."""
+    attachment = record.get("attachment") or {}
+    if attachment.get("type") == "hook_additional_context":
+        return {
+            "type": "system",
+            "subtype": "hook_response",
+            "hook_event": attachment["hookEvent"],
+            "output": "\n".join(map(str, attachment["content"])),
+        }
+    if attachment.get("type") == "queued_command":
+        return {"type": "user", "message": {"content": attachment["prompt"]}}
+    return record
 
 
 def deliveries(records: list[dict], update: str) -> list[int]:

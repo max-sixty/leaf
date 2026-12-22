@@ -267,9 +267,9 @@ def fault_fields(error: BaseException) -> dict:
     `AppServerRequestRejected: unknown thread` are one record. `bounded_detail` cuts the
     message to the size `worker/README.md` states.
 
-    The calls this adapter makes to App Server carry no page content, so their refusals
-    quote none. A `page_fault` records any exception that answered 500 (`record_fault`),
-    and its message can hold a value the user entered.
+    The message can quote the user. `turn/start` carries the delivery, which holds the
+    user's words, so its refusal may quote them, and a `page_fault` records any
+    exception that answered 500 (`record_fault`).
     """
     message = bounded_detail(str(error))
     return {"error": type(error).__name__, **({"detail": message} if message else {})}

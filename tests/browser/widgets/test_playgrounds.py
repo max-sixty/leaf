@@ -6,7 +6,14 @@ import re
 
 import pytest
 from in_page import aims, on_lists, reading_regions, widgets_playgrounds
-from interact_support import WIDGET_FIXTURES, element_declaration, wait_for
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_command,
+    element_declaration,
+    freeze_events,
+    leaf,
+    wait_for,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -729,6 +736,76 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(title).to_have_value("Ridge note; alert")
 
 
+def test_a_password_typed_in_a_playground_stays_in_its_field(browser, serve):
+    """What a user types in a password field, among the submitted controls or in the
+    Scene bar, reaches no file the page keeps, nothing the agent is handed, no exported
+    copy, no storage of the tab's and no attribute the preview reads, before they send or
+    after. The other fields go as they do without it, a form of a password alone still
+    sends its answer, and a reload empties the password."""
+
+    def ask(name, scene, fields):
+        return f"""<lf-group id="{name}-q" label="Which {name}?"><lf-playground id="{name}">
+{scene}<aside>{fields}</aside><lf-playground-output>Use it.</lf-playground-output>
+</lf-playground></lf-group>"""
+
+    def secret(name):
+        return f'<label>{name} <input type="password" name="{name}"></label>'
+
+    account = ask(
+        "account",
+        f'<form method="dialog">{secret("scene-key")}</form>',
+        f'<label>Name <input name="who"></label>{secret("key")}',
+    )
+    source = leaf_page(
+        "Sign in", f"<h1>Sign in</h1>{account}{ask('token', '', secret('pin'))}"
+    )
+    page = open_page(browser, live_url(serve(source)))
+    typed = {name: f"hunter-{name}" for name in ("scene-key", "key", "pin")}
+
+    def shown():
+        fields = page.locator("lf-playground input")
+        return dict(fields.evaluate_all("all => all.map((f) => [f.name, f.value])"))
+
+    def only_in_their_fields(*said):
+        held = page.evaluate(
+            "() => JSON.stringify([{...sessionStorage}, {...localStorage}, history.state])"
+            " + document.documentElement.outerHTML"
+        )
+        for path in serve.page_dir.rglob("*"):
+            if path.is_file():
+                held += path.read_bytes().decode(errors="replace")
+        assert [each for each in said if "Ada" not in each] == []
+        held += "".join(said)
+        assert [words for words in typed.values() if words in held] == []
+
+    with sending(page, "the settings"):
+        for name, words in typed.items():
+            page.locator(f"[name={name}]").fill(words)
+        page.locator("[name=who]").fill("Ada")
+        page.get_by_role("heading", name="Sign in").click()
+    comment = {"kind": "comment", "author": "user", "revision": 1, "text": "This one?"}
+    asked = append_command(
+        serve.page_dir, {**comment, "anchor": {"element": "account"}}
+    )
+    only_in_their_fields(json.dumps(freeze_events(serve.page_dir, [asked])))
+    for name, values in (("account", {"who": "Ada"}), ("token", {})):
+        with sending(page, f"the {name}"):
+            page.locator(f"#{name} .lf-playground-submit").click()
+        assert actions(serve.page_dir)[-1]["detail"]["values"] == values
+    assert shown() == {**typed, "who": "Ada"}
+    copy = serve.page_dir.with_name("copy.html")
+    exported = leaf(
+        "page", "export", serve.page_dir, "--draft", "--runtime", "-o", copy
+    )
+    assert exported.exit_code == 0, exported.output
+    only_in_their_fields(copy.read_text())
+    page.reload()
+    wait_until_ready(page)
+    assert shown() == {**dict.fromkeys(typed, ""), "who": "Ada"}
+    expect(panel_field(page)).to_have_js_property("value", "")
+    only_in_their_fields()
+
+
 def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     """Redrawing a field keeps typed words. Replacing a picked option restores the
     field's default even when the revision changed no defaults."""
@@ -1003,7 +1080,7 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     # The agent takes the user's answer into the page, so it is the page's value now.
     (serve.page_dir / "index.html").write_text(menu(" checked"))
     expect(page.locator("#tart input[checked]")).to_be_attached()
-    page.get_by_role("radio", name="Keep").click()
+    page.locator("#cheese-keep").click()
     assert sent()["changed"] == ["cheese"]
 
 

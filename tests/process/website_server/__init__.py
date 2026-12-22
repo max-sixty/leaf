@@ -3,6 +3,7 @@ test modules share."""
 
 import json
 import urllib.request
+from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
 
@@ -167,6 +168,9 @@ class FakeCodexHarness:
             return thread_id
         self.attached.append(page_dir)
         return "codex-thread"
+
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
+        pass
 
     def failure_answer(
         self, page_dir: Path, event_id: str, failure: str

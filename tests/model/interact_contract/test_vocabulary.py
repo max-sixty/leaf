@@ -2,6 +2,7 @@
 keeps history and wakeups under each revision's captured vocabulary."""
 
 import json
+import re
 import shutil
 from copy import deepcopy
 from pathlib import Path
@@ -24,6 +25,7 @@ from interact_support import (
 )
 
 from leaf.base import files as files_model
+from leaf.base.schema import ASSETS, BUNDLED_PACKAGES
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
@@ -53,6 +55,42 @@ def layer_widget_paths(page_dir) -> set[str]:
     assert record is not None
     vocabulary = layer_model.selected_vocabulary(record, page_dir)
     return set(layer_model.layer_widgets(vocabulary))
+
+
+def test_a_page_loads_each_fact_the_browser_reads(page_dir):
+    """A page is served its vocabulary without what only commands and the agent read.
+    The browser reads a layer-wide fact it wasn't served as one the layer never
+    declared, and says nothing."""
+    sources = [
+        path.read_text()
+        for root in (ASSETS / "runtime", BUNDLED_PACKAGES)
+        for path in root.rglob("*.ts")
+    ]
+    read = {
+        fact
+        for source in sources
+        for fact in re.findall(r"\bregistry\??\.(\$\w+)", source)
+    }
+    whole = vocabulary_model.load_registry(page_dir)
+    whole["$layer"] = {"identity": "one"}
+    # An attribute or a field may share its name with what a declaration tells the agent.
+    whole["lf-local"] = {
+        **element_declaration("lf-local"),
+        "attributes": {
+            "properties": {
+                "description": {"type": "string", "description": "What it shows."}
+            },
+            "required": ["description"],
+        },
+    }
+    served = registry_contract.browser_registry(whole)
+    assert read and read <= served.keys()
+    assert served.keys() - whole.keys() == set()
+    assert {name for name in whole if not name.startswith("$")} <= served.keys()
+    assert served["lf-local"]["attributes"] == {
+        "properties": {"description": {"type": "string"}},
+        "required": ["description"],
+    }
 
 
 def test_page_registry_composes_declarations_and_implementations_independently(

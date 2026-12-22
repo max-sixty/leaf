@@ -15,7 +15,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,
@@ -345,10 +345,10 @@ test("renders Versions view inline and emits its events directly", () =>
       s.expectMount(PresentView({ opening: "2", route: "versions" }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.version", { version: 1, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 1, current: false, active: false }],
       ]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { revision: 1 }]]);
     },
   ));
 

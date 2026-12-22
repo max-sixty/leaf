@@ -1051,10 +1051,9 @@ export default {
         agentLog("event_accepted", params, {
           durationMs: Date.now() - requestStarted,
         });
-        // Accepted page events are already durable; active Codex turn identity
-        // belongs to the running process.
-        // TODO: a dispatch does not yet survive its container (issue #4080,
-        // "Make a leaf.page dispatch survive its container").
+        // TODO: an event starts no agent where the container's answer to it is lost on
+        // the way here and the container runs on (issue #4080), until a turn ends or
+        // another container restores the page.
         await dispatchAgentTask(env, params);
       }
     };

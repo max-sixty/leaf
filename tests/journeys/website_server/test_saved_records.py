@@ -102,6 +102,15 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 "text": "Retain this reply",
             },
         )
+        append_command(
+            private,
+            {
+                "kind": "task_status",
+                "author": "agent",
+                "item": chosen["id"],
+                "state": "done",
+            },
+        )
         with (
             PageTransaction(private) as page,
             receive_batch(page, {"events": [chosen, comment, reply]}, session_id=None),

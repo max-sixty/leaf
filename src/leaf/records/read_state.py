@@ -41,6 +41,8 @@ evidence's whole use. A page has one user, so like `read` it names no account an
 browsers.
 """
 
+from math import inf
+
 from leaf.base.findings import Finding
 from leaf.log.projection import ThreadMarkupReading
 from leaf.log.thread_context import event_threads
@@ -127,9 +129,14 @@ def unread_content(
     return unread
 
 
-def seen_revision(events: list[dict]) -> int | None:
-    """The newest revision a `seen` event names, or None before any tab showed one."""
+def seen_revision(events: list[dict], before: float = inf) -> int | None:
+    """The newest revision a `seen` event names, older than revision `before` where it
+    is given, or None where no tab showed one."""
     return max(
-        (event["revision"] for event in events if event["kind"] == "seen"),
+        (
+            event["revision"]
+            for event in events
+            if event["kind"] == "seen" and event["revision"] < before
+        ),
         default=None,
     )

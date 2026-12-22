@@ -2365,7 +2365,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
     even with `align-items: start` on the grid or inside an enclosing frame, ignores
     non-rendered children such as `<template>` and `[hidden]` siblings without adding an
-    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` frames at their own size,
     falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
@@ -3273,7 +3273,7 @@ def test_a_message_carries_the_marks_a_page_would_except_its_room(browser, serve
 
 def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     """The room is the page's to give, and a widget inside a box that paints is not held
-    by the page. A quoted board that took the window would stand outside the gutter
+    by the page. A quoted board that took the window would stand outside the frame
     marking it as quoted — the exhibit escaping its own exhibit — while a diagram in an
     option card is worse for being invisible: a live option group clips to its own cells,
     so the widest part of the evidence an option argued on would be cut off at the card's
@@ -3290,17 +3290,10 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
     drawn where the code block docks an `lf-note` among its lines.
 
-    The row form is the declaration's limit, and the reason the sizing is asserted
-    too. A row option is a table hugging its words, and legacy table sizing answers
-    to content where every modern layout clamps a scroll container — so even with the
-    frame declared, a diagram in a row would grow the row, the row would grow the
-    shared track, and the group's clip would cut the evidence off at its border. And a
-    separated table adds its padding outside the width it is given, so every row on
-    every joined group would stand past its group, diagram or no diagram, the clip
-    spending the overhang out of the pick's word-room. The box a wide widget gets
-    answers to the room and never to its content (contain: inline-size, layouts.css),
-    and the row keeps its reservation inside the width it states (box-sizing:
-    border-box, packages/default/styles/options.css)."""
+    The box a wide widget gets answers to the room and never to its content (contain:
+    inline-size, layouts.css), so a diagram in an option grows neither the option nor
+    the track it shares, and the option keeps its padding inside the width it states
+    (box-sizing: border-box, packages/default/styles/options.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
     # Wide enough that the column and the rail leave the loose board room.

@@ -255,8 +255,7 @@ export function keptQuotes() {
     },
     /** The kept quotes a change can have moved, each to be asked again: it took the text
      *  `left` out of its place, and landed where `read` says, given how many letters to
-     *  read on each side. It may name a quote whose place turns
-     *  out the same. */
+     *  read on each side. It may name a quote whose place turns out the same. */
     moved(
       left                   ,
       read                                       ,

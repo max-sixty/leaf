@@ -2,9 +2,9 @@
    scripts make: words written, taken out and put back, a second copy written, a fence
    made or taken away, words taken out of the reading or put back with their nodes
    left standing, ids swapped and renamed, text wrapped in a section of its own,
-   moved to another or replaced by the same words, and a declared shadow stage replaced
-   by another holding the same ids, filled in place or before it is put there. After
-   each change, in the task that made it as well as after the walk tells it, on
+   moved to another or replaced by the same words, an element emptied and made chrome,
+   and a declared shadow stage replaced by another holding the same ids, filled in place
+   or before it is put there. After each change, in the task that made it as well as after the walk tells it, on
    pages with threads and on pages holding only a draft, every thread's placement, the
    draft's and a saved draft's, stands
    where a resolution of its anchor read afresh puts it: placement hears each change as
@@ -893,7 +893,7 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(after.slice(1), [q2, q3, onDoc]);
     told.length = 0;
 
-    // A quoted line of the datum rewritten carries the datum's piece alone.
+    // A quoted line of the datum rewritten reads the datum's words alone.
     const line = /** @type {Text} */ (doc.lastElementChild?.firstChild);
     const inDoc = await reads(() => (line.data = "Line two rewritten"), doc);
     assert.equal(inDoc.elsewhere, 0, `${inDoc.elsewhere} reads outside the datum`);

@@ -58,7 +58,7 @@ test("no node means no passage location, rather than a runtime error", () => {
 
 test("a quote across a title's end reads by the phrasing rule", () => {
   // Where a title meets the next words inside an element a line runs through, a quote
-  // across the edge reads with a space or without (`scan`); where the next words stand
+  // across the edge reads with a space or without; where the next words stand
   // in an element outside phrasing, the edge is a gap a quote must keep.
   document.body.innerHTML =
     '<main><p id="inline"><strong>Title</strong><span>words follow</span></p>' +
@@ -825,7 +825,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     "lf-staged": {
       shadow: true,
     },
-    $layer: { identity: "quote-index" },
+    $layer: { identity: "kept-quotes" },
   });
   document.body.innerHTML =
     '<main><p id="a">Alpha beta gamma.</p><p id="b">Delta <span id="s">epsilon ' +
@@ -942,10 +942,9 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
 });
 
 // A selection's capture asks for its quote before anchor placement keeps it, as the
-// draft's. The quote joins the index the first time it is asked after, however its
-// answer was kept, so a paragraph drawn again with the same words is heard as a change
-// to the quote, whose copy now stands in other text nodes.
-test("a quote first answered before the index kept it is heard when its words are redrawn", () => {
+// draft's. Asked again once it is kept, a paragraph drawn again with the same words is
+// heard as a change to the quote, whose copy now stands in other text nodes.
+test("a quote first answered before placement kept it is heard when its words are redrawn", () => {
   document.body.innerHTML = '<main><p id="x">alpha beta gamma</p><p>delta</p></main>';
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   trackQuotes(["beta"]);

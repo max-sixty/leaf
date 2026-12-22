@@ -33,11 +33,11 @@
    the part a thread is on (features/anchor-travel.js); and authored content saying its
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
    anchor names. And placement hears each change the walk tells (`hear`), and places
-   again at once the threads that change touched:
-   those filed under a quote the change can have moved (readings/quote-search.js,
-   `moved`), and those naming a section whose id came or went. A reader only reads it. One in the
-   task that made a change drains the walk first (`drainReading`), which tells placement
-   the change before the drain returns, so it reads placement after the change.
+   again at once the threads that change touched: those filed under a quote the change
+   can have moved (readings/quote-search.js, `moved`), and those naming a section whose
+   id came or went. A reader only reads it. One in the task that made a change drains the
+   walk first (`drainReading`), which tells placement the change before the drain
+   returns, so it reads placement after the change.
 
    A reading that follows one thread, saved draft or the comment box's anchor through
    `get` reads it again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`),

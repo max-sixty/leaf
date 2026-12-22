@@ -1995,9 +1995,9 @@ function drawnData(source: Element): DrawnData {
  * replaced by one holding the same words. `ids` holds the ids the page's elements gained
  * or lost, since an anchor's section is found by its id; they are read where
  * `elementById` looks for one, the light tree and the declared stages on it, which is
- * not the walk's reach: the walk passes over a declared host's light children no slot shows, and an id among them is
- * still found. `data` holds where a widget's data items changed: an item's marks, or an
- * item coming or going. */
+ * not the walk's reach: the walk passes over a declared host's light children no slot
+ * shows, and an id among them is still found. `data` holds where a widget's data items
+ * changed: an item's marks, or an item coming or going. */
 export type WordsChange = {
   readonly quotes: ReadonlySet<string>;
   readonly ids: ReadonlySet<string>;

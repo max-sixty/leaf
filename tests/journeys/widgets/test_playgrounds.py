@@ -352,8 +352,8 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
         "Option details",
         """<lf-group id="detail-ask" label="How should panel width behave?">
   <h2>How should panel width behave?</h2>
-  <lf-playground id="detail-playground" data-width="available">
-    <aside>
+  <lf-playground id="detail-playground" data-width="available" controls="top">
+    <form>
       <fieldset id="persist">
         <legend><lf-gloss>When leaving a thread<span popover>Controls whether wide mode persists across navigation.</span></lf-gloss></legend>
         <label id="persist-close"><input type="radio" name="persist" value="close" checked /> <lf-gloss>Reset on panel close<span popover>Returns to 540px on reopen.</span></lf-gloss></label>
@@ -366,7 +366,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
         <option value="light" selected>Light</option>
         <option value="dark">Dark</option>
       </select>
-    </aside>
+    <button>Use these settings</button></form>
     <p>Active: <output for="persist"></output></p>
     <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
   </lf-playground>
@@ -463,13 +463,13 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     source = leaf_page(
         "Choose the notification",
         """<lf-group id="candidates-q" label="Which notification?">
-<lf-playground id="candidates">
-  <aside><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label></aside>
+<lf-playground id="candidates" controls="top">
+  <form id="candidates-settings"><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label><button>Use these settings</button></form>
     <fieldset id="format"><legend>Notification</legend>
-      <div id="format-banner"><label><input type="radio" name="format" value="banner" checked /> Banner</label>
+      <div id="format-banner"><label><input form="candidates-settings" type="radio" name="format" value="banner" checked /> Banner</label>
         <p>Checkout deployed.</p>
       </div>
-      <div id="format-strip"><label><input type="radio" name="format" value="strip" /> Status strip</label>
+      <div id="format-strip"><label><input form="candidates-settings" type="radio" name="format" value="strip" /> Status strip</label>
         <p>Checkout · deployed · 18 checks passed</p>
         <label>Preview title <input id="preview-title" value="Checkout"></label>
         <details><summary>Open preview</summary><p>Preview details</p></details>
@@ -516,10 +516,10 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         "instruction": "Build the strip.",
     }
     quoted = source.replace(
-        '<lf-playground id="candidates">',
+        '<lf-playground id="candidates"><form>',
         '<lf-sample id="quoted-candidates" label="Notification comparison">'
         '<lf-playground id="candidates">',
-    ).replace("</lf-playground>", "</lf-playground></lf-sample>")
+    ).replace("<button>Use these settings</button></form></lf-playground>", "</lf-playground></lf-sample>")
     page = open_page(browser, serve(quoted))
     expect(page.get_by_role("radio")).to_have_count(2)
     expect(page.locator("#candidates input[name]:enabled")).to_have_count(0)

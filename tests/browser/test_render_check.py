@@ -176,7 +176,7 @@ _POST_ACTION = """() => {
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -337,14 +337,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
 </section>
 <section id="playground-shift-section">
   <lf-group id="shifting-pg-group" label="Pick a policy">
-    <lf-playground id="shifting-pg" submit-label="Use policy">
-      <aside id="shifting-aside">
+    <lf-playground id="shifting-pg" controls="top">
+      <form id="shifting-aside">
         <fieldset>
           <legend>Policy</legend>
           <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
           <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
         </fieldset>
-      </aside>
+      <button>Use policy</button></form>
       <div id="pg-rows">
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
@@ -353,16 +353,17 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
-    <lf-playground id="preset-pg" submit-label="Use preset">
-      <aside id="preset-aside">
-        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
-      </aside>
+    <lf-playground id="preset-pg" controls="top">
+      <form id="preset-aside">
       <lf-playground-preset id="preset-base" label="Base">
         <lf-playground-setting for="scale" value="1"></lf-playground-setting>
       </lf-playground-preset>
       <lf-playground-preset id="preset-tall" label="Tall">
         <lf-playground-setting for="scale" value="3"></lf-playground-setting>
       </lf-playground-preset>
+
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      <button>Use preset</button></form>
       <div id="preset-stage">
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
@@ -371,14 +372,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
-    <lf-playground id="steady-pg" submit-label="Use steady">
-      <aside id="steady-aside">
+    <lf-playground id="steady-pg" controls="top">
+      <form id="steady-aside">
         <fieldset>
           <legend>Mode</legend>
           <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
           <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
         </fieldset>
-      </aside>
+      <button>Use steady</button></form>
       <div id="steady-stage">
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
@@ -399,7 +400,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
 </section>
 <section id="tuning-edge-section">
-  <lf-playground id="wrapped-pg" explore>
+  <lf-playground id="wrapped-pg"><form>
     <div id="wrapped-shell">
       <fieldset id="wrapped-fs">
         <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
@@ -407,30 +408,30 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       </fieldset>
       <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
     </div>
-  </lf-playground>
-  <lf-playground id="rebuild-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="rebuild-pg"><form>
     <div id="rebuild-bar">
       <label><input type="checkbox" id="rebuild-first"> First</label>
       <label><input type="checkbox" id="rebuild-second"> Second</label>
     </div>
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
-  </lf-playground>
-  <lf-playground id="split-cards-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="split-cards-pg"><form>
     <div id="split-cards">
       <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
       <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
     </div>
     <div id="split-spacer" style="block-size: 20px"></div>
     <div id="split-card-stage" style="block-size: 30px">Split stage</div>
-  </lf-playground>
-  <lf-playground id="subscribe-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="subscribe-pg">
     <form id="subscribe-form" action="/subscribe">
       <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
     </form>
     <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
   </lf-playground>
-  <lf-playground id="collision-pg" explore>
+  <lf-playground id="collision-pg"><form>
     <div id="idless-btn-group" role="group">
       <button type="button" aria-pressed="true">One</button>
       <button type="button" aria-pressed="false">Two</button>
@@ -438,7 +439,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </div>
     <div id="idless-btn-spacer" style="block-size: 20px"></div>
     <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
-  </lf-playground>
+  </form></lf-playground>
   <section id="same-name-cb-section">
     <form method="dialog" id="same-name-cbs">
       <label><input type="checkbox" name="flag"> Flag 1</label>

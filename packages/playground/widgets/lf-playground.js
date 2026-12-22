@@ -861,13 +861,14 @@ function fieldOfControl(host             , fields                  , node       
   return controls.some((control) => control === node) ? { field, controls } : null;
 }
 
-// Whether `node` stands in a control of one of the playground's forms, or a preset, rather
-// than in what they drive.
+// Whether `node` stands in one of the playground's forms, in a control that joins one from
+// elsewhere or in a preset, rather than in what they drive.
 function inControls(host             , node         ) {
-  if (node.closest("lf-playground-preset")) return true;
   const at = node.closest("label, button, input, select, textarea");
   const control = at instanceof HTMLLabelElement ? at.control : at;
-  return !!control && isListed(control) && !!control.form && belongsTo(host, control);
+  const form =
+    node.closest("form") ?? (control && isListed(control) ? control.form : null);
+  return !!node.closest("lf-playground-preset") || (!!form && belongsTo(host, form));
 }
 
 const inPreview = (host             , node         ) =>
@@ -1570,7 +1571,7 @@ export const Playground = Html.component({
     // Leaf's own layout gives the form's buttons Leaf's faces, and scrolls the form and,
     // where it is alone, the preview.
     const marks = new Map                                    ();
-    const laidOut = Object.hasOwn(props.attrs ?? {}, "controls");
+    const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const face = (node               , role                   ) =>
       laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {

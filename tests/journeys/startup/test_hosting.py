@@ -413,16 +413,16 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         """<h1 id="h">Sidecar clipboard</h1>
 <lf-group id="demo-group" label="Demo">
   <h2 id="demo-h">Demo</h2>
-  <lf-playground id="demo">
+  <lf-playground id="demo" controls="top">
     <div slot="preview"><p>Preview</p></div>
-    <aside slot="controls">
+    <form slot="controls">
       <label id="mode">Mode
         <select name="mode">
           <option value="stable" selected>Stable</option>
           <option value="canary">Canary</option>
         </select>
       </label>
-    </aside>
+    <button>Use these settings</button></form>
     <lf-playground-output>Apply mode <output for="mode"></output>.</lf-playground-output>
   </lf-playground>
 </lf-group>

@@ -170,14 +170,14 @@ CONTROL_STABILITY_PAGE = leaf_page(
 </lf-tabs>
 
 <lf-group id="stable-playground-decision" label="How should the release card look?"><h2 id="stable-playground-decision-h">How should the release card look?</h2>
-<lf-playground id="stable-playground" submit-label="Use these settings">
-  <aside>
+<lf-playground id="stable-playground" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>

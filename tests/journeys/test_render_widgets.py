@@ -1707,11 +1707,11 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
 <p id="host-note">The page around the playground.</p>
 <lf-group id="tone-ask" label="Which tone?">
   <h2 id="tone-ask-h">Which tone?</h2>
-  <lf-playground id="tone-playground">
-    <aside><fieldset id="tone"><legend>Tone</legend>
+  <lf-playground id="tone-playground" controls="top">
+    <form><fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-loud"><input type="radio" name="tone" value="loud"> Loud</label>
-    </fieldset></aside>
+    </fieldset><button>Use these settings</button></form>
       <lf-sample id="tone-sample" label="tone sample">
         <template id="tone-page" data-sample>
           <style>:root[data-lf-playground-field-tone="loud"] p { color: rgb(200, 0, 0); }</style>
@@ -1820,11 +1820,12 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 <h1>Ring playground</h1>
 <lf-group id="ring-ask" label="Which ring?">
   <h2 id="ring-ask-h">Which ring?</h2>
-  <lf-playground id="ring-playground">
+  <lf-playground id="ring-playground" controls="top">
+    <form>
     <lf-playground-preset id="preset-wide" label="Wide">
       <lf-playground-setting for="width" value="4"></lf-playground-setting>
     </lf-playground-preset>
-    <aside>
+
       <fieldset id="ring"><legend>Ring</legend>
         <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
         <label id="ring-thick"><input type="radio" name="ring" value="thick"> Thick</label>
@@ -1832,7 +1833,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
       <label id="width">Width <input type="range" name="width" min="1" max="4" value="2"></label>
       <label id="dim"><input type="checkbox" name="dim" role="switch"> Dim</label>
       <label id="note">Note <input name="note" value="hi"></label>
-    </aside>
+    <button>Use these settings</button></form>
       <button id="preview-button" type="button">A candidate button</button>
       <lf-sample id="ring-sample" label="ring sample">
         <template id="ring-page" data-sample>

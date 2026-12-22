@@ -1974,13 +1974,13 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 
 <lf-group id="pg-ask" label="Narrow playground">
   <h2 id="pg-ask-h">Narrow playground</h2>
-  <lf-playground id="pg-narrow">
-    <aside>
+  <lf-playground id="pg-narrow" controls="top">
+    <form>
       <fieldset id="narrow-mode"><legend>Mode</legend>
         <label><input type="radio" name="narrow-mode" value="a" checked> A</label>
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
-    </aside>
+    <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>

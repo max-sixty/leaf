@@ -265,6 +265,8 @@ lf-playground[controls] {
   :where([data-lf-playground-submit]) {
     position: sticky;
     inset-block-end: 0;
+    z-index: 1;
+    background-color: var(--lf-ground);
     justify-content: center;
     margin-inline-start: auto;
   }

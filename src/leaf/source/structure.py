@@ -561,7 +561,11 @@ class SourceDocument:
         forms = (
             (at for at in self.tree.select("form") if at.attrs.get("id") == named)
             if (named := control.attrs.get("form")) is not None
-            else (at for at in control.ancestors if at.tag == "form")
+            else (
+                at
+                for at in control.ancestors
+                if isinstance(at, turbohtml.Element) and at.tag == "form"
+            )
         )
         if (form := next(forms, None)) is None:
             return

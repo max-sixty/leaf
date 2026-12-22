@@ -1415,8 +1415,8 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
         "Toolbar card height",
         '<div style="height: 280px"></div>'
         '<lf-group id="bar-q" label="Pick a bar layout">'
-        '<lf-playground id="bar-pg" data-width="available">'
-        "<aside>"
+        '<lf-playground id="bar-pg" data-width="available" controls="top">'
+        "<form>"
         '<fieldset id="bar-scenario"><legend>Scenario</legend>'
         '<label><input type="radio" name="scen" value="ab" checked> In-place A/B</label>'
         '<label><input type="radio" name="scen" value="multi"> Small multiples</label>'
@@ -1425,7 +1425,7 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
         "<fieldset><legend>Look</legend>"
         '<label><input type="radio" name="look" value="caps" checked> Capsules</label>'
         '<label><input type="radio" name="look" value="tracks"> Tracks</label>'
-        "</fieldset></aside>"
+        "</fieldset><button>Use these settings</button></form>"
         '<div style="height: 600px"><p>Stage preview.</p></div>'
         '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>'
         "</lf-playground></lf-group>",

@@ -51,7 +51,7 @@ from leaf.source.styles import (
     css_block,
     css_dependencies,
     css_stylesheet,
-    css_syntax_errors,
+    read_css,
 )
 from leaf.source.vocabulary import read_page_registry
 
@@ -162,8 +162,8 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 # not the guarantee a refusal tells the agent it keeps.
                 "syntax_errors": [
                     finding.json() | {"text": finding.said}
-                    for finding in css_syntax_errors(
-                        css, f"{path}:{line}", kind == "inline"
+                    for finding in read_css(css, kind == "inline").errors(
+                        f"{path}:{line}"
                     )
                 ],
             }

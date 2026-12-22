@@ -145,11 +145,14 @@ def first_run() -> None:
     with bare_machine() as machine:
         plugin = installed(machine)
         session = "sleep infinity >/dev/null 2>&1 & echo $!"
+        process = machine.run("A session's process", session).strip()
         machine.environment |= {
             "PATH": f"{machine.environment['PATH']}:{plugin}/bin",
             "CLAUDE_PLUGIN_ROOT": plugin,
             "CLAUDE_CODE_SESSION_ID": "first-run",
-            "CLAUDE_PID": machine.run("A session's process", session).strip(),
+            "CLAUDE_PID": process,
+            # As Leaf's hooks module says that it delivers here (`hooks/claude-code.ts`).
+            "LEAF_DELIVERS": process,
         }
 
         refusal = machine.run("Leaf without uv", "leaf page list", exits=127)
@@ -164,7 +167,7 @@ def first_run() -> None:
 
         def payload(event: str) -> bytes:
             hooked = {"hook_event_name": event, "session_id": "first-run"}
-            return json.dumps(hooked | {"leaf_module": True}).encode()
+            return json.dumps(hooked).encode()
 
         hook = "leaf hook --harness claude-code --if-claimed"
         machine.run("The agent's turn ends", hook, payload("Stop"))

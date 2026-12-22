@@ -232,8 +232,9 @@ function headingLine(heading         ) {
 // inside an `anchor-scope` of the page's.
 function nameBlock(block         ) {
   const own = block.getAttribute(BLOCK) ;
-  const names = getComputedStyle(block).anchorName.split(",");
-  if (!names.some((name) => name.trim() === own)) nameAnchor(anchorReading(block, own));
+  const names = getComputedStyle(block).anchorName?.split(",");
+  if (!names?.some((name) => name.trim() === own))
+    nameAnchor(anchorReading(block, own));
 }
 
 // Everything a control's stand reads of its block, once the block holds its own name and

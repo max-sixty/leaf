@@ -66,7 +66,7 @@ import {
 
 } from "./records/thread/address.js";
 import { AnchorTravel } from "./features/anchor-travel.js";
-
+import { Versions,                      } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
@@ -157,16 +157,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
-      const {
-        version,
-        floatingPanel,
-        items,
-        writingResume,
-        threadDestinations,
-        overlay,
-      } = app;
+      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -229,7 +223,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
-          controls: version.captureControls,
+          controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
         // `beginArrival`), whose intent every route it starts runs under, and which the
@@ -251,7 +245,7 @@ export const pageStartup = ({
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
-          version.installArrival({
+          versions.installArrival({
             offline: offlineInteractive,
             navigation: navigationKind,
             restoration,

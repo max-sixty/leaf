@@ -1245,9 +1245,9 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
     for sample, phases in (("document-base-0", "4"), ("document-head-1", "34")):
         shots = run / "screenshots" / sample
         shots.mkdir(parents=True)
-        for name in run_samples((run,))["document"][
-            "codex:app-server/base/workflow"
-        ][0]["diagnostics"]["comparison"]["widths"]:
+        for name in run_samples((run,))["document"]["codex:app-server/base/workflow"][
+            0
+        ]["diagnostics"]["comparison"]["widths"]:
             for phase in phases:
                 Image.new("RGB", (8, 8)).save(shots / f"p{phase}-{name}-1.png")
     patch = tmp_path / "change.diff"

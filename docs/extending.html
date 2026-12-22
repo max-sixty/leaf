@@ -1073,8 +1073,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               blocks inside then drop their outer margins, so the padding looks even.
             </p>
             <p id="styles-buttons">
-              A rule on <code>button</code> doesn’t change a button drawn with
-              <code>pressAttributes</code>. To adjust one, give it a class of your own,
+              In your stylesheet, a rule such as <code>lf-signoff button</code> doesn’t
+              change a button drawn with <code>pressAttributes</code>. To adjust one, give
+              it a class of your own,
               <code>pressAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>

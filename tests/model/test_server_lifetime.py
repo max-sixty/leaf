@@ -6,7 +6,9 @@ import contextlib
 import itertools
 import json
 import os
+import re
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -22,6 +24,7 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
     PAGE,
+    PLUGIN_ROOT,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
@@ -53,6 +56,7 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
+from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -784,6 +788,107 @@ assert records[0]["reason"] == "disabled"
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_a_server_whose_install_is_deleted_goes_on_serving(
+    initialized_page, tmp_path, spawn
+):
+    """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
+    server that copy started goes on running. A page of Leaf's own packages that was
+    open before still loads, takes a comment, shows a save, and runs a sample, with every
+    file of the copy and its environment gone."""
+    page_dir = initialized_page(
+        tmp_path / "page",
+        ("reading",),
+        (
+            "ONE PARAGRAPH",
+            lambda template: (template / "index.html").write_text(
+                "<!doctype html><html lang='en'><head><title>P</title></head>"
+                "<body><main><h1>Page</h1><p>Words.</p></main></body></html>"
+            ),
+        ),
+    )
+    install, deleted = tmp_path / "install", tmp_path / "deleted"
+    for part in ("src", "browser", "packages"):
+        shutil.copytree(
+            PLUGIN_ROOT / part,
+            install / part,
+            ignore=shutil.ignore_patterns("*.ts", "__pycache__"),
+        )
+    # The environment is this suite's own, so the process refuses itself its files
+    # rather than losing them.
+    (install / "src" / "sitecustomize.py").write_text(
+        f"""
+import os, sys
+
+def refuse(event, args, deleted={str(deleted)!r}):
+    if event in ("open", "import") and any(
+        isinstance(arg, str) and "site-packages" in arg for arg in args
+    ) and os.path.exists(deleted):
+        raise FileNotFoundError(f"deleted: {{args}}")
+
+sys.addaudithook(refuse)
+"""
+    )
+    process = spawn(
+        [
+            sys.executable,
+            *("-P", "-m", "leaf", "server", "run", "--lifetime", "persistent"),
+            str(page_dir),
+        ],
+        env={**os.environ, "PYTHONPATH": str(install / "src")},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    started = json.loads(process.stdout.readline())
+    assert started["runtime"]["path"] == str(install.resolve())
+    base, _, token = started["url"].partition("/?t=")
+    for path in ("/", "/api/state"):
+        assert fetch(f"{base}{path}", token=token)[0] == 200
+    shutil.rmtree(install)
+    deleted.touch()
+
+    status, document = fetch(f"{base}/", token=token)
+    assert status == 200, document
+    entry = re.search(rb'data-lf-entry="([^"]+)"', document)
+    assert entry is not None
+    for path in (
+        "/api/state",
+        "/registry.json",
+        entry[1].decode(),
+        "/api/inspect?revision=1",
+    ):
+        status, body = fetch(f"{base}{path}", token=token)
+        assert status == 200, (path, body)
+    for path, posted in (
+        (
+            "/api/event",
+            {"kind": "comment", "revision": 1, "text": "Is **this** `kept`?"},
+        ),
+        (
+            "/api/samples",
+            {
+                "source": "<!doctype html><html lang='en'><head><title>S</title></head>"
+                "<body><main><h1>Sample</h1></main></body></html>"
+            },
+        ),
+    ):
+        status, body = fetch(
+            f"{base}{path}", data=json.dumps(posted).encode(), token=token
+        )
+        assert status == 200, (path, body)
+    # A comment refused for its layer answers 200 too, so the log says it landed.
+    assert read_events(page_dir)[-1]["text"] == "Is **this** `kept`?"
+    source = page_dir / "index.html"
+    source.write_text(source.read_text().replace("</main>", "<p>Saved.</p></main>"))
+    status, body = fetch(f"{base}/api/state", token=token)
+    state = json.loads(body)
+    assert (status, state["source_error"]) == (200, None)
+    assert b"Saved." in fetch(f"{base}/", token=token)[1]
+    hosting_model.cmd_stop(page_dir)
+    process.communicate(timeout=STATED_TIMEOUT)
+    assert process.returncode == 0
 
 
 def follow(page_dir: Path, server_id: str, asking: dict):

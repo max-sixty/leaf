@@ -119,6 +119,7 @@
         "../../packages/playground/vendor/*",
         "../../packages/playwright/vendor/*",
         "../../packages/reading/vendor/*",
+        "../../packages/table/vendor/*",
         "../../packages/timeline/vendor/*",
         "../../packages/ui/vendor/*",
         "../../packages/work/vendor/*"
@@ -139,6 +140,7 @@
         "../../packages/playground/widgets/*",
         "../../packages/playwright/widgets/*",
         "../../packages/reading/widgets/*",
+        "../../packages/table/widgets/*",
         "../../packages/timeline/widgets/*",
         "../../packages/ui/widgets/*",
         "../../packages/work/widgets/*"

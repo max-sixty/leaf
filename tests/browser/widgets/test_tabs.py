@@ -2370,3 +2370,30 @@ def test_a_reveal_flashes_the_tab_it_opened(browser, serve):
         "aria-selected", "true"
     )
     assert flashes("h-two") == 1
+
+
+def test_a_walk_down_a_drawer_keeps_the_open_tab_in_it(browser, serve):
+    """In a drawer longer than its room, each arrow opens the next tab and scrolls the
+    list to it, so focus stays on a tab the user sees and Enter closes the list."""
+    items = "".join(
+        f'<lf-tab id="item-{n}" label="Item {n}" summary="Summary {n}"><p>Item {n}.</p>'
+        "</lf-tab>"
+        for n in range(20)
+    )
+    source = leaf_page(
+        "Long drawer",
+        f'<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">{items}</lf-tabs>',
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 700)
+    page.locator("#queue .lf-tabbar-toggle").focus()
+    page.keyboard.press("Enter")
+    tabs = page.locator("#queue").get_by_role("tab")
+    expect(tabs.first).to_be_focused()
+    for key, landing in [*(("ArrowDown", n) for n in range(1, 14)), ("ArrowUp", 12)]:
+        page.keyboard.press(key)
+        expect(tabs.nth(landing)).to_be_focused()
+        expect(tabs.nth(landing)).to_be_in_viewport(ratio=0.99)
+    page.keyboard.press("Enter")
+    expect(page.locator("#queue > .lf-tabstrip")).to_be_hidden()
+    expect(page.locator("#item-12")).to_be_visible()

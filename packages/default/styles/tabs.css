@@ -288,6 +288,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
       & .lf-tab-name {
         justify-self: start;
+        overflow-wrap: anywhere;
         font: var(--lf-font-title);
       }
       & .lf-tab-status {
@@ -406,6 +407,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         flex: 0 0 auto;
         max-inline-size: 30%;
         color: var(--lf-muted);
+        &::after {
+          content: " ·" / "";
+        }
       }
       & > .lf-tabbar-label {
         font-weight: 500;
@@ -444,8 +448,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       position-visibility: var(--lf-anchor-visible);
       align-self: normal;
       inline-size: min(18rem, calc(anchor-size(width) * 0.85));
-      max-block-size: min(40rem, calc(100% - 5rem - 4px));
-      margin: 4px 6px 5rem;
+      max-block-size: min(40rem, calc(100% - 8px));
+      margin: 4px 6px;
       overscroll-behavior: contain;
       scrollbar-width: thin;
       &::backdrop {

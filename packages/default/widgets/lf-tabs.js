@@ -299,7 +299,8 @@ export const OpenPanel = Command.make(
       if (switched) flashes.get(host)?.cancel();
       if (tab) {
         if (how === "step") focusDestination(tab, "move");
-        landTab(tab, how === "step" ? null : strip);
+        const inDrawer = strip.matches(":popover-open");
+        landTab(tab, how === "step" && !inDrawer ? null : strip);
         const flash = how === "reveal" && switched && left && backgroundFlash(tab);
         if (flash) flashes.set(host, flash);
       }

@@ -2106,7 +2106,7 @@ export const Playground = Html.component({
     const rest = {
       class: placed ? "lf-playground-rest" : "",
       attrs: placed
-        ? { tabindex: "-1", role: "group", "aria-label": `✓ Sent to ${agent}` }
+        ? { tabindex: "-1", role: "group" as const, "aria-label": `✓ Sent to ${agent}` }
         : {},
     };
     const undo =

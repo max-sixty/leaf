@@ -19,7 +19,7 @@
 
    A press on the grip puts the user on it, as Safari doesn't by itself, so the keys go on
    from there, and so does a key on a phone's button, since the move takes the button
-   away. A tap on that button leaves them off the card before it moves (`LeaveCard`).
+   away. A tap on that button takes them off the board's cards (`LeaveCards`).
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -151,7 +151,7 @@ const CardMessage = UiSchema.TaggedEnum({
   PressedCancel: {},
   PressedDestination: { column: Schema.String },
   TappedDestination: { column: Schema.String },
-  LeftCard: { column: Schema.String },
+  LeftCards: { column: Schema.String },
   PressedGrip: { at: Point, pointer: Schema.Number, touch: Schema.Boolean },
   Measured: { box: Schema.NullOr(BOARD_CARD_MESSAGES.MeasuredCard.box) },
   MovedPointer: { at: Point },
@@ -181,17 +181,17 @@ const ResolveArrow = Command.make(
     }),
 );
 
-// Takes focus off the card before a tapped button moves it, so the view stays where the
-// user is (lf-board.ts, `MoveCards`).
-const LeaveCard = Command.make(
-  "CardLeaveCard",
+// Takes focus off the board's cards before a tapped button moves one, so the view stays
+// where the user is (lf-board.ts, `MoveCards`).
+const LeaveCards = Command.make(
+  "CardLeaveCards",
   { args: { column: Schema.String } },
   ({ column }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const card = Option.getOrNull(yield* refs.lookup(CardRoot));
-      card?.querySelector<HTMLElement>(":focus")?.blur();
-      return CardMessage.LeftCard({ column });
+      card?.closest("lf-board")?.querySelector<HTMLElement>(":focus")?.blur();
+      return CardMessage.LeftCards({ column });
     }),
 );
 
@@ -311,8 +311,8 @@ export const Card = Html.component({
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
     PressedDestination: ($, { column }) =>
       $.send(BoardCardShare, destination($.props.id, column)).run(standing),
-    TappedDestination: ($, { column }) => $.run(LeaveCard.make({ column })),
-    LeftCard: ($, { column }) =>
+    TappedDestination: ($, { column }) => $.run(LeaveCards.make({ column })),
+    LeftCards: ($, { column }) =>
       $.send(BoardCardShare, destination($.props.id, column)),
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";

@@ -1,19 +1,14 @@
 # Put a finished page on Leaf
 
 The page is finished, and its design stays as it is: layout, type, colour, words and
-behaviour. Leaf serves it live. The user comments on any passage, their answers reach
-you, and each save shows in their open tab. So change only where the page takes an
-answer from the user, and make that place look like the rest of the page.
+behaviour. Leaf already serves it, and the user may be reading it and commenting on any
+passage. What they press or type in it doesn't reach you yet. So change only where the page
+takes an answer from the user, and make that place look like the rest of the page.
 
-## Serve it
+## Prepare it
 
-```bash
-leaf page init <page> && leaf server start <page>
-```
-
-Where `leaf` isn't on `PATH`, run `../../../bin/leaf` from the directory that holds this
-file. Give the user the `url` it prints. First copy the finished page to a directory of its
-own, to compare with at the end.
+Copy the finished page to another directory, to compare with at the end. Make your changes
+in as few saves as you can, since each one changes the page the user may be reading.
 
 A script fetches a file beside it as `new URL("./data.json", import.meta.url)`, and so needs
 `type="module"`. Put the body's content in one `<main>`.
@@ -26,8 +21,8 @@ place the page takes something you need back, and put the element that records i
 
 - **A form, a pick the user confirms with a button, or settings they tune** keeps its own
   inputs, radios and text areas. Put an `lf-playground` around them and around what they
-  change (add `--package playground` to `page init`), make their `<form>` a `<div>`, since
-  Leaf brings the form, and give each a lowercase `name`. The playground's Submit takes the
+  change, after `leaf page init --package playground <page>`. Make their `<form>` a
+  `<div>`, since Leaf brings the form, and give each a lowercase `name`. The playground's Submit takes the
   place of the page's own Record, Save or Copy button, in its place and look, with its words
   in `submit-label`. `lf-playground-output` holds the sentence you will act on, with
   `<output for="name"></output>` for each value.

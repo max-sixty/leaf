@@ -37,8 +37,8 @@
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
  * come back as data, each line's attributes and markup, which the Model keeps by path
  * (`rendered`) and the view draws. A file's first lines come in plain ink, so the page
- * shows them before any highlighting, and their syntax colours follow a file at a time
- * without moving a line (`renderOne`). Each file's `DiffHunksRenderer` stays cached
+ * shows them before any highlighting, and their syntax colours follow in batches of files
+ * (`landing`), without moving a line. Each file's `DiffHunksRenderer` stays cached
  * beside its parse (`prepared`), so the Subscription that draws a file again with more
  * of its hidden lines re-slices the already highlighted rows rather than
  * highlighting them anew. Every line draws whole, so the reader, find in page and a

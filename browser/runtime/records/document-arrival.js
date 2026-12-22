@@ -18,7 +18,7 @@
      the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
      taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
-     it (`restoresSavedView(aimedAt, currentRevision)`); an "Updated to ..." notice is
+     it (`restoresSavedView(aimedAt, currentRevision)`); a "Page updated" notice is
      shown only when `savedView` came from an earlier revision
      (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
      arrival—and no saved anchored comment box reopened—an element marked with HTML `autofocus`

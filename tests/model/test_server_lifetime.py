@@ -451,6 +451,7 @@ def test_a_move_answers_its_hook_before_it_restarts_the_server(claimed, monkeypa
     claim = service_model.page_claim(claimed)
     assert claim is not None
     holder = harness_model.claim_harness(claim)
+    assert holder is not None
     started, asking = [], {}
 
     def stop(_seconds):

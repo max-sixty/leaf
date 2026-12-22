@@ -33,6 +33,7 @@ from render_harness import (
     sending,
     stamp_page,
     tab_onto,
+    take_browser_errors,
     told,
     undo,
     undo_offered,
@@ -1247,6 +1248,44 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
         assert actions(serve.page_dir)[-1]["detail"]["values"] == {}
 
 
+@pytest.mark.parametrize("sends", [True, False])
+def test_a_script_that_resets_the_form_at_load_leaves_what_the_user_set(
+    browser, serve, sends
+):
+    """A reset the page's script asks for as it loads is part of how the form starts, and
+    takes back nothing of the user's, in the form or in the log. Their own still does."""
+    source = leaf_page(
+        "Van",
+        """<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
+<label>Packers <input type="number" name="packers" value="4"></label>
+<label>Note <input name="note"></label>
+<button>Book it</button><button type="reset">Reset</button></form></lf-playground>
+<script>document.getElementById("van-form").reset();</script>""",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    packers, note = page.get_by_label("Packers"), page.get_by_label("Note")
+    packers.fill("9")
+    note.fill("Side door")
+    with sending(page, "both settings"):
+        note.press("Tab")
+    if sends:
+        with sending(page, "the form"):
+            page.get_by_role("button", name="Book it").click()
+    before = actions(serve.page_dir)
+    for _ in range(2):
+        page.reload()
+        wait_until_ready(page)
+        expect(packers).to_have_value("9")
+        expect(note).to_have_value("Side door")
+    round_trip(page)
+    assert actions(serve.page_dir) == before
+    with sending(page, "the reset"):
+        page.locator("#van [type=reset]").click()
+    if not sends:
+        expect(packers).to_have_value("4")
+        assert _last_values(serve.page_dir) == [{}]
+
+
 def test_a_new_scripts_value_fills_only_what_the_user_left_alone(browser, serve):
     """The author's next version has the page's script fill the form with other values. One
     the user sent stands, and one they changed since, and a field they never touched takes
@@ -1292,8 +1331,9 @@ def test_a_new_scripts_value_fills_only_what_the_user_left_alone(browser, serve)
     }
 
 
-def _slow_van(serve):
-    """A form that one of the page's scripts fills as it loads, before another arrives."""
+def _slow_van(serve, late=""):
+    """A form that one of the page's scripts fills as it loads, before another arrives,
+    which runs `late`."""
     source = leaf_page(
         "Van",
         """<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
@@ -1308,7 +1348,7 @@ def _slow_van(serve):
   packers.dispatchEvent(new Event("input", { bubbles: true }));
 </script><script src="page/held.js"></script>""",
     )
-    return live_url(serve(source, page_files={"held.js": ""}))
+    return live_url(serve(source, page_files={"held.js": late}))
 
 
 def _last_values(page_dir):
@@ -1317,9 +1357,10 @@ def _last_values(page_dir):
 
 def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
     """The user reloads before their words are saved, and writes others while one of the
-    page's scripts is still loading. The later words stand once it has run, and what the
-    script before it filled is where that field starts, for the sentence and Reset too."""
-    page = open_page(browser, _slow_van(serve))
+    page's scripts is still loading, which then writes over them. The later words stand,
+    and what the scripts filled is where each field starts, for the sentence and Reset."""
+    late = 'document.querySelector("[name=note]").value = "None";'
+    page = open_page(browser, _slow_van(serve, late))
     note, packers = page.get_by_label("Note"), page.get_by_label("Packers")
     page.route("**/api/event", refuse)
     note.fill("Side door")
@@ -1345,27 +1386,91 @@ def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
     with sending(page, "the reset"):
         page.get_by_role("button", name="Reset").click()
     expect(packers).to_have_value("5")
-    expect(note).to_have_value("")
+    expect(note).to_have_value("None")
     assert _last_values(serve.page_dir) == [{}]
 
 
+@pytest.mark.parametrize("fails", ["hangs", "throws", "is missing"])
+def test_a_page_script_that_fails_leaves_the_form_working(browser, serve, fails):
+    """The form shows what the user had set, and records and sends what they do next."""
+    page = open_page(browser, _slow_van(serve))
+    note, lift = page.get_by_label("Note"), page.get_by_label("Tail lift")
+    note.fill("Side door")
+    with sending(page, "the note"):
+        note.press("Tab")
+
+    def fail(route):
+        if fails == "throws":
+            route.fulfill(content_type="text/javascript", body="throw new Error('no')")
+        elif fails == "is missing":
+            route.fulfill(status=404, body="")
+
+    def said(*verbs):
+        return [each["verb"] for each in actions(serve.page_dir)] == list(verbs)
+
+    with hold_routes(page):
+        page.route("**/held.js", fail)
+        page.reload(wait_until="commit")
+        expect(note).to_have_value("Side door")
+        expect(page.get_by_label("Packers")).to_have_value("5")
+        lift.check()
+        wait_for(lambda: said("tune", "tune"), bool, failure="the lift was never saved")
+        page.get_by_role("button", name="Book it").click()
+        wait_for(
+            lambda: said("tune", "tune", "choose"), bool, failure="it was never sent"
+        )
+        sent = {"packers": 5, "note": "Side door", "lift": True}
+        assert _last_values(serve.page_dir) == [sent]
+    take_browser_errors(page)
+
+
+def test_words_added_to_a_saved_note_while_a_script_loads_join_it(browser, serve):
+    """A reload shows the note the user had saved before the page's scripts have run, so
+    what they add meanwhile goes on the end of it."""
+    page = open_page(browser, _slow_van(serve))
+    note = page.get_by_label("Note")
+    note.fill("Side door")
+    with sending(page, "the note"):
+        note.press("Tab")
+    with hold_routes(page, "**/held.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        expect(note).to_have_value("Side door")
+        note.press("End")
+        note.press_sequentially(", by noon")
+    wait_until_ready(page)
+    expect(note).to_have_value("Side door, by noon")
+    note.press("Tab")
+    wait_for(
+        lambda: _last_values(serve.page_dir),
+        lambda last: last == [{"note": "Side door, by noon"}],
+        failure="the added words were never saved",
+    )
+
+
 def test_a_form_sent_while_a_page_script_loads_sends_what_it_shows(browser, serve):
-    url = _slow_van(serve)
-    page = open_page(browser, url)
+    """What the user had set and what a script has filled go together, in the values and in
+    the sentence."""
+    page = open_page(browser, _slow_van(serve))
+    page.get_by_label("Note").fill("Side door")
+    with sending(page, "the note"):
+        page.get_by_label("Note").press("Tab")
     with hold_routes(page, "**/held.js") as held:
         page.reload(wait_until="commit")
         holding(page, held, 1, "the page's script")
         expect(page.get_by_label("Packers")).to_have_value("5")
         page.get_by_role("button", name="Book it").click()
-        sent = {"packers": 5, "note": "", "lift": False}
+        sent = {"packers": 5, "note": "Side door", "lift": False}
         wait_for(
             lambda: _last_values(serve.page_dir),
             lambda last: last == [sent],
             failure="what the form showed was never sent",
         )
+        expect(page.get_by_label("Note")).to_have_value("Side door")
     wait_until_ready(page)
     expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent to Claude")
-    assert actions(serve.page_dir)[-1]["detail"]["changed"] == []
+    detail = actions(serve.page_dir)[-1]["detail"]
+    assert (detail["changed"], detail["instruction"]) == (["note"], "Book 5 packers.")
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
@@ -3522,24 +3627,27 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
 
 
 @pytest.mark.parametrize(
-    ("style", "fits"),
+    ("controls", "style", "fits"),
     [
-        ("", True),
-        ("box-sizing: border-box; padding: 8px", True),
-        ("height: 60px", False),
-        ("width: 100%", True),
+        ("", "", True),
+        ('controls="top"', "", True),
+        ('controls="rail"', "", True),
+        ("", "box-sizing: border-box; padding: 8px", True),
+        ("", "height: 60px", False),
+        ("", "width: 100%", True),
     ],
 )
-def test_a_text_box_grows_with_its_words(browser, serve, style, fits):
-    """It starts with room for its `rows`, whatever its sizing, and a height the page sets
-    stays."""
+def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
+    """It starts with room for its `rows`, whatever its sizing, in Leaf's layout too, where
+    the box beside it stays put as it fills. A height the page sets stays."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Roll back",
-                f"""<h1>Roll back</h1><lf-playground id="roll" label="Roll back?"><form>
+                f"""<h1>Roll back</h1><lf-playground id="roll" label="Roll back?" {controls} data-width="available"><form>
 <label>Condition <textarea name="condition" rows="3" style="{style}"></textarea></label>
+<label>By <input name="by"></label>
 <button>Roll back to 4.11</button></form></lf-playground>""",
             )
         ),
@@ -3547,10 +3655,17 @@ def test_a_text_box_grows_with_its_words(browser, serve, style, fits):
     box = page.get_by_label("Condition")
     size = "box => [box.offsetWidth, box.offsetHeight, box.scrollHeight - box.clientHeight]"
     width, height, _ = box.evaluate(size)
+    beside = page.get_by_label("By").bounding_box()
+    if controls:
+        assert width > 100 and height >= 3 * box.evaluate(
+            "box => parseFloat(getComputedStyle(box).lineHeight)"
+        )
     if fits:
         # Three lines typed into it leave it as it was.
         box.fill("Only if\nDana agrees\nby noon")
         assert box.evaluate(size) == [width, height, 0]
+        if controls:
+            assert page.get_by_label("By").bounding_box() == beside
     box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
     after, taller, hidden = box.evaluate(size)
     assert after == width

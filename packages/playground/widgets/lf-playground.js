@@ -1279,6 +1279,8 @@ const ShowArgs = Schema.Struct({
 
 
 
+
+
 // The user's edits and presses anywhere in the playground, its controls and preview.
 const hearing = (
   host             ,
@@ -1287,7 +1289,8 @@ const hearing = (
     send,
     typed,
     look,
-    settle,
+    loaded,
+    shown,
     start,
     instruction,
     telling,
@@ -1417,14 +1420,15 @@ const hearing = (
       // A dialog's form closes it; any other would leave the page.
       if (!closes || method.toLowerCase() !== "dialog") event.preventDefault();
       if (closes || !sender || form !== submitOf(host)?.form) return;
-      settle();
-      send(
-        Message.Submitted({
-          name: sender.name,
-          value: sender.value,
-          says: labelOn(sender),
-          instruction: instruction(),
-        }),
+      shown(() =>
+        send(
+          Message.Submitted({
+            name: sender.name,
+            value: sender.value,
+            says: labelOn(sender),
+            instruction: instruction(),
+          }),
+        ),
       );
     },
     { signal },
@@ -1433,7 +1437,8 @@ const hearing = (
     "reset",
     (event) => {
       const form = ownForm(event);
-      if (!form || event.defaultPrevented) return;
+      // One that a script asks for as the page loads takes back nothing of the user's.
+      if (!form || event.defaultPrevented || !loaded()) return;
       const names = namesIn(host, form);
       // The browser clears the form's controls once this event is over, those a
       // page script draws from a field among them.
@@ -1598,6 +1603,8 @@ const showing = (host             , args          , changes                     
           send(Message.ReadForm({ fields: changed ? fields : null, edits }));
       };
 
+      // The sends that wait for the page's scripts' values to show.
+      const waiting                 = [];
       const syncDom = () => {
         const { fields, values, aimed, sent, settled, interactive } = latest;
         const controls = fieldControls(host);
@@ -1680,6 +1687,7 @@ const showing = (host             , args          , changes                     
         look(heard);
         readPage();
         keepFocus();
+        if (latest.loaded) for (const work of waiting.splice(0)) work();
       };
       // The page's scripts have run, or the user sends the form first: what they left in a
       // field, other than what Leaf or the user set, is what it starts on.
@@ -1798,7 +1806,16 @@ const showing = (host             , args          , changes                     
                 send,
                 typed: (control) => (control ? typed.add(control.name) : typed.clear()),
                 look: (set) => look(true, set),
-                settle: () => (latest.loaded ? look() : ranScripts()),
+                loaded: () => latest.loaded,
+                shown(work) {
+                  if (latest.loaded) {
+                    look();
+                    work();
+                  } else {
+                    waiting.push(work);
+                    ranScripts();
+                  }
+                },
                 start(names) {
                   for (const { field, controls, value } of readForm(host, reported))
                     if (names.includes(field.name) && !same(value, field.initial))

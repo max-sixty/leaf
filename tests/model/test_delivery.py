@@ -924,6 +924,52 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     assert undone["names"] == {"flag-first": "Flag first"}
 
 
+def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_page):
+    """A form is named by its own words, which would bury what the user set in it: an
+    agent that cut the state short once read the settings they sent and missed the one
+    they had changed since."""
+    page_dir = initialized_page(tmp_path / "page", ("playground",))
+    about = "Every worktop is priced for this kitchen. " * 40
+    (page_dir / "index.html").write_text(
+        '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
+        f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label></aside>'
+        "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
+        "</main></body></html>"
+    )
+    stamp_version(page_dir)
+    for verb, detail in (
+        (
+            "choose",
+            {
+                "values": {"worktop": "quartz"},
+                "changed": ["worktop"],
+                "instruction": "Build it.",
+            },
+        ),
+        ("tune", {"values": {"worktop": "laminate"}}),
+    ):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "kitchen",
+                "verb": verb,
+                "detail": detail,
+                "answered": True,
+            },
+        )
+    read = leaf("page", "state", page_dir)
+    assert read.exit_code == 0, read.output
+    sent, tuned = json.loads(read.output)["state"]
+    assert tuned["detail"] == {"values": {"worktop": "laminate"}}
+    for entry in (sent, tuned):
+        assert entry["says"]["kitchen"].startswith("Every worktop is priced")
+        assert len(json.dumps(entry)) < 1500
+
+
 def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
     """Done with nothing picked completes the answer with no option, so it quotes
     none of the group's words."""

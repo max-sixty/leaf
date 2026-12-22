@@ -529,6 +529,7 @@ def test_a_pin_in_a_scrolling_box_moves_with_it_when_a_save_pushes_it_far_down(
             <div style="overflow-x: auto"><table style="width: 100%"><tbody><tr>
             <td>Held</td><td id="target">The words the comment is about.</td>
             </tr></tbody></table></div><div style="height: 2400px"></div>""",
+            layout=None,
         )
 
     page = open_page(

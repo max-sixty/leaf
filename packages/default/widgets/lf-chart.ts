@@ -7,7 +7,7 @@
  * sequenced step/dismiss requests so each pointer or key move completes in one pass.
  * A failed drawing shows its diagnostic over its source.
  *
- * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
+ * Keys, focus and a tap name the point they reached to Leaf's aim and comments. A pointer
  * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
  * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
  * area, filled or not, or within its reach: a circle round it and a band along its
@@ -66,6 +66,7 @@ import {
   shapeOf,
   unwritten,
 } from "./chart-points.js";
+import type { Margins } from "./chart-drawing.js";
 import type { Point, PlotBundle, Reading } from "./chart-points.js";
 
 const Props = Schema.Struct({
@@ -181,9 +182,9 @@ function walkPlace(drawing: ChartDrawing, landed: Point, ring: string) {
   };
 }
 
-// What put the ring on its point: the pointer, a Tab onto the chart, a key's step, or
-// focus a command placed, which shows the ring and no tooltip.
-type By = "pointer" | "focus" | "key" | "placed";
+// Whether the ring follows the pointer, stays where a tap, a Tab or a key put it, or marks
+// where a command placed focus, which shows no tooltip.
+type By = "pointer" | "kept" | "placed";
 
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
@@ -296,11 +297,10 @@ const ChartSurface = Mount.makeStream(
           // A move to where it stood is the browser's, as what covered the chart goes.
           const still = stood?.x === event.clientX && stood.y === event.clientY;
           // The pointer names a legend beside the drawing too, but reads points only
-          // over the drawing, and a finger, which rests on nothing, reads none.
+          // over the drawing.
           pointer = stood = { x: event.clientX, y: event.clientY };
-          if (still) return;
+          if (still || event.pointerType === "touch") return;
           if (
-            event.pointerType === "touch" ||
             !drawing ||
             !(event.target instanceof Node) ||
             !drawing.nodes.svg.contains(event.target)
@@ -325,6 +325,21 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
+        const touched = (event: PointerEvent) => {
+          if (event.pointerType !== "touch" || !drawing) return;
+          const on =
+            (event.type === "pointermove" || event.type === "pointerup") &&
+            event.target instanceof Node &&
+            drawing.nodes.svg.contains(event.target);
+          select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");
+        };
+        for (const type of [
+          "pointerover",
+          "pointermove",
+          "pointerup",
+          "pointercancel",
+        ] as const)
+          node.addEventListener(type, touched, { signal, passive: true });
 
         const unlistenFocus = host
           ? onCurrentLocation((target, cause) => {
@@ -338,7 +353,7 @@ const ChartSurface = Mount.makeStream(
                   return;
                 const targetPoint =
                   at ?? place ?? drawing.reading.series[0]?.[0] ?? null;
-                select(targetPoint, cause === "step" ? "focus" : "placed");
+                select(targetPoint, cause === "step" ? "kept" : "placed");
               });
             })
           : undefined;
@@ -424,7 +439,7 @@ const ChartSurface = Mount.makeStream(
           }
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
-          by = "key";
+          by = "kept";
           place = null;
           plot.present(at);
           if (landed) {
@@ -471,12 +486,24 @@ const ChartSurface = Mount.makeStream(
               legendHeight = 0;
             }
             const before = drawing;
-            const next = new ChartDrawing(
-              bundle,
-              compiled.body,
-              width,
-              height - legendHeight,
-            );
+            const { body } = compiled;
+            const drawn = (margins?: Margins) => {
+              const plot = new ChartDrawing(
+                bundle,
+                body,
+                width,
+                height - legendHeight,
+                margins,
+              );
+              node.replaceChildren(plot.nodes.built);
+              return plot;
+            };
+            let next = drawn();
+            for (let redraws = 2; redraws; redraws--) {
+              const wider = next.widerMargins();
+              if (!wider) break;
+              next = drawn(wider);
+            }
             const again = (point: Point | null) =>
               point && next.datum(POINT + datumOf(point));
             at = again(at);
@@ -486,7 +513,6 @@ const ChartSurface = Mount.makeStream(
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);
-            node.replaceChildren(next.nodes.built);
             const { axis, series } = next.reading;
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;

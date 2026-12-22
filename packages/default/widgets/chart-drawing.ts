@@ -23,7 +23,7 @@
  * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules
  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
  * whole chart's. */
-import type { PlotOptions } from "@observablehq/plot";
+import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot";
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import {
@@ -144,15 +144,32 @@ function refuseNaN(marks: unknown, place = "marks") {
   });
 }
 
+export type Margins = Pick<
+  Dimensions,
+  "marginTop" | "marginRight" | "marginBottom" | "marginLeft"
+>;
+
 type Drawing = ReturnType<typeof drawPlot>;
 
-function drawPlot(bundle: PlotBundle, body: Function, width: number, height: number) {
+function drawPlot(
+  bundle: PlotBundle,
+  body: Function,
+  width: number,
+  height: number,
+  margins?: Margins,
+) {
   const { Plot } = bundle;
   const options = drawOptions(body, Plot, width, Math.max(1, height));
   const points = readPoints(bundle, options.marks);
+  const settled: { margins?: Margins } = {};
+  const readMargins: RenderFunction = (_index, _scales, _values, dimensions) => {
+    settled.margins = dimensions;
+    return null;
+  };
   let built: HTMLElement | SVGSVGElement = Plot.plot({
     ...options,
-    marks: [options.marks, points.marks],
+    ...margins,
+    marks: [options.marks, points.marks, readMargins],
   });
   // With a legend, Plot returns a <figure> holding it and the drawing. The page gives
   // its own figures margins and reads them as blocks a comment can stand on, and this
@@ -242,7 +259,19 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
     reach.append(copy);
   }
   drawing.append(reach);
-  return { built, svg: drawing, reading, marks, aim, ring, dot, rule, around, copies };
+  return {
+    built,
+    svg: drawing,
+    margins: settled.margins,
+    reading,
+    marks,
+    aim,
+    ring,
+    dot,
+    rule,
+    around,
+    copies,
+  };
 }
 
 type Furniture = {
@@ -265,9 +294,68 @@ export class ChartDrawing {
   readonly nodes: Drawing;
   readonly plotHeight: number;
 
-  constructor(bundle: PlotBundle, body: Function, width: number, height: number) {
-    this.nodes = drawPlot(bundle, body, width, height);
+  constructor(
+    bundle: PlotBundle,
+    body: Function,
+    width: number,
+    height: number,
+    margins?: Margins,
+  ) {
+    this.nodes = drawPlot(bundle, body, width, height, margins);
     this.plotHeight = Math.max(1, height);
+  }
+
+  /** Margins that hold the words this drawing cuts off, or null where wider ones hold no
+   * more. A drawing with wider margins may cut other words, since widening one side moves
+   * the frame toward the other. */
+  widerMargins(): Margins | null {
+    const { svg, margins } = this.nodes;
+    if (!margins) return null;
+    const { marginTop, marginRight, marginBottom, marginLeft } = margins;
+    const width = svg.width.baseVal.value;
+    const height = svg.height.baseVal.value;
+    const edge = svg.getBoundingClientRect();
+    const zoom = edge.width / width;
+    const short = { top: 0, right: 0, bottom: 0, left: 0 };
+    for (const text of svg.querySelectorAll("text")) {
+      const box = text.getBoundingClientRect();
+      const mark = text.closest("g[data-lf-plot]");
+      if (!box.width || !mark) continue;
+      const title = axisGroup(text)?.kind === "label";
+      let [x, y] = [-marginLeft, -marginTop];
+      for (let at: Element | null = text; at && at !== mark; at = at.parentElement) {
+        const moved = (at as SVGGraphicsElement).transform.baseVal[0]?.matrix;
+        x += moved?.e ?? 0;
+        y += moved?.f ?? 0;
+      }
+      x /= width - marginLeft - marginRight;
+      y /= height - marginTop - marginBottom;
+      if ([x, y].some((share) => share < -0.01 || share > 1.01)) continue;
+      for (const [start, end, share] of [
+        ["left", "right", x],
+        ["top", "bottom", y],
+      ] as const) {
+        const before = (edge[start] - box[start]) / zoom;
+        const after = (box[end] - edge[end]) / zoom;
+        // A title at an end of its axis stands at the drawing's edge whatever the margin.
+        if ((before > 1 && after > 1) || (title && Math.abs(share - 0.5) > 0.4))
+          continue;
+        if (before > 1 && share <= 0.5)
+          short[start] = Math.max(short[start], before / (1 - share));
+        if (after > 1 && share >= 0.5) short[end] = Math.max(short[end], after / share);
+      }
+    }
+    const given = (asked: number, taken: number, room: number) =>
+      asked && Math.min(1, Math.max(0, (room * 2) / 3 - taken) / asked);
+    const across = given(short.left + short.right, marginLeft + marginRight, width);
+    const down = given(short.top + short.bottom, marginTop + marginBottom, height);
+    if (!across && !down) return null;
+    return {
+      marginTop: marginTop + Math.ceil(short.top * down),
+      marginRight: marginRight + Math.ceil(short.right * across),
+      marginBottom: marginBottom + Math.ceil(short.bottom * down),
+      marginLeft: marginLeft + Math.ceil(short.left * across),
+    };
   }
 
   get reading(): Reading {

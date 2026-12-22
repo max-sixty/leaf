@@ -27,7 +27,7 @@ from render_harness import (
     leaf_page,
     names,
     open_page,
-    panel_menu,
+    panel_control,
     panel_says,
     plant_quiet_word,
     resized,
@@ -356,6 +356,139 @@ def test_a_chart_is_drawn_for_the_room_it_has_rather_than_scaled_into_it(
     # is about is invisible to the one reading and plain in the other.
     assert after["tick"] == before["tick"], (before, after)
     assert page.evaluate(notes) == held, "the redraw took the runtime's word away"
+
+
+# Charts with words wider than the margins Plot gives every chart. In `pushed` and
+# `centred`, the room the left takes moves other words past the right.
+WORDY = {
+    "long": """{ariaLabel: "Watts lost", x: {label: "watts"}, y: {label: null},
+      marks: [Plot.barX([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}],
+        {x: "w", y: "e"})]}""",
+    "tight": """{ariaLabel: "Watts lost", marginLeft: 60, y: {label: null},
+      marks: [Plot.barX([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}],
+        {x: "w", y: "e"})]}""",
+    "titled": """{ariaLabel: "Watts lost",
+      marks: [Plot.barX([{element: "single-glazed bay window", w: 410},
+        {element: "chimney", w: 120}], {x: "w", y: "element"})]}""",
+    "big": """{ariaLabel: "Requests", y: {label: "requests"},
+      marks: [Plot.barY([{r: "us", n: 41234567890}, {r: "eu", n: 9876543210}],
+        {x: "r", y: "n"})]}""",
+    "ends": """{ariaLabel: "Hours", x: {label: "week"}, marks: [
+      Plot.lineY([{w: 1, h: 31}, {w: 2, h: 26}, {w: 3, h: 12}], {x: "w", y: "h"}),
+      Plot.text([{w: 3, h: 12}], {x: "w", y: "h", text: () => "backend, on call",
+        textAnchor: "start", dx: 6})]}""",
+    "values": """{ariaLabel: "Watts lost", x: {axis: null}, y: {label: null}, marks: [
+      Plot.barX([{e: "bay window", w: 410}], {x: "w", y: "e"}),
+      Plot.text([{e: "bay window", w: 410}], {x: "w", y: "e", text: () => "410 watts",
+        textAnchor: "start", dx: 4})]}""",
+    "pushed": """{ariaLabel: "Watts lost", x: {domain: [0, 500]}, y: {label: null}, marks: [
+      Plot.barX([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}],
+        {x: "w", y: "e"}),
+      Plot.text([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}],
+        {x: "w", y: "e", text: (d) => `${d.w} watts lost`, textAnchor: "start", dx: 5})]}""",
+    "centred": """{ariaLabel: "Requests", x: {label: "Monthly total of completed customer requests"},
+      marks: [Plot.barY([{r: "us", n: 111111111111}, {r: "eu", n: 211111111111}],
+        {x: "r", y: "n"})]}""",
+}
+
+
+def test_a_chart_makes_room_for_its_own_words(browser, serve):
+    """A chart whose words don't fit Plot's margins gives them the room they take, at a
+    desktop's width and a phone's. Words too long for a phone leave the bars a third of
+    the drawing."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "wordy charts",
+                '<h1 id="t">Wordy</h1>\n'
+                + "\n".join(chart_markup(name, spec) for name, spec in WORDY.items())
+                + chart_markup(
+                    "short",
+                    '{ariaLabel: "Counts", marks: [Plot.barX([{e: "a", w: 4}], '
+                    '{x: "w", y: "e"})]}',
+                )
+                + chart_markup(
+                    "faceted",
+                    '{ariaLabel: "Two facets", marks: [Plot.dot([{x: 1, y: 2, k: "a"}, '
+                    '{x: 9, y: 8, k: "b"}], {x: "x", y: "y", fy: "k"})]}',
+                )
+                + chart_markup(
+                    "huge",
+                    '{ariaLabel: "Counts", y: {label: null}, marks: [Plot.barX([{e: '
+                    '"a name that runs on for longer than half of a phone is wide", w: 4}], '
+                    '{x: "w", y: "e"})]}',
+                )
+                + chart_markup(
+                    "both",
+                    '{ariaLabel: "Counts", y: {label: null}, fy: {label: null}, marks: '
+                    '[Plot.barX([{e: "a name that runs on along the left", w: 4, '
+                    'f: "another that runs on along the right"}], '
+                    '{x: "w", y: "e", fy: "f"})]}',
+                )
+                + chart_markup(
+                    "overlong",
+                    '{ariaLabel: "Counts", x: {label: "a title that runs on past both '
+                    'edges of a phone, whatever room the margins give it"}, '
+                    'marks: [Plot.barY([{e: "a", w: 4}], {x: "e", y: "w"})]}',
+                )
+                + chart_markup(
+                    "ranged",
+                    '{ariaLabel: "Counts", x: {domain: [1.5, 2.5]}, marks: [Plot.text('
+                    "[{x: 1, y: 1}, {x: 2, y: 2}, {x: 3, y: 3}], "
+                    '{x: "x", y: "y", text: ((n) => () => `row ${++n}`)(0)})]}',
+                ),
+            )
+        ),
+    )
+
+    def cut():
+        return page.evaluate(
+            """ids => ids.flatMap(id => {
+              const svg = document.querySelector(`#${id} svg[role=img]`);
+              const {left, right} = svg.getBoundingClientRect();
+              const rows = '[data-lf-plot="y-axis tick label"] text';
+              const title = id === 'titled' && svg.querySelector(
+                '[data-lf-plot="y-axis label"] text').getBoundingClientRect();
+              return [...svg.querySelectorAll('text')].flatMap(text => {
+                const box = text.getBoundingClientRect();
+                const covered = title && text.matches(rows) &&
+                  box.left < title.right && box.top < title.bottom;
+                return covered || box.left < left - 1 || box.right > right + 1
+                  ? [[id, text.textContent]] : [];
+              });
+            })""",
+            list(WORDY),
+        )
+
+    for width in (1280, 390):
+        resized(page, width, 900)
+        for name in WORDY:
+            chart = page.locator(f"#{name}")
+            room = chart.evaluate("el => String(Math.round(el.clientWidth))")
+            expect(chart.locator("svg[role=img]")).to_have_attribute("width", room)
+        assert cut() == []
+    bar = page.locator("#short [data-lf-plot=bar] rect")
+    assert float(bar.get_attribute("x")) == 40
+    faceted = page.locator("#faceted")
+    dots = faceted.locator("[data-lf-plot=dot] circle")
+    room = faceted.evaluate("el => Math.round(el.clientWidth)")
+    assert float(dots.last.get_attribute("cx")) == pytest.approx(room - 40, abs=1)
+    huge = page.locator("#huge")
+    room = huge.evaluate("el => Math.round(el.clientWidth)")
+    expect(huge.locator("svg[role=img]")).to_have_attribute("width", str(room))
+    bar = huge.locator("[data-lf-plot=bar] rect")
+    assert float(bar.get_attribute("x")) == pytest.approx(room * 2 / 3 - 20, abs=1)
+    bar = page.locator("#both [data-lf-plot=bar] rect")
+    assert float(bar.get_attribute("width")) == pytest.approx(room / 3, abs=2)
+    bar = page.locator("#overlong [data-lf-plot=bar] rect")
+    assert float(bar.get_attribute("width")) == pytest.approx(
+        (room - 40 - 20) * 9 / 11, abs=2
+    )
+    middle = page.locator("#ranged [data-lf-plot=text] text", has_text="row 2")
+    assert float(middle.evaluate("el => el.transform.baseVal[0].matrix.e")) == (
+        pytest.approx((40 + room - 20) / 2, abs=1)
+    )
 
 
 def test_a_chart_draws_into_the_box_its_data_height_states(browser, serve):
@@ -1002,25 +1135,77 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
     )
 
 
-def test_a_finger_on_a_chart_reads_no_point(browser, serve):
-    """A finger reads nothing by resting: one held on a chart, and a tap on it, show no
-    ring and no tooltip."""
+def test_a_tap_on_a_chart_reads_the_point_under_it(browser, serve):
+    """A tap reads the value under it until the next press, and a slide across the chart
+    each value it comes to. A drag that scrolls the page reads nothing."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    context.clock.install()
     page = open_page(browser, serve(VALUES_PAGE), context=context)
     chart = page.locator("#hours")
+    ring = chart.locator(".lf-chart-at")
+    details = page.locator(PREVIEW).locator(".lf-preview-detail")
     expect(chart.locator("svg[role=img]")).to_be_visible()
+
+    page.touchscreen.tap(*column(page, "hours", "w2", 0.2))
+    expect(details).to_have_text(["hours 14", "week w2"])
+    expect(ring).to_be_visible()
+    page.touchscreen.tap(*column(page, "hours", "w1", 0.85))
+    expect(details).to_have_text(["hours 21", "week w1"])
+
     cdp = devtools(page)
-    at = column(page, "hours", "w2", 0.2)
-    touch(cdp, "touchStart", at)
-    waited_out(page)
-    assert said(page) is None
-    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    touch(cdp, "touchStart", column(page, "hours", "w1", 0.85))
+    touch(cdp, "touchMove", column(page, "hours", "w2", 0.85))
+    expect(details).to_have_text(["hours 18", "week w2"])
     touch(cdp, "touchEnd")
-    waited_out(page)
-    assert said(page) is None
+    x, y = column(page, "hours", "w1", 0.85)
+    touch(cdp, "touchStart", (x, y))
+    for step in range(1, 7):
+        touch(cdp, "touchMove", (x, y - 20 * step))
+    touch(cdp, "touchEnd")
+    expect(ring).to_be_hidden()
+    expect(page.locator(PREVIEW)).to_have_count(0)
+    scroll_settled(page)
+
+    page.touchscreen.tap(*column(page, "hours", "w2", 0.2))
+    expect(ring).to_be_visible()
+    heading = page.locator("#t").bounding_box()
+    page.touchscreen.tap(heading["x"] + 4, heading["y"] + 4)
+    expect(ring).to_be_hidden()
+    expect(page.locator(PREVIEW)).to_have_count(0)
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_finger_comments_on_the_point_it_taps(engine, request, serve):
+    """In Select mode, a tap on a line's vertex comments on that point."""
+    lent = request.getfixturevalue(engine)
+    page = open_page(
+        lent,
+        live_url(serve(POINTS_PAGE)),
+        context=lent.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    chart = page.locator("#p-line")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    panel_control(page, "command:select.mode.open", at="annotate").tap()
+    drawing = chart.locator("svg[role=img]").bounding_box()
+    x, y = page.evaluate(DATUM_AT, ["p-line", None, None])["at"]
+    page.touchscreen.tap(drawing["x"] + x, drawing["y"] + y)
+    field = page.locator(".lf-response-control")
+    expect(field).to_be_focused()
+    page.keyboard.insert_text("What happened here?")
+    with sending(page, "the comment"):
+        page.locator(".lf-anchored-comment-box").get_by_role(
+            "button", name="Comment", exact=True
+        ).tap()
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comment["anchor"]["element"] == "p-line"
+    assert comment["anchor"]["part"] == POINT_IDS["p-line"]
 
 
 def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve):
@@ -1224,7 +1409,11 @@ POINTER_CASES = {
     },
 }
 # Scale options a case's chart and Plot's beside it are drawn with.
-CASE_SCALES = {"picked-share": "x: {percent: true, domain: [0, 100]}, "}
+# The two match only where the labels fit Plot's own margins.
+CASE_SCALES = {
+    "picked": "y: {domain: [0, 10]}, ",
+    "picked-share": "x: {percent: true, domain: [0, 100]}, ",
+}
 # A mark moved by its offsets, which Plot's pointer leaves out: the chart reads the
 # datum Plot draws under the pointer.
 MOVED = (
@@ -1482,7 +1671,6 @@ LINE_VERTEX = """() => {
 }"""
 
 
-@pytest.mark.parametrize("by", ["mouse", "finger"])
 @pytest.mark.parametrize(
     ("chart", "keys", "ringed", "words"),
     [
@@ -1495,52 +1683,33 @@ LINE_VERTEX = """() => {
         ),
     ],
 )
-def test_a_comment_takes_the_point_under_the_pointer_wherever_the_ring_is(
-    browser, serve, chart, keys, ringed, words, by
+def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
+    browser, serve, chart, keys, ringed, words
 ):
-    """A comment aimed at a dot or a line's vertex takes that point, whatever point the
-    chart's ring is on. The keys leave it on another point, on a line another vertex of
-    the same line, and Alt then aims at the point under the resting pointer, and Alt and
-    a click comment on it. A finger puts the ring on no point, and a tap in Select mode
-    comments on the point it lands on."""
-    url = serve(POINTS_PAGE)
-    if by == "mouse":
-        page = open_page(clocked(browser), url)
-    else:
-        context = browser.new_context(
-            viewport={"width": 390, "height": 844}, has_touch=True
-        )
-        page = open_page(browser, url, context=context)
+    """With the pointer resting on a dot or a line's vertex and the keys' ring on
+    another point, on a line another vertex of the same line, Alt aims at the point
+    under the pointer, and Alt and a click comment on it."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
-
-    def at():
-        return (
-            _shape_middle(page, chart, 2)
-            if chart == "p-dots"
-            else page.evaluate(LINE_VERTEX)
-        )
-
-    if by == "mouse":
-        x, y = at()
-        page.mouse.move(x - 2, y - 2)
-        page.mouse.move(x, y)
-        page.mouse.click(x, y)
-        expect(page.locator(f"#{chart}")).to_be_focused()
-        for key in keys:
-            page.keyboard.press(key)
-        assert ringed in said(page)
-        page.keyboard.down("Alt")
-        aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
-        expect(aim).to_have_count(1)
-        box = aim.bounding_box()
-        assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
-        page.mouse.click(x, y)
-        page.keyboard.up("Alt")
-    else:
-        annotations = panel_menu(page, "annotate", touch=True)
-        annotations.locator('[data-lf-row="command:select.mode.open"]').tap()
-        expect(page.locator(".lf-fp-mode")).to_have_text("Select")
-        page.touchscreen.tap(*at())
+    x, y = (
+        _shape_middle(page, chart, 2)
+        if chart == "p-dots"
+        else page.evaluate(LINE_VERTEX)
+    )
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    expect(page.locator(f"#{chart}")).to_be_focused()
+    for key in keys:
+        page.keyboard.press(key)
+    assert ringed in said(page)
+    page.keyboard.down("Alt")
+    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    expect(aim).to_have_count(1)
+    box = aim.bounding_box()
+    assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         f"\u00a7 chart \u00b7 {words}"
     )
@@ -2284,11 +2453,9 @@ def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_othe
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_horizontal_axis_labels_clear_ticks(engine, request, serve):
-    """Horizontal axes (`x` and `fx`, bottom and top) default to 40px of margin instead
-    of Plot's 30px so 10px `system-ui` tick and axis-label font boxes stay clear of each
-    other — in Firefox, where the font box is 13px tall against Plot's 10.9px baseline
-    spacing, 30px trips `coveredWords`. Checked once at the initial viewport width with
-    `shared >= 1` ensuring each axis title sits directly over or under a tick."""
+    """An axis's title, at the top or the bottom, stays clear of its tick labels, two-line
+    dates included, in Firefox too, whose font box is the taller. `shared >= 1` ensures
+    each title sits directly over or under a tick."""
     source = leaf_page(
         "Chart axis clearance",
         """<h1>Chart axis clearance</h1>
@@ -2325,11 +2492,18 @@ def test_horizontal_axis_labels_clear_ticks(engine, request, serve):
     ),
   ],
 }
+</script></lf-chart>
+<lf-chart id="dates" data-height="220"><script type="text/plain">
+{
+  ariaLabel: "Runs by day",
+  x: {type: "utc", ticks: ["2026-01-01", "2026-02-01", "2026-03-01"], label: "day"},
+  marks: [Plot.lineY([{d: "2026-01-01", n: 3}, {d: "2026-03-01", n: 5}], {x: "d", y: "n"})],
+}
 </script></lf-chart>""",
         layout=None,
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
-    for chart_id in ("bar", "top", "fx"):
+    for chart_id in ("bar", "top", "fx", "dates"):
         expect(page.locator(f"#{chart_id} svg[role=img]")).to_be_visible()
 
     assert render_probes_model.evaluate_probe(page, "coveredWords") == [], engine

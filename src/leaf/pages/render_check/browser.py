@@ -125,7 +125,7 @@ def launch_browser(p, engine: str = "chromium", **options):
 
 
 def end_browser(browser) -> None:
-    """End a browser `launch_browser` launched, and remove its profile.
+    """End a browser `launch_browser` launched, and remove the files it kept.
 
     Chrome asked to close can take seconds to go on a busy Mac, waiting on the system
     with its own work done. Its profile is a folder Playwright made for this launch and
@@ -140,13 +140,19 @@ def end_browser(browser) -> None:
             session = browser.new_browser_cdp_session()
             launched = session.send("SystemInfo.getInfo")["commandLine"]
             _, _, given = launched.partition("--user-data-dir=")
-            profile = Path(given.partition(" --")[0]).name
+            profile = Path(given.partition(" --")[0])
             processes = session.send("SystemInfo.getProcessInfo")["processInfo"]
             [pid] = [found["id"] for found in processes if found["type"] == "browser"]
             named = ["ps", "-ww", "-o", "command=", "-p", str(pid)]
             running = subprocess.run(named, capture_output=True, text=True).stdout
-            if profile and profile in running:
+            if profile.name and profile.name in running:
+                # Chrome keeps the socket this link names in a temporary folder of its
+                # own, which it removes only as it closes itself.
+                socket = profile / "SingletonSocket"
+                kept = socket.resolve().parent if socket.is_symlink() else None
                 os.kill(pid, signal.SIGKILL)
+                if kept:
+                    shutil.rmtree(kept, ignore_errors=True)
     browser.close()
 
 

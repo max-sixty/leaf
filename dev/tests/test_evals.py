@@ -423,11 +423,11 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         script = program
         # The completion writing the asks' threads answers with the fork's notes.
         if "--system-prompt" in args:
-            threads = [
-                {"ask": number, "title": ask["title"], "text": ask["text"]}
+            threads = "\n\n".join(
+                f"=== {number}: {ask['title']}\n{ask['text']}"
                 for number, ask in enumerate(answer["asks"], 1)
-            ]
-            written = {**result, "result": json.dumps({"threads": threads})}
+            )
+            written = {**result, "result": threads}
             script = f"print({json.dumps(written)!r})"
         # The resume that reaches no API only writes the environment it announces.
         if (env or {}).get("ANTHROPIC_BASE_URL") == fork_eval.UNREACHABLE:

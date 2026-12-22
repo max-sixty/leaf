@@ -288,5 +288,11 @@
     "blocks": ["p"],
     "links": [],
     "gaps": "p:0"
+  },
+  {
+    "source": "A file's __bold__ words",
+    "words": "A file's bold words",
+    "blocks": ["p"],
+    "links": []
   }
 ]

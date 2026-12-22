@@ -41,8 +41,12 @@ be driven this way: Playwright's WebKit is a build of its own, not the installed
 Safari.
 """
 
+import contextlib
 import os
 import shutil
+import signal
+import subprocess
+from pathlib import Path
 
 from leaf.base.machine import sandbox_remedy
 
@@ -118,6 +122,32 @@ def launch_browser(p, engine: str = "chromium", **options):
         if executable := discovered_executable():
             return p.chromium.launch(executable_path=executable, **options), executable
         raise
+
+
+def end_browser(browser) -> None:
+    """End a browser `launch_browser` launched, and remove its profile.
+
+    Chrome asked to close can take seconds to go on a busy Mac, waiting on the system
+    with its own work done. Its profile is a folder Playwright made for this launch and
+    removes once the browser has gone, so nothing in it needs saving, and the process is
+    killed instead; the processes it started end with it. The process id is Chrome's own
+    word, which names another process where `LEAF_BROWSER_EXECUTABLE` runs Chrome in a
+    container, so only a process whose command line names this launch's profile is
+    killed. Where none is, as with Firefox, or where asking fails, the close ends the
+    browser as it always has, and the check keeps what it read."""
+    if browser.browser_type.name == "chromium":
+        with contextlib.suppress(Exception):
+            session = browser.new_browser_cdp_session()
+            launched = session.send("SystemInfo.getInfo")["commandLine"]
+            _, _, given = launched.partition("--user-data-dir=")
+            profile = Path(given.partition(" --")[0]).name
+            processes = session.send("SystemInfo.getProcessInfo")["processInfo"]
+            [pid] = [found["id"] for found in processes if found["type"] == "browser"]
+            named = ["ps", "-ww", "-o", "command=", "-p", str(pid)]
+            running = subprocess.run(named, capture_output=True, text=True).stdout
+            if profile and profile in running:
+                os.kill(pid, signal.SIGKILL)
+    browser.close()
 
 
 def browser_hint() -> str:

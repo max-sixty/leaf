@@ -18,6 +18,7 @@ declare global {
     contract: string;
     value: unknown;
   }) => Promise<void>;
+  var __leafOutputsReported: () => boolean;
   var __leafWindowError:
     | ((reading: { text: string; resizeLoop: boolean }) => void)
     | undefined;
